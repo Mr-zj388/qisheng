@@ -39,8 +39,8 @@ flowchart LR
     Sup -.-> Rr
 ```
 
-- 工作台是一个 Go 进程，对外提供 HTTP API 和 SSE；所有业务数据都在一个 SQLite 文件里。
-- 模型以独立进程运行，通过 HTTP 调用。向量化和重排模型由工作台托管：用到时才启动，空闲超时后自动退出，运行期间负责健康检查和崩溃重启（见 4.3）；也可以配置为连接外部已经在运行的服务。
+- 知识库是工作台的一个插件（`knowledge`），默认运行在主进程内，全部数据在它自己的 SQLite 数据库文件里（ADR-0005）。插件之间如何调用、前端接口如何转发，见[架构说明](../architecture.md)。
+- 模型以独立进程运行，通过 HTTP 调用。向量化和重排模型由 `llamacpp` 提供方插件托管：用到时才启动，空闲超时后自动退出，运行期间负责健康检查和崩溃重启（见 4.3）；也可以配置为连接外部已经在运行的服务。
 - LangChainGo 的使用边界见第 7 节。
 
 ## 2. 入库流水线
@@ -96,7 +96,7 @@ flowchart LR
 
 ### 2.4 向量化
 
-- 通过 LangChainGo 的 `embeddings.Embedder` 调用。llama-server 提供与 OpenAI 兼容的 `/v1/embeddings` 接口，因此直接用 LangChainGo 的 openai 客户端，通过 `WithBaseURL` 指向本地服务即可。
+- 知识库通过 LangChainGo 的 `embeddings.Embedder` 接口向量化，这个接口的实现调用模型服务插件（`models`）的 `Embed`。本地模型由 `llamacpp` 提供方接入：llama-server 提供与 OpenAI 兼容的 `/v1/embeddings` 接口，提供方用 LangChainGo 的 openai 客户端、通过 `WithBaseURL` 指向本地服务。
 - 批量调用（初始每批 32 块），限制并发数，配合令牌桶限流、指数退避重试和熔断。
 - 向量缓存以（模型，索引文本的 SHA-256）为键，内容没变就不重新计算。
 - 向量做 L2 归一化后存储，检索时余弦相似度就等于点积。
@@ -130,7 +130,7 @@ flowchart LR
   - 启动时从 SQLite 加载。索引抽象成接口并配套 benchmark，规模变大时可以替换为 HNSW 实现，用数据对比之后再决定。
 - **BM25**：SQLite FTS5。FTS5 默认的分词器切不开中文，所以写入和查询前都用同一个 Go 分词库（如 gse）和同一份词典分词。
 - **融合**：RRF（倒数排名融合），常数 k 取常用值 60。
-- **重排**：bge-reranker-v2-m3，由 llama-server 提供 rerank 接口，通过自定义的 `Reranker` 接口调用。重排是提问阶段最主要的开销，候选数 N 用评估集在效果和延迟之间权衡确定。
+- **重排**：bge-reranker-v2-m3，经模型服务插件的 `Rerank` 调用，底层是 llama-server 的 rerank 接口。重排是提问阶段最主要的开销，候选数 N 用评估集在效果和延迟之间权衡确定。
 - **拒答**：重排后的最高分低于阈值时，不再调用对话模型，直接告知“知识库中没有找到相关内容”。阈值用评估集校准。
 - **出处**：提示词中每段上下文都带编号，要求模型在句末用编号标注依据。生成后先校验编号是否合法，再映射到块的原文位置。
 - **流式输出**：生成过程与 HTTP 连接解耦。LangChainGo 的流式回调把增量内容转换为带序号的事件，追加到这次回答的事件日志里；SSE 连接只负责订阅和推送（`http.Flusher`）。断线后，客户端带上 `Last-Event-ID` 重连，从断点继续接收。只有用户显式停止，或者长时间没有任何订阅者时，才通过 `context` 取消生成。完整的 Agent 事件协议，等需求说明中的待确认 #12 定下来后再补充。
@@ -165,7 +165,7 @@ GOGOGO/
   - 向量化：`llama-server -m models/bge-m3/bge-m3-Q8_0.gguf --embedding --pooling cls -ngl 99 -np 4 -c 8192 -b 2048 -ub 2048 --port <端口>`
   - 重排：`llama-server -m models/bge-reranker-v2-m3/bge-reranker-v2-m3-Q8_0.gguf --reranking -ngl 99 -np 4 -c 8192 -b 2048 -ub 2048 --port <端口>`
   - `-np 4 -c 8192` 表示 4 个并行槽位，每个槽位 2048 token。物理批大小（`-ub`）不能小于单条输入的 token 数，否则长输入会被拒绝。
-- 工作台托管这两个进程：
+- `llamacpp` 提供方插件托管这两个进程：
   - **按需启动**：第一个请求到来时才启动进程；加载期间到达的请求排队等待，`/health` 返回就绪后再转发。
   - **空闲卸载**：空闲超过设定时间（默认 10 分钟，可配置）后停止进程、释放显存。下一次请求重新加载，冷启动需要几秒。
   - **故障处理**：运行中定期做健康检查，崩溃后退避重启；随主进程一起优雅退出。
@@ -204,8 +204,8 @@ GOGOGO/
 
 | 层 | 做法 |
 |---|---|
-| 对话模型调用 | LangChainGo `llms` |
-| 向量化 | LangChainGo `embeddings.Embedder`，通过 openai 客户端对接 llama-server |
+| 对话模型调用 | 经模型服务插件（`models`）调用；提供方插件内部使用 LangChainGo `llms` |
+| 向量化 | 知识库内使用 LangChainGo 的 `embeddings.Embedder` 接口，实现为对 `models` 插件的调用 |
 | 向量存储 | 实现 LangChainGo 的 `vectorstores.VectorStore` 接口，底层是 SQLite + 内存索引 |
 | 解析、切块 | 自研（[ADR-0002](../adr/0002-own-parsing-and-chunking.md)） |
 | 混合检索、融合、重排、拒答、出处 | 自研 |

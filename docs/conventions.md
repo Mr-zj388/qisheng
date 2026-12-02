@@ -1,0 +1,111 @@
+# 开发规范
+
+本文写明本项目实际采用的约定，没有安装 modular-development skill 的开发者和 agent 也能照做。规则来自 modular-development skill，与它不同的地方写明了原因。
+
+> **状态（2026-12-02）**：代码尚未开始。下表中的 `task` 命令在 M0 建立 Taskfile 后才可用；其余约定从第一行代码起执行。
+
+## 语言
+
+文档、代码注释、提交说明和界面文案使用中文；代码标识符、契约、数据库和接口字段使用英文。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `task fmt` | 格式化：gofmt 与 goimports、Prettier、buf format |
+| `task lint` | golangci-lint（含 depguard 依赖规则）、ESLint（含 boundaries 规则）、buf lint |
+| `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
+| `task test` | `go test ./...`、Vitest |
+| `task check` | 依次执行以上检查、`buf breaking` 和构建，提交前运行，需全部通过 |
+| `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
+| `scripts/models/smoke-test.ps1` | 本地模型冒烟测试，同时实测显存和速度（已可用） |
+
+## 命名
+
+业务名词以 [CONTEXT.md](../CONTEXT.md) 为准，一个概念全项目只用一个英文名词；新名词先写进 CONTEXT.md 再使用。
+
+### Go
+
+| 对象 | 写法 | 说明 |
+|---|---|---|
+| 插件目录与包名 | 复数小写单词，如 `notes`、`todos`、`conversations`；不可数名词保持原形，如 `knowledge`、`usage` | Go 包名不能含短横线，因此不用 skill 的“短横线目录” |
+| 分层文件 | `handler.go`（入口层）、`service.go`（管理层）、`rules.go`（执行层）、`repository.go`（读写数据库）、`api.go`（调用外部 HTTP 接口）、`types.go`、`errors.go` | 按 skill 的 Go 写法 |
+| 按功能点拆分 | `<功能点>_<层>.go`，如 `ingest_service.go` | Go 文件名习惯用下划线 |
+| 测试文件 | `<文件名>_test.go` | Go 工具链的要求 |
+| 入口层与管理层函数 | `Get<Entity>`（查不到返回 NOT_FOUND 错误）、`List<Entities>`、`Count<Entities>`、`Create<Entity>`、`Update<Entity>`、`Delete<Entity>`，业务动作用动词加实体名，如 `Archive<Entity>` | 导出与否按 Go 规则决定首字母大小写 |
+| 数据访问层函数 | `find<Entity>By<Field>`（查不到返回空）、`find<Entities>`、`count<Entities>`、`insert<Entity>`、`update<Entity>`、`delete<Entity>` | |
+| 执行层函数 | 计算用 `calculate`，校验不通过就返回错误用 `assert`，判断用 `is`、`has`、`can`，返回变化后的新值用 `apply` | |
+| 缩写 | `ID`、`URL`、`HTTP` 全大写，如 `noteID` | Go 惯例；JSON 字段仍是 `noteId` |
+
+### 契约（Protobuf）
+
+- 包名为 `<插件>.v1`；服务为 `<Entity>Service`；方法与 Go 函数同名，如 `GetNote`、`ListNotes`；请求与响应为 `<方法>Request`、`<方法>Response`。
+- 字段名用小写下划线（Protobuf 风格），JSON 映射后为小驼峰。
+- 事件主题为 `<插件>.<实体>.<动作过去式>`，如 `knowledge.document.ingested`；对应的消息为 `DocumentIngested`。
+- 工具名用小写下划线并以插件名开头，如 `knowledge_search`、`notes_create`。
+
+### 前端
+
+| 对象 | 写法 |
+|---|---|
+| 页面组件 | `<Entity>ListPage.tsx`、`<Entity>DetailPage.tsx` |
+| 界面组件 | 以单数实体名开头，如 `<Entity>Form.tsx`、`<Entity>Table.tsx` |
+| 公共界面组件 | 以 `App` 开头，如 `AppEmptyState.tsx` |
+| 管理层 Hook | `use<Entities>.ts` |
+| 执行层、数据访问层、类型 | `<module>.rules.ts`、`<module>.api.ts`、`<module>.types.ts` |
+| 目录 | 小写短横线 |
+| CSS 类名 | BEM：`<block>__<element>--<modifier>` |
+| 测试文件 | 被测文件名加 `.test`，如 `notes.rules.test.ts` |
+
+同一个业务操作从前端到后端用同一个函数名，如前端 `createNote` → 后端 `CreateNote` → 数据访问层 `insertNote`。
+
+### 数据库与其他
+
+- 表名为小写下划线复数，如 `notes`、`note_versions`；外键为单数表名加 `_id`；时间列以 `_at` 结尾，存 UTC 的 RFC 3339 字符串（毫秒精度，可按字典序排序）；布尔列以 `is_` 开头；主键为 UUIDv7 字符串。
+- 数据库列与 JSON 字段之间的命名转换只在数据访问层完成。
+- 错误码为 `<ENTITY>_<原因>`，如 `NOTE_NOT_FOUND`。
+- 环境变量为 `GOGOGO_<NAME>`；前端为 `VITE_<NAME>`。
+
+## 接口约定（本项目取值）
+
+- **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
+- **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致；失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
+- **字段校验失败**：422。
+- **分页**：游标分页 `{ items, nextCursor }`，`nextCursor` 为 `null` 表示没有更多；查询参数为 `cursor`、`limit`（默认 20，最大 100）。
+- **通用错误码**：`VALIDATION_FAILED`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMITED`、`INTERNAL_ERROR`、`UPSTREAM_UNAVAILABLE`。
+- **耗时操作**：返回 202，`data` 给出任务的查询地址，如上传文档后的入库任务。
+- **数据格式**：时间为 RFC 3339 UTC，毫秒精度；ID 为 UUIDv7 字符串；语言为 BCP 47 标签，如 `zh-CN`。
+- **SSE**：`Content-Type` 为 `text/event-stream`；每个事件的 `id` 是会话内的事件序号，`event` 是事件类型，`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
+- **插件之间（gRPC）**：使用 gRPC 标准状态码；业务错误码放在错误详情 `google.rpc.ErrorInfo` 的 `reason` 字段，由 `server` 插件转换为统一响应体。
+- **安全**：GET 请求不得改动数据；跨站请求和 Host 不符的请求由 `server` 插件统一拒绝，插件不必自己处理。
+
+## 体验原则
+
+按 modular-development skill 的体验原则执行，本项目的重点：
+
+- **流式反馈**：提交提问后 100 毫秒内出现回答占位和进行中状态；检索、工具调用、思考过程以可折叠的步骤展示进度。
+- **审批就地进行**：审批请求出现在会话流中对应的工具调用处，按钮写清后果，如“允许删除 3 个文件”，并提供“仅本次允许”。
+- **后台任务不打断**：入库和自动化的进度显示在对应列表的条目上，完成或失败用不抢焦点的轻提示；失败的条目直接提供重试。
+- **按能力决定控件**：当前模型不支持看图时，上传图片的按钮禁用，悬停提示说明原因；能否操作以后端返回的结果为准。
+- **可撤销**：删除会话、笔记、文档等先软删除，并在提示中提供撤销；清空知识库这类不可撤销的操作需要二次确认，确认按钮写清后果。
+- **阅读不被打断**：回答流式输出时，只有停留在底部才自动滚动；新内容到达时给出提示，不把正在看的内容顶走。
+
+## 设计变量与动效
+
+- 颜色、间距、字号、圆角用 Ant Design 的主题变量统一定义，放在 `web/packages/ui-sdk/src/theme/`；各插件只引用主题变量。
+- 动效变量以 modular-development skill 的 `motion-tokens.css` 为起点，放在 `web/packages/ui-sdk/src/styles/motion.css`，具体用途、时长和缓动在 M0 确定。
+- 组件库为 Ant Design + Ant Design X，通过 `ConfigProvider` 的主题变量接入设计变量。
+
+## Git
+
+- **分支**：`main` 加短期分支：`feat/<插件>-<简述>`、`fix/<插件>-<简述>`、`hotfix/<简述>`；文档和杂项用 `docs/<简述>`、`chore/<简述>`。`<简述>` 用小写英文和短横线，一个分支只做一件事。
+- **提交信息**：Conventional Commits，格式为 `<类型>(<范围>): <说明>`。范围写插件名，说明用中文、以动词开头，正文说明为什么改。
+- **合并**：`main` 只通过合并请求更新（仓库的首个初始化提交除外）；用压缩合并，合并后删除分支。
+- **合并请求**：标题沿用提交信息的格式；描述写明改了什么、为什么改、如何验证、影响范围和未验证项；发起前 `task check` 全部通过。
+
+## 错误、日志与配置
+
+- **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
+- **跨插件写操作**：会改变其他插件状态的操作，把待投递的事件和业务数据写在同一个事务里（SDK 的事务性发件箱），由投递器送达；处理其他插件发来的领域事件时，按事件 ID 去重。
+- **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行写入 `<数据目录>/logs/`，开发时同时在控制台输出文本；日志不记录密钥和会话正文。
+- **配置**：组合配置为 `profiles/<组合>.yaml`，叠加数据目录中的 `config.yaml`；插件在清单中声明配置结构，启动时校验。环境变量只用于开发时覆盖，包括 `GOGOGO_PROFILE`、`GOGOGO_DATA_DIR`、`GOGOGO_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。

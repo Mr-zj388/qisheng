@@ -1,6 +1,6 @@
 # 需求说明
 
-> 状态：需求已基本确定（2026-12-02），剩余待确认事项见第 6 节。技术方案见 [知识库问答技术设计](design/knowledge-base.md)，关键决策见 [adr/](adr/)，术语见 [CONTEXT.md](../CONTEXT.md)。
+> 状态：需求已基本确定（2026-12-02），剩余待确认事项见第 6 节。架构见[架构说明](architecture.md)，开发顺序见[开发计划](roadmap.md)，知识库细节见[知识库问答技术设计](design/knowledge-base.md)，关键决策见 [adr/](adr/)，术语见 [CONTEXT.md](../CONTEXT.md)。
 
 ## 1. 项目定位
 

@@ -1,0 +1,252 @@
+# 架构说明
+
+GOGOGO 是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
+
+> **状态（2026-12-02）**：本文是已确定的架构方案，代码尚未开始编写，下面描述的结构和机制**都还没有实现**。实现顺序见[开发计划](roadmap.md)，每完成一个里程碑，就核对本文与实际代码是否一致。需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
+
+## 技术选择
+
+| 选择 | 理由 |
+|---|---|
+| Go 1.27 | 用户指定；编译成单个可执行文件，并发模型和标准库适合本地常驻服务 |
+| 模块化单体 + 插件内核 | 默认所有插件在同一进程内运行，部署和调试简单；插件之间只通过 gRPC 契约通信，任何插件都可以移到独立进程（[ADR-0004](adr/0004-everything-is-a-plugin.md)、[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)） |
+| gRPC + Protobuf（buf 管理）+ HashiCorp go-plugin | 插件契约与进程外运行；buf 负责代码生成、契约 lint 和兼容性检查 |
+| SQLite（modernc.org/sqlite） | 每个插件一个数据库文件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）；纯 Go 实现，构建不需要 CGO |
+| Wails v3（2026-11 已发布 v3.1.0 稳定版） | 桌面窗口、托盘、单实例；窗口只加载本机 HTTP 服务（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)） |
+| LangChainGo | 用户指定；用在模型服务提供方插件和知识库的向量存储实现中 |
+| llama.cpp 的 llama-server（Vulkan 构建） | 本地向量化与重排（[ADR-0003](adr/0003-local-bge-m3-via-llama-cpp.md)） |
+| React + TypeScript + Vite，pnpm workspace | 用户指定前端；每个插件的前端包单独构建，运行时通过 import map 加载 |
+| Ant Design + Ant Design X | 成熟的中文组件库；Ant Design X 提供会话列表、消息气泡、思考过程、发送框等 AI 交互组件；通过主题变量接入设计变量 |
+| log/slog、OpenTelemetry、Prometheus | 结构化日志用标准库；链路追踪和指标用业界标准 |
+
+具体版本在 M0 搭建骨架时按官方资料核对后锁定。
+
+## 运行形态
+
+```mermaid
+flowchart LR
+    subgraph Main["主进程 gogogo.exe"]
+        Kernel["内核"]
+        FW["框架层插件<br/>storage · server · auth · secrets<br/>scheduler · notifications · shell · desktop"]
+        Biz["业务插件<br/>conversations · agents · tools · models<br/>knowledge · notes · todos …"]
+    end
+    Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
+    Llama["llama-server ×2<br/>按需启动"]
+    Ext["进程外插件<br/>go-plugin"]
+    MCP["外部 MCP 服务"]
+    Window -- "HTTP / SSE" --> FW
+    Biz -- "HTTP" --> Llama
+    Kernel -- "gRPC" --> Ext
+    Biz -- "stdio / HTTP" --> MCP
+```
+
+- **组合**（profile）决定加载哪些插件：`desktop`（默认，带窗口和托盘）和 `headless`（无界面，只提供接口，用于自动化和测试）。组合是 `profiles/` 下的配置文件，可以按插件 ID 覆盖配置。
+- 主进程之外的进程都由插件托管：llama-server 由 `llamacpp` 插件按需启动、空闲退出；进程外插件由内核经 go-plugin 启动；MinerU 由识别插件按需启动。
+
+## 目录与分层
+
+```text
+GOGOGO/
+├── cmd/gogogo/              # 应用入口：解析参数，按组合启动内核；在这里登记全部内置插件
+├── profiles/                # 组合配置：desktop.yaml、headless.yaml
+├── kernel/                  # 内核：插件运行时与加载器，不含任何业务能力
+├── sdk/                     # 插件开发包：插件 API、两种传输，以及框架层公共机制（错误、日志、配置、SQLite、任务队列、事务性发件箱、SSE）
+├── pkg/                     # 工具层：与业务无关的纯函数（如向量运算、RRF 融合）
+├── proto/<插件>/v1/         # 插件的公开入口：Protobuf 契约
+├── gen/go/<插件>/v1/        # buf 生成的 Go 代码，随源码提交
+├── plugins/<插件>/          # 插件实现：一个 Go 包，按层分文件
+│   ├── plugin.go            # 插件清单：提供和依赖的服务、权限、配置结构、钩子、前端包
+│   ├── handler.go           # 入口层：gRPC 服务实现、HTTP 处理器、工具与事件处理
+│   ├── service.go           # 管理层：编排、事务、调用其他插件的契约
+│   ├── rules.go             # 执行层：纯业务规则
+│   ├── repository.go        # 数据访问层：读写本插件的数据库
+│   ├── types.go、errors.go  # 类型、常量与错误
+│   ├── internal/            # 插件内部的独立机制（如知识库的解析器、向量索引），其他插件无法导入
+│   ├── migrations/          # 本插件数据库的迁移脚本
+│   └── web/                 # 前端包（可选）
+├── web/packages/ui-sdk/     # 前端插件开发包与公共界面组件（@gogogo/ui-sdk）
+├── scripts/                 # 开发与部署脚本
+└── docs/
+```
+
+- **层的对应**：内核、框架层插件和 `sdk/` 是框架层；`pkg/` 是工具层；`@gogogo/ui-sdk` 的组件是公共界面组件；每个业务插件是一个业务模块。
+- **插件内的调用方向**：入口层 → 管理层 → 执行层与数据访问层。没有编排职责（权限、事务、多步流程）的简单操作，入口层可以直接调用执行层或数据访问层。执行层不读取时间、随机数和配置，由管理层取得后作为参数传入。
+- **前端包内部**同样分层：页面组件、`use<Entities>` Hook（管理层）、`<module>.rules.ts`（执行层）、`<module>.api.ts`（数据访问层）。
+- 文件命名见 [docs/conventions.md](conventions.md)。
+
+## 内核
+
+内核只提供插件运行所需的机制（参照 DeepSeek Harness，见 [ADR-0004](adr/0004-everything-is-a-plugin.md)）：
+
+- **生命周期**：插件实例的状态依次为等待依赖、加载中、运行中、卸载中、已卸载，出错时为失败。每个实例持有一个 `context.Context`，卸载时取消；实例登记的资源（goroutine、定时器、子进程）按登记的逆序清理。
+- **服务与依赖**：插件在清单中声明自己提供和依赖的 gRPC 服务；依赖全部就绪后才启动，依赖被替换或卸载时，依赖它的插件随之重新加载。同一个服务可以有多个提供方时，称为**扩展点**（如工具、搜索提供方）。
+- **传输**：进程内插件之间走内存通道，进程外插件走 go-plugin 建立的 gRPC 连接，插件拿到的客户端接口相同（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)）。日志、链路追踪、超时等拦截器对两种传输一视同仁。
+- **事件与钩子**：事件分两类：会改变其他插件状态的领域事件经发件箱投递，保证至少送达一次，接收方按事件 ID 去重；纯通知（如进度刷新）只在内存中广播，丢失无妨（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。钩子按顺序调用，可以改写或拦截（如工具调用前请求审批）。
+- **配置**：组合配置叠加数据目录中的用户配置，按插件清单声明的结构校验，校验失败的插件不会启动。
+- **加载器**：内置插件在 `cmd/gogogo` 中登记；外部插件从插件目录按清单发现。
+
+## 插件之间的通信
+
+| 方式 | 用途 | 说明 |
+|---|---|---|
+| gRPC 服务 | 插件之间的调用 | 契约在 `proto/<插件>/v1/`，是插件唯一的公开入口 |
+| 扩展点 | 一种能力有多个提供方 | 如 `tools.v1.ToolProvider`、`search.v1.SearchProvider` |
+| 事件 | 事后通知 | 发布方不等待订阅方；领域事件经发件箱投递，纯通知只在内存中广播 |
+| 钩子 | 事前介入 | 按顺序执行，可以改写或拦截 |
+| HTTP | 前端调用 | 每个插件提供自己的 HTTP 处理器，由 `server` 插件按 `/api/<插件>/` 反向代理，统一鉴权和错误响应；SSE 同样经此转发 |
+
+## 插件（业务模块）
+
+### 框架层插件
+
+| 插件 | 职责 | 公开入口 |
+|---|---|---|
+| 存储（storage） | 为每个插件打开独立的 SQLite 数据库（WAL，一个写连接加读连接池），执行迁移；备份时短暂暂停写入，对全部数据库一起做在线快照 | `storage.v1.StorageService`；进程外插件拿到数据库路径后自行打开 |
+| HTTP 服务（server） | 监听 127.0.0.1 的随机端口；把 `/api/<插件>/` 和 `/plugins/<插件>/` 反向代理到对应插件；Host 白名单、Origin 校验（拒绝跨站请求）、鉴权检查、统一错误响应、访问日志（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)） | 扩展点 `server.v1.RouteProvider` |
+| 登录鉴权（auth） | 单用户登录、会话 Cookie、访问令牌；为桌面窗口签发一次性登录令牌 | `auth.v1.AuthService` |
+| 密钥（secrets） | 用 Windows DPAPI 加密保存 API Key 等密钥，只给声明了权限的插件读取 | `secrets.v1.SecretService` |
+| 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`；扩展点 `scheduler.v1.TriggerHandler` |
+| 通知（notifications） | 发送通知，按渠道分发 | `notifications.v1.NotificationService`；扩展点 `notifications.v1.Channel` |
+| 前端外壳（shell） | 前端外壳应用；收集各插件登记的前端包，生成 import map；导航、命令面板、设置页 | 扩展点 `shell.v1.UIContribution` |
+| 桌面（desktop） | Wails 窗口、托盘、单实例、开机自启；桌面通知渠道。只在 `desktop` 组合中加载 | 实现 `notifications.v1.Channel` |
+
+### 会话（conversations）
+
+- 职责：会话的创建、继续与历史；两类入口（知识库会话、日常会话）；把提问交给智能体运行并记录全过程；SSE 推送与断点续传；把会话内容总结成文档存入知识库。
+- 数据：`conversations`（类型、绑定的知识库、当前智能体与模型）、`conversation_events`（只追加的事件日志，每个事件记录父事件，构成分支树）、`run_checkpoints`（进行中回答的检查点）。模型输出的增量只放在内存环形缓冲区里，供断线续传；消息列表、模型上下文和回放都从事件日志推导（[ADR-0006](adr/0006-conversation-event-log.md)）。
+- 规则：事件序号在会话内连续、写入后不改；模型看到的内容必须先记入日志；编辑提问和重新生成形成新分支；进程重启后，没有结束事件的运行标记为已中断；知识库会话的每次提问先检索。
+- 公开入口：`conversations.v1.ConversationService`；HTTP `/api/conversations/`（含 SSE）；搜索提供方。
+
+### 智能体（agents）
+
+- 职责：智能体定义（模型、可用工具、知识库范围、系统提示、技能）与运行：Agent 主循环（请求模型、执行工具、继续）、上下文压缩、运行钩子。
+- 数据：`agents`（智能体定义）、`skills`（声明式技能与提示词）。运行过程不在本插件落库，而是以事件流返回给调用方（会话、自动化）。
+- 规则：单次运行的步数和时长上限；知识库会话只开放知识库检索工具；上下文超过模型窗口时的压缩策略。
+- 公开入口：`agents.v1.AgentService`（`RunTurn` 以服务端流返回运行事件）；钩子：运行前、请求模型前、工具调用前后。
+
+### 工具（tools）
+
+- 职责：工具注册表；工具调用的参数校验与执行；审批：会改动数据的工具执行前请用户确认。
+- 数据：`approvals`（审批记录，用于审计）。
+- 规则：工具按“只读 / 会改动数据 / 危险”分级，分级决定是否需要审批、能否在自动化中无人值守运行。
+- 公开入口：`tools.v1.ToolService`（列出、调用、提交审批结果）；扩展点 `tools.v1.ToolProvider`（各插件通过它登记工具）。
+
+### 模型服务（models）
+
+- 职责：模型服务与模型目录（能力：工具调用、看图、思考过程、上下文长度）；对话、向量化、重排的统一调用入口；发布用量事件。具体接入由提供方插件实现：`openai`（兼容 OpenAI 接口的云端服务，内部使用 LangChainGo）和 `llamacpp`（托管本地 llama-server，按需启动、空闲卸载）。
+- 数据：`providers`、`models`；API Key 存在 `secrets`，不进本插件的数据库。
+- 规则：按模型能力校验请求，例如不支持看图的模型拒绝图片输入。
+- 公开入口：`models.v1.ModelService`（`Chat` 流式、`Embed`、`Rerank`、模型列表）；扩展点 `models.v1.Provider`。
+
+### 知识库（knowledge）
+
+- 职责：知识库、文档与版本、解析、切块、向量化、混合检索与重排、出处、评估，细节见[知识库问答技术设计](design/knowledge-base.md)。
+- 数据：`knowledge_bases`、`documents`、`document_versions`、`sections`、`chunks`、`chunk_vectors`、`chunk_fts`、`ingestion_jobs` 等，都在本插件的数据库里，增删改在同一事务内完成。
+- 规则：切块、RRF 融合、拒答阈值、出处校验；解析器和向量索引放在 `internal/` 子包。
+- 公开入口：`knowledge.v1.KnowledgeService`（导入文档、检索、查询出处）；工具 `knowledge_search`；扩展点 `knowledge.v1.Parser`（文档解析器）；搜索提供方。
+
+### 笔记（notes）
+
+- 职责：Markdown 笔记的编辑与历史版本；保存后经知识库的公开入口增量入库。
+- 数据：`notes`、`note_versions`。
+- 公开入口：`notes.v1.NoteService`；读写笔记的工具；搜索提供方。
+
+### 待办（todos）
+
+- 职责：待办、截止时间、重复规则与提醒；到点由 `scheduler` 触发、经 `notifications` 发送提醒。
+- 数据：`todos`。
+- 规则：重复规则展开和下次提醒时间的计算是纯函数，当前时间由调用方传入。
+- 公开入口：`todos.v1.TodoService`；创建与查询待办的工具；搜索提供方。
+
+### 自动化（automations）
+
+- 职责：自动化定义（触发条件、智能体、指令、结果去向）；触发后运行智能体；运行记录与重试。
+- 数据：`automations`、`automation_runs`。
+- 规则：无人值守运行时只能使用不需要审批的工具。
+- 公开入口：`automations.v1.AutomationService`。
+
+### 全局搜索（search）
+
+- 职责：并行调用各插件的搜索提供方，合并排序后供命令面板使用。
+- 数据：无，不复制其他插件的数据。
+- 公开入口：`search.v1.SearchService`；扩展点 `search.v1.SearchProvider`。
+
+### 网页（web）
+
+- 职责：网页搜索与抓取工具；正文抽取（readability 算法，转成 Markdown）；网页剪藏（经知识库的公开入口入库）。网页搜索使用的搜索服务可以配置。
+- 数据：`clips`（剪藏记录）。
+- 公开入口：`web.v1.WebService`；工具 `web_search`、`web_fetch`。
+
+### MCP（mcp）
+
+- 职责：作为客户端连接外部 MCP 服务，把它们的工具登记进工具注册表；作为服务端，把工作台的工具开放给外部 AI 客户端（凭访问令牌）。
+- 数据：`mcp_servers`（外部服务的配置）。
+- 公开入口：MCP 端点 `/mcp`；工具提供方。
+
+### 运行状态与用量（usage）
+
+- 职责：汇总模型服务状态、显存、入库队列和 token 用量，估算费用。
+- 数据：`usage_records`（按模型、按天汇总）。
+- 公开入口：`usage.v1.UsageService`；订阅 `models` 发布的用量事件。
+
+### 代码 Agent（workspaces）
+
+- 职责：工作区（本地代码目录）；在 Docker 或 WSL 沙箱中执行命令；文件改动以 diff 展示，确认后写入；后台并行任务。
+- 数据：`workspaces`、`workspace_tasks`。
+- 规则：读写和执行范围限定在工作区内；命令按分级审批。
+- 公开入口：`workspaces.v1.WorkspaceService`；读写文件、执行命令、运行测试的工具。
+
+## 依赖规则
+
+- 内核、`sdk/` 和 `pkg/` 不导入任何插件；`pkg/` 只依赖标准库和第三方库。（golangci-lint 的 depguard 规则检查）
+- 插件之间只通过 `gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（depguard 检查；`internal/` 子包由 Go 编译器保证）
+- 框架层插件不依赖业务插件的契约；业务插件通过框架层的扩展点登记自己（路由、前端包、通知渠道等）。（depguard 检查）
+- 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
+- 前端插件包只导入 `@gogogo/ui-sdk` 和自己的文件；跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
+- 已知缺口：插件内的分层方向（入口层 → 管理层 → 执行层与数据访问层）都在同一个 Go 包里，编译器和 depguard 都检查不到，依靠代码评审。
+
+## 数据归属
+
+| 存储 | 归属 | 其他插件的访问方式 |
+|---|---|---|
+| `<数据目录>/plugins/<插件>/<插件>.db` | 对应插件 | 只能调用该插件的契约 |
+| 会话事件日志 | conversations | `ConversationService` |
+| 知识库的全部数据 | knowledge | `KnowledgeService`、`knowledge_search` 工具 |
+| API Key 等密钥 | secrets | `SecretService`，只对声明了权限的插件开放 |
+| 定时触发 | scheduler | `SchedulerService` |
+| 模型权重 `models/`、运行时 `runtime/` | llamacpp | 不直接访问，通过 `models` 调用 |
+| 日志 `<数据目录>/logs/` | 内核 | 只用于排查问题 |
+| 用户的代码目录 | 用户；workspaces 只在授权的工作区内操作 | `WorkspaceService` 与相关工具 |
+
+每个插件的数据库里都有一张 `outbox` 表（事务性发件箱），只由 SDK 的投递器读取。
+
+数据目录：开发时为仓库下的 `data/`，安装后为 `%LOCALAPPDATA%\GOGOGO\`。
+
+## 术语表
+
+业务术语（会话、知识库、文档、块、出处等）及其英文名以 [CONTEXT.md](../CONTEXT.md) 为准。下表只列架构术语：
+
+| 中文 | 英文名词 | 说明 |
+|---|---|---|
+| 内核 | Kernel | 插件运行时与加载器 |
+| 插件实例 | Instance | 运行中的一个插件，拥有自己的上下文和资源 |
+| 插件清单 | Manifest | 插件声明的身份、提供与依赖的服务、权限、配置结构、钩子和前端包 |
+| 契约 | Contract | 插件公开入口的 gRPC 服务定义 |
+| 扩展点 | ExtensionPoint | 允许多个插件提供实现的服务 |
+| 事件 | Event | 事后广播的通知 |
+| 钩子 | Hook | 按顺序执行、可以改写或拦截的事前介入点 |
+| 组合 | Profile | 决定加载哪些插件及其配置的配置文件 |
+
+## 未实现
+
+截至 2026-12-02，以上全部未实现，按[开发计划](roadmap.md)的里程碑推进：
+
+- M0 工程骨架与插件内核
+- M1 首个功能：日常会话
+- M2 插件双运行方式
+- M3 Agent 能力
+- M4 知识库
+- M5 笔记、待办与搜索
+- M6 扩展与自动化
+- M7 代码 Agent
+- M8 发布与增强
