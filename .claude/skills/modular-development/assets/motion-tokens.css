@@ -1,0 +1,35 @@
+/*
+ * 动效变量示例。名称、时长和曲线仅用于说明如何按交互用途组织变量。
+ * 实际实现按项目的设计约定编写。选用规则见 modular-development 的 references/motion.md。
+ */
+:root {
+  --motion-duration-instant: 100ms; /* 按下、悬停、焦点等即时反馈 */
+  --motion-duration-fast: 160ms; /* 小元素进出，图标、勾选和文字的切换 */
+  --motion-duration-normal: 240ms; /* 面板、弹层、抽屉和列表项的进出 */
+  --motion-duration-slow: 360ms; /* 页面切换和大范围布局变化 */
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* 进入和跟随：起步快、收尾慢 */
+  --motion-ease-in: cubic-bezier(0.4, 0, 1, 1); /* 退出：起步慢、离开快 */
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* 位置和尺寸的连续变化 */
+}
+
+/*
+ * 减少动态效果示例。位移过渡放在 no-preference 条件中，
+ * 系统开启“减少动态效果”时保留短时透明度过渡。
+ *
+ * .panel {
+ *   transition: opacity var(--motion-duration-normal) var(--motion-ease-out);
+ * }
+ * @media (prefers-reduced-motion: no-preference) {
+ *   .panel {
+ *     transition:
+ *       opacity var(--motion-duration-normal) var(--motion-ease-out),
+ *       transform var(--motion-duration-normal) var(--motion-ease-out);
+ *   }
+ * }
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-normal: var(--motion-duration-fast);
+    --motion-duration-slow: var(--motion-duration-fast);
+  }
+}

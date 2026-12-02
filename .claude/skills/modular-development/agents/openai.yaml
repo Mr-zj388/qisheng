@@ -1,0 +1,4 @@
+interface:
+  display_name: "按模块分层开发"
+  short_description: "明确业务职责、模块公开入口和跨模块依赖，沿用项目约定并验证关键路径"
+  default_prompt: "使用 $modular-development 划分本次业务模块的职责，明确公开入口和依赖方向，并验证关键调用路径。"
