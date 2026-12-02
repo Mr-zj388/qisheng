@@ -1,0 +1,25 @@
+{
+  "artifacts": [
+    {
+      "name": "llama.cpp b12916 (Vulkan, x64)",
+      "kind": "zip",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12916/llama-b12916-bin-win-vulkan-x64.zip",
+      "sha256": "acad219fbba36926b5a0682ecc08f860994f2f6828aeffe196bda237173f3040",
+      "dest": "runtime/llama.cpp/b12916-vulkan"
+    },
+    {
+      "name": "BGE-M3 (Q8_0)",
+      "kind": "file",
+      "url": "https://www.modelscope.cn/models/gpustack/bge-m3-GGUF/resolve/master/bge-m3-Q8_0.gguf",
+      "sha256": "950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167",
+      "dest": "models/bge-m3/bge-m3-Q8_0.gguf"
+    },
+    {
+      "name": "bge-reranker-v2-m3 (Q8_0)",
+      "kind": "file",
+      "url": "https://www.modelscope.cn/models/gpustack/bge-reranker-v2-m3-GGUF/resolve/master/bge-reranker-v2-m3-Q8_0.gguf",
+      "sha256": "a43c7c9b11a4c1517e5bf95151960e1621d1b72f7a493364b01e386cf1aaa1d3",
+      "dest": "models/bge-reranker-v2-m3/bge-reranker-v2-m3-Q8_0.gguf"
+    }
+  ]
+}
