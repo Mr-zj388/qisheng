@@ -4,7 +4,7 @@ status: accepted
 
 # 向量化使用本地 BGE-M3，由 llama.cpp 的 llama-server 提供服务
 
-为了让文档内容不离开本机，向量化使用本地部署的 BGE-M3，模型文件放在项目的 `models/` 目录。运行方式是 llama.cpp 的 llama-server 加载 Q8_0 量化的 GGUF，由工作台按需启动、空闲时卸载。选择 llama.cpp 的理由：
+为了让文档内容不离开本机，向量化使用本地部署的 BGE-M3。开发时模型文件放在项目的 `models/` 目录；安装版不带模型，第一次使用时按下载清单下载到数据目录。运行方式是 llama.cpp 的 llama-server 加载 Q8_0 量化的 GGUF，由工作台按需启动、空闲时卸载。选择 llama.cpp 的理由：
 
 - 不需要 Python 环境，可以用 GPU 加速，运行时自身的开销很小。
 - 提供与 OpenAI 兼容的向量化接口，LangChainGo 的 openai 客户端可以直接对接。

@@ -15,6 +15,7 @@ GOGOGO 是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 
 | Wails v3（2026-11 已发布 v3.1.0 稳定版） | 桌面窗口、托盘、单实例；窗口只加载本机 HTTP 服务（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)） |
 | LangChainGo | 用户指定；用在模型服务提供方插件和知识库的向量存储实现中 |
 | llama.cpp 的 llama-server（Vulkan 构建） | 本地向量化与重排（[ADR-0003](adr/0003-local-bge-m3-via-llama-cpp.md)） |
+| Exa 的免密钥 MCP 接口 | 网页搜索的默认提供方，不需要配置 API Key，已在本机实测可用；搜索提供方可以替换 |
 | React + TypeScript + Vite，pnpm workspace | 用户指定前端；每个插件的前端包单独构建，运行时通过 import map 加载 |
 | Ant Design + Ant Design X | 成熟的中文组件库；Ant Design X 提供会话列表、消息气泡、思考过程、发送框等 AI 交互组件；通过主题变量接入设计变量 |
 | log/slog、OpenTelemetry、Prometheus | 结构化日志用标准库；链路追踪和指标用业界标准 |
@@ -41,7 +42,7 @@ flowchart LR
 ```
 
 - **组合**（profile）决定加载哪些插件：`desktop`（默认，带窗口和托盘）和 `headless`（无界面，只提供接口，用于自动化和测试）。组合是 `profiles/` 下的配置文件，可以按插件 ID 覆盖配置。
-- 主进程之外的进程都由插件托管：llama-server 由 `llamacpp` 插件按需启动、空闲退出；进程外插件由内核经 go-plugin 启动；MinerU 由识别插件按需启动。
+- 主进程之外的进程都由插件托管：llama-server 由 `llamacpp` 插件按需启动、空闲退出；进程外插件由内核经 go-plugin 启动；MinerU 由 `mineru` 插件按需启动。
 
 ## 目录与分层
 
@@ -50,7 +51,7 @@ GOGOGO/
 ├── cmd/gogogo/              # 应用入口：解析参数，按组合启动内核；在这里登记全部内置插件
 ├── profiles/                # 组合配置：desktop.yaml、headless.yaml
 ├── kernel/                  # 内核：插件运行时与加载器，不含任何业务能力
-├── sdk/                     # 插件开发包：插件 API、两种传输，以及框架层公共机制（错误、日志、配置、SQLite、任务队列、事务性发件箱、SSE）
+├── sdk/                     # 插件开发包：插件 API、两种传输，以及框架层公共机制（错误、日志、配置、SQLite、文件存储、任务队列、事务性发件箱、SSE）
 ├── pkg/                     # 工具层：与业务无关的纯函数（如向量运算、RRF 融合）
 ├── proto/<插件>/v1/         # 插件的公开入口：Protobuf 契约
 ├── gen/go/<插件>/v1/        # buf 生成的 Go 代码，随源码提交
@@ -101,7 +102,7 @@ GOGOGO/
 
 | 插件 | 职责 | 公开入口 |
 |---|---|---|
-| 存储（storage） | 为每个插件打开独立的 SQLite 数据库（WAL，一个写连接加读连接池），执行迁移；备份时短暂暂停写入，对全部数据库一起做在线快照 | `storage.v1.StorageService`；进程外插件拿到数据库路径后自行打开 |
+| 存储（storage） | 为每个插件打开独立的 SQLite 数据库（WAL，一个写连接加读连接池），执行迁移；为每个插件准备文件目录；备份时短暂暂停写入，对全部数据库和文件目录一起做快照 | `storage.v1.StorageService`；进程外插件拿到数据库路径后自行打开 |
 | HTTP 服务（server） | 监听 127.0.0.1 的随机端口；把 `/api/<插件>/` 和 `/plugins/<插件>/` 反向代理到对应插件；Host 白名单、Origin 校验（拒绝跨站请求）、鉴权检查、统一错误响应、访问日志（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)） | 扩展点 `server.v1.RouteProvider` |
 | 登录鉴权（auth） | 单用户登录、会话 Cookie、访问令牌；为桌面窗口签发一次性登录令牌 | `auth.v1.AuthService` |
 | 密钥（secrets） | 用 Windows DPAPI 加密保存 API Key 等密钥，只给声明了权限的插件读取 | `secrets.v1.SecretService` |
@@ -113,7 +114,7 @@ GOGOGO/
 ### 会话（conversations）
 
 - 职责：会话的创建、继续与历史；两类入口（知识库会话、日常会话）；把提问交给智能体运行并记录全过程；SSE 推送与断点续传；把会话内容总结成文档存入知识库。
-- 数据：`conversations`（类型、绑定的知识库、当前智能体与模型）、`conversation_events`（只追加的事件日志，每个事件记录父事件，构成分支树）、`run_checkpoints`（进行中回答的检查点）。模型输出的增量只放在内存环形缓冲区里，供断线续传；消息列表、模型上下文和回放都从事件日志推导（[ADR-0006](adr/0006-conversation-event-log.md)）。
+- 数据：`conversations`（类型、绑定的知识库、当前智能体与模型）、`conversation_events`（只追加的事件日志，每个事件记录父事件，构成分支树）、`run_checkpoints`（进行中回答的检查点）、`attachments`（会话附件：用户上传的图片和工具生成的图片，文件存在本插件的文件目录）。模型输出的增量只放在内存环形缓冲区里，供断线续传；消息列表、模型上下文和回放都从事件日志推导（[ADR-0006](adr/0006-conversation-event-log.md)）。
 - 规则：事件序号在会话内连续、写入后不改；模型看到的内容必须先记入日志；编辑提问和重新生成形成新分支；进程重启后，没有结束事件的运行标记为已中断；知识库会话的每次提问先检索。
 - 公开入口：`conversations.v1.ConversationService`；HTTP `/api/conversations/`（含 SSE）；搜索提供方。
 
@@ -140,10 +141,11 @@ GOGOGO/
 
 ### 知识库（knowledge）
 
-- 职责：知识库、文档与版本、解析、切块、向量化、混合检索与重排、出处、评估，细节见[知识库问答技术设计](design/knowledge-base.md)。
-- 数据：`knowledge_bases`、`documents`、`document_versions`、`sections`、`chunks`、`chunk_vectors`、`chunk_fts`、`ingestion_jobs` 等，都在本插件的数据库里，增删改在同一事务内完成。
+- 职责：知识库、文档与版本（保留每个版本的原始文件，可以回滚）、解析与图片抽取、切块、向量化、混合检索与重排、出处与图片引用、评估，细节见[知识库问答技术设计](design/knowledge-base.md)。
+- 数据：`knowledge_bases`、`documents`、`document_versions`、`document_images`、`sections`、`chunks`、`chunk_vectors`、`chunk_fts`、`ingestion_jobs` 等，都在本插件的数据库里，增删改在同一事务内完成；原始文件和抽取的图片存在本插件的文件目录。
 - 规则：切块、RRF 融合、拒答阈值、出处校验；解析器和向量索引放在 `internal/` 子包。
 - 公开入口：`knowledge.v1.KnowledgeService`（导入文档、检索、查询出处）；工具 `knowledge_search`；扩展点 `knowledge.v1.Parser`（文档解析器）；搜索提供方。
+- 解析器插件：扫描件和图片由 `mineru` 插件处理，它实现 `knowledge.v1.Parser`，第一次启用时自动下载自带的 Python 环境和 MinerU，用时启动、空闲退出。旧版 Office 文件由知识库内置的解析器调用本机安装的 LibreOffice 转换，未安装时提示用户。
 
 ### 笔记（notes）
 
@@ -173,9 +175,9 @@ GOGOGO/
 
 ### 网页（web）
 
-- 职责：网页搜索与抓取工具；正文抽取（readability 算法，转成 Markdown）；网页剪藏（经知识库的公开入口入库）。网页搜索使用的搜索服务可以配置。
+- 职责：网页搜索与抓取工具；正文抽取（readability 算法，转成 Markdown）；网页剪藏（经知识库的公开入口入库）。网页搜索经搜索提供方接入，默认提供方插件 `exa` 调用 Exa 的免密钥 MCP 接口，不需要配置 API Key（已在本机实测可用）。网页抓取只允许访问公网地址，防止被网页内容诱导访问本机服务或内网。
 - 数据：`clips`（剪藏记录）。
-- 公开入口：`web.v1.WebService`；工具 `web_search`、`web_fetch`。
+- 公开入口：`web.v1.WebService`；工具 `web_search`、`web_fetch`；扩展点 `web.v1.SearchProvider`。
 
 ### MCP（mcp）
 
@@ -214,7 +216,9 @@ GOGOGO/
 | 知识库的全部数据 | knowledge | `KnowledgeService`、`knowledge_search` 工具 |
 | API Key 等密钥 | secrets | `SecretService`，只对声明了权限的插件开放 |
 | 定时触发 | scheduler | `SchedulerService` |
-| 模型权重 `models/`、运行时 `runtime/` | llamacpp | 不直接访问，通过 `models` 调用 |
+| 模型权重与 llama.cpp 运行时：开发时在仓库的 `models/`、`runtime/`，安装后在 `<数据目录>/models/`、`<数据目录>/runtime/`，第一次使用时按清单下载 | llamacpp | 不直接访问，通过 `models` 调用 |
+| MinerU 的 Python 环境 `<数据目录>/runtime/mineru/` | mineru | 不直接访问，通过 `knowledge.v1.Parser` 调用 |
+| 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 经该插件的 HTTP 接口读取，需要登录 |
 | 日志 `<数据目录>/logs/` | 内核 | 只用于排查问题 |
 | 用户的代码目录 | 用户；workspaces 只在授权的工作区内操作 | `WorkspaceService` 与相关工具 |
 

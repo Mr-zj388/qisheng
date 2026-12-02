@@ -12,6 +12,7 @@
 
 | 命令 | 作用 |
 |---|---|
+| `task gen` | 由 `proto/` 中的契约生成 Go 代码（buf generate），修改契约后运行 |
 | `task fmt` | 格式化：gofmt 与 goimports、Prettier、buf format |
 | `task lint` | golangci-lint（含 depguard 依赖规则）、ESLint（含 boundaries 规则）、buf lint |
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
