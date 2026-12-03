@@ -62,6 +62,8 @@ message HTTPManifest {
   bool enabled = 1;
   // 插件路由下可免登录的完整 URL 路径，按转义后的路径精确匹配。
   repeated string public_paths = 2;
+  // 只接受已认证的本机套接字请求，按转义后的完整 URL 路径精确匹配。
+  repeated string local_socket_paths = 3;
 }
 
 message ServiceProvision {

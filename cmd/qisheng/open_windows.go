@@ -58,7 +58,7 @@ func requestBrowserLoginURL(ctx context.Context, dataDir string) (string, error)
 	}
 	response, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("无法连接运行中的奇胜，请先运行 qisheng serve 或启动桌面版: %w", err)
+		return "", localConnectionError(err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {

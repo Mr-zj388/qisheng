@@ -18,7 +18,7 @@
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
 | `task test` | `go test ./...`、Vitest |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
-| `task e2e` | 运行 Go 控制台版端到端测试和 Playwright Chromium 测试，使用 `headless` 组合 |
+| `task e2e` | 运行 Go 控制台版、无窗口桌面版端到端测试和 Playwright Chromium 测试 |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
 | `task check` | 依次执行格式检查（不改写文件）、lint、类型检查、测试、构建和端到端测试，提交前运行，需全部通过；M2 起加入 `buf breaking`（以 `main` 为基准） |
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
@@ -39,10 +39,10 @@ go tool '-modfile=tools/go.mod' task check
 
 - `task gen` 用 buf 生成 `gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
-- `task build VERSION=v0.1.0` 先用 Vite 构建外壳，再嵌入 `bin/qisheng.exe` 并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
-- `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP、命令行及 Chromium 验证行为。Go 端到端测试使用 `e2e` 构建标签。
+- `task build VERSION=v0.1.0` 先用 Vite 构建外壳，再嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
+- `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。
 - HTTP 隧道和浏览器登录验收使用额外构建的 `bin/qisheng-e2e.exe`。`e2e` 构建标签注册测试路由，提供可推进的登录时钟，并允许测试捕获 `open` 交给浏览器的地址。常规构建的 `bin/qisheng.exe` 用于控制台基础行为验收。
-- `serve` 默认加载内置的 `headless` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
+- `serve` 默认加载内置的 `headless` 组合。`qishengw.exe` 启动 `desktop` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
 ## 命名
 
@@ -99,6 +99,7 @@ go tool '-modfile=tools/go.mod' task check
 - **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
 - **路径分配**：`/api/<插件>/…` 为插件接口；`/plugins/<插件>/…` 为插件前端包的静态文件（文件名带内容哈希，长期缓存）；`/healthz`（进程存活）和 `/readyz`（关键插件都已运行）免登录、不含细节；其余路径交给外壳的单页应用，插件页面按插件 ID 分区（如 `/system/plugins`），外壳使用 `/` 和 `/settings`。
 - `POST /login` 接收公共消息 `common.v1.LoginToken`，成功时设置登录 Cookie，响应的 `data` 为 `null`。受保护的 TCP 请求在登录会话缺失或失效时返回 `401 UNAUTHORIZED`。经本机套接字且未提供 `Authorization` 的请求，以用户本人和命令行客户端进入插件处理器。认证系统可在读取请求中刷新登录活动时间。
+- 本机套接字要求两端属于同一 Windows 用户且提权状态一致。客户端校验运行目录后先比对实例记录中的 `elevated`，连接建立后双方用对端进程令牌核验实际身份与权限。出现权限差异时，以已有实例的运行权限重新执行 `qisheng status`、`qisheng open` 或启动桌面版（ADR-0014）。
 - `GET /healthz` 用 HTTP 200 表示进程存活，响应体为空。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致。无数据的成功响应返回 `data: null`，前端调用 `request(path, null, init)`。失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
 - **类型来源**：请求体、有数据的成功响应和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
@@ -145,7 +146,8 @@ go tool '-modfile=tools/go.mod' task check
 - **日志**。只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志按本地日期以 JSON 行写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`。启动及换日后的首次写入会清理归档，保留当天及之前 13 个自然日。控制台版同时向标准错误输出文本。日志不记录密钥和会话正文。
 - 进程内 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。
 - HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。
-- **配置**：组合文件 `profiles/<组合>.yaml` 用 `plugins` 列表选择插件，每个条目可填 `id`、`critical`、`config`。可选的用户文件 `<数据目录>/config.yaml` 用 `plugins` 映射按插件 ID 填写覆盖值。对象深合并，数组和标量整体替换。用户文件只能覆盖配置，组合中没有的插件 ID 会被忽略并记录警告。
+- **配置**：组合文件 `profiles/<组合>.yaml` 用 `plugins` 列表选择插件，每个条目可填 `id`、`critical`、`stopOnRuntimeFailure`、`config`。可选的用户文件 `<数据目录>/config.yaml` 用 `plugins` 映射按插件 ID 填写覆盖值。对象深合并，数组和标量整体替换。用户文件只能覆盖配置，组合中没有的插件 ID 会被忽略并记录警告。
+- `critical: true` 控制插件启动失败时的整体关停。`stopOnRuntimeFailure: true` 在插件运行中失败，或因直接或间接的必需依赖运行中失败而需要卸载时，立即按依赖逆序关停内核，并向入口返回原始故障。两个字段独立，缺省都是 `false`。可选依赖故障仍按原退避规则处理，正常退出仍沿用原关停流程。
 - 插件用清单的 `config_schema` 声明 JSON Schema，可用 `jsonschema.For` 从 Go 结构体生成并用 `sdk.ConfigSchema` 转换。省略配置结构时插件只接受空对象。内核校验合并后的配置，插件只在 `Start` 中用 `host.Config` 读取。配置作为本次程序运行的快照，修改文件后重启程序生效。
 - 从仓库根目录复制 [config.example.yaml](../config.example.yaml) 到数据目录并命名为 `config.yaml`。首行 `# yaml-language-server: $schema=…` 填写相对于该 YAML 的 schema 路径，也可以用绝对文件 URI。组合文件也用首行引用生成的 `config.schema.json`。编辑器可以补全内置插件及其配置字段，并校验已填写的值。Go 结构体生成的对象配置允许在两层分别只填部分字段，完整的校验在程序启动时执行。数组整体替换，数组内的对象仍须完整。
 - 环境变量只用于开发时覆盖，包括 `QISHENG_PROFILE`、`QISHENG_DATA_DIR`、`QISHENG_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。

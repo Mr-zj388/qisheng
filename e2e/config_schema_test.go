@@ -40,7 +40,7 @@ func TestConsoleConfigSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{filepath.Join("..", "profiles", "headless.yaml"), filepath.Join("..", "config.example.yaml")} {
+	for _, path := range []string{filepath.Join("..", "profiles", "headless.yaml"), filepath.Join("..", "profiles", "desktop.yaml"), filepath.Join("..", "config.example.yaml")} {
 		content, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -66,6 +66,9 @@ func TestConsoleConfigSchema(t *testing.T) {
 		{"plugins: {server: {readHeaderTimeoutMs: 0}}", false},
 		{"plugins: {server: {readHeaderTimeoutMs: 2147483648}}", false},
 		{"plugins: {server: {critical: false}}", false},
+		{"plugins: [{id: desktop, stopOnRuntimeFailure: true}]", true},
+		{"plugins: [{id: desktop, stopOnRuntimeFailure: wrong}]", false},
+		{"plugins: {desktop: {stopOnRuntimeFailure: true}}", false},
 		{"plugins: [{id: server, config: {readHeaderTimeoutMs: wrong}}]", false},
 		{"plugins: [{id: unknown}]", false},
 	} {

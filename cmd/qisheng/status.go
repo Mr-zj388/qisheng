@@ -67,7 +67,7 @@ func requestInstanceStatus(ctx context.Context, dataDir string) (*serverv1.Insta
 	}
 	response, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("无法连接运行中的奇胜，请先运行 qisheng serve 或启动桌面版: %w", err)
+		return nil, localConnectionError(err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {

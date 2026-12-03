@@ -7,6 +7,7 @@ import (
 
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/plugins/auth"
+	"github.com/Mr-zj388/qisheng/plugins/desktop"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/plugins/shell"
@@ -19,10 +20,17 @@ import (
 
 // version 由构建命令通过链接参数设置。
 var version = "0.0.0-dev"
+var guiBuild = "0"
 var newServer = server.New
 var newAuth = auth.New
 
 func main() {
+	if guiBuild == "1" {
+		if code := runDesktop(newServeCommand(profiles.Load, builtinPlugins, true)); code != 0 {
+			os.Exit(code)
+		}
+		return
+	}
 	os.Exit(runConsole(newRootCommand(profiles.Load, builtinPlugins)))
 }
 
@@ -38,5 +46,6 @@ func builtinPlugins(dataDir string, instance *datadir.Instance) []sdk.Plugin {
 	return []sdk.Plugin{
 		newServer(version, dataDir, instance), storage.New(version, dataDir),
 		secrets.New(version), newAuth(version, time.Now), shell.New(version), system.New(version),
+		desktop.New(version, dataDir),
 	}
 }

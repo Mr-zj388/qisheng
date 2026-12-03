@@ -35,15 +35,16 @@ func loginCookieName(dataDir string) string {
 	return loginCookiePrefix + hex.EncodeToString(digest[:8])
 }
 
-func (h loginHandler) authenticate(w http.ResponseWriter, r *http.Request, public bool) (*http.Request, error) {
+func (h loginHandler) authenticate(w http.ResponseWriter, r *http.Request, public, localOnly bool) (*http.Request, error) {
 	ctx := r.Context()
 	fromSocket := ctx.Value(localSocketKey{}) == true
+	isLocalUser := fromSocket && len(r.Header.Values("Authorization")) == 0
 	issue := r.URL.EscapedPath() == loginTokenPath
-	if issue && !fromSocket {
+	if localOnly && !isLocalUser {
 		return r, loginRequired
 	}
 	var client commonv1.ClientKind
-	if fromSocket && len(r.Header.Values("Authorization")) == 0 {
+	if isLocalUser {
 		client = commonv1.ClientKind_CLIENT_KIND_CLI
 		if issue {
 			w.Header().Set(datadir.HTTPOriginHeader, h.origin)

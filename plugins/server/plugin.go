@@ -64,6 +64,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Description:  "提供本机 HTTP 接口",
 		ConfigSchema: proto.CloneOf(configSchema),
 		Permissions:  &kernelv1.Permissions{SetRequester: true},
+		Provides:     []*kernelv1.ServiceProvision{{ServiceName: serverv1.HTTPService_ServiceDesc.ServiceName}},
 		Dependencies: []*kernelv1.ServiceDependency{
 			{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
 			{ServiceName: authv1.LoginSessionService_ServiceDesc.ServiceName},
@@ -128,6 +129,7 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 		host: host, sessions: authv1.NewLoginSessionServiceClient(sessionConn),
 		cookieName: loginCookieName(p.dataDir), origin: "http://" + listener.Addr().String(),
 	}
+	serverv1.RegisterHTTPServiceServer(host, httpService{origin: login.origin})
 	mux.HandleFunc("POST /login", login.exchangeLoginToken)
 	mux.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "POST")

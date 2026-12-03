@@ -509,9 +509,11 @@ type HTTPManifest struct {
 	// 是否启用 /api/<插件>/ 路由。
 	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// 插件路由下可免登录的完整 URL 路径，按转义后的路径精确匹配。
-	PublicPaths   []string `protobuf:"bytes,2,rep,name=public_paths,json=publicPaths,proto3" json:"public_paths,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PublicPaths []string `protobuf:"bytes,2,rep,name=public_paths,json=publicPaths,proto3" json:"public_paths,omitempty"`
+	// 只接受已认证的本机套接字请求，按转义后的完整 URL 路径精确匹配。
+	LocalSocketPaths []string `protobuf:"bytes,3,rep,name=local_socket_paths,json=localSocketPaths,proto3" json:"local_socket_paths,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *HTTPManifest) Reset() {
@@ -554,6 +556,13 @@ func (x *HTTPManifest) GetEnabled() bool {
 func (x *HTTPManifest) GetPublicPaths() []string {
 	if x != nil {
 		return x.PublicPaths
+	}
+	return nil
+}
+
+func (x *HTTPManifest) GetLocalSocketPaths() []string {
+	if x != nil {
+		return x.LocalSocketPaths
 	}
 	return nil
 }
@@ -723,10 +732,11 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"exportName\"U\n" +
 	"\vPermissions\x12#\n" +
 	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\x12!\n" +
-	"\fsecret_names\x18\x02 \x03(\tR\vsecretNames\"K\n" +
+	"\fsecret_names\x18\x02 \x03(\tR\vsecretNames\"y\n" +
 	"\fHTTPManifest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
-	"\fpublic_paths\x18\x02 \x03(\tR\vpublicPaths\"\xc3\x01\n" +
+	"\fpublic_paths\x18\x02 \x03(\tR\vpublicPaths\x12,\n" +
+	"\x12local_socket_paths\x18\x03 \x03(\tR\x10localSocketPaths\"\xc3\x01\n" +
 	"\x10ServiceProvision\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x14\n" +
 	"\x05order\x18\x02 \x01(\x05R\x05order\x12C\n" +

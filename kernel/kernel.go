@@ -43,29 +43,31 @@ type lifecycle struct {
 }
 
 type pluginInstance struct {
-	plugin       sdk.Plugin
-	manifest     *kernelv1.Manifest
-	declarations pluginDeclarations
-	timeout      time.Duration
-	critical     bool
-	config       json.RawMessage
-	dependencies []*kernelv1.PluginDependency
-	state        kernelv1.PluginState
-	history      []*kernelv1.PluginStateChange
-	attempt      *pluginAttempt
-	startReason  string
-	failures     []time.Time
-	backoff      time.Duration
+	plugin               sdk.Plugin
+	manifest             *kernelv1.Manifest
+	declarations         pluginDeclarations
+	timeout              time.Duration
+	critical             bool
+	stopOnRuntimeFailure bool
+	config               json.RawMessage
+	dependencies         []*kernelv1.PluginDependency
+	state                kernelv1.PluginState
+	history              []*kernelv1.PluginStateChange
+	attempt              *pluginAttempt
+	startReason          string
+	failures             []time.Time
+	backoff              time.Duration
 }
 
 // Options 指定组合选中的关键插件，以及按插件 ID 索引的两层配置。
 type Options struct {
-	CriticalPluginIDs []string
-	ProfileConfig     map[string]yaml.Node
-	UserConfig        map[string]yaml.Node
+	CriticalPluginIDs             []string
+	StopOnRuntimeFailurePluginIDs []string
+	ProfileConfig                 map[string]yaml.Node
+	UserConfig                    map[string]yaml.Node
 }
 
-// Run 运行选定的插件，直到收到关停请求、上下文取消或关键插件启动失败。
+// Run 运行选定的插件，直到收到关停请求、上下文取消或故障策略要求关停。
 func Run(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, options Options) error {
 	k, err := launch(ctx, logger, plugins, options)
 	if err != nil {
@@ -111,13 +113,13 @@ func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, opti
 	}
 	go func() {
 		defer close(k.closed)
-		startErr := k.run(ctx)
-		k.cancel(startErr)
+		runErr := k.run(ctx)
+		k.cancel(runErr)
 		cause := context.Cause(ctx)
 		reason := "内核正在关停"
 		switch {
-		case startErr != nil:
-			reason = startErr.Error()
+		case runErr != nil:
+			reason = runErr.Error()
 		case cause == errStopKernel:
 			reason = cause.Error()
 		}
@@ -126,7 +128,7 @@ func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, opti
 			logger.Error("关停内核时清理失败", "error", stopErr)
 			stopErr = nil
 		}
-		k.err = errors.Join(startErr, stopErr)
+		k.err = errors.Join(runErr, stopErr)
 	}()
 	return k, nil
 }
@@ -190,10 +192,10 @@ func (k *lifecycle) handleEvent(ctx context.Context, event attemptEvent) error {
 			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_FAILED, err.Error())
 			return &CriticalPluginStartError{PluginID: p.manifest.GetId(), Err: err}
 		}
-		k.fail(ctx, p, err)
+		return k.fail(ctx, p, err)
 	case attemptFailed:
 		if p.state == kernelv1.PluginState_PLUGIN_STATE_RUNNING {
-			k.fail(ctx, p, event.err)
+			return k.fail(ctx, p, event.err)
 		}
 	case attemptStopped:
 		p.attempt = nil

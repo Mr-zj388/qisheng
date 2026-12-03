@@ -20,6 +20,10 @@
                     "type": "string",
                     "description": "HTTP 服务",
                     "const": "server"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
                   }
                 },
                 "required": [
@@ -40,6 +44,10 @@
                     "type": "string",
                     "description": "存储",
                     "const": "storage"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
                   }
                 },
                 "required": [
@@ -60,6 +68,10 @@
                     "type": "string",
                     "description": "密钥",
                     "const": "secrets"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
                   }
                 },
                 "required": [
@@ -80,6 +92,10 @@
                     "type": "string",
                     "description": "登录",
                     "const": "auth"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
                   }
                 },
                 "required": [
@@ -100,6 +116,10 @@
                     "type": "string",
                     "description": "前端外壳",
                     "const": "shell"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
                   }
                 },
                 "required": [
@@ -120,6 +140,34 @@
                     "type": "string",
                     "description": "系统",
                     "const": "system"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/desktop"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "桌面窗口",
+                    "const": "desktop"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
                   }
                 },
                 "required": [
@@ -136,6 +184,9 @@
           "properties": {
             "auth": {
               "$ref": "#/$defs/auth"
+            },
+            "desktop": {
+              "$ref": "#/$defs/desktop"
             },
             "secrets": {
               "$ref": "#/$defs/secrets"
@@ -162,6 +213,10 @@
   "$comment": "由 task gen 生成。",
   "$defs": {
     "auth": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "desktop": {
       "type": "object",
       "additionalProperties": false
     },
