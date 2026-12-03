@@ -17,7 +17,10 @@
 | `task lint` | golangci-lint、archlint（依赖规则）、ESLint（含 boundaries 规则）、buf lint |
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
 | `task test` | `go test ./...`、Vitest |
-| `task check` | 依次执行以上检查和构建，提交前运行，需全部通过；M2 起加入 `buf breaking`（以 `main` 为基准） |
+| `task build` | 构建各插件的前端包和两个可执行文件 `gogogo.exe`、`gogogow.exe` |
+| `task e2e` | Playwright 端到端测试：用 Chromium 测试 `headless` 组合 |
+| `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
+| `task check` | 依次执行格式检查（不改写文件）、lint、类型检查、测试、构建和端到端测试，提交前运行，需全部通过；M2 起加入 `buf breaking`（以 `main` 为基准） |
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
 | `scripts/models/smoke-test.ps1` | 本地模型冒烟测试，同时实测显存和速度（已可用） |
 
@@ -31,7 +34,7 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 
 | 对象 | 写法 | 说明 |
 |---|---|---|
-| 插件目录与包名 | 复数小写单词，如 `notes`、`todos`、`conversations`；不可数名词保持原形，如 `knowledge`、`usage` | Go 包名不能含短横线，因此不用 skill 的“短横线目录” |
+| 插件目录与包名 | 与插件 ID 相同：小写字母开头，只含小写字母和数字，2–32 位。业务插件用复数名词，如 `notes`、`todos`、`conversations`，不可数名词保持原形，如 `knowledge`、`usage`；框架层插件和提供方插件用角色名或产品名，如 `server`、`shell`、`auth`、`openai`、`llamacpp` | Go 包名不能含短横线，因此不用 skill 的“短横线目录”；保留的 ID 见 ADR-0020 |
 | 分层文件 | `handler.go`（入口层）、`service.go`（管理层）、`rules.go`（执行层）、`repository.go`（读写数据库）、`api.go`（调用外部 HTTP 接口）、`types.go`、`errors.go` | 按 skill 的 Go 写法 |
 | 按功能点拆分 | `<功能点>_<层>.go`，如 `ingest_service.go` | Go 文件名习惯用下划线 |
 | 测试文件 | `<文件名>_test.go` | Go 工具链的要求 |
@@ -42,8 +45,8 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 
 ### 契约（Protobuf）
 
-- 包名为 `<插件>.v1`；服务为 `<Entity>Service`；方法与 Go 函数同名，如 `GetNote`、`ListNotes`；请求与响应为 `<方法>Request`、`<方法>Response`。
-- 字段名用小写下划线（Protobuf 风格），JSON 映射后为小驼峰。
+- 包名为 `<插件>.v1`；服务为 `<Entity>Service`；方法与 Go 函数同名，如 `GetNote`、`ListNotes`；请求与响应为 `<方法>Request`、`<方法>Response`。敏感能力拆成单独的服务，因为插件能做什么由它依赖哪些服务决定（ADR-0020）。
+- 字段名用小写下划线（Protobuf 风格），JSON 映射后为小驼峰；数值字段带单位后缀，如 `timeout_ms`、`size_bytes`。
 - 事件主题为 `<插件>.<实体>.<动作过去式>`，如 `knowledge.document.ingested`；对应的消息为 `DocumentIngested`。
 - 工具名用小写下划线并以插件名开头，如 `knowledge_search`、`notes_create`。
 
@@ -74,6 +77,7 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 ## 接口约定（本项目取值）
 
 - **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
+- **路径分配**：`/api/<插件>/…` 为插件接口；`/plugins/<插件>/…` 为插件前端包的静态文件（文件名带内容哈希，长期缓存）；`/healthz`（进程存活）和 `/readyz`（关键插件都已运行）免登录、不含细节；其余路径交给外壳的单页应用，插件页面按插件 ID 分区（如 `/system/plugins`），外壳使用 `/` 和 `/settings`。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致；失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
 - **类型来源**：请求体、响应中的 `data` 和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
 - **字段校验失败**：422。
@@ -83,7 +87,7 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 - **数据格式**：时间为 RFC 3339 UTC，毫秒精度；ID 为 UUIDv7 字符串；语言为 BCP 47 标签，如 `zh-CN`。
 - **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
 - **插件之间（gRPC）**：使用 gRPC 标准状态码；业务错误码放在错误详情 `google.rpc.ErrorInfo` 的 `reason` 字段，由 `server` 插件转换为统一响应体。
-- **安全**：GET 请求不得改动数据；跨站请求和 Host 不符的请求由 `server` 插件统一拒绝，插件不必自己处理；CSP 由 `server` 插件统一下发，只放行本机来源，插件前端包不得引用外部地址（字体、脚本、图片都随包提供）。
+- **安全**：GET 请求不得改动数据；跨站请求和 Host 不符的请求由 `server` 插件统一拒绝，插件不必自己处理；CSP 由 `server` 插件统一下发，只放行本机来源，插件前端包不得引用外部地址（字体、脚本、图片都随包提供）。外壳内联的 import map 和 Ant Design 注入的样式用每次响应随机生成的 nonce 放行。每个请求生成 UUIDv7 请求 ID，写入响应头 `X-Request-Id` 并带进日志。
 
 ## 体验原则
 
@@ -98,20 +102,20 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 
 ## 设计变量与动效
 
-- 颜色、间距、字号、圆角用 Ant Design 的主题变量统一定义，放在 `web/packages/ui-sdk/src/theme/`；各插件只引用主题变量。
-- 动效变量以 modular-development skill 的 `motion-tokens.css` 为起点，放在 `web/packages/ui-sdk/src/styles/motion.css`，具体用途、时长和缓动在 M0 确定。
+- 颜色、间距、字号、圆角用 Ant Design 的主题变量统一定义，放在 `web/packages/ui-sdk/src/theme/`；各插件只引用主题变量。提供浅色和深色两套主题，默认跟随系统，设置页可以切换；主色用 Ant Design 默认的蓝色，中文字体用系统的“Microsoft YaHei UI”。
+- 动效变量放在 `web/packages/ui-sdk/src/styles/motion.css`，取值采用 modular-development skill 的 `motion-tokens.css`：时长分四档，100 ms 用于按下、悬停等即时反馈，160 ms 用于小元素切换，240 ms 用于面板和弹层的进出，360 ms 用于页面切换；缓动分进入、退出、连续变化三条；系统开启“减少动态效果”时，较长的时长降为 160 ms。Ant Design 自带的动效通过主题变量对齐到这组取值。
 - 组件库为 Ant Design + Ant Design X，通过 `ConfigProvider` 的主题变量接入设计变量。
 
 ## Git
 
 - **分支**：`main` 加短期分支：`feat/<插件>-<简述>`、`fix/<插件>-<简述>`、`hotfix/<简述>`；文档和杂项用 `docs/<简述>`、`chore/<简述>`。`<简述>` 用小写英文和短横线，一个分支只做一件事。
 - **提交信息**：Conventional Commits，格式为 `<类型>(<范围>): <说明>`。范围写插件名，说明用中文、以动词开头，正文说明为什么改。
-- **合并**：`main` 只通过合并请求更新（仓库的首个初始化提交除外）；用压缩合并，合并后删除分支。M0 起，合并前 CI（GitHub Actions，Windows runner）上的 `task check` 必须通过。
+- **合并**：`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。M0 起，合并前 CI（GitHub Actions，`windows-2025`）的 `check` 必须通过：先运行 `task gen` 并确认生成代码已提交，再运行 `task check`，不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
 - **合并请求**：标题沿用提交信息的格式；描述写明改了什么、为什么改、如何验证、影响范围和未验证项；发起前 `task check` 全部通过。
 
 ## 错误、日志与配置
 
 - **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
 - **跨插件写操作**：会改变其他插件状态的操作，把待投递的事件和业务数据写在同一个事务里（SDK 的事务性发件箱），由投递器送达；处理其他插件发来的领域事件时，按事件 ID 去重（SDK 的 `inbox` 表）；同一实体的事件带递增的版本号，比已处理版本旧的直接丢弃。
-- **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行写入 `<数据目录>/logs/`，开发时同时在控制台输出文本；日志不记录密钥和会话正文。
+- **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行按天写入 `<数据目录>/logs/gogogo-YYYY-MM-DD.log`，保留 14 天；控制台版同时向标准错误输出文本；日志不记录密钥和会话正文。
 - **配置**：组合配置为 `profiles/<组合>.yaml`，显式列出要加载的插件和各插件的配置；数据目录中的 `config.yaml` 只能覆盖插件配置（对象深合并，数组和标量整体替换），不能增减插件。插件在清单中声明配置结构（JSON Schema，用 google/jsonschema-go 由 Go 结构体生成），启动时校验，校验失败的插件不启动；配置只在插件启动时读取，修改后重启插件生效。`task gen` 生成汇总各插件配置结构的 `config.schema.json`，YAML 文件开头引用它，编辑器可以补全和校验（对齐 Codex 的 `config.schema.json`）。环境变量只用于开发时覆盖，包括 `GOGOGO_PROFILE`、`GOGOGO_DATA_DIR`、`GOGOGO_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。
