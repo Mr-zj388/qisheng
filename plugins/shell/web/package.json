@@ -6,6 +6,8 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@ant-design/icons": "6.3.4",
+    "@bufbuild/protobuf": "2.17.0",
     "@qisheng/proto": "workspace:*",
     "@qisheng/ui-sdk": "workspace:*",
     "@tanstack/react-query": "5.108.4",

@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package server.v1;
+
+import "kernel/v1/plugin.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/server/v1;serverv1";
+
+// InstanceStatus 是本机套接字 GET /api/server/status 的响应数据。
+message InstanceStatus {
+  string profile = 1;
+  string version = 2;
+  int32 http_port = 3;
+  repeated InstancePluginStatus plugins = 4;
+}
+
+message InstancePluginStatus {
+  string id = 1;
+  kernel.v1.PluginState state = 2;
+}

@@ -11,3 +11,4 @@ plugins:
   - id: secrets
   - id: shell
     critical: true
+  - id: system

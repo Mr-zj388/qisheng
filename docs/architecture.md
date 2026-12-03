@@ -47,7 +47,7 @@ flowchart LR
 - 同一份代码构建两个可执行文件：控制台版 `qisheng.exe`（命令行子命令、`headless` 组合、`mcp`）和桌面版 `qishengw.exe`（`desktop` 组合，GUI 子系统）（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
 - 主进程之外的进程都由插件托管：llama-server 由 `llamacpp` 插件按需启动、空闲退出；进程外插件由内核经 go-plugin 启动；MinerU 由 `mineru` 插件按需启动。
 - 每个数据目录只运行一个内核，启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例。`qisheng open` 在没有实例时提示如何启动并退出。后续的 `qisheng mcp` 可在后台启动默认组合（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
-- `internal/datadir` 为程序入口提供统一的数据目录解析、实例锁和实例记录读取。入口在启动内核前持锁，`server` 持续运行 TCP 与通过对端校验的 AF_UNIX 监听，两者共用 HTTP 路由和中间件。命令行客户端通过 `internal/datadir.DialContext` 建立本机连接。入口用 `internal/applog` 组装文件与控制台日志，再将同一个日志器传给内核。
+- `internal/datadir` 为程序入口提供统一的数据目录解析、实例锁和实例记录读取。入口在启动内核前持锁，`server` 持续运行 TCP 与通过对端校验的 AF_UNIX 监听，两者共用 HTTP 路由和中间件。命令行客户端通过 `internal/datadir.DialContext` 建立本机连接，`qisheng status` 通过套接字查询运行中的组合、版本、端口和插件状态。入口用 `internal/applog` 组装文件与控制台日志，再将同一个日志器传给内核。
 
 ## 目录与分层
 
@@ -71,7 +71,7 @@ qisheng/
 │   ├── types.go、errors.go  # 类型、常量与错误
 │   ├── internal/            # 插件内部的独立机制（如知识库的解析器、向量索引），其他插件无法导入
 │   ├── migrations/          # 本插件数据库的迁移脚本
-│   └── web/                 # 前端包（可选）：Vite 库模式构建到 web/dist，经 //go:embed 嵌入插件包
+│   └── web/                 # 前端包（可选）：Vite 库模式构建到 site/dist，经 //go:embed 嵌入插件包
 ├── web/packages/ui-sdk/     # 前端插件开发包与公共界面组件（@qisheng/ui-sdk）
 ├── scripts/                 # 开发与部署脚本
 ├── tools/                   # 开发工具：独立的 go.mod 固定 Go 工具版本；archlint 依赖规则检查器
@@ -141,7 +141,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`；扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发 | `notifications.v1.NotificationService`；扩展点 `notifications.v1.Channel` |
 | 前端外壳（shell） | 前端外壳应用；经内核读取各插件清单中声明的前端包和界面贡献，生成 import map 和导航；命令面板、设置页。主题偏好保存在当前数据目录的 shell 数据库中，浏览器和桌面窗口通过同源接口读写 | 前端包和界面贡献在清单中声明（ADR-0017）；`GET /api/shell/theme-preference` 读取主题偏好，`PUT` 更换偏好 |
-| 系统（system） | “插件”页：列出插件、状态、依赖和清单；M2 起负责启用、停用、依赖关系图和启动过程追踪 | 依赖内核的 `kernel.v1.PluginService` |
+| 系统（system） | `headless` 非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
 | 桌面（desktop） | Wails 窗口与托盘（在本插件的 goroutine 中运行），关窗缩到托盘，再次启动时激活已有窗口；托盘的“退出”经 `kernel.v1.KernelService` 整体关闭；WebView2 的用户数据放在 `<数据目录>/webview2/`；开机自启和桌面通知渠道（M5）。只在 `desktop` 组合中加载 | 实现 `notifications.v1.Channel` |
 
 ### 会话（conversations）

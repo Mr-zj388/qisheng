@@ -90,6 +90,7 @@ type Manifest struct {
 	ConfigSchema  *structpb.Struct `protobuf:"bytes,10,opt,name=config_schema,json=configSchema,proto3" json:"config_schema,omitempty"`
 	Publishes     []string         `protobuf:"bytes,11,rep,name=publishes,proto3" json:"publishes,omitempty"`
 	Subscribes    []string         `protobuf:"bytes,12,rep,name=subscribes,proto3" json:"subscribes,omitempty"`
+	Web           *WebManifest     `protobuf:"bytes,13,opt,name=web,proto3" json:"web,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -208,6 +209,248 @@ func (x *Manifest) GetSubscribes() []string {
 	return nil
 }
 
+func (x *Manifest) GetWeb() *WebManifest {
+	if x != nil {
+		return x.Web
+	}
+	return nil
+}
+
+type WebManifest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 构建后的入口 URL，位于 /plugins/<插件>/。前端未构建时可省略。
+	Entry         string                `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
+	Navigation    []*WebNavigationItem  `protobuf:"bytes,2,rep,name=navigation,proto3" json:"navigation,omitempty"`
+	Pages         []*WebPage            `protobuf:"bytes,3,rep,name=pages,proto3" json:"pages,omitempty"`
+	Settings      []*WebSettingsSection `protobuf:"bytes,4,rep,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WebManifest) Reset() {
+	*x = WebManifest{}
+	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebManifest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebManifest) ProtoMessage() {}
+
+func (x *WebManifest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WebManifest.ProtoReflect.Descriptor instead.
+func (*WebManifest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *WebManifest) GetEntry() string {
+	if x != nil {
+		return x.Entry
+	}
+	return ""
+}
+
+func (x *WebManifest) GetNavigation() []*WebNavigationItem {
+	if x != nil {
+		return x.Navigation
+	}
+	return nil
+}
+
+func (x *WebManifest) GetPages() []*WebPage {
+	if x != nil {
+		return x.Pages
+	}
+	return nil
+}
+
+func (x *WebManifest) GetSettings() []*WebSettingsSection {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+type WebNavigationItem struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Label string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	// 指向本清单中声明的页面。
+	Route         string `protobuf:"bytes,2,opt,name=route,proto3" json:"route,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WebNavigationItem) Reset() {
+	*x = WebNavigationItem{}
+	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebNavigationItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebNavigationItem) ProtoMessage() {}
+
+func (x *WebNavigationItem) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WebNavigationItem.ProtoReflect.Descriptor instead.
+func (*WebNavigationItem) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *WebNavigationItem) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *WebNavigationItem) GetRoute() string {
+	if x != nil {
+		return x.Route
+	}
+	return ""
+}
+
+type WebPage struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 完整页面路径，首段为插件 ID。
+	Route         string `protobuf:"bytes,1,opt,name=route,proto3" json:"route,omitempty"`
+	ExportName    string `protobuf:"bytes,2,opt,name=export_name,json=exportName,proto3" json:"export_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WebPage) Reset() {
+	*x = WebPage{}
+	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebPage) ProtoMessage() {}
+
+func (x *WebPage) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WebPage.ProtoReflect.Descriptor instead.
+func (*WebPage) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *WebPage) GetRoute() string {
+	if x != nil {
+		return x.Route
+	}
+	return ""
+}
+
+func (x *WebPage) GetExportName() string {
+	if x != nil {
+		return x.ExportName
+	}
+	return ""
+}
+
+type WebSettingsSection struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	ExportName    string                 `protobuf:"bytes,3,opt,name=export_name,json=exportName,proto3" json:"export_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WebSettingsSection) Reset() {
+	*x = WebSettingsSection{}
+	mi := &file_kernel_v1_manifest_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WebSettingsSection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WebSettingsSection) ProtoMessage() {}
+
+func (x *WebSettingsSection) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_manifest_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WebSettingsSection.ProtoReflect.Descriptor instead.
+func (*WebSettingsSection) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *WebSettingsSection) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *WebSettingsSection) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *WebSettingsSection) GetExportName() string {
+	if x != nil {
+		return x.ExportName
+	}
+	return ""
+}
+
 type Permissions struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	SetRequester bool                   `protobuf:"varint,1,opt,name=set_requester,json=setRequester,proto3" json:"set_requester,omitempty"`
@@ -219,7 +462,7 @@ type Permissions struct {
 
 func (x *Permissions) Reset() {
 	*x = Permissions{}
-	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -231,7 +474,7 @@ func (x *Permissions) String() string {
 func (*Permissions) ProtoMessage() {}
 
 func (x *Permissions) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -244,7 +487,7 @@ func (x *Permissions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Permissions.ProtoReflect.Descriptor instead.
 func (*Permissions) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{1}
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Permissions) GetSetRequester() bool {
@@ -273,7 +516,7 @@ type HTTPManifest struct {
 
 func (x *HTTPManifest) Reset() {
 	*x = HTTPManifest{}
-	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -285,7 +528,7 @@ func (x *HTTPManifest) String() string {
 func (*HTTPManifest) ProtoMessage() {}
 
 func (x *HTTPManifest) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -298,7 +541,7 @@ func (x *HTTPManifest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HTTPManifest.ProtoReflect.Descriptor instead.
 func (*HTTPManifest) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{2}
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *HTTPManifest) GetEnabled() bool {
@@ -329,7 +572,7 @@ type ServiceProvision struct {
 
 func (x *ServiceProvision) Reset() {
 	*x = ServiceProvision{}
-	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -341,7 +584,7 @@ func (x *ServiceProvision) String() string {
 func (*ServiceProvision) ProtoMessage() {}
 
 func (x *ServiceProvision) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -354,7 +597,7 @@ func (x *ServiceProvision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceProvision.ProtoReflect.Descriptor instead.
 func (*ServiceProvision) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{3}
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ServiceProvision) GetServiceName() string {
@@ -395,7 +638,7 @@ type ServiceDependency struct {
 
 func (x *ServiceDependency) Reset() {
 	*x = ServiceDependency{}
-	mi := &file_kernel_v1_manifest_proto_msgTypes[4]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -407,7 +650,7 @@ func (x *ServiceDependency) String() string {
 func (*ServiceDependency) ProtoMessage() {}
 
 func (x *ServiceDependency) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_manifest_proto_msgTypes[4]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -420,7 +663,7 @@ func (x *ServiceDependency) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceDependency.ProtoReflect.Descriptor instead.
 func (*ServiceDependency) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{4}
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ServiceDependency) GetServiceName() string {
@@ -441,7 +684,7 @@ var File_kernel_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\x1a\x1cgoogle/protobuf/struct.proto\"\x85\x04\n" +
+	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\x1a\x1cgoogle/protobuf/struct.proto\"\xaf\x04\n" +
 	"\bManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
@@ -457,7 +700,27 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\tpublishes\x18\v \x03(\tR\tpublishes\x12\x1e\n" +
 	"\n" +
 	"subscribes\x18\f \x03(\tR\n" +
-	"subscribes\"U\n" +
+	"subscribes\x12(\n" +
+	"\x03web\x18\r \x01(\v2\x16.kernel.v1.WebManifestR\x03web\"\xc6\x01\n" +
+	"\vWebManifest\x12\x14\n" +
+	"\x05entry\x18\x01 \x01(\tR\x05entry\x12<\n" +
+	"\n" +
+	"navigation\x18\x02 \x03(\v2\x1c.kernel.v1.WebNavigationItemR\n" +
+	"navigation\x12(\n" +
+	"\x05pages\x18\x03 \x03(\v2\x12.kernel.v1.WebPageR\x05pages\x129\n" +
+	"\bsettings\x18\x04 \x03(\v2\x1d.kernel.v1.WebSettingsSectionR\bsettings\"?\n" +
+	"\x11WebNavigationItem\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x14\n" +
+	"\x05route\x18\x02 \x01(\tR\x05route\"@\n" +
+	"\aWebPage\x12\x14\n" +
+	"\x05route\x18\x01 \x01(\tR\x05route\x12\x1f\n" +
+	"\vexport_name\x18\x02 \x01(\tR\n" +
+	"exportName\"[\n" +
+	"\x12WebSettingsSection\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1f\n" +
+	"\vexport_name\x18\x03 \x01(\tR\n" +
+	"exportName\"U\n" +
 	"\vPermissions\x12#\n" +
 	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\x12!\n" +
 	"\fsecret_names\x18\x02 \x03(\tR\vsecretNames\"K\n" +
@@ -492,28 +755,36 @@ func file_kernel_v1_manifest_proto_rawDescGZIP() []byte {
 }
 
 var file_kernel_v1_manifest_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_kernel_v1_manifest_proto_goTypes = []any{
-	(HookFailurePolicy)(0),    // 0: kernel.v1.HookFailurePolicy
-	(*Manifest)(nil),          // 1: kernel.v1.Manifest
-	(*Permissions)(nil),       // 2: kernel.v1.Permissions
-	(*HTTPManifest)(nil),      // 3: kernel.v1.HTTPManifest
-	(*ServiceProvision)(nil),  // 4: kernel.v1.ServiceProvision
-	(*ServiceDependency)(nil), // 5: kernel.v1.ServiceDependency
-	(*structpb.Struct)(nil),   // 6: google.protobuf.Struct
+	(HookFailurePolicy)(0),     // 0: kernel.v1.HookFailurePolicy
+	(*Manifest)(nil),           // 1: kernel.v1.Manifest
+	(*WebManifest)(nil),        // 2: kernel.v1.WebManifest
+	(*WebNavigationItem)(nil),  // 3: kernel.v1.WebNavigationItem
+	(*WebPage)(nil),            // 4: kernel.v1.WebPage
+	(*WebSettingsSection)(nil), // 5: kernel.v1.WebSettingsSection
+	(*Permissions)(nil),        // 6: kernel.v1.Permissions
+	(*HTTPManifest)(nil),       // 7: kernel.v1.HTTPManifest
+	(*ServiceProvision)(nil),   // 8: kernel.v1.ServiceProvision
+	(*ServiceDependency)(nil),  // 9: kernel.v1.ServiceDependency
+	(*structpb.Struct)(nil),    // 10: google.protobuf.Struct
 }
 var file_kernel_v1_manifest_proto_depIdxs = []int32{
-	4, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
-	5, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
-	2, // 2: kernel.v1.Manifest.permissions:type_name -> kernel.v1.Permissions
-	3, // 3: kernel.v1.Manifest.http:type_name -> kernel.v1.HTTPManifest
-	6, // 4: kernel.v1.Manifest.config_schema:type_name -> google.protobuf.Struct
-	0, // 5: kernel.v1.ServiceProvision.failure_policy:type_name -> kernel.v1.HookFailurePolicy
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	8,  // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
+	9,  // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
+	6,  // 2: kernel.v1.Manifest.permissions:type_name -> kernel.v1.Permissions
+	7,  // 3: kernel.v1.Manifest.http:type_name -> kernel.v1.HTTPManifest
+	10, // 4: kernel.v1.Manifest.config_schema:type_name -> google.protobuf.Struct
+	2,  // 5: kernel.v1.Manifest.web:type_name -> kernel.v1.WebManifest
+	3,  // 6: kernel.v1.WebManifest.navigation:type_name -> kernel.v1.WebNavigationItem
+	4,  // 7: kernel.v1.WebManifest.pages:type_name -> kernel.v1.WebPage
+	5,  // 8: kernel.v1.WebManifest.settings:type_name -> kernel.v1.WebSettingsSection
+	0,  // 9: kernel.v1.ServiceProvision.failure_policy:type_name -> kernel.v1.HookFailurePolicy
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_manifest_proto_init() }
@@ -521,14 +792,14 @@ func file_kernel_v1_manifest_proto_init() {
 	if File_kernel_v1_manifest_proto != nil {
 		return
 	}
-	file_kernel_v1_manifest_proto_msgTypes[3].OneofWrappers = []any{}
+	file_kernel_v1_manifest_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_manifest_proto_rawDesc), len(file_kernel_v1_manifest_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   5,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

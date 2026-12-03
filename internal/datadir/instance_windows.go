@@ -54,6 +54,9 @@ type Instance struct {
 	info     InstanceInfo
 }
 
+// Profile 返回启动时选定的组合名称。
+func (i *Instance) Profile() string { return i.info.Profile }
+
 // Acquire 保护运行目录并为当前进程取得实例锁。
 func Acquire(ctx context.Context, dataDir, profile, version string) (_ *Instance, err error) {
 	if _, err := socketPath(dataDir); err != nil {

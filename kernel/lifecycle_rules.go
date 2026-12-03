@@ -74,6 +74,9 @@ func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginI
 	if err := validatePluginID(manifest.GetId()); err != nil {
 		return nil, err
 	}
+	if err := validateWebManifest(manifest.GetId(), manifest.GetWeb()); err != nil {
+		return nil, err
+	}
 	timeout := time.Duration(manifest.GetStartupTimeoutMs()) * time.Millisecond
 	if timeout != 0 && (timeout < defaultStartupTimeout || timeout > maximumStartupTimeout) {
 		return nil, fmt.Errorf("启动超时必须在 %s 到 %s 之间，0 使用默认值", defaultStartupTimeout, maximumStartupTimeout)

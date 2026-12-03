@@ -52,13 +52,25 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		},
 		Dependencies: []*kernelv1.ServiceDependency{
 			{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
+			{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
 		},
 		Http: &kernelv1.HTTPManifest{Enabled: true, PublicPaths: publicPaths},
 	}
 }
 
 func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	conn, err := host.Dependency(kernelv1.PluginService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
 	index, err := fs.ReadFile(site, "site/dist/index.html")
+	var web *siteContributions
+	if err == nil {
+		web, err = loadSiteContributions(ctx, kernelv1.NewPluginServiceClient(conn))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		index, err = fs.ReadFile(site, "site/unbuilt.html")
 	}
@@ -78,7 +90,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	theme := themePreferenceHandler{db: db, logger: logger}
 	mux.Handle("/api/shell", theme)
 	mux.Handle("/api/shell/", theme)
-	mux.Handle("/", siteHandler{page: page, logger: logger})
+	mux.Handle("/", siteHandler{page: page, web: web, logger: logger})
 	httpx.RegisterRouteProvider(host, mux)
 	return nil
 }

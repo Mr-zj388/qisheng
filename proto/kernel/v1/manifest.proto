@@ -22,6 +22,33 @@ message Manifest {
   google.protobuf.Struct config_schema = 10;
   repeated string publishes = 11;
   repeated string subscribes = 12;
+  WebManifest web = 13;
+}
+
+message WebManifest {
+  // 构建后的入口 URL，位于 /plugins/<插件>/。前端未构建时可省略。
+  string entry = 1;
+  repeated WebNavigationItem navigation = 2;
+  repeated WebPage pages = 3;
+  repeated WebSettingsSection settings = 4;
+}
+
+message WebNavigationItem {
+  string label = 1;
+  // 指向本清单中声明的页面。
+  string route = 2;
+}
+
+message WebPage {
+  // 完整页面路径，首段为插件 ID。
+  string route = 1;
+  string export_name = 2;
+}
+
+message WebSettingsSection {
+  string id = 1;
+  string label = 2;
+  string export_name = 3;
 }
 
 message Permissions {

@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router";
 import { ApiError, AppThemeProvider } from "@qisheng/ui-sdk";
 import type { ThemePreference } from "@qisheng/ui-sdk";
 import { getThemePreference, updateThemePreference } from "./theme.api";
+import type { PluginNavigationItem } from "./plugin-routes";
 
 const THEME_QUERY_KEY = ["shell", "theme-preference"];
 
@@ -14,7 +15,13 @@ export interface ThemeSettings {
   setPreference: (preference: ThemePreference) => void;
 }
 
-export function ShellLayout({ loginFailed }: { loginFailed: boolean }) {
+export function ShellLayout({
+  loginFailed,
+  navigation,
+}: {
+  loginFailed: boolean;
+  navigation: PluginNavigationItem[];
+}) {
   const queryClient = useQueryClient();
   const load = useQuery({
     queryKey: THEME_QUERY_KEY,
@@ -54,6 +61,12 @@ export function ShellLayout({ loginFailed }: { loginFailed: boolean }) {
             <NavLink to="/" end>
               工作台
             </NavLink>
+            {load.isSuccess &&
+              navigation.map(({ route, label }) => (
+                <NavLink key={route} to={route} caseSensitive end>
+                  {label}
+                </NavLink>
+              ))}
             <NavLink to="/settings">设置</NavLink>
           </nav>
         </aside>

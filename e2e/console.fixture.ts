@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test as base } from "@playwright/test";
@@ -53,9 +53,26 @@ interface ConsoleInstance {
 
 export async function withConsole(
   use: (instance: ConsoleInstance) => Promise<void>,
+  config?: string,
 ) {
   const directory = await mkdtemp(join(tmpdir(), "qs-"));
   const dataDir = join(directory, "data");
+  try {
+    if (config !== undefined) {
+      await mkdir(dataDir);
+      await writeFile(join(dataDir, "config.yaml"), config, "utf8");
+    }
+    await runConsole(directory, dataDir, use);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function runConsole(
+  directory: string,
+  dataDir: string,
+  use: (instance: ConsoleInstance) => Promise<void>,
+) {
   const child = spawn(
     resolve("bin/qisheng-e2e.exe"),
     ["serve", "--profile", "headless", "--data-dir", dataDir],
@@ -94,7 +111,6 @@ export async function withConsole(
   } finally {
     child.kill();
     await closed;
-    await rm(directory, { recursive: true, force: true });
   }
 }
 
