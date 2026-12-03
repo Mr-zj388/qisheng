@@ -36,6 +36,8 @@ tasks:
   lint:
     desc: 检查 Go 与 Protobuf 代码
     cmds:
+      - go -C tools build -o ../bin/archlint.exe ./archlint
+      - go vet -tags=e2e -vettool=./bin/archlint.exe ./...
       - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e ./..."
       - "{{.GO_TOOL}} buf lint"
 
@@ -49,6 +51,7 @@ tasks:
     desc: 运行 Go 测试
     cmds:
       - go test ./...
+      - go -C tools test ./archlint
 
   build:
     desc: 构建控制台版

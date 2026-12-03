@@ -214,13 +214,13 @@ qisheng/
 
 ## 依赖规则
 
-- 内核、`sdk/` 和 `pkg/` 不导入任何插件；`pkg/` 只依赖标准库和第三方库。（`tools/archlint` 检查）
+- `kernel/`、`sdk/` 和 `pkg/` 不导入 `plugins/` 下的包。内核和 SDK 可以导入生成的契约。`pkg/` 只依赖标准库和第三方库。`cmd/qisheng` 可导入插件以登记内置实现。（`tools/archlint` 检查）
 - 插件之间只通过 `gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（archlint 检查；`internal/` 子包由 Go 编译器保证）
 - `proto/common/v1/` 只含消息类型，不引用任何插件的契约。（buf lint 检查）
-- 框架层插件不依赖业务插件的契约；业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
+- 框架层插件不依赖业务插件的契约。它们可以导入框架层插件的契约，以及公共和内核契约（`gen/go/common/v1`、`gen/go/kernel/v1`）。业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
 - 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
 - 前端插件包只导入 `@qisheng/ui-sdk`、自己插件和公共的生成类型（`gen/ts/<插件>/v1`、`gen/ts/common/v1`）以及自己的文件；跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
-- `tools/archlint` 是自写的 `go/analysis` 检查器，从目录结构推导规则（框架层插件的名单写在检查器里），由 `task lint` 运行，新增插件不用改配置。golangci-lint 的 depguard 只能按包路径前缀为每个插件单独配置规则，漏配就会漏检，所以不用它管这件事。
+- `tools/archlint` 是自写的 `go/analysis` 检查器，从目录结构推导规则（框架层插件的名单写在检查器里）。`task lint` 用工具模块构建检查器，从仓库根目录通过 `go vet -vettool` 检查 `./...`，启用与 golangci-lint 一致的 `e2e` 标签。新增插件不用改配置。`task test` 运行检查器的诊断测试。
 - 已知缺口：插件内的分层方向（入口层 → 管理层 → 执行层与数据访问层）都在同一个 Go 包里，编译器和 depguard 都检查不到，依靠代码评审。
 
 ## 数据归属
