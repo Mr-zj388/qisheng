@@ -46,6 +46,26 @@
                   "id"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/secrets"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "密钥",
+                    "const": "secrets"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
               }
             ]
           },
@@ -54,6 +74,9 @@
         {
           "type": "object",
           "properties": {
+            "secrets": {
+              "$ref": "#/$defs/secrets"
+            },
             "server": {
               "$ref": "#/$defs/server"
             },
@@ -69,6 +92,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "由 task gen 生成。",
   "$defs": {
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false
+    },
     "server": {
       "type": "object",
       "properties": {
