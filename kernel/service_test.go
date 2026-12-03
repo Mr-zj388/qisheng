@@ -106,7 +106,9 @@ func (p extension) Inspect(ctx context.Context, _ *testv1.InspectRequest) (*test
 
 func TestServiceDependencies(t *testing.T) {
 	var conn grpc.ClientConnInterface
-	caller := testPlugin{id: "caller", dependencies: []string{probeService}, start: func(ctx context.Context, host sdk.Host) error {
+	called := make(chan struct{})
+	caller := testPlugin{id: "caller", optionalDependencies: []string{probeService}, start: func(ctx context.Context, host sdk.Host) error {
+		defer close(called)
 		var err error
 		conn, err = host.Dependency(probeService)
 		if err != nil {
@@ -126,7 +128,12 @@ func TestServiceDependencies(t *testing.T) {
 		}
 		return nil
 	}}
-	provider := testPlugin{id: "provider", provides: []string{probeService, targetService}, start: func(_ context.Context, host sdk.Host) error {
+	provider := testPlugin{id: "provider", provides: []string{probeService, targetService}, start: func(ctx context.Context, host sdk.Host) error {
+		select {
+		case <-called:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 		testv1.RegisterProbeServiceServer(host, probe{})
 		testv1.RegisterTargetServiceServer(host, target{})
 		return nil
@@ -331,8 +338,12 @@ func TestServiceMessageSize(t *testing.T) {
 
 func TestExtensionProviders(t *testing.T) {
 	var host sdk.Host
-	caller := testPlugin{id: "caller", dependencies: []string{extensionService}, start: func(_ context.Context, h sdk.Host) error {
+	var callerCtx context.Context
+	queried := make(chan struct{})
+	caller := testPlugin{id: "caller", dependencies: []string{extensionService}, start: func(ctx context.Context, h sdk.Host) error {
+		defer close(queried)
 		host = h
+		callerCtx = ctx
 		list, err := h.Providers(extensionService)
 		if err != nil || len(list) != 0 {
 			t.Errorf("提供方未就绪时应返回空列表，实际为 %v，错误 %v", list, err)
@@ -344,8 +355,28 @@ func TestExtensionProviders(t *testing.T) {
 	}}
 	plugins := []sdk.Plugin{caller}
 	for _, id := range []string{"second", "first"} {
-		plugins = append(plugins, testPlugin{id: id, provides: []string{extensionService}, start: func(_ context.Context, h sdk.Host) error {
+		plugins = append(plugins, testPlugin{id: id, provides: []string{extensionService}, start: func(ctx context.Context, h sdk.Host) error {
+			select {
+			case <-queried:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 			testv1.RegisterProbeExtensionServiceServer(h, extension{id: id})
+			h.Defer(func() error {
+				if callerCtx.Err() != nil {
+					return errors.New("卸载扩展点提供方时使用方应仍可运行")
+				}
+				providers, err := host.Providers(extensionService)
+				if err != nil {
+					return err
+				}
+				for _, provider := range providers {
+					if provider.PluginID == id {
+						return fmt.Errorf("已撤下的提供方 %s 仍出现在扩展点列表", id)
+					}
+				}
+				return nil
+			})
 			return nil
 		}})
 	}

@@ -1,0 +1,123 @@
+package kernel
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	"github.com/Mr-zj388/qisheng/sdk"
+	"google.golang.org/protobuf/proto"
+)
+
+func (k *lifecycle) prepare(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin) (func() error, error) {
+	byID := make(map[string]*pluginInstance, len(plugins))
+	providers := map[string][]string{
+		kernelv1.KernelService_ServiceDesc.ServiceName: {kernelID},
+		kernelv1.PluginService_ServiceDesc.ServiceName: {kernelID},
+	}
+	for _, plugin := range plugins {
+		manifest := proto.CloneOf(plugin.Manifest())
+		id := manifest.GetId()
+		if _, exists := byID[id]; exists {
+			return nil, fmt.Errorf("插件 ID %q 重复", id)
+		}
+		p, err := newPluginInstance(ctx, logger, k.services, plugin, manifest)
+		if err != nil {
+			return nil, fmt.Errorf("插件 %q 的清单无效: %w", id, err)
+		}
+		byID[id] = p
+		k.plugins = append(k.plugins, p)
+		for _, provision := range manifest.GetProvides() {
+			name := provision.GetServiceName()
+			if other := providers[name]; len(other) > 0 && !isExtensionPoint(name) {
+				return nil, fmt.Errorf("普通服务 %q 由插件 %q 和 %q 重复提供", name, other[0], id)
+			}
+			providers[name] = append(providers[name], id)
+		}
+	}
+	for _, ids := range providers {
+		slices.Sort(ids)
+	}
+	for _, p := range k.plugins {
+		for _, dep := range p.manifest.GetDependencies() {
+			name := dep.GetServiceName()
+			extension := isExtensionPoint(name)
+			p.dependencies = append(p.dependencies, &kernelv1.PluginDependency{
+				ServiceName: name, Optional: dep.GetOptional() || extension,
+				ExtensionPoint: extension, ProviderPluginIds: providers[name],
+			})
+		}
+		k.transition(p, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, "等待必需依赖就绪")
+	}
+	order, err := dependencyStopOrder(k.plugins, byID)
+	if err != nil {
+		return nil, err
+	}
+	k.stopOrder = order
+	return k.registerKernelServices(ctx, logger)
+}
+
+func newPluginInstance(ctx context.Context, logger *slog.Logger, services *serviceRegistry, plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginInstance, error) {
+	if err := validatePluginID(manifest.GetId()); err != nil {
+		return nil, err
+	}
+	timeout := time.Duration(manifest.GetStartupTimeoutMs()) * time.Millisecond
+	if timeout != 0 && (timeout < defaultStartupTimeout || timeout > maximumStartupTimeout) {
+		return nil, fmt.Errorf("启动超时必须在 %s 到 %s 之间，0 使用默认值", defaultStartupTimeout, maximumStartupTimeout)
+	}
+	if timeout == 0 {
+		timeout = defaultStartupTimeout
+	}
+	instanceCtx, cancel := context.WithCancel(ctx)
+	host, err := newPluginHost(instanceCtx, logger, services, manifest)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	return &pluginInstance{plugin: plugin, manifest: manifest, host: host, cancel: cancel, timeout: timeout}, nil
+}
+
+// 普通服务的依赖决定卸载顺序。扩展点没有固定的提供方依赖。
+func dependencyStopOrder(plugins []*pluginInstance, byID map[string]*pluginInstance) ([]*pluginInstance, error) {
+	var order []*pluginInstance
+	var path []string
+	active := make(map[string]int, len(plugins))
+	visited := make(map[string]bool, len(plugins))
+	var visit func(*pluginInstance) error
+	visit = func(p *pluginInstance) error {
+		id := p.host.id
+		if start, ok := active[id]; ok {
+			return fmt.Errorf("服务依赖成环: %s%s", strings.Join(path[start:], ""), id)
+		}
+		if visited[id] {
+			return nil
+		}
+		active[id] = len(path)
+		for _, dep := range p.dependencies {
+			ids := dep.GetProviderPluginIds()
+			if dep.GetExtensionPoint() || len(ids) == 0 || ids[0] == kernelID {
+				continue
+			}
+			path = append(path, fmt.Sprintf("%s --[%s]--> ", id, dep.GetServiceName()))
+			if err := visit(byID[ids[0]]); err != nil {
+				return err
+			}
+			path = path[:len(path)-1]
+		}
+		delete(active, id)
+		visited[id] = true
+		order = append(order, p)
+		return nil
+	}
+	for _, p := range plugins {
+		if err := visit(p); err != nil {
+			return nil, err
+		}
+	}
+	slices.Reverse(order)
+	return order, nil
+}

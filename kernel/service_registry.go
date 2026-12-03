@@ -30,18 +30,21 @@ type serviceProvider struct {
 	channel *inprocgrpc.Channel
 }
 
-func newPluginHost(ctx context.Context, logger *slog.Logger, services *serviceRegistry, manifest *kernelv1.Manifest) (*pluginHost, error) {
-	id := manifest.GetId()
+func validatePluginID(id string) error {
 	if !pluginIDPattern.MatchString(id) {
-		return nil, fmt.Errorf("插件 ID 必须以小写字母开头，由 2–32 个小写字母或数字组成")
+		return fmt.Errorf("插件 ID 必须以小写字母开头，由 2–32 个小写字母或数字组成")
 	}
 	switch id {
-	case "api", "plugins", "settings", "healthz", "readyz", "assets", "login", "kernel":
-		return nil, fmt.Errorf("插件 ID %q 为保留名称", id)
+	case "api", "plugins", "settings", "healthz", "readyz", "assets", "login", kernelID:
+		return fmt.Errorf("插件 ID %q 为保留名称", id)
 	}
-	logger = logger.With("plugin_id", id)
+	return nil
+}
+
+func newPluginHost(ctx context.Context, logger *slog.Logger, services *serviceRegistry, manifest *kernelv1.Manifest) (*pluginHost, error) {
+	id := manifest.GetId()
 	h := &pluginHost{
-		id: id, ctx: ctx, logger: logger, services: services,
+		id: id, ctx: ctx, logger: logger.With("plugin_id", id), services: services,
 		provides:     make(map[string]bool, len(manifest.GetProvides())),
 		dependencies: make(map[string]struct{}, len(manifest.GetDependencies())),
 	}

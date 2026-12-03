@@ -11,7 +11,8 @@ import (
 // Plugin 提供内置插件的清单与实例启动入口。
 type Plugin interface {
 	Manifest() *kernelv1.Manifest
-	// Start 返回 nil 表示启动成功。ctx 在实例卸载时取消。
+	// Start 返回 nil 表示启动成功。ctx 在启动超时或实例卸载时取消。
+	// 插件应响应取消并尽快返回，内核随后执行已登记的清理。
 	Start(ctx context.Context, host Host) error
 }
 

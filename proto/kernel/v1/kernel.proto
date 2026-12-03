@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package kernel.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
+
+service KernelService {
+  // 确认已接受关停请求，随后按依赖逆序卸载插件。
+  rpc StopKernel(StopKernelRequest) returns (StopKernelResponse);
+}
+
+message StopKernelRequest {}
+
+message StopKernelResponse {}

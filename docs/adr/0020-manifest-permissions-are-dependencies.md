@@ -8,6 +8,8 @@ status: accepted
 
 清单的字段：`id`、`version`、`display_name`、`description`；`provides`（提供的服务全名；处理钩子时，在同一条目上附带顺序、失败策略和 `timeout_ms`，见 ADR-0021）；`dependencies`（服务全名和是否可选）；`publishes`、`subscribes`（事件主题）；`permissions`；`config_schema`（`google.protobuf.Struct`）；`http`（是否提供接口、免登录的路径）；`web`（前端包入口、导航项、页面、设置分区，见 ADR-0017）。插件 ID 以小写字母开头，只含小写字母和数字，2–32 位，与目录名和 Go 包名相同；保留 `api`、`plugins`、`settings`、`healthz`、`readyz`、`assets`、`login`、`kernel`。
 
+清单可用 `startup_timeout_ms` 放宽启动超时。省略或置零时使用 30 秒，显式设置的范围为 30 秒到 5 分钟。普通服务依赖的 `optional` 默认是 `false`，扩展点依赖始终按可选处理。
+
 ## Considered Options
 
 - **另列一份权限清单（类似 Android 的权限声明）**：权限和依赖两处都要写，容易不一致。

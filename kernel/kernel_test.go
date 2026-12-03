@@ -12,24 +12,30 @@ import (
 	"testing/synctest"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	testv1 "github.com/Mr-zj388/qisheng/gen/go/testplugin/v1"
 	"github.com/Mr-zj388/qisheng/kernel"
 	"github.com/Mr-zj388/qisheng/sdk"
 )
 
 type testPlugin struct {
-	id           string
-	provides     []string
-	dependencies []string
-	start        func(context.Context, sdk.Host) error
+	id                   string
+	provides             []string
+	dependencies         []string
+	optionalDependencies []string
+	startupTimeoutMS     int32
+	start                func(context.Context, sdk.Host) error
 }
 
 func (p testPlugin) Manifest() *kernelv1.Manifest {
-	manifest := &kernelv1.Manifest{Id: p.id}
+	manifest := &kernelv1.Manifest{Id: p.id, DisplayName: p.id, StartupTimeoutMs: p.startupTimeoutMS}
 	for _, name := range p.provides {
 		manifest.Provides = append(manifest.Provides, &kernelv1.ServiceProvision{ServiceName: name})
 	}
 	for _, name := range p.dependencies {
 		manifest.Dependencies = append(manifest.Dependencies, &kernelv1.ServiceDependency{ServiceName: name})
+	}
+	for _, name := range p.optionalDependencies {
+		manifest.Dependencies = append(manifest.Dependencies, &kernelv1.ServiceDependency{ServiceName: name, Optional: true})
 	}
 	return manifest
 }
@@ -49,7 +55,8 @@ func TestRunStopsPluginsAndCleanupsInReverseOrder(t *testing.T) {
 		releaseWorker := make(chan struct{})
 		workerStopped := make(chan struct{})
 		plugins := []sdk.Plugin{
-			testPlugin{id: "first", start: func(ctx context.Context, host sdk.Host) error {
+			testPlugin{id: "first", provides: []string{probeService}, start: func(ctx context.Context, host sdk.Host) error {
+				testv1.RegisterProbeServiceServer(host, probe{})
 				firstCtx = ctx
 				events = append(events, "start first")
 				host.Defer(func() error {
@@ -61,7 +68,7 @@ func TestRunStopsPluginsAndCleanupsInReverseOrder(t *testing.T) {
 				})
 				return nil
 			}},
-			testPlugin{id: "second", start: func(_ context.Context, host sdk.Host) error {
+			testPlugin{id: "second", dependencies: []string{probeService}, start: func(_ context.Context, host sdk.Host) error {
 				events = append(events, "start second")
 				host.Logger().Info("测试插件日志")
 				host.Defer(func() error {
@@ -110,21 +117,22 @@ func TestRunRollsBackAfterStartError(t *testing.T) {
 	cleanupErr := errors.New("清理失败")
 	var cleaned []string
 	plugins := []sdk.Plugin{
-		testPlugin{id: "first", start: func(_ context.Context, host sdk.Host) error {
+		testPlugin{id: "first", provides: []string{probeService}, start: func(_ context.Context, host sdk.Host) error {
+			testv1.RegisterProbeServiceServer(host, probe{})
 			host.Defer(func() error {
 				cleaned = append(cleaned, "first")
 				return nil
 			})
 			return nil
 		}},
-		testPlugin{id: "second", start: func(_ context.Context, host sdk.Host) error {
+		testPlugin{id: "second", provides: []string{targetService}, dependencies: []string{probeService}, start: func(_ context.Context, host sdk.Host) error {
 			host.Defer(func() error {
 				cleaned = append(cleaned, "second")
 				return cleanupErr
 			})
 			return startErr
 		}},
-		testPlugin{id: "third", start: func(context.Context, sdk.Host) error {
+		testPlugin{id: "third", dependencies: []string{targetService}, start: func(context.Context, sdk.Host) error {
 			t.Error("启动失败后仍启动了 third")
 			return nil
 		}},

@@ -24,15 +24,17 @@ const (
 
 // Manifest 声明插件的身份、展示信息和服务。
 type Manifest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
-	DisplayName   string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Description   string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	Provides      []*ServiceProvision    `protobuf:"bytes,5,rep,name=provides,proto3" json:"provides,omitempty"`
-	Dependencies  []*ServiceDependency   `protobuf:"bytes,6,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Version      string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	DisplayName  string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Description  string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	Provides     []*ServiceProvision    `protobuf:"bytes,5,rep,name=provides,proto3" json:"provides,omitempty"`
+	Dependencies []*ServiceDependency   `protobuf:"bytes,6,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
+	// 0 使用默认的 30 秒，显式设置可放宽到 5 分钟。
+	StartupTimeoutMs int32 `protobuf:"varint,7,opt,name=startup_timeout_ms,json=startupTimeoutMs,proto3" json:"startup_timeout_ms,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Manifest) Reset() {
@@ -107,6 +109,13 @@ func (x *Manifest) GetDependencies() []*ServiceDependency {
 	return nil
 }
 
+func (x *Manifest) GetStartupTimeoutMs() int32 {
+	if x != nil {
+		return x.StartupTimeoutMs
+	}
+	return 0
+}
+
 type ServiceProvision struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ServiceName   string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
@@ -154,6 +163,7 @@ func (x *ServiceProvision) GetServiceName() string {
 type ServiceDependency struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ServiceName   string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	Optional      bool                   `protobuf:"varint,2,opt,name=optional,proto3" json:"optional,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -195,22 +205,31 @@ func (x *ServiceDependency) GetServiceName() string {
 	return ""
 }
 
+func (x *ServiceDependency) GetOptional() bool {
+	if x != nil {
+		return x.Optional
+	}
+	return false
+}
+
 var File_kernel_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\xf4\x01\n" +
+	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\xa2\x02\n" +
 	"\bManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x127\n" +
 	"\bprovides\x18\x05 \x03(\v2\x1b.kernel.v1.ServiceProvisionR\bprovides\x12@\n" +
-	"\fdependencies\x18\x06 \x03(\v2\x1c.kernel.v1.ServiceDependencyR\fdependencies\"5\n" +
+	"\fdependencies\x18\x06 \x03(\v2\x1c.kernel.v1.ServiceDependencyR\fdependencies\x12,\n" +
+	"\x12startup_timeout_ms\x18\a \x01(\x05R\x10startupTimeoutMs\"5\n" +
 	"\x10ServiceProvision\x12!\n" +
-	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"6\n" +
+	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"R\n" +
 	"\x11ServiceDependency\x12!\n" +
-	"\fservice_name\x18\x01 \x01(\tR\vserviceNameB7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
+	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x1a\n" +
+	"\boptional\x18\x02 \x01(\bR\boptionalB7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
 
 var (
 	file_kernel_v1_manifest_proto_rawDescOnce sync.Once
