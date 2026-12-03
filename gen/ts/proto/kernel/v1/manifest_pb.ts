@@ -4,16 +4,18 @@
 
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Message } from "@bufbuild/protobuf";
+import type { StructJson } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_struct } from "@bufbuild/protobuf/wkt";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file kernel/v1/manifest.proto.
  */
 export const file_kernel_v1_manifest: GenFile = /*@__PURE__*/
-  fileDesc("ChhrZXJuZWwvdjEvbWFuaWZlc3QucHJvdG8SCWtlcm5lbC52MSLMAgoITWFuaWZlc3QSCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSLQoIcHJvdmlkZXMYBSADKAsyGy5rZXJuZWwudjEuU2VydmljZVByb3Zpc2lvbhIyCgxkZXBlbmRlbmNpZXMYBiADKAsyHC5rZXJuZWwudjEuU2VydmljZURlcGVuZGVuY3kSGgoSc3RhcnR1cF90aW1lb3V0X21zGAcgASgFEisKC3Blcm1pc3Npb25zGAggASgLMhYua2VybmVsLnYxLlBlcm1pc3Npb25zEiUKBGh0dHAYCSABKAsyFy5rZXJuZWwudjEuSFRUUE1hbmlmZXN0EhEKCXB1Ymxpc2hlcxgLIAMoCRISCgpzdWJzY3JpYmVzGAwgAygJIjoKC1Blcm1pc3Npb25zEhUKDXNldF9yZXF1ZXN0ZXIYASABKAgSFAoMc2VjcmV0X25hbWVzGAIgAygJIjUKDEhUVFBNYW5pZmVzdBIPCgdlbmFibGVkGAEgASgIEhQKDHB1YmxpY19wYXRocxgCIAMoCSKVAQoQU2VydmljZVByb3Zpc2lvbhIUCgxzZXJ2aWNlX25hbWUYASABKAkSDQoFb3JkZXIYAiABKAUSNAoOZmFpbHVyZV9wb2xpY3kYAyABKA4yHC5rZXJuZWwudjEuSG9va0ZhaWx1cmVQb2xpY3kSFwoKdGltZW91dF9tcxgEIAEoBUgAiAEBQg0KC190aW1lb3V0X21zIjsKEVNlcnZpY2VEZXBlbmRlbmN5EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIQCghvcHRpb25hbBgCIAEoCCp5ChFIb29rRmFpbHVyZVBvbGljeRIjCh9IT09LX0ZBSUxVUkVfUE9MSUNZX1VOU1BFQ0lGSUVEEAASIAocSE9PS19GQUlMVVJFX1BPTElDWV9DT05USU5VRRABEh0KGUhPT0tfRkFJTFVSRV9QT0xJQ1lfQkxPQ0sQAkI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2tlcm5lbC92MTtrZXJuZWx2MWIGcHJvdG8z");
+  fileDesc("ChhrZXJuZWwvdjEvbWFuaWZlc3QucHJvdG8SCWtlcm5lbC52MSL8AgoITWFuaWZlc3QSCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSLQoIcHJvdmlkZXMYBSADKAsyGy5rZXJuZWwudjEuU2VydmljZVByb3Zpc2lvbhIyCgxkZXBlbmRlbmNpZXMYBiADKAsyHC5rZXJuZWwudjEuU2VydmljZURlcGVuZGVuY3kSGgoSc3RhcnR1cF90aW1lb3V0X21zGAcgASgFEisKC3Blcm1pc3Npb25zGAggASgLMhYua2VybmVsLnYxLlBlcm1pc3Npb25zEiUKBGh0dHAYCSABKAsyFy5rZXJuZWwudjEuSFRUUE1hbmlmZXN0Ei4KDWNvbmZpZ19zY2hlbWEYCiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhEKCXB1Ymxpc2hlcxgLIAMoCRISCgpzdWJzY3JpYmVzGAwgAygJIjoKC1Blcm1pc3Npb25zEhUKDXNldF9yZXF1ZXN0ZXIYASABKAgSFAoMc2VjcmV0X25hbWVzGAIgAygJIjUKDEhUVFBNYW5pZmVzdBIPCgdlbmFibGVkGAEgASgIEhQKDHB1YmxpY19wYXRocxgCIAMoCSKVAQoQU2VydmljZVByb3Zpc2lvbhIUCgxzZXJ2aWNlX25hbWUYASABKAkSDQoFb3JkZXIYAiABKAUSNAoOZmFpbHVyZV9wb2xpY3kYAyABKA4yHC5rZXJuZWwudjEuSG9va0ZhaWx1cmVQb2xpY3kSFwoKdGltZW91dF9tcxgEIAEoBUgAiAEBQg0KC190aW1lb3V0X21zIjsKEVNlcnZpY2VEZXBlbmRlbmN5EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIQCghvcHRpb25hbBgCIAEoCCp5ChFIb29rRmFpbHVyZVBvbGljeRIjCh9IT09LX0ZBSUxVUkVfUE9MSUNZX1VOU1BFQ0lGSUVEEAASIAocSE9PS19GQUlMVVJFX1BPTElDWV9DT05USU5VRRABEh0KGUhPT0tfRkFJTFVSRV9QT0xJQ1lfQkxPQ0sQAkI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2tlcm5lbC92MTtrZXJuZWx2MWIGcHJvdG8z", [file_google_protobuf_struct]);
 
 /**
- * Manifest 声明插件的身份、展示信息、服务、事件和权限。
+ * Manifest 声明插件的身份、展示信息、服务、事件、权限和配置结构。
  *
  * @generated from message kernel.v1.Manifest
  */
@@ -66,6 +68,13 @@ export type Manifest = Message<"kernel.v1.Manifest"> & {
   http?: HTTPManifest | undefined;
 
   /**
+   * 插件配置的 JSON Schema。省略时插件不接受配置字段。
+   *
+   * @generated from field: google.protobuf.Struct config_schema = 10;
+   */
+  configSchema?: JsonObject | undefined;
+
+  /**
    * @generated from field: repeated string publishes = 11;
    */
   publishes: string[];
@@ -77,7 +86,7 @@ export type Manifest = Message<"kernel.v1.Manifest"> & {
 };
 
 /**
- * Manifest 声明插件的身份、展示信息、服务、事件和权限。
+ * Manifest 声明插件的身份、展示信息、服务、事件、权限和配置结构。
  *
  * @generated from message kernel.v1.Manifest
  */
@@ -128,6 +137,13 @@ export type ManifestJson = {
    * @generated from field: kernel.v1.HTTPManifest http = 9;
    */
   http?: HTTPManifestJson;
+
+  /**
+   * 插件配置的 JSON Schema。省略时插件不接受配置字段。
+   *
+   * @generated from field: google.protobuf.Struct config_schema = 10;
+   */
+  configSchema?: StructJson;
 
   /**
    * @generated from field: repeated string publishes = 11;

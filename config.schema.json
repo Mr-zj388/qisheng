@@ -66,6 +66,26 @@
                   "id"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/shell"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "前端外壳",
+                    "const": "shell"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
               }
             ]
           },
@@ -79,6 +99,9 @@
             },
             "server": {
               "$ref": "#/$defs/server"
+            },
+            "shell": {
+              "$ref": "#/$defs/shell"
             },
             "storage": {
               "$ref": "#/$defs/storage"
@@ -107,6 +130,10 @@
         }
       },
       "$id": "urn:qisheng:config:server",
+      "additionalProperties": false
+    },
+    "shell": {
+      "type": "object",
       "additionalProperties": false
     },
     "storage": {
