@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	PluginService_ListPlugins_FullMethodName       = "/kernel.v1.PluginService/ListPlugins"
+	PluginService_GetPluginManifest_FullMethodName = "/kernel.v1.PluginService/GetPluginManifest"
 	PluginService_WatchPluginStates_FullMethodName = "/kernel.v1.PluginService/WatchPluginStates"
 	PluginService_GetReadiness_FullMethodName      = "/kernel.v1.PluginService/GetReadiness"
 )
@@ -30,6 +31,8 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type PluginServiceClient interface {
 	ListPlugins(ctx context.Context, in *ListPluginsRequest, opts ...grpc.CallOption) (*ListPluginsResponse, error)
+	// 读取当前组合中单个插件的清单。插件不在组合中时返回 NOT_FOUND。
+	GetPluginManifest(ctx context.Context, in *GetPluginManifestRequest, opts ...grpc.CallOption) (*GetPluginManifestResponse, error)
 	WatchPluginStates(ctx context.Context, in *WatchPluginStatesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchPluginStatesResponse], error)
 	GetReadiness(ctx context.Context, in *GetReadinessRequest, opts ...grpc.CallOption) (*GetReadinessResponse, error)
 }
@@ -46,6 +49,16 @@ func (c *pluginServiceClient) ListPlugins(ctx context.Context, in *ListPluginsRe
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListPluginsResponse)
 	err := c.cc.Invoke(ctx, PluginService_ListPlugins_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginServiceClient) GetPluginManifest(ctx context.Context, in *GetPluginManifestRequest, opts ...grpc.CallOption) (*GetPluginManifestResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPluginManifestResponse)
+	err := c.cc.Invoke(ctx, PluginService_GetPluginManifest_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +99,8 @@ func (c *pluginServiceClient) GetReadiness(ctx context.Context, in *GetReadiness
 // for forward compatibility.
 type PluginServiceServer interface {
 	ListPlugins(context.Context, *ListPluginsRequest) (*ListPluginsResponse, error)
+	// 读取当前组合中单个插件的清单。插件不在组合中时返回 NOT_FOUND。
+	GetPluginManifest(context.Context, *GetPluginManifestRequest) (*GetPluginManifestResponse, error)
 	WatchPluginStates(*WatchPluginStatesRequest, grpc.ServerStreamingServer[WatchPluginStatesResponse]) error
 	GetReadiness(context.Context, *GetReadinessRequest) (*GetReadinessResponse, error)
 	mustEmbedUnimplementedPluginServiceServer()
@@ -100,6 +115,9 @@ type UnimplementedPluginServiceServer struct{}
 
 func (UnimplementedPluginServiceServer) ListPlugins(context.Context, *ListPluginsRequest) (*ListPluginsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPlugins not implemented")
+}
+func (UnimplementedPluginServiceServer) GetPluginManifest(context.Context, *GetPluginManifestRequest) (*GetPluginManifestResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPluginManifest not implemented")
 }
 func (UnimplementedPluginServiceServer) WatchPluginStates(*WatchPluginStatesRequest, grpc.ServerStreamingServer[WatchPluginStatesResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchPluginStates not implemented")
@@ -146,6 +164,24 @@ func _PluginService_ListPlugins_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _PluginService_GetPluginManifest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPluginManifestRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).GetPluginManifest(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_GetPluginManifest_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).GetPluginManifest(ctx, req.(*GetPluginManifestRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _PluginService_WatchPluginStates_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(WatchPluginStatesRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -185,6 +221,10 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListPlugins",
 			Handler:    _PluginService_ListPlugins_Handler,
+		},
+		{
+			MethodName: "GetPluginManifest",
+			Handler:    _PluginService_GetPluginManifest_Handler,
 		},
 		{
 			MethodName: "GetReadiness",

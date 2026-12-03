@@ -199,8 +199,10 @@ func (x *Manifest) GetSubscribes() []string {
 }
 
 type Permissions struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SetRequester  bool                   `protobuf:"varint,1,opt,name=set_requester,json=setRequester,proto3" json:"set_requester,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	SetRequester bool                   `protobuf:"varint,1,opt,name=set_requester,json=setRequester,proto3" json:"set_requester,omitempty"`
+	// 可在本插件命名空间中访问的密钥名，按原样精确匹配。
+	SecretNames   []string `protobuf:"bytes,2,rep,name=secret_names,json=secretNames,proto3" json:"secret_names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -240,6 +242,13 @@ func (x *Permissions) GetSetRequester() bool {
 		return x.SetRequester
 	}
 	return false
+}
+
+func (x *Permissions) GetSecretNames() []string {
+	if x != nil {
+		return x.SecretNames
+	}
+	return nil
 }
 
 type HTTPManifest struct {
@@ -436,9 +445,10 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\tpublishes\x18\v \x03(\tR\tpublishes\x12\x1e\n" +
 	"\n" +
 	"subscribes\x18\f \x03(\tR\n" +
-	"subscribes\"2\n" +
+	"subscribes\"U\n" +
 	"\vPermissions\x12#\n" +
-	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\"K\n" +
+	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\x12!\n" +
+	"\fsecret_names\x18\x02 \x03(\tR\vsecretNames\"K\n" +
 	"\fHTTPManifest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fpublic_paths\x18\x02 \x03(\tR\vpublicPaths\"\xc3\x01\n" +

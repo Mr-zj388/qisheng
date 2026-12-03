@@ -9,6 +9,8 @@ option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
 
 service PluginService {
   rpc ListPlugins(ListPluginsRequest) returns (ListPluginsResponse);
+  // 读取当前组合中单个插件的清单。插件不在组合中时返回 NOT_FOUND。
+  rpc GetPluginManifest(GetPluginManifestRequest) returns (GetPluginManifestResponse);
   rpc WatchPluginStates(WatchPluginStatesRequest) returns (stream WatchPluginStatesResponse);
   rpc GetReadiness(GetReadinessRequest) returns (GetReadinessResponse);
 }
@@ -53,6 +55,14 @@ message ListPluginsResponse {
   repeated PluginStatus plugins = 1;
   // 快照包含此序号及之前的变化。订阅时传入此值以接续快照。
   uint64 last_sequence = 2;
+}
+
+message GetPluginManifestRequest {
+  string plugin_id = 1;
+}
+
+message GetPluginManifestResponse {
+  Manifest manifest = 1;
 }
 
 message WatchPluginStatesRequest {

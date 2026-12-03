@@ -96,7 +96,7 @@ qisheng/
 
 组合通过插件条目的 `critical: true` 标记关键插件。关键插件任一次启动失败都会触发整个内核关停，内核向入口返回带插件 ID 和原因的 `CriticalPluginStartError`。关键插件运行中失败仍按退避恢复。
 
-内核以保留 ID `kernel` 提供两个服务。插件须在清单中分别声明对它们的依赖。`PluginService.ListPlugins` 返回组合中每个插件的清单、当前状态、声明的提供方和带时间、原因的状态历史。`WatchPluginStates` 以列表返回的序号接续状态变化，也能从本次内核运行的第一条记录回放。`PluginService.GetReadiness` 只返回关键插件是否全部运行。`server` 通过该契约提供免登录的 `GET /readyz`，就绪返回 200，其余情况返回 503，响应体为空。`KernelService.StopKernel` 确认请求后触发关停，控制台版完成卸载后以状态码 0 退出。
+内核以保留 ID `kernel` 提供两个服务。插件须在清单中分别声明对它们的依赖。`PluginService.ListPlugins` 返回组合中每个插件的清单、当前状态、声明的提供方和带时间、原因的状态历史。`GetPluginManifest` 按插件 ID 读取当前组合中的单份清单。`WatchPluginStates` 以列表返回的序号接续状态变化，也能从本次内核运行的第一条记录回放。`PluginService.GetReadiness` 只返回关键插件是否全部运行。`server` 通过该契约提供免登录的 `GET /readyz`，就绪返回 200，其余情况返回 503，响应体为空。`KernelService.StopKernel` 确认请求后触发关停，控制台版完成卸载后以状态码 0 退出。
 
 `host.Dependency` 按服务名取得普通服务连接。`host.Providers` 按插件 ID 返回扩展点的当前提供方及其专用连接。每条连接都限定服务并在每次调用时查找提供方。内核在服务端上下文写入该次调用的插件 ID，处理函数通过 `sdk.CallerID(ctx)` 读取。一元请求和响应及流中的每条消息均按 Protobuf 编码大小执行 4 MiB 上限。
 
@@ -136,7 +136,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 存储（storage） | 在 `headless` 组合中与 `server` 同为关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。备份协调在 M8 实现 | `storage.v1.StorageService.GetPaths` |
 | HTTP 服务（server） | 监听 127.0.0.1 的随机端口，并在 `<数据目录>/run/qisheng.sock` 为本机命令行提供同一套接口（ADR-0014）；按清单建路由表，把 `/api/<插件>/` 和 `/plugins/<插件>/` 经 HTTP 隧道转发到对应插件（ADR-0016、ADR-0017）；Host 白名单、跨站请求拦截（`http.CrossOriginProtection`）、鉴权并设定请求者（ADR-0019）、统一错误响应、访问日志、`/healthz` 与 `/readyz`（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；统一下发 CSP，只放行本机来源（[ADR-0009](adr/0009-egress-by-destination.md)） | 扩展点 `server.v1.RouteProvider`（HTTP 隧道） |
 | 登录鉴权（auth） | 单用户登录与登录会话（Cookie）；为桌面窗口和本机命令行签发一次性登录令牌（30 秒内有效，只能用一次）；访问令牌（M6，带权限范围：可调用的工具、可检索的知识库）；密码登录在开放其他设备访问时再做 | `auth.v1.LoginSessionService`、`auth.v1.LoginTokenService`；M6 增加访问令牌的服务 |
-| 密钥（secrets） | 用 Windows DPAPI 加密保存 API Key 等密钥，以“插件 ID + 密钥名”为附加熵，密文挪给别的插件也解不开；每个插件只能读写自己命名空间中、清单里声明过的密钥，列表只返回名字（接口层把关，不防以用户身份运行的程序，见 ADR-0010、ADR-0020） | `secrets.v1.SecretService` |
+| 密钥（secrets） | 由 `headless` 作为非关键插件加载，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 核对 `permissions.secret_names`。列表只返回已保存且仍获声明的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`；扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发 | `notifications.v1.NotificationService`；扩展点 `notifications.v1.Channel` |
 | 前端外壳（shell） | 前端外壳应用；经内核读取各插件清单中声明的前端包和界面贡献，生成 import map 和导航；命令面板、设置页 | 前端包和界面贡献在清单中声明（ADR-0017） |

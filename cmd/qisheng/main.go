@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/plugins/storage"
 	"github.com/Mr-zj388/qisheng/profiles"
@@ -28,5 +29,5 @@ func runConsole(root *cobra.Command) int {
 }
 
 func builtinPlugins(dataDir string) []sdk.Plugin {
-	return []sdk.Plugin{newServer(version), storage.New(version, dataDir)}
+	return []sdk.Plugin{newServer(version), storage.New(version, dataDir), secrets.New(version)}
 }
