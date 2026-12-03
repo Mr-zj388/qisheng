@@ -58,7 +58,7 @@ go tool '-modfile=tools/go.mod' task dev
 .\bin\qisheng-dev.exe open --data-dir data
 ```
 
-- 修改 [ShellLayout.tsx](../plugins/shell/web/src/ShellLayout.tsx) 的「工作台」标题，再点开「插件」页并修改 [PluginListPage.tsx](../plugins/system/web/src/PluginListPage.tsx) 的「名称」列标题。浏览器应自动显示新文本，登录会话应继续有效。两项检查由 [Chromium 端到端测试](../e2e/dev.spec.ts) 自动执行，测试后还原编辑。
+- 修改 [ShellLayout.tsx](../plugins/shell/web/src/ShellLayout.tsx) 的「工作台」标题，再点开「插件」页并修改 [PluginListPage.tsx](../plugins/system/web/src/PluginListPage.tsx) 的「名称」列标题。浏览器应自动显示新文本，登录会话应继续有效。[Chromium 端到端测试](../e2e/dev.spec.ts) 在临时前端工作区各修改一次，结束后清理临时目录。
 - 修改 Go 代码或 Vite 开发配置后，重新运行 `task dev`。
 - Go 每次获取经 Vite 转换的外壳 HTML，再渲染插件 import map 和当次响应的 CSP nonce。`system` 的 import map 入口保持在本插件路径下，由 Go 在登录检查后转发到 Vite 的 TypeScript 源文件。外壳与插件共用同一个 Vite 实例和 React 运行时。
 - 唯一的 CSP 放宽是在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
