@@ -23,6 +23,7 @@ var version = "0.0.0-dev"
 var guiBuild = "0"
 var newServer = server.New
 var newAuth = auth.New
+var newSecrets = secrets.New
 
 func main() {
 	if guiBuild == "1" {
@@ -45,7 +46,7 @@ func runConsole(root *cobra.Command) int {
 func builtinPlugins(dataDir string, instance *datadir.Instance) []sdk.Plugin {
 	return []sdk.Plugin{
 		newServer(version, dataDir, instance), storage.New(version, dataDir),
-		secrets.New(version), newAuth(version, time.Now), shell.New(version), system.New(version),
+		newSecrets(version), newAuth(version, time.Now), shell.New(version), system.New(version),
 		desktop.New(version, dataDir),
 	}
 }
