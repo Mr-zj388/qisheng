@@ -1,0 +1,49 @@
+name: 工程检查
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/golangci-lint
+          key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum') }}-
+      - name: 生成并核对 Go 契约代码
+        shell: pwsh
+        run: |
+          go tool '-modfile=tools/go.mod' task gen
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $changes = git status --porcelain=v1 --untracked-files=all -- gen
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($changes) {
+            $changes | Write-Output
+            throw '生成代码有变更，请运行 task gen 并提交产物'
+          }
+      - name: 运行工程检查
+        env:
+          GOLANGCI_LINT_CACHE: ${{ runner.temp }}/golangci-lint
+        run: go tool '-modfile=tools/go.mod' task check

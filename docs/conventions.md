@@ -2,7 +2,7 @@
 
 本文写明本项目实际采用的约定，没有安装 modular-development skill 的开发者和 agent 也能照做。规则来自 modular-development skill，与它不同的地方写明了原因。
 
-> **状态（2026-12-02）**：代码尚未开始。下表中的 `task` 命令在 M0 建立 Taskfile 后才可用；其余约定从第一行代码起执行。
+> M0 工程骨架已提供 Go 和 Protobuf 的检查、构建及控制台版端到端测试。下表也列出了 M0 后续阶段接入的命令能力。
 
 ## 语言
 
@@ -25,6 +25,21 @@
 | `scripts/models/smoke-test.ps1` | 本地模型冒烟测试，同时实测显存和速度（已可用） |
 
 Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）的版本由独立的 `tools/go.mod` 固定，Taskfile 用 `go tool -modfile=tools/go.mod <工具>` 调用，本地和 CI 一致；前端工具（含 `protoc-gen-es`）由 pnpm 锁定；buf 只用本地插件，不依赖 BSR 的远程插件。
+
+当前可在仓库根目录的 PowerShell 中使用 Go 1.27.4 运行以下命令。
+
+```powershell
+go tool '-modfile=tools/go.mod' task gen
+go tool '-modfile=tools/go.mod' task check
+.\bin\qisheng.exe version
+.\bin\qisheng.exe serve
+```
+
+- `task gen` 用 buf 生成 `gen/go/`，再用工具模块锁定的 goimports 统一导入格式。提交生成结果，CI 会检查生成目录的变更和新增文件。
+- 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
+- `task build VERSION=v0.1.0` 为 `bin/qisheng.exe` 注入指定版本，省略 `VERSION` 时使用 `0.0.0-dev`。插件清单使用相同的版本。
+- `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP 和命令行验证行为。测试使用 `e2e` 构建标签，由 `task e2e` 运行。
+- `serve` 默认加载内置的 `headless` 组合。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
 ## 命名
 
@@ -78,6 +93,7 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 
 - **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
 - **路径分配**：`/api/<插件>/…` 为插件接口；`/plugins/<插件>/…` 为插件前端包的静态文件（文件名带内容哈希，长期缓存）；`/healthz`（进程存活）和 `/readyz`（关键插件都已运行）免登录、不含细节；其余路径交给外壳的单页应用，插件页面按插件 ID 分区（如 `/system/plugins`），外壳使用 `/` 和 `/settings`。
+- `GET /healthz` 用 HTTP 200 表示进程存活，响应体为空。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致；失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
 - **类型来源**：请求体、响应中的 `data` 和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
 - **字段校验失败**：422。
@@ -118,4 +134,5 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 - **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
 - **跨插件写操作**：会改变其他插件状态的操作，把待投递的事件和业务数据写在同一个事务里（SDK 的事务性发件箱），由投递器送达；处理其他插件发来的领域事件时，按事件 ID 去重（SDK 的 `inbox` 表）；同一实体的事件带递增的版本号，比已处理版本旧的直接丢弃。
 - **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行按天写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`，保留 14 天；控制台版同时向标准错误输出文本；日志不记录密钥和会话正文。
+- 骨架阶段，控制台版的标准错误提供文本日志。HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。
 - **配置**：组合配置为 `profiles/<组合>.yaml`，显式列出要加载的插件和各插件的配置；数据目录中的 `config.yaml` 只能覆盖插件配置（对象深合并，数组和标量整体替换），不能增减插件。插件在清单中声明配置结构（JSON Schema，用 google/jsonschema-go 由 Go 结构体生成），启动时校验，校验失败的插件不启动；配置只在插件启动时读取，修改后重启插件生效。`task gen` 生成汇总各插件配置结构的 `config.schema.json`，YAML 文件开头引用它，编辑器可以补全和校验（对齐 Codex 的 `config.schema.json`）。环境变量只用于开发时覆盖，包括 `QISHENG_PROFILE`、`QISHENG_DATA_DIR`、`QISHENG_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。

@@ -1,0 +1,73 @@
+version: "3"
+
+vars:
+  VERSION: "0.0.0-dev"
+  GO_TOOL: go tool -modfile=tools/go.mod
+
+env:
+  CGO_ENABLED: "0"
+
+tasks:
+  gen:
+    desc: 生成 Go 契约代码
+    cmds:
+      - "{{.GO_TOOL}} buf generate"
+      - "{{.GO_TOOL}} goimports -w gen/go"
+
+  fmt:
+    desc: 格式化 Go 与 Protobuf 文件
+    cmds:
+      - "{{.GO_TOOL}} goimports -w ."
+      - "{{.GO_TOOL}} buf format -w"
+
+  fmt:check:
+    internal: true
+    cmds:
+      - |
+        status=0
+        files=$({{.GO_TOOL}} goimports -l .) || exit $?
+        if [ -n "$files" ]; then
+          printf '需要格式化的 Go 文件\n%s\n' "$files"
+          status=1
+        fi
+        {{.GO_TOOL}} buf format --diff --exit-code || status=1
+        exit "$status"
+
+  lint:
+    desc: 检查 Go 与 Protobuf 代码
+    cmds:
+      - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e ./..."
+      - "{{.GO_TOOL}} buf lint"
+
+  typecheck:
+    desc: 检查 Go 类型和常见错误
+    cmds:
+      - go build ./...
+      - go vet -tags=e2e ./...
+
+  test:
+    desc: 运行 Go 测试
+    cmds:
+      - go test ./...
+
+  build:
+    desc: 构建控制台版
+    run: once
+    cmds:
+      - go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
+
+  e2e:
+    desc: 运行控制台版端到端测试
+    cmds:
+      - task: build
+      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-version={{.VERSION}}
+
+  check:
+    desc: 依次检查格式、lint、类型、测试、构建和端到端行为
+    cmds:
+      - task: fmt:check
+      - task: lint
+      - task: typecheck
+      - task: test
+      - task: build
+      - task: e2e
