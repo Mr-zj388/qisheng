@@ -23,11 +23,15 @@ type testPlugin struct {
 	dependencies         []string
 	optionalDependencies []string
 	startupTimeoutMS     int32
+	setRequester         bool
 	start                func(context.Context, sdk.Host) error
 }
 
 func (p testPlugin) Manifest() *kernelv1.Manifest {
 	manifest := &kernelv1.Manifest{Id: p.id, DisplayName: p.id, StartupTimeoutMs: p.startupTimeoutMS}
+	if p.setRequester {
+		manifest.Permissions = &kernelv1.Permissions{SetRequester: true}
+	}
 	for _, name := range p.provides {
 		manifest.Provides = append(manifest.Provides, &kernelv1.ServiceProvision{ServiceName: name})
 	}

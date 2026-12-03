@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"google.golang.org/grpc"
 )
@@ -25,6 +26,9 @@ type Host interface {
 	Dependency(serviceName string) (grpc.ClientConnInterface, error)
 	// Providers 返回已声明的扩展点当前可用的提供方，按插件 ID 排序。
 	Providers(serviceName string) ([]Provider, error)
+	// WithRequester 为后续调用派生带请求者的上下文。
+	// 清单未声明权限或请求者无效时记录警告并返回原上下文。
+	WithRequester(ctx context.Context, requester *commonv1.Requester) context.Context
 	// Logger 返回带插件 ID 的日志器，可在后台任务中使用。
 	Logger() *slog.Logger
 	// Go 由 Start 顺序调用，启动使用实例上下文的任务并登记等待。
