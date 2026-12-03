@@ -10,16 +10,18 @@ import (
 	"strconv"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
-const (
-	createNewConsole = 0x00000010
-	interruptPID     = "QISHENG_E2E_INTERRUPT_PID"
-)
+const interruptPID = "QISHENG_E2E_INTERRUPT_PID"
 
 var kernel32 = syscall.NewLazyDLL("kernel32.dll")
 
 func startConsole(cmd *exec.Cmd) error {
+	if cmd.SysProcAttr != nil && cmd.SysProcAttr.CreationFlags&windows.CREATE_NO_WINDOW != 0 {
+		return cmd.Start()
+	}
 	// 有些进程启动器会禁用 Ctrl+C，启动子进程前清除可继承的忽略标记。
 	if result, _, err := kernel32.NewProc("SetConsoleCtrlHandler").Call(0, 0); result == 0 {
 		return fmt.Errorf("启用控制台 Ctrl+C: %w", err)
@@ -28,7 +30,7 @@ func startConsole(cmd *exec.Cmd) error {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
-	cmd.SysProcAttr.CreationFlags |= createNewConsole
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NEW_CONSOLE
 	cmd.SysProcAttr.HideWindow = true
 	return cmd.Start()
 }

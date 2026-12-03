@@ -43,7 +43,9 @@ func TestConsoleDataDirectoryPrecedence(t *testing.T) {
 			process := launchConsole(t, cmd, stop)
 			client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
 			defer client.CloseIdleConnections()
-			waitForConsoleReady(t, ctx, process.exited, client, process.logPath)
+			if _, err := waitForConsoleReady(t, ctx, process, client); err != nil {
+				t.Fatal(err)
+			}
 			info, err := datadir.ReadInstance(dataDir)
 			if err != nil || info.PID != uint32(cmd.Process.Pid) {
 				t.Fatalf("实例应使用 %q，记录为 %+v，错误 %v", dataDir, info, err)
@@ -56,7 +58,7 @@ func TestConsoleInstanceLockAndCrashRecovery(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	dataDir := testpath.TempDir(t)
-	first, process, url := startDataConsole(t, ctx, dataDir, 0)
+	first, process, url := startDataConsole(t, ctx, dataDir)
 	info, err := datadir.ReadInstance(dataDir)
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +89,7 @@ func TestConsoleInstanceLockAndCrashRecovery(t *testing.T) {
 	if _, err := os.Lstat(socket); err != nil {
 		t.Fatalf("强制结束后应留下用于验证恢复的套接字：%v", err)
 	}
-	second, _, _ := startDataConsole(t, ctx, dataDir, 0)
+	second, _, _ := startDataConsole(t, ctx, dataDir)
 	info, err = datadir.ReadInstance(dataDir)
 	if err != nil || info.PID != uint32(second.Process.Pid) {
 		t.Fatalf("重启后应取得实例锁并绑定原套接字地址：%+v，错误 %v", info, err)
@@ -98,7 +100,7 @@ func TestConsoleRunDirectoryACL(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	dataDir := testpath.TempDir(t)
-	cmd, process, _ := startDataConsole(t, ctx, dataDir, 0)
+	cmd, process, _ := startDataConsole(t, ctx, dataDir)
 	runDir := filepath.Join(dataDir, "run")
 	sd, err := windows.GetNamedSecurityInfo(runDir, windows.SE_FILE_OBJECT,
 		windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
@@ -163,51 +165,76 @@ func TestConsoleRejectsOverlongSocketPath(t *testing.T) {
 	assertServeRejected(t, ctx, dir, "本机套接字路径", "AF_UNIX", "108", "更短的数据目录")
 }
 
+const (
+	socketClientDataDir = "QISHENG_E2E_SOCKET_CLIENT_DATA_DIR"
+	socketClientTCPURL  = "QISHENG_E2E_SOCKET_CLIENT_TCP_URL"
+)
+
 func TestConsoleLocalSocket(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	if windows.GetCurrentProcessToken().IsElevated() {
-		// Windows CI 可在提权令牌下运行。用同一账户的受限令牌覆盖真实的普通权限链路。
+	elevated := windows.GetCurrentProcessToken().IsElevated()
+	if dataDir := os.Getenv(socketClientDataDir); dataDir != "" {
+		if elevated {
+			t.Fatal("套接字客户端测试需要普通权限")
+		}
+		assertLocalSocketHTTP(t, ctx, dataDir, os.Getenv(socketClientTCPURL))
+		return
+	}
+	if !elevated {
+		dataDir := testpath.TempDir(t)
+		_, _, url := startDataConsole(t, ctx, dataDir)
+		assertLocalSocketHTTP(t, ctx, dataDir, url)
+		return
+	}
+
+	// 即使 CI 无法启动普通权限进程，也要用真实套接字确认提权端点会被拒绝。
+	t.Run("提权端点被拒绝", func(t *testing.T) {
+		dataDir := testpath.TempDir(t)
+		startDataConsole(t, ctx, dataDir)
+		assertElevatedSocketRejected(t, ctx, dataDir)
+	})
+	t.Run("普通权限链路", func(t *testing.T) {
 		token := ordinaryTestToken(t)
 		defer func() { _ = token.Close() }()
+		dataDir := testpath.TempDir(t)
+		cmd, stop := consoleCommand(ctx, t, *consolePath, "serve", "--profile", "headless", "--data-dir", dataDir)
+		// 套接字测试靠进程取消收尾，无需在受限令牌下新建独立控制台。
+		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), CreationFlags: windows.CREATE_NO_WINDOW}
+		process := launchConsole(t, cmd, stop)
+		tcp := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+		defer tcp.CloseIdleConnections()
+		url, err := waitForConsoleReady(t, ctx, process, tcp)
+		if err != nil {
+			var exit *exec.ExitError
+			if errors.As(err, &exit) && uint32(exit.ExitCode()) == uint32(windows.STATUS_DLL_INIT_FAILED) &&
+				readConsoleLog(t, process.logPath) == "" {
+				t.Skipf("受限令牌无法初始化控制台程序：%v", err)
+			}
+			t.Fatal(err)
+		}
+		assertServeRejected(t, ctx, dataDir, fmt.Sprintf("PID %d", cmd.Process.Pid), "以管理员身份启动", "以普通权限运行")
+		assertElevatedSocketRejected(t, ctx, dataDir)
+
 		exe, err := os.Executable()
 		if err != nil {
 			t.Fatal(err)
 		}
-		child := exec.CommandContext(ctx, exe, "-test.run=^TestConsoleLocalSocket$", "-qisheng-bin="+*consolePath)
-		child.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), HideWindow: true}
+		child := exec.CommandContext(ctx, exe, "-test.run=^TestConsoleLocalSocket$")
+		child.Env = append(child.Environ(), socketClientDataDir+"="+dataDir, socketClientTCPURL+"="+url)
+		child.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), CreationFlags: windows.CREATE_NO_WINDOW}
 		if output, err := child.CombinedOutput(); err != nil {
-			t.Fatalf("普通权限端到端套接字测试失败：%v\n%s", err, output)
+			var exit *exec.ExitError
+			if errors.As(err, &exit) {
+				t.Fatalf("普通权限套接字客户端退出，退出码 0x%08X，输出 %q", uint32(exit.ExitCode()), output)
+			}
+			t.Fatalf("启动普通权限套接字客户端失败：%v，输出 %q", err, output)
 		}
+	})
+}
 
-		dir := testpath.TempDir(t)
-		first, _, _ := startDataConsole(t, ctx, dir, token)
-		assertServeRejected(t, ctx, dir, fmt.Sprintf("PID %d", first.Process.Pid), "以管理员身份启动", "以普通权限运行")
-		// 绕过命令行客户端，验证监听端也拒绝提权连接。
-		conn, err := (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(dir, "run", "qisheng.sock"))
-		if err != nil {
-			t.Fatalf("发起原始套接字连接失败：%v", err)
-		}
-		defer func() { _ = conn.Close() }()
-		if err := conn.SetDeadline(time.Now().Add(time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		// 监听端可能在请求写入前关闭连接，读取也必须无法得到 HTTP 响应。
-		_, _ = io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: qisheng\r\n\r\n")
-		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
-		if err == nil {
-			_ = resp.Body.Close()
-			t.Fatalf("套接字向提权进程返回了 HTTP %d", resp.StatusCode)
-		}
-		var timeout net.Error
-		if errors.As(err, &timeout) && timeout.Timeout() {
-			t.Fatalf("监听端未及时关闭提权连接：%v", err)
-		}
-		return
-	}
-
-	dataDir := testpath.TempDir(t)
-	_, _, url := startDataConsole(t, ctx, dataDir, 0)
+func assertLocalSocketHTTP(t *testing.T, ctx context.Context, dataDir, url string) {
+	t.Helper()
 	tcp := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
 	defer tcp.CloseIdleConnections()
 	status, body, err := request(ctx, tcp, http.MethodGet, url+"/healthz")
@@ -253,6 +280,30 @@ func TestConsoleLocalSocket(t *testing.T) {
 	}
 }
 
+func assertElevatedSocketRejected(t *testing.T, ctx context.Context, dataDir string) {
+	t.Helper()
+	// 直接连接套接字，验证监听端主动拒绝提权连接。
+	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(dataDir, "run", "qisheng.sock"))
+	if err != nil {
+		t.Fatalf("发起原始套接字连接失败：%v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if err := conn.SetDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	// 监听端可能在请求写入前关闭连接，读取也必须无法得到 HTTP 响应。
+	_, _ = io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: qisheng\r\n\r\n")
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatalf("套接字向提权进程返回了 HTTP %d", resp.StatusCode)
+	}
+	var timeout net.Error
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		t.Fatalf("监听端未及时关闭提权连接：%v", err)
+	}
+}
+
 func ordinaryTestToken(t *testing.T) windows.Token {
 	t.Helper()
 	var token, ordinary windows.Token
@@ -274,16 +325,16 @@ func ordinaryTestToken(t *testing.T) windows.Token {
 	return ordinary
 }
 
-func startDataConsole(t *testing.T, ctx context.Context, dataDir string, token windows.Token) (*exec.Cmd, *consoleProcess, string) {
+func startDataConsole(t *testing.T, ctx context.Context, dataDir string) (*exec.Cmd, *consoleProcess, string) {
 	t.Helper()
 	cmd, stop := consoleCommand(ctx, t, *consolePath, "serve", "--profile", "headless", "--data-dir", dataDir)
-	if token != 0 {
-		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token)}
-	}
 	process := launchConsole(t, cmd, stop)
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
 	defer client.CloseIdleConnections()
-	url := waitForConsoleReady(t, ctx, process.exited, client, process.logPath)
+	url, err := waitForConsoleReady(t, ctx, process, client)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return cmd, process, url
 }
 
