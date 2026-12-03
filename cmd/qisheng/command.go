@@ -30,7 +30,7 @@ func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtin
 	schemaCommand := newConfigSchemaCommand(func(dataDir string) []sdk.Plugin {
 		return builtins(dataDir, nil)
 	})
-	root.AddCommand(newServeCommand(loadProfile, builtins), newOpenCommand(), newStatusCommand(), schemaCommand, &cobra.Command{
+	root.AddCommand(newServeCommand(loadProfile, builtins, false), newOpenCommand(), newStatusCommand(), schemaCommand, &cobra.Command{
 		Use:   "version",
 		Short: "显示版本号",
 		Args:  cobra.NoArgs,
@@ -42,8 +42,9 @@ func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtin
 	return root
 }
 
-func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string, *datadir.Instance) []sdk.Plugin) *cobra.Command {
-	var profileName, dataDir string
+func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string, *datadir.Instance) []sdk.Plugin, gui bool) *cobra.Command {
+	var dataDir string
+	profileName := "desktop"
 	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "在前台运行奇胜",
@@ -55,24 +56,41 @@ func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builti
 			if err != nil {
 				return err
 			}
-			if err := serve(ctx, cmd.ErrOrStderr(), dataDir, profileName, selection, builtins); err != nil {
+			var stderr io.Writer
+			if !gui {
+				stderr = cmd.ErrOrStderr()
+			}
+			if err := serve(ctx, stderr, dataDir, profileName, selection, builtins, gui); err != nil {
 				return fmt.Errorf("运行组合 %q: %w", profileName, err)
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&profileName, "profile", cmp.Or(os.Getenv("QISHENG_PROFILE"), "headless"), "要加载的组合")
+	if gui {
+		cmd.Use = "qishengw"
+		cmd.SilenceUsage = true
+		cmd.SilenceErrors = true
+	} else {
+		cmd.Flags().StringVar(&profileName, "profile", cmp.Or(os.Getenv("QISHENG_PROFILE"), "headless"), "要加载的组合")
+	}
 	cmd.Flags().StringVar(&dataDir, "data-dir", "", "数据目录（其次用 QISHENG_DATA_DIR，默认 %LOCALAPPDATA%\\Qisheng）")
 	return cmd
 }
 
-func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selection []profiles.Plugin, builtins func(string, *datadir.Instance) []sdk.Plugin) (err error) {
+func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selection []profiles.Plugin, builtins func(string, *datadir.Instance) []sdk.Plugin, gui bool) (err error) {
 	dataDir, err = datadir.Resolve(dataDir)
 	if err != nil {
 		return err
 	}
 	instance, err := datadir.Acquire(ctx, dataDir, profile, version)
 	if err != nil {
+		if existing, ok := errors.AsType[*datadir.InstanceRunningError](err); gui && ok &&
+			existing.Info.Profile == profile && !existing.CallerElevated && !existing.Info.Elevated {
+			if activateErr := activateDesktop(ctx, dataDir, existing.Info.PID); activateErr != nil {
+				return errors.Join(err, activateErr)
+			}
+			return nil
+		}
 		return err
 	}
 	defer func() { err = errors.Join(err, instance.Close()) }()

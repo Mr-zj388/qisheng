@@ -30,6 +30,7 @@ const (
 )
 
 func init() {
+	reportDesktopError = func(err error) { _, _ = fmt.Fprintln(os.Stderr, err) }
 	newServer = func(version, dataDir string, instance *datadir.Instance) sdk.Plugin {
 		return routeProbe{Plugin: server.New(version, dataDir, instance)}
 	}

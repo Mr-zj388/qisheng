@@ -18,7 +18,7 @@
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
 | `task test` | `go test ./...`、Vitest |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
-| `task e2e` | 运行 Go 控制台版端到端测试和 Playwright Chromium 测试，使用 `headless` 组合 |
+| `task e2e` | 运行 Go 控制台版、无窗口桌面版端到端测试和 Playwright Chromium 测试 |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
 | `task check` | 依次执行格式检查（不改写文件）、lint、类型检查、测试、构建和端到端测试，提交前运行，需全部通过；M2 起加入 `buf breaking`（以 `main` 为基准） |
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
@@ -39,10 +39,10 @@ go tool '-modfile=tools/go.mod' task check
 
 - `task gen` 用 buf 生成 `gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
-- `task build VERSION=v0.1.0` 先用 Vite 构建外壳，再嵌入 `bin/qisheng.exe` 并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
-- `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP、命令行及 Chromium 验证行为。Go 端到端测试使用 `e2e` 构建标签。
+- `task build VERSION=v0.1.0` 先用 Vite 构建外壳，再嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
+- `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。
 - HTTP 隧道和浏览器登录验收使用额外构建的 `bin/qisheng-e2e.exe`。`e2e` 构建标签注册测试路由，提供可推进的登录时钟，并允许测试捕获 `open` 交给浏览器的地址。常规构建的 `bin/qisheng.exe` 用于控制台基础行为验收。
-- `serve` 默认加载内置的 `headless` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
+- `serve` 默认加载内置的 `headless` 组合。`qishengw.exe` 启动 `desktop` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
 ## 命名
 

@@ -66,19 +66,21 @@ tasks:
       - "{{.PNPM}} exec vitest run"
 
   build:
-    desc: 构建前端及嵌入前端的控制台版
+    desc: 构建前端及嵌入前端的控制台版和桌面版
     run: once
     cmds:
       - "{{.PNPM}} --filter @qisheng/plugin-shell build"
       - "{{.PNPM}} --filter @qisheng/plugin-system build"
       - go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
+      - go build -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw.exe ./cmd/qisheng
 
   e2e:
-    desc: 运行控制台版和 Chromium 端到端测试
+    desc: 运行控制台版、桌面版与 Chromium 端到端测试
     cmds:
       - task: build
       - go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
-      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qisheng-version={{.VERSION}}
+      - go build -tags=e2e -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw-e2e.exe ./cmd/qisheng
+      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qishengw-bin=../bin/qishengw.exe -qishengw-e2e-bin=../bin/qishengw-e2e.exe -qisheng-version={{.VERSION}}
       - "{{.PNPM}} exec playwright test"
 
   check:

@@ -1,0 +1,126 @@
+package desktop
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"path/filepath"
+	"time"
+
+	authv1 "github.com/Mr-zj388/qisheng/gen/go/auth/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
+	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
+	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/httpx"
+)
+
+const activatePath = "/api/desktop/activate"
+
+type plugin struct {
+	version string
+	dataDir string
+}
+
+type windowOptions struct {
+	target   string
+	dataPath string
+	logger   *slog.Logger
+	ready    chan<- struct{}
+	activate <-chan struct{}
+	stop     func(context.Context) error
+}
+
+// New 创建桌面窗口与托盘插件。
+func New(version, dataDir string) sdk.Plugin {
+	return &plugin{version: version, dataDir: dataDir}
+}
+
+func (p *plugin) Manifest() *kernelv1.Manifest {
+	return &kernelv1.Manifest{
+		Id:          "desktop",
+		Version:     p.version,
+		DisplayName: "桌面窗口",
+		Description: "提供桌面窗口、托盘与窗口激活",
+		Provides:    []*kernelv1.ServiceProvision{{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
+		Dependencies: []*kernelv1.ServiceDependency{
+			{ServiceName: serverv1.HTTPService_ServiceDesc.ServiceName},
+			{ServiceName: shellv1.ShellService_ServiceDesc.ServiceName},
+			{ServiceName: authv1.LoginTokenService_ServiceDesc.ServiceName},
+			{ServiceName: kernelv1.KernelService_ServiceDesc.ServiceName},
+		},
+		Http: &kernelv1.HTTPManifest{Enabled: true, LocalSocketPaths: []string{activatePath}},
+	}
+}
+
+func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	httpConn, err := host.Dependency(serverv1.HTTPService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	shellConn, err := host.Dependency(shellv1.ShellService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	authConn, err := host.Dependency(authv1.LoginTokenService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	kernelConn, err := host.Dependency(kernelv1.KernelService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+
+	origin, err := serverv1.NewHTTPServiceClient(httpConn).GetOrigin(ctx, &serverv1.GetOriginRequest{})
+	if err != nil {
+		return fmt.Errorf("获取桌面窗口地址: %w", err)
+	}
+	entry, err := shellv1.NewShellServiceClient(shellConn).GetEntryPath(ctx, &shellv1.GetEntryPathRequest{})
+	if err != nil {
+		return fmt.Errorf("获取前端外壳入口: %w", err)
+	}
+	token, err := authv1.NewLoginTokenServiceClient(authConn).IssueLoginToken(ctx, &authv1.IssueLoginTokenRequest{
+		Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP,
+	})
+	if err != nil {
+		return fmt.Errorf("签发桌面窗口登录令牌: %w", err)
+	}
+
+	activate := make(chan struct{}, 1)
+	ready := make(chan struct{})
+	finished := make(chan error, 1)
+	logger := host.Logger()
+	stop := kernelv1.NewKernelServiceClient(kernelConn)
+	options := windowOptions{
+		target:   origin.GetOrigin() + entry.GetPath() + "#" + url.Values{"login": {token.GetToken()}}.Encode(),
+		dataPath: filepath.Join(p.dataDir, "webview2"),
+		logger:   logger,
+		ready:    ready,
+		activate: activate,
+		stop: func(ctx context.Context) error {
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+			_, err := stop.StopKernel(ctx, &kernelv1.StopKernelRequest{})
+			return err
+		},
+	}
+	httpx.RegisterRouteProvider(host, activateHandler{activate: activate, logger: logger})
+	host.Go(func(ctx context.Context) error {
+		err := runWindow(ctx, options)
+		if ctx.Err() == nil && err == nil {
+			err = fmt.Errorf("桌面窗口提前退出")
+		}
+		finished <- err
+		return err
+	})
+	select {
+	case <-ready:
+		return nil
+	case err := <-finished:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}

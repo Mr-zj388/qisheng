@@ -126,6 +126,26 @@
                   "id"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/desktop"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "桌面窗口",
+                    "const": "desktop"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
               }
             ]
           },
@@ -136,6 +156,9 @@
           "properties": {
             "auth": {
               "$ref": "#/$defs/auth"
+            },
+            "desktop": {
+              "$ref": "#/$defs/desktop"
             },
             "secrets": {
               "$ref": "#/$defs/secrets"
@@ -162,6 +185,10 @@
   "$comment": "由 task gen 生成。",
   "$defs": {
     "auth": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "desktop": {
       "type": "object",
       "additionalProperties": false
     },

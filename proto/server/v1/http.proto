@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package server.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/server/v1;serverv1";
+
+// HTTPService 提供本机 HTTP 服务的监听地址。
+service HTTPService {
+  rpc GetOrigin(GetOriginRequest) returns (GetOriginResponse);
+}
+
+message GetOriginRequest {}
+
+message GetOriginResponse {
+  string origin = 1;
+}

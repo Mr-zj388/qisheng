@@ -1,0 +1,161 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"context"
+	"debug/pe"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/Mr-zj388/qisheng/internal/datadir"
+	"github.com/Mr-zj388/qisheng/internal/testpath"
+	"golang.org/x/sys/windows"
+)
+
+var (
+	desktopPath  = flag.String("qishengw-bin", "../bin/qishengw.exe", "桌面版路径")
+	desktopProbe = flag.String("qishengw-e2e-bin", "../bin/qishengw-e2e.exe", "带无窗口探针的桌面版路径")
+)
+
+func TestWindowsExecutableSubsystems(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want uint16
+	}{
+		{*consolePath, pe.IMAGE_SUBSYSTEM_WINDOWS_CUI},
+		{*desktopPath, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI},
+	} {
+		t.Run(filepath.Base(tc.path), func(t *testing.T) {
+			file, err := pe.Open(tc.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = file.Close() }()
+			var got uint16
+			switch header := file.OptionalHeader.(type) {
+			case *pe.OptionalHeader32:
+				got = header.Subsystem
+			case *pe.OptionalHeader64:
+				got = header.Subsystem
+			default:
+				t.Fatalf("PE 缺少可选头：%T", header)
+			}
+			if got != tc.want {
+				t.Fatalf("PE 子系统为 %d，应为 %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDesktopActivationAndShutdown(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	dataDir := testpath.TempDir(t)
+	var token windows.Token
+	if windows.GetCurrentProcessToken().IsElevated() {
+		token = ordinaryTestToken(t)
+		defer func() { _ = token.Close() }()
+	}
+	configure := func(cmd *exec.Cmd) {
+		// 无参数走桌面版默认入口。提权测试进程为两个子进程提供普通权限令牌。
+		cmd.Env = append(cmd.Environ(), "QISHENG_DATA_DIR="+dataDir, "QISHENG_PROFILE=headless")
+		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), CreationFlags: windows.CREATE_NO_WINDOW}
+	}
+	first, stop := consoleCommand(ctx, t, *desktopProbe)
+	configure(first)
+	process := launchConsole(t, first, stop)
+	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	var origin string
+	for {
+		info, err := datadir.ReadInstance(dataDir)
+		if err == nil && info.HTTPPort != 0 {
+			if info.Profile != "desktop" || info.PID != uint32(first.Process.Pid) {
+				t.Fatalf("桌面版默认组合或实例 PID 不符：%+v", info)
+			}
+			origin = fmt.Sprintf("http://127.0.0.1:%d", info.HTTPPort)
+			status, _, err := request(ctx, client, http.MethodGet, origin+"/readyz")
+			if err == nil && status == http.StatusOK && strings.Contains(readDesktopLog(t, dataDir),
+				`"msg":"插件已启动","plugin_id":"secrets"`) {
+				break
+			}
+		}
+		select {
+		case <-process.exited:
+			t.Fatalf("桌面版在就绪前退出：%v，输出 %q", process.waitErr, readConsoleLog(t, process.logPath))
+		case <-ctx.Done():
+			t.Fatalf("等待桌面版就绪超时：%s", readDesktopLog(t, dataDir))
+		case <-ticker.C:
+		}
+	}
+
+	// 即使持有有效登录会话，TCP 客户端也不能激活桌面窗口。
+	loginWithProbe(t, ctx, client, origin)
+	if status, body, err := request(ctx, client, http.MethodPost, origin+"/api/desktop/activate"); err != nil ||
+		status != http.StatusUnauthorized || !strings.Contains(string(body), "UNAUTHORIZED") {
+		t.Fatalf("TCP 激活应被拒绝，实际返回 HTTP %d：%s，错误 %v", status, body, err)
+	}
+	second := exec.CommandContext(ctx, *desktopProbe)
+	configure(second)
+	if output, err := second.CombinedOutput(); err != nil {
+		t.Fatalf("第二个桌面进程应成功请求激活并退出：%v，输出 %q", err, output)
+	}
+	select {
+	case <-process.exited:
+		if process.waitErr != nil {
+			t.Fatalf("StopKernel 应使已有桌面进程以状态码 0 退出：%v", process.waitErr)
+		}
+	case <-ctx.Done():
+		t.Fatal("已有桌面进程收到激活后未完成关停")
+	}
+
+	log := readDesktopLog(t, dataDir)
+	activation := strings.Index(log, `"msg":"桌面测试窗口已收到激活请求"`)
+	stops := regexp.MustCompile(`"msg":"插件已停止","plugin_id":"([^"]+)"`).FindAllStringSubmatchIndex(log, -1)
+	order := make(map[string]int, len(stops))
+	for _, match := range stops {
+		order[log[match[2]:match[3]]] = match[0]
+	}
+	if activation < 0 || len(stops) != 7 || len(order) != 7 {
+		t.Fatalf("已有桌面进程应收到激活请求并停止全部六个插件和内核服务：%s", log)
+	}
+	for _, edge := range [][2]string{
+		{"desktop", "server"}, {"desktop", "shell"}, {"desktop", "auth"},
+		{"server", "auth"}, {"auth", "storage"}, {"shell", "storage"}, {"secrets", "storage"},
+		{"storage", "kernel"},
+	} {
+		if order[edge[0]] <= activation || order[edge[1]] <= order[edge[0]] {
+			t.Errorf("应在收到激活后先停止 %s，再停止 %s：%s", edge[0], edge[1], log)
+		}
+	}
+}
+
+func readDesktopLog(t *testing.T, dir string) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "logs", "qisheng-*.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		log.Write(data)
+	}
+	return log.String()
+}

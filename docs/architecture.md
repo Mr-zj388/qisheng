@@ -75,7 +75,7 @@ qisheng/
 ├── web/packages/ui-sdk/     # 前端插件开发包与公共界面组件（@qisheng/ui-sdk）
 ├── scripts/                 # 开发与部署脚本
 ├── tools/                   # 开发工具：独立的 go.mod 固定 Go 工具版本；archlint 依赖规则检查器
-├── e2e/                     # 控制台版端到端测试，由 task e2e 运行
+├── e2e/                     # 控制台版、桌面版和 Chromium 端到端测试，由 task e2e 运行
 └── docs/
 ```
 
@@ -135,14 +135,14 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 插件 | 职责 | 公开入口 |
 |---|---|---|
 | 存储（storage） | 在 `headless` 组合中与 `server` 同为关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。备份协调在 M8 实现 | `storage.v1.StorageService.GetPaths` |
-| HTTP 服务（server） | 监听 127.0.0.1 的随机端口，并在 `<数据目录>/run/qisheng.sock` 为本机命令行提供同一套接口（ADR-0014）；按清单建路由表，把 `/api/<插件>/` 和 `/plugins/<插件>/` 经 HTTP 隧道转发到对应插件（ADR-0016、ADR-0017）；Host 白名单、跨站请求拦截（`http.CrossOriginProtection`）、鉴权并设定请求者（ADR-0019）、统一错误响应、访问日志、`/healthz` 与 `/readyz`（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；统一下发 CSP，只放行本机来源（[ADR-0009](adr/0009-egress-by-destination.md)） | 扩展点 `server.v1.RouteProvider`（HTTP 隧道） |
+| HTTP 服务（server） | 监听 127.0.0.1 的随机端口，并在 `<数据目录>/run/qisheng.sock` 为本机命令行提供同一套接口（ADR-0014）；按清单建路由表，把 `/api/<插件>/` 和 `/plugins/<插件>/` 经 HTTP 隧道转发到对应插件（ADR-0016、ADR-0017）；Host 白名单、跨站请求拦截（`http.CrossOriginProtection`）、鉴权并设定请求者（ADR-0019）、统一错误响应、访问日志、`/healthz` 与 `/readyz`（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；统一下发 CSP，只放行本机来源（[ADR-0009](adr/0009-egress-by-destination.md)） | `server.v1.HTTPService.GetOrigin` 返回监听地址；扩展点 `server.v1.RouteProvider` 承载 HTTP 隧道 |
 | 登录鉴权（auth） | `headless` 关键插件。签发 30 秒内可用一次的登录令牌并记下客户端，在 SQLite 中原子消费令牌并创建登录会话。两种凭据均按 SHA-256 哈希标识，会话按最近活动时间在 30 天后失效。访问令牌在 M6 实现，密码登录在开放其他设备访问时实现 | `auth.v1.LoginTokenService` 签发、`auth.v1.LoginSessionService` 兑换与校验；经本机套接字提供 `POST /api/auth/login-token` |
 | 密钥（secrets） | 由 `headless` 作为非关键插件加载，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 核对 `permissions.secret_names`。列表只返回已保存且仍获声明的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`；扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发 | `notifications.v1.NotificationService`；扩展点 `notifications.v1.Channel` |
-| 前端外壳（shell） | 前端外壳应用；经内核读取各插件清单中声明的前端包和界面贡献，生成 import map 和导航；命令面板、设置页。主题偏好保存在当前数据目录的 shell 数据库中，浏览器和桌面窗口通过同源接口读写 | 前端包和界面贡献在清单中声明（ADR-0017）；`GET /api/shell/theme-preference` 读取主题偏好，`PUT` 更换偏好 |
+| 前端外壳（shell） | 前端外壳应用；经内核读取各插件清单中声明的前端包和界面贡献，生成 import map 和导航；命令面板、设置页。主题偏好保存在当前数据目录的 shell 数据库中，浏览器和桌面窗口通过同源接口读写 | `shell.v1.ShellService.GetEntryPath` 返回入口路径；前端包和界面贡献在清单中声明（ADR-0017）；`GET /api/shell/theme-preference` 读取主题偏好，`PUT` 更换偏好 |
 | 系统（system） | `headless` 非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
-| 桌面（desktop） | Wails 窗口与托盘（在本插件的 goroutine 中运行），关窗缩到托盘，再次启动时激活已有窗口；托盘的“退出”经 `kernel.v1.KernelService` 整体关闭；WebView2 的用户数据放在 `<数据目录>/webview2/`；开机自启和桌面通知渠道（M5）。只在 `desktop` 组合中加载 | 实现 `notifications.v1.Channel` |
+| 桌面（desktop） | 在本插件的 goroutine 中运行 Wails 窗口与托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘，托盘的“退出”经 `kernel.v1.KernelService.StopKernel` 整体关闭。WebView2 用户数据放在 `<数据目录>/webview2/`。只在 `desktop` 组合中加载 | `POST /api/desktop/activate` 经本机套接字激活已有窗口；M5 实现 `notifications.v1.Channel` |
 
 ### 会话（conversations）
 

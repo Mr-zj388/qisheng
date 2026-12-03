@@ -40,7 +40,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 			{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName},
 		},
 		Dependencies: []*kernelv1.ServiceDependency{{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName}},
-		Http:         &kernelv1.HTTPManifest{Enabled: true},
+		Http:         &kernelv1.HTTPManifest{Enabled: true, LocalSocketPaths: []string{"/api/auth/login-token"}},
 	}
 }
 

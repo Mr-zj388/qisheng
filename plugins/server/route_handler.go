@@ -26,7 +26,7 @@ func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(logger, w, r, err)
 		return
 	}
-	r, err = h.login.authenticate(w, r, isPublicPath(manifest, path))
+	r, err = h.login.authenticate(w, r, isPublicPath(manifest, path), slices.Contains(manifest.GetHttp().GetLocalSocketPaths(), path))
 	if err != nil {
 		// 认证失败时 authenticate 不替换原请求。
 		writeError(logger, w, r, err)
