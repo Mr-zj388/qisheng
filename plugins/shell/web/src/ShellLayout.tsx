@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavLink, Outlet } from "react-router";
-import { AppThemeProvider } from "@qisheng/ui-sdk";
+import { ApiError, AppThemeProvider } from "@qisheng/ui-sdk";
 import type { ThemePreference } from "@qisheng/ui-sdk";
 import { getThemePreference, updateThemePreference } from "./theme.api";
 
@@ -14,11 +14,13 @@ export interface ThemeSettings {
   setPreference: (preference: ThemePreference) => void;
 }
 
-export function ShellLayout() {
+export function ShellLayout({ loginFailed }: { loginFailed: boolean }) {
   const queryClient = useQueryClient();
   const load = useQuery({
     queryKey: THEME_QUERY_KEY,
     queryFn: ({ signal }) => getThemePreference(signal),
+    retry: (count, error) =>
+      !(error instanceof ApiError && error.status === 401) && count < 3,
   });
   const save = useMutation({
     mutationFn: updateThemePreference,
@@ -32,11 +34,14 @@ export function ShellLayout() {
     document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')
       ?.nonce ?? "";
 
+  const loginRequired = [load.error, save.error].some(
+    (error) => error instanceof ApiError && error.status === 401,
+  );
   const settings: ThemeSettings = {
-    preference: load.data ?? "system",
-    isPending: load.isPending || save.isPending,
-    loadFailed: load.isError,
-    saveFailed: save.isError,
+    preference: loginRequired ? "system" : (load.data ?? "system"),
+    isPending: loginRequired || load.isPending || save.isPending,
+    loadFailed: load.isError && !loginRequired,
+    saveFailed: save.isError && !loginRequired,
     setPreference: save.mutate,
   };
 
@@ -53,6 +58,12 @@ export function ShellLayout() {
           </nav>
         </aside>
         <main className="shell__main">
+          {loginFailed && <p role="alert">登录失败，登录链接可能已失效。</p>}
+          {(loginRequired || loginFailed) && (
+            <p role="status">
+              请运行 <code>qisheng open</code> 或从桌面版打开奇胜。
+            </p>
+          )}
           <Outlet context={settings} />
         </main>
       </div>

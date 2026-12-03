@@ -27,8 +27,11 @@ func TestConsolePersistsThemePreferenceByDataDir(t *testing.T) {
 	system := themeExchange{method: http.MethodGet, status: http.StatusOK, data: `{"preference":"system"}`}
 	dark := themeExchange{method: http.MethodGet, status: http.StatusOK, data: `{"preference":"dark"}`}
 	var firstURL string
-	testConsoleServeInDataDir(t, *consolePath, dataDir, false, func(ctx context.Context, client *http.Client, url string) {
+	var session http.CookieJar
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, url string) {
 		firstURL = url
+		loginWithProbe(t, ctx, client, url)
+		session = client.Jar
 		for _, exchange := range []themeExchange{
 			system,
 			{method: http.MethodPut, payload: `{"preference":"dark"}`, origin: url, status: http.StatusOK, data: "null"},
@@ -53,9 +56,11 @@ func TestConsolePersistsThemePreferenceByDataDir(t *testing.T) {
 		if url == firstURL {
 			t.Fatalf("重启后仍在原端口监听：%s", url)
 		}
+		client.Jar = session
 		assertThemeResponse(t, ctx, client, url, dark)
 	})
-	testConsoleServe(t, *consolePath, false, func(ctx context.Context, client *http.Client, url string) {
+	testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, url string) {
+		loginWithProbe(t, ctx, client, url)
 		assertThemeResponse(t, ctx, client, url, system)
 	})
 }

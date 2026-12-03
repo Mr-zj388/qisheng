@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package auth.v1;
+
+import "common/v1/login_token.proto";
+import "common/v1/requester.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/auth/v1;authv1";
+
+service LoginTokenService {
+  // 签发 30 秒内可用一次的登录令牌。客户端随登录会话保留。
+  rpc IssueLoginToken(IssueLoginTokenRequest) returns (IssueLoginTokenResponse);
+}
+
+service LoginSessionService {
+  // 消费一次性令牌，创建登录会话。
+  rpc ExchangeLoginToken(ExchangeLoginTokenRequest) returns (ExchangeLoginTokenResponse);
+  // 校验登录会话并更新最后活动时间。
+  rpc ValidateLoginSession(ValidateLoginSessionRequest) returns (ValidateLoginSessionResponse);
+}
+
+message IssueLoginTokenRequest {
+  common.v1.ClientKind client = 1;
+}
+
+message IssueLoginTokenResponse {
+  string token = 1;
+}
+
+message ExchangeLoginTokenRequest {
+  common.v1.LoginToken login_token = 1;
+}
+
+message ExchangeLoginTokenResponse {
+  string session_token = 1;
+  common.v1.ClientKind client = 2;
+  int32 idle_timeout_seconds = 3;
+}
+
+message ValidateLoginSessionRequest {
+  string session_token = 1;
+}
+
+message ValidateLoginSessionResponse {
+  common.v1.ClientKind client = 1;
+  int32 idle_timeout_seconds = 2;
+}

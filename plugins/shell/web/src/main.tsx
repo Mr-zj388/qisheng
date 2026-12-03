@@ -4,24 +4,45 @@ import { createBrowserRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { ShellLayout, WorkspacePage } from "./ShellLayout";
 import { SettingsPage } from "./SettingsPage";
+import { exchangeLoginToken } from "./login.api";
 import "./shell.css";
 
-const queryClient = new QueryClient();
-const router = createBrowserRouter([
-  {
-    element: <ShellLayout />,
-    children: [
-      { index: true, element: <WorkspacePage /> },
-      { path: "settings", element: <SettingsPage /> },
-      { path: "*", element: <WorkspacePage /> },
-    ],
-  },
-]);
+async function startShell() {
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  const token = fragment.get("login");
+  let loginFailed = false;
+  if (token !== null) {
+    try {
+      await exchangeLoginToken(token);
+    } catch {
+      loginFailed = true;
+    } finally {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    }
+  }
 
-const root = document.getElementById("root");
-if (!root) throw new Error("缺少工作台页面的挂载节点");
-createRoot(root).render(
-  <QueryClientProvider client={queryClient}>
-    <RouterProvider router={router} />
-  </QueryClientProvider>,
-);
+  const queryClient = new QueryClient();
+  const router = createBrowserRouter([
+    {
+      element: <ShellLayout loginFailed={loginFailed} />,
+      children: [
+        { index: true, element: <WorkspacePage /> },
+        { path: "settings", element: <SettingsPage /> },
+        { path: "*", element: <WorkspacePage /> },
+      ],
+    },
+  ]);
+  const root = document.getElementById("root");
+  if (!root) throw new Error("缺少工作台页面的挂载节点");
+  createRoot(root).render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+void startShell();

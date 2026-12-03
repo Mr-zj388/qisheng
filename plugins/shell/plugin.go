@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"strings"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
@@ -35,6 +36,12 @@ func New(version string) sdk.Plugin {
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
+	// Vite 的哈希文件名随构建改变，按嵌入的实际资源声明精确路径。
+	assets, _ := fs.Glob(site, "site/dist/assets/*")
+	publicPaths := []string{"/", "/settings", "/plugins/shell/", "/plugins/shell/index.html"}
+	for _, asset := range assets {
+		publicPaths = append(publicPaths, assetPrefix+strings.TrimPrefix(asset, "site/dist/"))
+	}
 	return &kernelv1.Manifest{
 		Id:          "shell",
 		Version:     p.version,
@@ -46,7 +53,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Dependencies: []*kernelv1.ServiceDependency{
 			{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
 		},
-		Http: &kernelv1.HTTPManifest{Enabled: true},
+		Http: &kernelv1.HTTPManifest{Enabled: true, PublicPaths: publicPaths},
 	}
 }
 

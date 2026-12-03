@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/Mr-zj388/qisheng/internal/datadir"
+	"github.com/Mr-zj388/qisheng/plugins/auth"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/plugins/shell"
@@ -17,6 +19,7 @@ import (
 // version 由构建命令通过链接参数设置。
 var version = "0.0.0-dev"
 var newServer = server.New
+var newAuth = auth.New
 
 func main() {
 	os.Exit(runConsole(newRootCommand(profiles.Load, builtinPlugins)))
@@ -31,5 +34,8 @@ func runConsole(root *cobra.Command) int {
 }
 
 func builtinPlugins(dataDir string, instance *datadir.Instance) []sdk.Plugin {
-	return []sdk.Plugin{newServer(version, instance), storage.New(version, dataDir), secrets.New(version), shell.New(version)}
+	return []sdk.Plugin{
+		newServer(version, dataDir, instance), storage.New(version, dataDir),
+		secrets.New(version), newAuth(version, time.Now), shell.New(version),
+	}
 }

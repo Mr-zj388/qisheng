@@ -16,6 +16,7 @@ var (
 	upgradeNotAllowed  = errs.New("WEBSOCKET_UNSUPPORTED", http.StatusBadRequest, codes.InvalidArgument, "不支持 WebSocket 升级")
 	invalidHost        = errs.New("INVALID_HOST", http.StatusBadRequest, codes.InvalidArgument, "请求的 Host 与本机监听地址不符")
 	crossOriginRequest = errs.New("CROSS_ORIGIN_REQUEST", http.StatusForbidden, codes.PermissionDenied, "不允许跨源请求改动数据")
+	loginRequired      = errs.New("UNAUTHORIZED", http.StatusUnauthorized, codes.Unauthenticated, "请先登录奇胜")
 )
 
 func writeError(logger *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {

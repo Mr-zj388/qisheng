@@ -41,7 +41,7 @@ go tool '-modfile=tools/go.mod' task check
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
 - `task build VERSION=v0.1.0` 先用 Vite 构建外壳，再嵌入 `bin/qisheng.exe` 并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
 - `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP、命令行及 Chromium 验证行为。Go 端到端测试使用 `e2e` 构建标签。
-- HTTP 隧道的控制台验收使用额外构建的 `bin/qisheng-e2e.exe`，其 `e2e` 构建标签注册测试路由。常规构建的 `bin/qisheng.exe` 继续用于控制台基础行为验收。
+- HTTP 隧道和浏览器登录验收使用额外构建的 `bin/qisheng-e2e.exe`。`e2e` 构建标签注册测试路由，提供可推进的登录时钟，并允许测试捕获 `open` 交给浏览器的地址。常规构建的 `bin/qisheng.exe` 用于控制台基础行为验收。
 - `serve` 默认加载内置的 `headless` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
 ## 命名
@@ -98,6 +98,7 @@ go tool '-modfile=tools/go.mod' task check
 
 - **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
 - **路径分配**：`/api/<插件>/…` 为插件接口；`/plugins/<插件>/…` 为插件前端包的静态文件（文件名带内容哈希，长期缓存）；`/healthz`（进程存活）和 `/readyz`（关键插件都已运行）免登录、不含细节；其余路径交给外壳的单页应用，插件页面按插件 ID 分区（如 `/system/plugins`），外壳使用 `/` 和 `/settings`。
+- `POST /login` 接收公共消息 `common.v1.LoginToken`，成功时设置登录 Cookie，响应的 `data` 为 `null`。受保护的 TCP 请求在登录会话缺失或失效时返回 `401 UNAUTHORIZED`。经本机套接字且未提供 `Authorization` 的请求，以用户本人和命令行客户端进入插件处理器。认证系统可在读取请求中刷新登录活动时间。
 - `GET /healthz` 用 HTTP 200 表示进程存活，响应体为空。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致。无数据的成功响应返回 `data: null`，前端调用 `request(path, null, init)`。失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
 - **类型来源**：请求体、有数据的成功响应和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。

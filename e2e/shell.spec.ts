@@ -1,9 +1,13 @@
 import { expect } from "@playwright/test";
 import type { APIResponse, Page, Response } from "@playwright/test";
 import { test } from "./console.fixture";
+import { issueLoginToken } from "./login.fixture";
 
-test.beforeEach(async ({ request }) => {
-  const response = await request.put("/api/shell/theme-preference", {
+test.beforeEach(async ({ page }) => {
+  const token = await issueLoginToken(page.request);
+  const login = await page.request.post("/login", { data: { token } });
+  expect(login.status()).toBe(200);
+  const response = await page.request.put("/api/shell/theme-preference", {
     data: { preference: "system" },
   });
   expect(response.status()).toBe(200);
@@ -38,8 +42,8 @@ test("打开工作台，保存深色设置，跟随系统主题实时变化", as
 
 test("未知页面回落到外壳，入口和哈希资源使用各自的缓存策略", async ({
   page,
-  request,
 }) => {
+  const request = page.request;
   const response = await page.goto("/unknown/route");
   if (!response) throw new Error("外壳页面未返回 HTTP 响应");
   expect(response.status()).toBe(200);
