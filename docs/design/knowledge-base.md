@@ -214,7 +214,7 @@ GOGOGO/
 
 | 层 | 做法 |
 |---|---|
-| 对话模型调用 | 经模型服务插件（`models`）调用；提供方插件内部使用 LangChainGo `llms` |
+| 对话模型调用 | 经模型服务插件（`models`）调用；提供方插件直接实现各家的流式协议，不使用 LangChainGo（[ADR-0013](../adr/0013-direct-chat-protocols.md)） |
 | 向量化 | 知识库内使用 LangChainGo 的 `embeddings.Embedder` 接口，实现为对 `models` 插件的调用 |
 | 向量存储 | 实现 LangChainGo 的 `vectorstores.VectorStore` 接口，底层是 SQLite + 内存索引 |
 | 解析、切块 | 自研（[ADR-0002](../adr/0002-own-parsing-and-chunking.md)） |

@@ -12,7 +12,7 @@
 
 | 命令 | 作用 |
 |---|---|
-| `task gen` | 由 `proto/` 中的契约生成 Go 代码（buf generate），修改契约后运行 |
+| `task gen` | 由 `proto/` 生成 Go 代码和前端 TypeScript 类型（buf generate），修改契约后运行 |
 | `task fmt` | 格式化：gofmt 与 goimports、Prettier、buf format |
 | `task lint` | golangci-lint（含 depguard 依赖规则）、ESLint（含 boundaries 规则）、buf lint |
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
@@ -53,7 +53,7 @@
 | 界面组件 | 以单数实体名开头，如 `<Entity>Form.tsx`、`<Entity>Table.tsx` |
 | 公共界面组件 | 以 `App` 开头，如 `AppEmptyState.tsx` |
 | 管理层 Hook | `use<Entities>.ts` |
-| 执行层、数据访问层、类型 | `<module>.rules.ts`、`<module>.api.ts`、`<module>.types.ts` |
+| 执行层、数据访问层、类型 | `<module>.rules.ts`、`<module>.api.ts`、`<module>.types.ts`（接口类型来自生成代码，这里只放界面自己的类型） |
 | 目录 | 小写短横线 |
 | CSS 类名 | BEM：`<block>__<element>--<modifier>` |
 | 测试文件 | 被测文件名加 `.test`，如 `notes.rules.test.ts` |
@@ -71,21 +71,22 @@
 
 - **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致；失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
+- **类型来源**：请求体、响应中的 `data` 和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 生成，不手写（ADR-0015）。
 - **字段校验失败**：422。
 - **分页**：游标分页 `{ items, nextCursor }`，`nextCursor` 为 `null` 表示没有更多；查询参数为 `cursor`、`limit`（默认 20，最大 100）。
 - **通用错误码**：`VALIDATION_FAILED`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMITED`、`INTERNAL_ERROR`、`UPSTREAM_UNAVAILABLE`。
 - **耗时操作**：返回 202，`data` 给出任务的查询地址，如上传文档后的入库任务。
 - **数据格式**：时间为 RFC 3339 UTC，毫秒精度；ID 为 UUIDv7 字符串；语言为 BCP 47 标签，如 `zh-CN`。
-- **SSE**：`Content-Type` 为 `text/event-stream`；每个事件的 `id` 是会话内的事件序号，`event` 是事件类型，`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
+- **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
 - **插件之间（gRPC）**：使用 gRPC 标准状态码；业务错误码放在错误详情 `google.rpc.ErrorInfo` 的 `reason` 字段，由 `server` 插件转换为统一响应体。
-- **安全**：GET 请求不得改动数据；跨站请求和 Host 不符的请求由 `server` 插件统一拒绝，插件不必自己处理。
+- **安全**：GET 请求不得改动数据；跨站请求和 Host 不符的请求由 `server` 插件统一拒绝，插件不必自己处理；CSP 由 `server` 插件统一下发，只放行本机来源，插件前端包不得引用外部地址（字体、脚本、图片都随包提供）。
 
 ## 体验原则
 
 按 modular-development skill 的体验原则执行，本项目的重点：
 
 - **流式反馈**：提交提问后 100 毫秒内出现回答占位和进行中状态；检索、工具调用、思考过程以可折叠的步骤展示进度。
-- **审批就地进行**：审批请求出现在会话流中对应的工具调用处，按钮写清后果，如“允许删除 3 个文件”，并提供“仅本次允许”。
+- **审批就地进行**：审批请求出现在会话流中对应的工具调用处，按钮写清后果，如“允许删除 3 个文件”，并提供“仅本次允许”；访问上下文中未出现过的网址时，另提供“始终允许这个域名”，生成放行规则。当前审批模式显示在输入框旁，可以随时切换，“完全访问”用醒目的颜色标出；后台会话等待审批时发桌面通知。
 - **后台任务不打断**：入库和自动化的进度显示在对应列表的条目上，完成或失败用不抢焦点的轻提示；失败的条目直接提供重试。
 - **按能力决定控件**：当前模型不支持看图时，上传图片的按钮禁用，悬停提示说明原因；能否操作以后端返回的结果为准。
 - **可撤销**：删除会话、笔记、文档等先软删除，并在提示中提供撤销；清空知识库这类不可撤销的操作需要二次确认，确认按钮写清后果。

@@ -21,5 +21,6 @@ status: accepted
   - 所有接口都要求登录或访问令牌。
 - 桌面窗口启动时，由 `desktop` 插件向 `auth` 申请一次性令牌（只能用一次，几秒内过期），换成 `HttpOnly`、`SameSite=Strict` 的会话 Cookie，用户不必每次输入密码。
 - 以后开放手机访问时，再单独配置监听地址和访问控制。
+- 本机命令行和 MCP 客户端不经过这个端口，而是经数据目录中的套接字连接（ADR-0014）。
 - Wails 在 Windows 上依赖 WebView2，Windows 11 已自带。
 - 如果 Wails 以后在 Windows 上支持流式响应，可以重新评估进程内的方案。
