@@ -387,6 +387,94 @@ func (x *ListPluginsResponse) GetLastSequence() uint64 {
 	return 0
 }
 
+type GetPluginManifestRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PluginId      string                 `protobuf:"bytes,1,opt,name=plugin_id,json=pluginId,proto3" json:"plugin_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPluginManifestRequest) Reset() {
+	*x = GetPluginManifestRequest{}
+	mi := &file_kernel_v1_plugin_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPluginManifestRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPluginManifestRequest) ProtoMessage() {}
+
+func (x *GetPluginManifestRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_plugin_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPluginManifestRequest.ProtoReflect.Descriptor instead.
+func (*GetPluginManifestRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GetPluginManifestRequest) GetPluginId() string {
+	if x != nil {
+		return x.PluginId
+	}
+	return ""
+}
+
+type GetPluginManifestResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Manifest      *Manifest              `protobuf:"bytes,1,opt,name=manifest,proto3" json:"manifest,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPluginManifestResponse) Reset() {
+	*x = GetPluginManifestResponse{}
+	mi := &file_kernel_v1_plugin_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPluginManifestResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPluginManifestResponse) ProtoMessage() {}
+
+func (x *GetPluginManifestResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_plugin_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPluginManifestResponse.ProtoReflect.Descriptor instead.
+func (*GetPluginManifestResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GetPluginManifestResponse) GetManifest() *Manifest {
+	if x != nil {
+		return x.Manifest
+	}
+	return nil
+}
+
 type WatchPluginStatesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 从此序号之后开始发送。0 从本次内核运行的第一条记录开始。
@@ -397,7 +485,7 @@ type WatchPluginStatesRequest struct {
 
 func (x *WatchPluginStatesRequest) Reset() {
 	*x = WatchPluginStatesRequest{}
-	mi := &file_kernel_v1_plugin_proto_msgTypes[5]
+	mi := &file_kernel_v1_plugin_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -409,7 +497,7 @@ func (x *WatchPluginStatesRequest) String() string {
 func (*WatchPluginStatesRequest) ProtoMessage() {}
 
 func (x *WatchPluginStatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_plugin_proto_msgTypes[5]
+	mi := &file_kernel_v1_plugin_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -422,7 +510,7 @@ func (x *WatchPluginStatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchPluginStatesRequest.ProtoReflect.Descriptor instead.
 func (*WatchPluginStatesRequest) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{5}
+	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *WatchPluginStatesRequest) GetAfterSequence() uint64 {
@@ -441,7 +529,7 @@ type WatchPluginStatesResponse struct {
 
 func (x *WatchPluginStatesResponse) Reset() {
 	*x = WatchPluginStatesResponse{}
-	mi := &file_kernel_v1_plugin_proto_msgTypes[6]
+	mi := &file_kernel_v1_plugin_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -453,7 +541,7 @@ func (x *WatchPluginStatesResponse) String() string {
 func (*WatchPluginStatesResponse) ProtoMessage() {}
 
 func (x *WatchPluginStatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_plugin_proto_msgTypes[6]
+	mi := &file_kernel_v1_plugin_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -466,7 +554,7 @@ func (x *WatchPluginStatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchPluginStatesResponse.ProtoReflect.Descriptor instead.
 func (*WatchPluginStatesResponse) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{6}
+	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *WatchPluginStatesResponse) GetChange() *PluginStateChange {
@@ -484,7 +572,7 @@ type GetReadinessRequest struct {
 
 func (x *GetReadinessRequest) Reset() {
 	*x = GetReadinessRequest{}
-	mi := &file_kernel_v1_plugin_proto_msgTypes[7]
+	mi := &file_kernel_v1_plugin_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -496,7 +584,7 @@ func (x *GetReadinessRequest) String() string {
 func (*GetReadinessRequest) ProtoMessage() {}
 
 func (x *GetReadinessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_plugin_proto_msgTypes[7]
+	mi := &file_kernel_v1_plugin_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -509,7 +597,7 @@ func (x *GetReadinessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReadinessRequest.ProtoReflect.Descriptor instead.
 func (*GetReadinessRequest) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{7}
+	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{9}
 }
 
 type GetReadinessResponse struct {
@@ -522,7 +610,7 @@ type GetReadinessResponse struct {
 
 func (x *GetReadinessResponse) Reset() {
 	*x = GetReadinessResponse{}
-	mi := &file_kernel_v1_plugin_proto_msgTypes[8]
+	mi := &file_kernel_v1_plugin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +622,7 @@ func (x *GetReadinessResponse) String() string {
 func (*GetReadinessResponse) ProtoMessage() {}
 
 func (x *GetReadinessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_plugin_proto_msgTypes[8]
+	mi := &file_kernel_v1_plugin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +635,7 @@ func (x *GetReadinessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetReadinessResponse.ProtoReflect.Descriptor instead.
 func (*GetReadinessResponse) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{8}
+	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetReadinessResponse) GetReady() bool {
@@ -582,7 +670,11 @@ const file_kernel_v1_plugin_proto_rawDesc = "" +
 	"\x12ListPluginsRequest\"m\n" +
 	"\x13ListPluginsResponse\x121\n" +
 	"\aplugins\x18\x01 \x03(\v2\x17.kernel.v1.PluginStatusR\aplugins\x12#\n" +
-	"\rlast_sequence\x18\x02 \x01(\x04R\flastSequence\"A\n" +
+	"\rlast_sequence\x18\x02 \x01(\x04R\flastSequence\"7\n" +
+	"\x18GetPluginManifestRequest\x12\x1b\n" +
+	"\tplugin_id\x18\x01 \x01(\tR\bpluginId\"L\n" +
+	"\x19GetPluginManifestResponse\x12/\n" +
+	"\bmanifest\x18\x01 \x01(\v2\x13.kernel.v1.ManifestR\bmanifest\"A\n" +
 	"\x18WatchPluginStatesRequest\x12%\n" +
 	"\x0eafter_sequence\x18\x01 \x01(\x04R\rafterSequence\"Q\n" +
 	"\x19WatchPluginStatesResponse\x124\n" +
@@ -597,9 +689,10 @@ const file_kernel_v1_plugin_proto_rawDesc = "" +
 	"\x14PLUGIN_STATE_RUNNING\x10\x03\x12\x1a\n" +
 	"\x16PLUGIN_STATE_UNLOADING\x10\x04\x12\x19\n" +
 	"\x15PLUGIN_STATE_UNLOADED\x10\x05\x12\x17\n" +
-	"\x13PLUGIN_STATE_FAILED\x10\x062\x90\x02\n" +
+	"\x13PLUGIN_STATE_FAILED\x10\x062\xf0\x02\n" +
 	"\rPluginService\x12L\n" +
-	"\vListPlugins\x12\x1d.kernel.v1.ListPluginsRequest\x1a\x1e.kernel.v1.ListPluginsResponse\x12`\n" +
+	"\vListPlugins\x12\x1d.kernel.v1.ListPluginsRequest\x1a\x1e.kernel.v1.ListPluginsResponse\x12^\n" +
+	"\x11GetPluginManifest\x12#.kernel.v1.GetPluginManifestRequest\x1a$.kernel.v1.GetPluginManifestResponse\x12`\n" +
 	"\x11WatchPluginStates\x12#.kernel.v1.WatchPluginStatesRequest\x1a$.kernel.v1.WatchPluginStatesResponse0\x01\x12O\n" +
 	"\fGetReadiness\x12\x1e.kernel.v1.GetReadinessRequest\x1a\x1f.kernel.v1.GetReadinessResponseB7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
 
@@ -616,7 +709,7 @@ func file_kernel_v1_plugin_proto_rawDescGZIP() []byte {
 }
 
 var file_kernel_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kernel_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_kernel_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_kernel_v1_plugin_proto_goTypes = []any{
 	(PluginState)(0),                  // 0: kernel.v1.PluginState
 	(*PluginDependency)(nil),          // 1: kernel.v1.PluginDependency
@@ -624,33 +717,38 @@ var file_kernel_v1_plugin_proto_goTypes = []any{
 	(*PluginStatus)(nil),              // 3: kernel.v1.PluginStatus
 	(*ListPluginsRequest)(nil),        // 4: kernel.v1.ListPluginsRequest
 	(*ListPluginsResponse)(nil),       // 5: kernel.v1.ListPluginsResponse
-	(*WatchPluginStatesRequest)(nil),  // 6: kernel.v1.WatchPluginStatesRequest
-	(*WatchPluginStatesResponse)(nil), // 7: kernel.v1.WatchPluginStatesResponse
-	(*GetReadinessRequest)(nil),       // 8: kernel.v1.GetReadinessRequest
-	(*GetReadinessResponse)(nil),      // 9: kernel.v1.GetReadinessResponse
-	(*timestamppb.Timestamp)(nil),     // 10: google.protobuf.Timestamp
-	(*Manifest)(nil),                  // 11: kernel.v1.Manifest
+	(*GetPluginManifestRequest)(nil),  // 6: kernel.v1.GetPluginManifestRequest
+	(*GetPluginManifestResponse)(nil), // 7: kernel.v1.GetPluginManifestResponse
+	(*WatchPluginStatesRequest)(nil),  // 8: kernel.v1.WatchPluginStatesRequest
+	(*WatchPluginStatesResponse)(nil), // 9: kernel.v1.WatchPluginStatesResponse
+	(*GetReadinessRequest)(nil),       // 10: kernel.v1.GetReadinessRequest
+	(*GetReadinessResponse)(nil),      // 11: kernel.v1.GetReadinessResponse
+	(*timestamppb.Timestamp)(nil),     // 12: google.protobuf.Timestamp
+	(*Manifest)(nil),                  // 13: kernel.v1.Manifest
 }
 var file_kernel_v1_plugin_proto_depIdxs = []int32{
 	0,  // 0: kernel.v1.PluginStateChange.state:type_name -> kernel.v1.PluginState
-	10, // 1: kernel.v1.PluginStateChange.changed_at:type_name -> google.protobuf.Timestamp
-	11, // 2: kernel.v1.PluginStatus.manifest:type_name -> kernel.v1.Manifest
+	12, // 1: kernel.v1.PluginStateChange.changed_at:type_name -> google.protobuf.Timestamp
+	13, // 2: kernel.v1.PluginStatus.manifest:type_name -> kernel.v1.Manifest
 	0,  // 3: kernel.v1.PluginStatus.state:type_name -> kernel.v1.PluginState
 	1,  // 4: kernel.v1.PluginStatus.dependencies:type_name -> kernel.v1.PluginDependency
 	2,  // 5: kernel.v1.PluginStatus.state_changes:type_name -> kernel.v1.PluginStateChange
 	3,  // 6: kernel.v1.ListPluginsResponse.plugins:type_name -> kernel.v1.PluginStatus
-	2,  // 7: kernel.v1.WatchPluginStatesResponse.change:type_name -> kernel.v1.PluginStateChange
-	4,  // 8: kernel.v1.PluginService.ListPlugins:input_type -> kernel.v1.ListPluginsRequest
-	6,  // 9: kernel.v1.PluginService.WatchPluginStates:input_type -> kernel.v1.WatchPluginStatesRequest
-	8,  // 10: kernel.v1.PluginService.GetReadiness:input_type -> kernel.v1.GetReadinessRequest
-	5,  // 11: kernel.v1.PluginService.ListPlugins:output_type -> kernel.v1.ListPluginsResponse
-	7,  // 12: kernel.v1.PluginService.WatchPluginStates:output_type -> kernel.v1.WatchPluginStatesResponse
-	9,  // 13: kernel.v1.PluginService.GetReadiness:output_type -> kernel.v1.GetReadinessResponse
-	11, // [11:14] is the sub-list for method output_type
-	8,  // [8:11] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	13, // 7: kernel.v1.GetPluginManifestResponse.manifest:type_name -> kernel.v1.Manifest
+	2,  // 8: kernel.v1.WatchPluginStatesResponse.change:type_name -> kernel.v1.PluginStateChange
+	4,  // 9: kernel.v1.PluginService.ListPlugins:input_type -> kernel.v1.ListPluginsRequest
+	6,  // 10: kernel.v1.PluginService.GetPluginManifest:input_type -> kernel.v1.GetPluginManifestRequest
+	8,  // 11: kernel.v1.PluginService.WatchPluginStates:input_type -> kernel.v1.WatchPluginStatesRequest
+	10, // 12: kernel.v1.PluginService.GetReadiness:input_type -> kernel.v1.GetReadinessRequest
+	5,  // 13: kernel.v1.PluginService.ListPlugins:output_type -> kernel.v1.ListPluginsResponse
+	7,  // 14: kernel.v1.PluginService.GetPluginManifest:output_type -> kernel.v1.GetPluginManifestResponse
+	9,  // 15: kernel.v1.PluginService.WatchPluginStates:output_type -> kernel.v1.WatchPluginStatesResponse
+	11, // 16: kernel.v1.PluginService.GetReadiness:output_type -> kernel.v1.GetReadinessResponse
+	13, // [13:17] is the sub-list for method output_type
+	9,  // [9:13] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_plugin_proto_init() }
@@ -665,7 +763,7 @@ func file_kernel_v1_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_plugin_proto_rawDesc), len(file_kernel_v1_plugin_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

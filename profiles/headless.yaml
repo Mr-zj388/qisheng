@@ -3,3 +3,4 @@ plugins:
     critical: true
   - id: storage
     critical: true
+  - id: secrets

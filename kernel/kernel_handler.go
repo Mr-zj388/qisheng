@@ -71,6 +71,16 @@ func (s *kernelServices) ListPlugins(context.Context, *kernelv1.ListPluginsReque
 	return response, nil
 }
 
+func (s *kernelServices) GetPluginManifest(_ context.Context, req *kernelv1.GetPluginManifestRequest) (*kernelv1.GetPluginManifestResponse, error) {
+	// 插件集合及其清单在注册内核服务前已固定。
+	for _, p := range s.lifecycle.plugins {
+		if p.manifest.GetId() == req.GetPluginId() {
+			return &kernelv1.GetPluginManifestResponse{Manifest: p.manifest}, nil
+		}
+	}
+	return nil, status.Error(codes.NotFound, "当前组合中没有该插件")
+}
+
 func (s *kernelServices) WatchPluginStates(req *kernelv1.WatchPluginStatesRequest, stream kernelv1.PluginService_WatchPluginStatesServer) error {
 	k := s.lifecycle
 	next := req.GetAfterSequence()

@@ -86,7 +86,7 @@ go tool '-modfile=tools/go.mod' task check
 
 ### 数据库与其他
 
-- 表名为小写下划线复数，如 `notes`、`note_versions`；外键为单数表名加 `_id`；时间列以 `_at` 结尾，存 UTC 的 RFC 3339 字符串（毫秒精度，可按字典序排序）；布尔列以 `is_` 开头；主键为 UUIDv7 字符串。
+- 表名为小写下划线复数，如 `notes`、`note_versions`；外键为单数表名加 `_id`；时间列以 `_at` 结尾，存 UTC 的 RFC 3339 字符串（毫秒精度，可按字典序排序）；布尔列以 `is_` 开头；主键为 UUIDv7 字符串。密钥由所属插件和密钥名标识，`secrets` 表使用 `(plugin_id, name)` 作为联合主键。
 - 数据库列与 JSON 字段之间的命名转换只在数据访问层完成。
 - SQLite 迁移在插件的 `migrations/` 下用四位版本号命名，如 `0001_create_notes.sql`。从 1 开始连续编号，发布后只追加新脚本。每个脚本可包含多条 SQL，事务边界和 `PRAGMA user_version` 由 SDK 管理，脚本中禁止自行提交、回滚或改写版本。脚本和版本号在同一个事务中提交，出错回滚该版本，已提交版本仍保留。数据库版本高于插件支持范围时，插件启动失败。
 - 错误码为 `<ENTITY>_<原因>`，如 `NOTE_NOT_FOUND`。

@@ -179,7 +179,8 @@ func waitForConsoleReady(t *testing.T, ctx context.Context, exited <-chan struct
 	defer ticker.Stop()
 	var lastErr error
 	for {
-		match := addressLine.FindStringSubmatch(readConsoleLog(t, logPath))
+		log := readConsoleLog(t, logPath)
+		match := addressLine.FindStringSubmatch(log)
 		if len(match) > 0 {
 			url := "http://" + match[1]
 			for _, path := range []string{"/healthz", "/readyz"} {
@@ -194,7 +195,10 @@ func waitForConsoleReady(t *testing.T, ctx context.Context, exited <-chan struct
 				lastErr = nil
 			}
 			if lastErr == nil {
-				return url
+				if strings.Contains(log, "msg=插件已启动 plugin_id=secrets") {
+					return url
+				}
+				lastErr = errors.New("headless 组合中的 secrets 尚未启动")
 			}
 		}
 		select {

@@ -22,6 +22,8 @@ message Manifest {
 
 message Permissions {
   bool set_requester = 1;
+  // 可在本插件命名空间中访问的密钥名，按原样精确匹配。
+  repeated string secret_names = 2;
 }
 
 message HTTPManifest {
