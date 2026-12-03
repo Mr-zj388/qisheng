@@ -13,5 +13,5 @@ status: accepted
 
 ## Consequences
 
-- 生成的 TypeScript 类型放在 `gen/ts/<插件>/v1/`，公共类型在 `gen/ts/common/v1/`；前端插件包只能导入自己插件和公共的生成类型。`*.api.ts` 只写请求封装，接口类型不再手写。
+- 生成的 TypeScript 类型放在 `gen/ts/proto/<插件>/v1/`，公共类型在 `gen/ts/proto/common/v1/`。Buf 清理生成目录时，保留工作区包 `gen/ts/package.json`。前端插件包通过 `@qisheng/proto/<插件>/v1/<文件>_pb` 和 `@qisheng/proto/common/v1/<文件>_pb` 导入自己插件和公共的生成类型。`*.api.ts` 只写请求封装，接口类型由 proto 生成。
 - `buf breaking` 同样覆盖前端接口，接口的不兼容修改在提交前就会被发现。

@@ -7,3 +7,5 @@ plugins:
   - id: storage
     critical: true
   - id: secrets
+  - id: shell
+    critical: true

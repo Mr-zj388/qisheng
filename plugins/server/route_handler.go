@@ -49,11 +49,11 @@ func IsPublicPath(ctx context.Context, plugins kernelv1.PluginServiceClient, pat
 }
 
 func routeManifest(ctx context.Context, plugins kernelv1.PluginServiceClient, path string) (*kernelv1.Manifest, error) {
-	namespace, suffix, ok := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-	if !ok || (namespace != "api" && namespace != "plugins") {
-		return nil, nil
+	namespace, suffix, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	id := "shell"
+	if namespace == "api" || namespace == "plugins" {
+		id, _, _ = strings.Cut(suffix, "/")
 	}
-	id, _, _ := strings.Cut(suffix, "/")
 	if id == "" {
 		return nil, nil
 	}
@@ -71,7 +71,7 @@ func routeManifest(ctx context.Context, plugins kernelv1.PluginServiceClient, pa
 		if namespace == "api" && manifest.GetHttp().GetEnabled() {
 			return manifest, nil
 		}
-		if namespace == "plugins" && slices.ContainsFunc(manifest.GetProvides(), func(service *kernelv1.ServiceProvision) bool {
+		if namespace != "api" && slices.ContainsFunc(manifest.GetProvides(), func(service *kernelv1.ServiceProvision) bool {
 			return service.GetServiceName() == serverv1.RouteProvider_ServiceDesc.ServiceName
 		}) {
 			return manifest, nil

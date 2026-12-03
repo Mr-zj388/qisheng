@@ -3,23 +3,30 @@ version: "3"
 vars:
   VERSION: "0.0.0-dev"
   GO_TOOL: go tool -modfile=tools/go.mod
+  PNPM: corepack pnpm
+  PRETTIER: >-
+    {{.PNPM}} exec prettier --no-error-on-unmatched-pattern
+    "*.json" "*.mjs" "*.ts" "pnpm-workspace.yaml"
+    "web/**/*.{json,ts,tsx,css}" "plugins/*/web/**/*.{json,ts,tsx,css,html}"
+    "plugins/*/site/*.html" "gen/ts/package.json" "e2e/**/*.ts"
 
 env:
   CGO_ENABLED: "0"
 
 tasks:
   gen:
-    desc: 生成 Go 契约代码与插件配置结构
+    desc: 生成 Go、TypeScript 契约代码与插件配置结构
     cmds:
       - "{{.GO_TOOL}} buf generate"
       - "{{.GO_TOOL}} goimports -w gen/go"
       - go run ./cmd/qisheng config-schema > config.schema.json
 
   fmt:
-    desc: 格式化 Go 与 Protobuf 文件
+    desc: 格式化 Go、Protobuf 与前端文件
     cmds:
       - "{{.GO_TOOL}} goimports -w ."
       - "{{.GO_TOOL}} buf format -w"
+      - "{{.PRETTIER}} --write"
 
   fmt:check:
     internal: true
@@ -33,39 +40,45 @@ tasks:
         fi
         {{.GO_TOOL}} buf format --diff --exit-code || status=1
         exit "$status"
+      - "{{.PRETTIER}} --check"
 
   lint:
-    desc: 检查 Go 与 Protobuf 代码
+    desc: 检查 Go、Protobuf 与前端代码
     cmds:
       - go -C tools build -o ../bin/archlint.exe ./archlint
       - 'GOFLAGS="${GOFLAGS} -tags=e2e" ./bin/archlint.exe ./...'
       - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e ./..."
       - "{{.GO_TOOL}} buf lint"
+      - "{{.PNPM}} exec eslint ."
 
   typecheck:
-    desc: 检查 Go 类型和常见错误
+    desc: 检查 Go 和 TypeScript 类型及常见错误
     cmds:
       - go build ./...
       - go vet -tags=e2e ./...
+      - "{{.PNPM}} exec tsc --noEmit"
 
   test:
-    desc: 运行 Go 测试
+    desc: 运行 Go 和 Vitest 测试
     cmds:
       - go test ./...
       - go -C tools test ./archlint
+      - "{{.PNPM}} exec vitest run"
 
   build:
-    desc: 构建控制台版
+    desc: 构建前端及嵌入前端的控制台版
     run: once
     cmds:
+      - "{{.PNPM}} --filter @qisheng/plugin-shell build"
       - go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
 
   e2e:
-    desc: 运行控制台版端到端测试
+    desc: 运行控制台版和 Chromium 端到端测试
     cmds:
       - task: build
       - go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
       - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qisheng-version={{.VERSION}}
+      - "{{.PNPM}} exec playwright test"
 
   check:
     desc: 依次检查格式、lint、类型、测试、构建和端到端行为

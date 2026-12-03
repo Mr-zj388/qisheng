@@ -1,4 +1,11 @@
 # Windows 检出时保留格式检查所需的 LF。
 *.go text eol=lf
 *.proto text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.mjs text eol=lf
 *.json text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+pnpm-workspace.yaml text eol=lf
+pnpm-lock.yaml text eol=lf

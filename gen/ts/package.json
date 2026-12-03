@@ -1,0 +1,11 @@
+{
+  "name": "@qisheng/proto",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./proto/*.ts"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.17.0"
+  }
+}

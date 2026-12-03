@@ -6,6 +6,8 @@
 /bin/
 /build/
 /dist/
+/plugins/*/site/dist/
+/test-results/
 *.exe
 *.test
 *.out

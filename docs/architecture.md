@@ -81,7 +81,7 @@ qisheng/
 - **层的对应**：内核、框架层插件和 `sdk/` 是框架层；`pkg/` 是工具层；`@qisheng/ui-sdk` 的组件是公共界面组件；每个业务插件是一个业务模块。
 - **插件内的调用方向**：入口层 → 管理层 → 执行层与数据访问层。没有编排职责（权限、事务、多步流程）的简单操作，入口层可以直接调用执行层或数据访问层。执行层不读取时间、随机数和配置，由管理层取得后作为参数传入。
 - **前端包内部**同样分层：页面组件、`use<Entities>` Hook（管理层）、`<module>.rules.ts`（执行层）、`<module>.api.ts`（数据访问层）。
-- **前端工程**是仓库根目录的一个 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`；外壳就是 `plugins/shell/web`。
+- **前端工程**是仓库根目录的一个 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`。外壳位于 `plugins/shell/web`，Vite 产物放在 `plugins/shell/site/dist`，与未构建提示页一起嵌入 `shell` 插件。
 - 文件命名见 [docs/conventions.md](conventions.md)。
 
 ## 内核
@@ -237,7 +237,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - `proto/common/v1/` 只含消息类型，不引用任何插件的契约。（buf lint 检查）
 - 框架层插件不依赖业务插件的契约。它们可以导入框架层插件的契约，以及公共和内核契约（`gen/go/common/v1`、`gen/go/kernel/v1`）。业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
 - 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
-- 前端插件包只导入 `@qisheng/ui-sdk`、自己插件和公共的生成类型（`gen/ts/<插件>/v1`、`gen/ts/common/v1`）以及自己的文件；跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
+- 前端插件包可以导入 `@qisheng/ui-sdk` 的公开入口、自己插件和公共的生成类型（`@qisheng/proto/<插件>/v1`、`@qisheng/proto/common/v1`）、自己的前端文件以及约定的前端框架依赖。跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
 - `tools/archlint` 是自写的 `go/analysis` 检查器，从目录结构推导规则（框架层插件的名单写在检查器里）。`task lint` 用工具模块构建检查器，从仓库根目录独立检查 `./...`，启用与 golangci-lint 一致的 `e2e` 标签。出现导入环时，检查器仍会分析可解析的导入声明并报告违规。新增插件不用改配置。`task test` 运行检查器的诊断测试。
 - 已知缺口：插件内的分层方向（入口层 → 管理层 → 执行层与数据访问层）都在同一个 Go 包里，编译器和 depguard 都检查不到，依靠代码评审。
 
