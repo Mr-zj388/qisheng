@@ -12,6 +12,7 @@ import (
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
+	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/google/jsonschema-go/jsonschema"
 	"google.golang.org/protobuf/proto"
@@ -25,7 +26,8 @@ const (
 )
 
 type plugin struct {
-	version string
+	version  string
+	instance *datadir.Instance
 }
 
 type config struct {
@@ -48,8 +50,8 @@ var configSchema = func() *structpb.Struct {
 }()
 
 // New 创建本机 HTTP 服务插件。
-func New(version string) sdk.Plugin {
-	return &plugin{version: version}
+func New(version string, instance *datadir.Instance) sdk.Plugin {
+	return &plugin{version: version, instance: instance}
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
@@ -84,6 +86,17 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	if err != nil {
 		return fmt.Errorf("监听本机 HTTP 端口: %w", err)
 	}
+	listeners := []net.Listener{listener}
+	if p.instance != nil {
+		local, err := p.instance.Listen()
+		if err != nil {
+			return errors.Join(err, listener.Close())
+		}
+		if err := p.instance.PublishHTTPPort(listener.Addr().(*net.TCPAddr).Port); err != nil {
+			return errors.Join(err, listener.Close(), local.Close())
+		}
+		listeners = append(listeners, local)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -106,20 +119,26 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	mux.Handle("/", routeHandler{host: host, plugins: plugins})
 	server := newHTTPServer(host.Logger(), listener, mux)
 	server.ReadHeaderTimeout = time.Duration(cfg.ReadHeaderTimeoutMS) * time.Millisecond
-	host.Go(func(context.Context) error {
-		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return fmt.Errorf("运行本机 HTTP 服务: %w", err)
-		}
-		return nil
-	})
+	for _, l := range listeners {
+		host.Go(func(context.Context) error {
+			if err := server.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				return fmt.Errorf("运行本机 HTTP 服务 %s: %w", l.Addr(), err)
+			}
+			return nil
+		})
+	}
 	// 先关闭监听并排空请求，再等待 Serve 返回。
 	host.Defer(func() error {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("关闭本机 HTTP 服务: %w", errors.Join(err, server.Close()))
+		err := server.Shutdown(shutdownCtx)
+		if err != nil {
+			err = fmt.Errorf("关闭本机 HTTP 服务: %w", errors.Join(err, server.Close()))
 		}
-		return nil
+		if p.instance != nil {
+			err = errors.Join(err, p.instance.PublishHTTPPort(0))
+		}
+		return err
 	})
 	host.Logger().Info("HTTP 服务已监听", "addr", listener.Addr().String())
 	return nil
@@ -127,7 +146,13 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 
 func newHTTPServer(logger *slog.Logger, listener net.Listener, handler http.Handler) *http.Server {
 	return &http.Server{
-		Handler:                      accessLog(logger, localPortGuard(logger, listener.Addr(), handler)),
+		Handler: accessLog(logger, localPortGuard(logger, listener.Addr(), handler)),
+		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
+			if conn.LocalAddr().Network() == "unix" {
+				return context.WithValue(ctx, localSocketKey{}, true)
+			}
+			return ctx
+		},
 		ReadHeaderTimeout:            readHeaderTimeout,
 		ErrorLog:                     slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		DisableGeneralOptionsHandler: true,

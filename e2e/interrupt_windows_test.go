@@ -25,7 +25,11 @@ func startConsole(cmd *exec.Cmd) error {
 		return fmt.Errorf("启用控制台 Ctrl+C: %w", err)
 	}
 	// Ctrl+C 会发给整座控制台，单独创建控制台可隔离 Task 和测试进程。
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNewConsole, HideWindow: true}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags |= createNewConsole
+	cmd.SysProcAttr.HideWindow = true
 	return cmd.Start()
 }
 

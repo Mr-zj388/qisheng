@@ -49,7 +49,8 @@ func (p *consumer) Start(_ context.Context, host sdk.Host) error {
 func startSecrets(t *testing.T, dataDir string, logger *slog.Logger, consumers ...*consumer) {
 	t.Helper()
 	var plugins []sdk.Plugin
-	for _, p := range builtinPlugins(dataDir) {
+	// 只取 storage 和 secrets，server 不在此启动，无需实例锁。
+	for _, p := range builtinPlugins(dataDir, nil) {
 		switch p.Manifest().GetId() {
 		case "storage", "secrets":
 			plugins = append(plugins, p)

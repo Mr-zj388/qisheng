@@ -3,12 +3,15 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
-	"log/slog"
+	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
+	"time"
 
+	"github.com/Mr-zj388/qisheng/internal/applog"
+	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/kernel"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -16,7 +19,7 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string) []sdk.Plugin) *cobra.Command {
+func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string, *datadir.Instance) []sdk.Plugin) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "qisheng",
 		Short:         "奇胜个人工作台",
@@ -24,7 +27,10 @@ func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtin
 		SilenceErrors: true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.AddCommand(newServeCommand(loadProfile, builtins), newConfigSchemaCommand(builtins), &cobra.Command{
+	schemaCommand := newConfigSchemaCommand(func(dataDir string) []sdk.Plugin {
+		return builtins(dataDir, nil)
+	})
+	root.AddCommand(newServeCommand(loadProfile, builtins), schemaCommand, &cobra.Command{
 		Use:   "version",
 		Short: "显示版本号",
 		Args:  cobra.NoArgs,
@@ -36,7 +42,7 @@ func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtin
 	return root
 }
 
-func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string) []sdk.Plugin) *cobra.Command {
+func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string, *datadir.Instance) []sdk.Plugin) *cobra.Command {
 	var profileName, dataDir string
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -49,26 +55,33 @@ func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builti
 			if err != nil {
 				return err
 			}
-			if err := serve(ctx, slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)), dataDir, selection, builtins); err != nil {
+			if err := serve(ctx, cmd.ErrOrStderr(), dataDir, profileName, selection, builtins); err != nil {
 				return fmt.Errorf("运行组合 %q: %w", profileName, err)
 			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&profileName, "profile", cmp.Or(os.Getenv("QISHENG_PROFILE"), "headless"), "要加载的组合")
-	cmd.Flags().StringVar(&dataDir, "data-dir", os.Getenv("QISHENG_DATA_DIR"), "数据目录（默认 %LOCALAPPDATA%\\Qisheng）")
+	cmd.Flags().StringVar(&dataDir, "data-dir", "", "数据目录（其次用 QISHENG_DATA_DIR，默认 %LOCALAPPDATA%\\Qisheng）")
 	return cmd
 }
 
-func serve(ctx context.Context, logger *slog.Logger, dataDir string, selection []profiles.Plugin, builtins func(string) []sdk.Plugin) error {
-	if dataDir == "" {
-		localAppData := os.Getenv("LOCALAPPDATA")
-		if localAppData == "" {
-			return fmt.Errorf("缺少 LOCALAPPDATA，无法确定默认数据目录，请使用 --data-dir")
-		}
-		dataDir = filepath.Join(localAppData, "Qisheng")
+func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selection []profiles.Plugin, builtins func(string, *datadir.Instance) []sdk.Plugin) (err error) {
+	dataDir, err = datadir.Resolve(dataDir)
+	if err != nil {
+		return err
 	}
-	available := builtins(dataDir)
+	instance, err := datadir.Acquire(ctx, dataDir, profile, version)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, instance.Close()) }()
+	logger, logs, err := applog.Open(dataDir, stderr, time.Now)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, logs.Close()) }()
+	available := builtins(dataDir, instance)
 	registered := make(map[string]sdk.Plugin, len(available))
 	for _, plugin := range available {
 		registered[plugin.Manifest().GetId()] = plugin
@@ -85,9 +98,6 @@ func serve(ctx context.Context, logger *slog.Logger, dataDir string, selection [
 		if entry.Critical {
 			options.CriticalPluginIDs = append(options.CriticalPluginIDs, entry.ID)
 		}
-	}
-	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return fmt.Errorf("创建数据目录 %q: %w", dataDir, err)
 	}
 	userConfig, err := profiles.LoadUserConfig(dataDir)
 	if err != nil {

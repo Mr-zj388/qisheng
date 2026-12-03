@@ -13,6 +13,8 @@ import (
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
+	"github.com/Mr-zj388/qisheng/internal/datadir"
+	"github.com/Mr-zj388/qisheng/internal/testpath"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
 )
@@ -22,8 +24,8 @@ const stopKernelTestDataDir = "QISHENG_TEST_STOP_KERNEL_DATA_DIR"
 // 测试子进程走真实 serve 命令和 server 插件，由测试插件发起内核 RPC。
 func TestServeExitsAfterStopKernel(t *testing.T) {
 	if dataDir := os.Getenv(stopKernelTestDataDir); dataDir != "" {
-		cmd := newRootCommand(profiles.Load, func(dataDir string) []sdk.Plugin {
-			plugins := builtinPlugins(dataDir)
+		cmd := newRootCommand(profiles.Load, func(dataDir string, instance *datadir.Instance) []sdk.Plugin {
+			plugins := builtinPlugins(dataDir, instance)
 			for i, plugin := range plugins {
 				if plugin.Manifest().GetId() == "server" {
 					plugins[i] = stopKernelPlugin{Plugin: plugin}
@@ -43,7 +45,7 @@ func TestServeExitsAfterStopKernel(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	dataDir := t.TempDir()
+	dataDir := testpath.TempDir(t)
 	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), []byte("plugins: {inactive: {}}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
