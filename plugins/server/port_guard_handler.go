@@ -7,14 +7,15 @@ import (
 	"strings"
 )
 
+type localSocketKey struct{}
+
 func localPortGuard(logger *slog.Logger, addr net.Addr, next http.Handler) http.Handler {
-	// 监听器决定是否检查浏览器来源。套接字的访问权限由监听器保障。
-	checkBrowserSource := addr.Network() != "unix"
 	expectedHost := addr.String()
 	expectedOrigin := "http://" + expectedHost
 	var protection http.CrossOriginProtection
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if checkBrowserSource {
+		// 套接字访问权限由监听器保障。标记来自连接，客户端无法提供。
+		if r.Context().Value(localSocketKey{}) != true {
 			// 绝对形式的请求目标会让 net/http 用目标地址替代 Host 头。
 			if r.Host != expectedHost || r.URL.IsAbs() || r.URL.Host != "" {
 				writeError(logger, w, r, invalidHost)

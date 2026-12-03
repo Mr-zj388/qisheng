@@ -141,9 +141,9 @@ go tool '-modfile=tools/go.mod' task check
 
 - **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
 - **跨插件写操作**：会改变其他插件状态的操作，把待投递的事件和业务数据写在同一个事务里（SDK 的事务性发件箱），由投递器送达；处理其他插件发来的领域事件时，按事件 ID 去重（SDK 的 `inbox` 表）；同一实体的事件带递增的版本号，比已处理版本旧的直接丢弃。
-- **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行按天写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`，保留 14 天；控制台版同时向标准错误输出文本；日志不记录密钥和会话正文。
+- **日志**。只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志按本地日期以 JSON 行写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`。启动及换日后的首次写入会清理归档，保留当天及之前 13 个自然日。控制台版同时向标准错误输出文本。日志不记录密钥和会话正文。
 - 进程内 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。
-- 骨架阶段，控制台版的标准错误提供文本日志。HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。
+- HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。
 - **配置**：组合文件 `profiles/<组合>.yaml` 用 `plugins` 列表选择插件，每个条目可填 `id`、`critical`、`config`。可选的用户文件 `<数据目录>/config.yaml` 用 `plugins` 映射按插件 ID 填写覆盖值。对象深合并，数组和标量整体替换。用户文件只能覆盖配置，组合中没有的插件 ID 会被忽略并记录警告。
 - 插件用清单的 `config_schema` 声明 JSON Schema，可用 `jsonschema.For` 从 Go 结构体生成并用 `sdk.ConfigSchema` 转换。省略配置结构时插件只接受空对象。内核校验合并后的配置，插件只在 `Start` 中用 `host.Config` 读取。配置作为本次程序运行的快照，修改文件后重启程序生效。
 - 从仓库根目录复制 [config.example.yaml](../config.example.yaml) 到数据目录并命名为 `config.yaml`。首行 `# yaml-language-server: $schema=…` 填写相对于该 YAML 的 schema 路径，也可以用绝对文件 URI。组合文件也用首行引用生成的 `config.schema.json`。编辑器可以补全内置插件及其配置字段，并校验已填写的值。Go 结构体生成的对象配置允许在两层分别只填部分字段，完整的校验在程序启动时执行。数组整体替换，数组内的对象仍须完整。

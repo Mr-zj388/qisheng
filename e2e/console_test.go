@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Mr-zj388/qisheng/internal/testpath"
 	"github.com/google/uuid"
 )
 
@@ -103,7 +104,7 @@ func TestConsoleServesPluginRoute(t *testing.T) {
 
 func testConsoleServe(t *testing.T, path string, withConfig bool, verify func(context.Context, *http.Client, string)) {
 	t.Helper()
-	dataDir := filepath.Join(t.TempDir(), "data")
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
 	if withConfig {
 		if err := os.Mkdir(dataDir, 0o700); err != nil {
 			t.Fatal(err)
@@ -122,47 +123,27 @@ func testConsoleServeInDataDir(t *testing.T, path, dataDir string, withConfig bo
 	defer cancel()
 
 	dir := t.TempDir()
-	logFile, err := os.Create(filepath.Join(dir, "console.log"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := logFile.Close(); err != nil {
-			t.Error(err)
-		}
-		if t.Failed() {
-			t.Log(readConsoleLog(t, logFile.Name()))
-		}
-	})
-
 	binary, err := filepath.Abs(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, binary, "serve", "--data-dir", dataDir)
+	cmd, stop := consoleCommand(ctx, t, binary, "serve", "--data-dir", dataDir)
+	defer stop()
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), "QISHENG_PROFILE=", "QISHENG_DATA_DIR="+filepath.Join(dir, "unused"))
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	if err := startConsole(cmd); err != nil {
-		t.Fatal(err)
-	}
-	var waitErr error
-	exited := make(chan struct{})
-	go func() {
-		waitErr = cmd.Wait()
-		close(exited)
-	}()
-	t.Cleanup(func() { <-exited })
 
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
 	t.Cleanup(client.CloseIdleConnections)
-	url := waitForConsoleReady(t, ctx, exited, client, logFile.Name())
+	process := launchConsole(t, cmd, stop)
+	url, err := waitForConsoleReady(t, ctx, process, client)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if info, err := os.Stat(dataDir); err != nil || !info.IsDir() {
 		t.Errorf("指定的数据目录未初始化：%v", err)
 	}
 	if withConfig {
-		if log := readConsoleLog(t, logFile.Name()); !strings.Contains(log, "level=WARN msg=忽略当前组合未启用插件的用户配置 plugin_id=inactive") {
+		if log := readConsoleLog(t, process.logPath); !strings.Contains(log, "level=WARN msg=忽略当前组合未启用插件的用户配置 plugin_id=inactive") {
 			t.Errorf("用户配置引用未启用插件时应告警，且 server 照常就绪：%s", log)
 		}
 		assertReadHeaderTimeout(t, ctx, strings.TrimPrefix(url, "http://"))
@@ -174,14 +155,14 @@ func testConsoleServeInDataDir(t *testing.T, path, dataDir string, withConfig bo
 		t.Fatalf("发送 Ctrl+C 失败：%v", err)
 	}
 	select {
-	case <-exited:
-		if waitErr != nil {
-			t.Fatalf("Ctrl+C 后应正常退出：%v", waitErr)
+	case <-process.exited:
+		if process.waitErr != nil {
+			t.Fatalf("Ctrl+C 后应正常退出：%v", process.waitErr)
 		}
 	case <-ctx.Done():
 		t.Fatal("Ctrl+C 后进程未在限定时间内退出")
 	}
-	if log := readConsoleLog(t, logFile.Name()); !strings.Contains(log, "msg=插件已停止 plugin_id=server") {
+	if log := readConsoleLog(t, process.logPath); !strings.Contains(log, "msg=插件已停止 plugin_id=server") {
 		t.Errorf("退出时未确认 server 停止：%s", log)
 	}
 }
@@ -218,7 +199,7 @@ func TestConsoleRejectsInvalidUserConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
-			dir := t.TempDir()
+			dir := testpath.TempDir(t)
 			if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(tc.config), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -240,24 +221,71 @@ func TestConsoleRejectsInvalidUserConfig(t *testing.T) {
 	}
 }
 
+func consoleCommand(ctx context.Context, t *testing.T, binary string, args ...string) (*exec.Cmd, context.CancelFunc) {
+	t.Helper()
+	lifetime, stop := context.WithCancel(ctx)
+	t.Cleanup(stop)
+	return exec.CommandContext(lifetime, binary, args...), stop
+}
+
+type consoleProcess struct {
+	exited  chan struct{}
+	waitErr error
+	logPath string
+}
+
+func launchConsole(t *testing.T, cmd *exec.Cmd, stop context.CancelFunc) *consoleProcess {
+	t.Helper()
+	log, err := os.Create(filepath.Join(t.TempDir(), "console.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := log.Close(); err != nil {
+			t.Error(err)
+		}
+		if t.Failed() {
+			t.Log(readConsoleLog(t, log.Name()))
+		}
+	})
+	cmd.Stdout, cmd.Stderr = log, log
+	if err := startConsole(cmd); err != nil {
+		t.Fatal(err)
+	}
+	process := &consoleProcess{exited: make(chan struct{}), logPath: log.Name()}
+	go func() {
+		process.waitErr = cmd.Wait()
+		close(process.exited)
+	}()
+	t.Cleanup(func() {
+		stop()
+		<-process.exited
+	})
+	return process
+}
+
 func TestConsoleRejectsInvalidProfile(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, *consolePath, "serve", "--profile", "unknown", "--data-dir", t.TempDir())
-	output, err := cmd.CombinedOutput()
+	cmd, stop := consoleCommand(ctx, t, *consolePath, "serve", "--profile", "unknown", "--data-dir", t.TempDir())
+	process := launchConsole(t, cmd, stop)
+	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+	_, err := waitForConsoleReady(t, ctx, process, client)
 	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 || !strings.Contains(string(output), `读取组合 "unknown"`) {
-		t.Fatalf("未知组合应提示原因并退出，实际为 %v：%s", err, output)
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 || !strings.Contains(err.Error(), "0x00000001") ||
+		!strings.Contains(err.Error(), `读取组合 \"unknown\"`) {
+		t.Fatalf("未知组合应记录退出码和控制台输出，实际为 %v", err)
 	}
 }
 
-func waitForConsoleReady(t *testing.T, ctx context.Context, exited <-chan struct{}, client *http.Client, logPath string) string {
+func waitForConsoleReady(t *testing.T, ctx context.Context, process *consoleProcess, client *http.Client) (string, error) {
 	t.Helper()
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	var lastErr error
 	for {
-		log := readConsoleLog(t, logPath)
+		log := readConsoleLog(t, process.logPath)
 		match := addressLine.FindStringSubmatch(log)
 		if len(match) > 0 {
 			url := "http://" + match[1]
@@ -268,22 +296,30 @@ func waitForConsoleReady(t *testing.T, ctx context.Context, exited <-chan struct
 					break
 				}
 				if len(body) != 0 {
-					t.Fatalf("%s 返回了额外内容：%q", path, body)
+					return "", fmt.Errorf("%s 返回了额外内容：%q", path, body)
 				}
 				lastErr = nil
 			}
 			if lastErr == nil {
 				if strings.Contains(log, "msg=插件已启动 plugin_id=secrets") {
-					return url
+					return url, nil
 				}
 				lastErr = errors.New("headless 组合中的 secrets 尚未启动")
 			}
 		}
 		select {
-		case <-exited:
-			t.Fatal("控制台版在就绪前退出")
+		case <-process.exited:
+			output := readConsoleLog(t, process.logPath)
+			var exit *exec.ExitError
+			if errors.As(process.waitErr, &exit) {
+				return "", fmt.Errorf("控制台版在就绪前退出，退出码 0x%08X，控制台输出 %q: %w", uint32(exit.ExitCode()), output, exit)
+			}
+			if process.waitErr != nil {
+				return "", fmt.Errorf("等待控制台版退出失败，控制台输出 %q: %w", output, process.waitErr)
+			}
+			return "", fmt.Errorf("控制台版在就绪前退出，退出码 0x00000000，控制台输出 %q", output)
 		case <-ctx.Done():
-			t.Fatalf("等待控制台版就绪超时，最后一次请求结果为 %v", lastErr)
+			return "", fmt.Errorf("等待控制台版就绪超时，最后一次请求结果为 %v，控制台输出 %q: %w", lastErr, log, ctx.Err())
 		case <-ticker.C:
 		}
 	}

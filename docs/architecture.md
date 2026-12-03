@@ -47,6 +47,7 @@ flowchart LR
 - 同一份代码构建两个可执行文件：控制台版 `qisheng.exe`（命令行子命令、`headless` 组合、`mcp`）和桌面版 `qishengw.exe`（`desktop` 组合，GUI 子系统）（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
 - 主进程之外的进程都由插件托管：llama-server 由 `llamacpp` 插件按需启动、空闲退出；进程外插件由内核经 go-plugin 启动；MinerU 由 `mineru` 插件按需启动。
 - 每个数据目录只运行一个内核：启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令（`qisheng mcp`、`qisheng eval` 等）经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例，没有实例时先在后台启动（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
+- `internal/datadir` 为程序入口提供统一的数据目录解析、实例锁和实例记录读取。入口在启动内核前持锁，`server` 持续运行 TCP 与通过对端校验的 AF_UNIX 监听，两者共用 HTTP 路由和中间件。命令行客户端通过 `internal/datadir.DialContext` 建立本机连接。入口用 `internal/applog` 组装文件与控制台日志，再将同一个日志器传给内核。
 
 ## 目录与分层
 

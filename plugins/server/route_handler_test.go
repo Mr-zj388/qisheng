@@ -81,7 +81,7 @@ func (l *serverLog) Write(data []byte) (int, error) {
 func startServer(t *testing.T, logs *serverLog, plugins ...sdk.Plugin) {
 	t.Helper()
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, append([]sdk.Plugin{New("test")}, plugins...)...); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, append([]sdk.Plugin{New("test", nil)}, plugins...)...); err != nil {
 		t.Fatal(err)
 	}
 }

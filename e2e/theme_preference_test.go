@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Mr-zj388/qisheng/internal/testpath"
 )
 
 const themePreferencePath = "/api/shell/theme-preference"
@@ -21,7 +23,7 @@ type themeExchange struct {
 }
 
 func TestConsolePersistsThemePreferenceByDataDir(t *testing.T) {
-	dataDir := filepath.Join(t.TempDir(), "data")
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
 	system := themeExchange{method: http.MethodGet, status: http.StatusOK, data: `{"preference":"system"}`}
 	dark := themeExchange{method: http.MethodGet, status: http.StatusOK, data: `{"preference":"dark"}`}
 	var firstURL string

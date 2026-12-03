@@ -15,6 +15,8 @@ import (
 	"time"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	"github.com/Mr-zj388/qisheng/internal/datadir"
+	"github.com/Mr-zj388/qisheng/internal/testpath"
 	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -35,14 +37,14 @@ func TestConsoleSupervision(t *testing.T) {
 				return []profiles.Plugin{{ID: "server", Critical: true}, {ID: "probe", Critical: mode != "optional"}}, nil
 			}
 		}
-		root := newRootCommand(load, func(dataDir string) []sdk.Plugin {
+		root := newRootCommand(load, func(dataDir string, instance *datadir.Instance) []sdk.Plugin {
 			if !critical {
-				return []sdk.Plugin{server.New(version), startupProbe{
+				return []sdk.Plugin{server.New(version, instance), startupProbe{
 					manifest: &kernelv1.Manifest{Id: "probe", DisplayName: "测试探针"},
 					gated:    mode == "gated",
 				}}
 			}
-			plugins := builtinPlugins(dataDir)
+			plugins := builtinPlugins(dataDir, instance)
 			for i, plugin := range plugins {
 				manifest := plugin.Manifest()
 				if manifest.GetId() == criticalID {
@@ -82,7 +84,7 @@ func supervisionCommand(t *testing.T, mode string) (*exec.Cmd, context.CancelFun
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestConsoleSupervision$", "--", "serve", "--profile", "headless", "--data-dir", t.TempDir())
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestConsoleSupervision$", "--", "serve", "--profile", "headless", "--data-dir", testpath.TempDir(t))
 	cmd.Env = append(cmd.Environ(), supervisionTestMode+"="+mode)
 	return cmd, cancel
 }

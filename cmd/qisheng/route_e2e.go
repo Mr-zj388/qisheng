@@ -8,6 +8,7 @@ import (
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
+	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
@@ -15,7 +16,9 @@ import (
 )
 
 func init() {
-	newServer = func(version string) sdk.Plugin { return routeProbe{Plugin: server.New(version)} }
+	newServer = func(version string, instance *datadir.Instance) sdk.Plugin {
+		return routeProbe{Plugin: server.New(version, instance)}
+	}
 }
 
 // routeProbe 为现有 headless 组合提供一条仅在端到端测试构建中可用的路由。
