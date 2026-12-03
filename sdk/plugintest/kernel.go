@@ -1,0 +1,36 @@
+// Package plugintest 使用实际内核启动测试所需的插件。
+package plugintest
+
+import (
+	"io"
+	"log/slog"
+	"testing"
+
+	"github.com/Mr-zj388/qisheng/kernel"
+	"github.com/Mr-zj388/qisheng/sdk"
+)
+
+type Options struct {
+	// Logger 留空时丢弃日志。需要检查日志的测试可传入自己的处理器。
+	Logger *slog.Logger
+}
+
+// Start 等待指定插件完成启动并登记自动卸载。
+// 测试通过插件收到的 sdk.Host 及其连接调用服务，可在 synctest.Test 中使用假时钟。
+func Start(t testing.TB, options Options, plugins ...sdk.Plugin) error {
+	t.Helper()
+	logger := options.Logger
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	stop, err := kernel.Start(t.Context(), logger, plugins)
+	if err != nil {
+		return err
+	}
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("清理测试内核: %v", err)
+		}
+	})
+	return nil
+}

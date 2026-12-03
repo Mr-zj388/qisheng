@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package testplugin.v1;
+
+import "kernel/v1/service_options.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/testplugin/v1;testpluginv1";
+
+// 这些契约只供插件集成测试使用。
+service ProbeService {
+  rpc Exchange(ExchangeRequest) returns (ExchangeResponse);
+  rpc Tunnel(stream TunnelRequest) returns (stream TunnelResponse);
+}
+
+service ProbeExtensionService {
+  option (kernel.v1.extension_point) = true;
+
+  rpc Inspect(InspectRequest) returns (InspectResponse);
+}
+
+service TargetService {
+  rpc Identify(IdentifyRequest) returns (IdentifyResponse);
+}
+
+message ExchangeRequest {
+  bytes payload = 1;
+  int32 response_size_bytes = 2;
+  string action = 3;
+}
+
+message ExchangeResponse {
+  bytes payload = 1;
+  string caller_id = 2;
+  string forwarded_caller_id = 3;
+}
+
+message TunnelRequest {
+  bytes payload = 1;
+  int32 response_size_bytes = 2;
+  string action = 3;
+}
+
+message TunnelResponse {
+  bytes payload = 1;
+  string caller_id = 2;
+}
+
+message InspectRequest {}
+
+message InspectResponse {
+  string provider_id = 1;
+  string caller_id = 2;
+}
+
+message IdentifyRequest {}
+
+message IdentifyResponse {
+  string caller_id = 1;
+}

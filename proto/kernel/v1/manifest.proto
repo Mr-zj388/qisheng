@@ -4,10 +4,20 @@ package kernel.v1;
 
 option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
 
-// Manifest 声明插件的身份和展示信息。
+// Manifest 声明插件的身份、展示信息和服务。
 message Manifest {
   string id = 1;
   string version = 2;
   string display_name = 3;
   string description = 4;
+  repeated ServiceProvision provides = 5;
+  repeated ServiceDependency dependencies = 6;
+}
+
+message ServiceProvision {
+  string service_name = 1;
+}
+
+message ServiceDependency {
+  string service_name = 1;
 }

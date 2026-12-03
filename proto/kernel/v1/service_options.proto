@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package kernel.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
+
+extend google.protobuf.ServiceOptions {
+  // 标记允许多个插件分别提供实现的服务。
+  bool extension_point = 50000;
+}
