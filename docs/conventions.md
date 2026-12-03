@@ -39,6 +39,7 @@ go tool '-modfile=tools/go.mod' task check
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
 - `task build VERSION=v0.1.0` 为 `bin/qisheng.exe` 注入指定版本，省略 `VERSION` 时使用 `0.0.0-dev`。插件清单使用相同的版本。
 - `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP 和命令行验证行为。测试使用 `e2e` 构建标签，由 `task e2e` 运行。
+- HTTP 隧道的控制台验收使用额外构建的 `bin/qisheng-e2e.exe`，其 `e2e` 构建标签注册测试路由。常规构建的 `bin/qisheng.exe` 继续用于控制台基础行为验收。
 - `serve` 默认加载内置的 `headless` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
 ## 命名
@@ -105,6 +106,7 @@ go tool '-modfile=tools/go.mod' task check
 - **数据格式**：时间为 RFC 3339 UTC，毫秒精度；ID 为 UUIDv7 字符串；语言为 BCP 47 标签，如 `zh-CN`。
 - **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
 - **插件之间（gRPC）**：使用 gRPC 标准状态码。项目业务错误的 `google.rpc.ErrorInfo` 详情使用 `qisheng` 域，`reason` 保存业务错误码，`metadata.http_status` 保存 HTTP 状态。`errs.FromGRPC` 从详情还原业务错误，供调用方获取错误码和可展示消息，也供后续 `server` 转换统一响应体。
+- **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。
 - **安全**：GET 请求不得改动数据；跨站请求和 Host 不符的请求由 `server` 插件统一拒绝，插件不必自己处理；CSP 由 `server` 插件统一下发，只放行本机来源，插件前端包不得引用外部地址（字体、脚本、图片都随包提供）。外壳内联的 import map 和 Ant Design 注入的样式用每次响应随机生成的 nonce 放行。每个请求生成 UUIDv7 请求 ID，写入响应头 `X-Request-Id` 并带进日志。
 
 ## 体验原则

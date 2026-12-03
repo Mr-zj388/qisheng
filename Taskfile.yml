@@ -63,7 +63,8 @@ tasks:
     desc: 运行控制台版端到端测试
     cmds:
       - task: build
-      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-version={{.VERSION}}
+      - go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
+      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qisheng-version={{.VERSION}}
 
   check:
     desc: 依次检查格式、lint、类型、测试、构建和端到端行为

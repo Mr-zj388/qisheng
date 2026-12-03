@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -16,10 +17,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 var (
 	consolePath    = flag.String("qisheng-bin", "../bin/qisheng.exe", "控制台版路径")
+	probePath      = flag.String("qisheng-e2e-bin", "../bin/qisheng-e2e.exe", "带端到端探针的控制台版路径")
 	consoleVersion = flag.String("qisheng-version", "0.0.0-dev", "预期版本号")
 	addressLine    = regexp.MustCompile(`(?m)plugin_id=server addr=(127\.0\.0\.1:[0-9]+)\r?$`)
 )
@@ -53,6 +57,48 @@ func TestConsoleCommands(t *testing.T) {
 }
 
 func TestConsoleServe(t *testing.T) {
+	testConsoleServe(t, *consolePath, func(ctx context.Context, client *http.Client, url string) {
+		for _, probe := range []struct {
+			method string
+			path   string
+			status int
+		}{
+			{http.MethodPost, "/readyz", http.StatusMethodNotAllowed},
+			{http.MethodPost, "/healthz", http.StatusMethodNotAllowed},
+		} {
+			status, _, err := request(ctx, client, probe.method, url+probe.path)
+			if err != nil || status != probe.status {
+				t.Errorf("%s %s 返回 %d，期望 %d，错误 %v", probe.method, probe.path, status, probe.status, err)
+			}
+		}
+	})
+}
+
+func TestConsoleServesPluginRoute(t *testing.T) {
+	testConsoleServe(t, *probePath, func(ctx context.Context, client *http.Client, url string) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/server/route-probe?message=hello%2Bworld", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		var body struct {
+			Code int    `json:"code"`
+			Data string `json:"data"`
+		}
+		id, idErr := uuid.Parse(res.Header.Get("X-Request-Id"))
+		if err := json.NewDecoder(res.Body).Decode(&body); err != nil || idErr != nil || id.Version() != 7 ||
+			res.StatusCode != http.StatusOK || body.Code != http.StatusOK || body.Data != "hello+world" {
+			t.Fatalf("控制台插件路由响应不符：%d %v %+v (%v)", res.StatusCode, res.Header, body, err)
+		}
+	})
+}
+
+func testConsoleServe(t *testing.T, path string, verify func(context.Context, *http.Client, string)) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 
@@ -71,7 +117,7 @@ func TestConsoleServe(t *testing.T) {
 		}
 	})
 
-	binary, err := filepath.Abs(*consolePath)
+	binary, err := filepath.Abs(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,19 +143,7 @@ func TestConsoleServe(t *testing.T) {
 	if info, err := os.Stat(dataDir); err != nil || !info.IsDir() {
 		t.Errorf("指定的数据目录未初始化：%v", err)
 	}
-	for _, probe := range []struct {
-		method string
-		path   string
-		status int
-	}{
-		{http.MethodPost, "/readyz", http.StatusMethodNotAllowed},
-		{http.MethodPost, "/healthz", http.StatusMethodNotAllowed},
-	} {
-		status, _, err := request(ctx, client, probe.method, url+probe.path)
-		if err != nil || status != probe.status {
-			t.Errorf("%s %s 返回 %d，期望 %d，错误 %v", probe.method, probe.path, status, probe.status, err)
-		}
-	}
+	verify(ctx, client, url)
 
 	if err := interruptConsole(ctx, cmd.Process); err != nil {
 		t.Fatalf("发送 Ctrl+C 失败：%v", err)

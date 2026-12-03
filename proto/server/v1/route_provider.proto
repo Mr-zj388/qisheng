@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package server.v1;
+
+import "kernel/v1/service_options.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/server/v1;serverv1";
+
+// RouteProvider 通过双向流提供插件的 API 与前端包。
+// buf:lint:ignore SERVICE_SUFFIX
+service RouteProvider {
+  option (kernel.v1.extension_point) = true;
+
+  // 两端均先发送一个头部，随后发送正文块。
+  rpc ServeHTTP(stream ServeHTTPRequest) returns (stream ServeHTTPResponse);
+}
+
+message ServeHTTPRequest {
+  oneof frame {
+    RequestHead head = 1;
+    bytes body = 2;
+  }
+}
+
+message ServeHTTPResponse {
+  oneof frame {
+    ResponseHead head = 1;
+    bytes body = 2;
+  }
+}
+
+message RequestHead {
+  string method = 1;
+  string path = 2;
+  string raw_query = 3;
+  map<string, HeaderValues> headers = 4;
+  string request_id = 5;
+  string host = 6;
+  int64 content_length_bytes = 7;
+  bool has_body = 8;
+  bool force_query = 9;
+}
+
+message ResponseHead {
+  int32 status_code = 1;
+  map<string, HeaderValues> headers = 2;
+}
+
+message HeaderValues {
+  repeated string values = 1;
+}

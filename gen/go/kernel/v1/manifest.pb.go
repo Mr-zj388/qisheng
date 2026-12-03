@@ -82,10 +82,11 @@ type Manifest struct {
 	Provides     []*ServiceProvision    `protobuf:"bytes,5,rep,name=provides,proto3" json:"provides,omitempty"`
 	Dependencies []*ServiceDependency   `protobuf:"bytes,6,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
 	// 0 使用默认的 30 秒，显式设置可放宽到 5 分钟。
-	StartupTimeoutMs int32        `protobuf:"varint,7,opt,name=startup_timeout_ms,json=startupTimeoutMs,proto3" json:"startup_timeout_ms,omitempty"`
-	Permissions      *Permissions `protobuf:"bytes,8,opt,name=permissions,proto3" json:"permissions,omitempty"`
-	Publishes        []string     `protobuf:"bytes,11,rep,name=publishes,proto3" json:"publishes,omitempty"`
-	Subscribes       []string     `protobuf:"bytes,12,rep,name=subscribes,proto3" json:"subscribes,omitempty"`
+	StartupTimeoutMs int32         `protobuf:"varint,7,opt,name=startup_timeout_ms,json=startupTimeoutMs,proto3" json:"startup_timeout_ms,omitempty"`
+	Permissions      *Permissions  `protobuf:"bytes,8,opt,name=permissions,proto3" json:"permissions,omitempty"`
+	Http             *HTTPManifest `protobuf:"bytes,9,opt,name=http,proto3" json:"http,omitempty"`
+	Publishes        []string      `protobuf:"bytes,11,rep,name=publishes,proto3" json:"publishes,omitempty"`
+	Subscribes       []string      `protobuf:"bytes,12,rep,name=subscribes,proto3" json:"subscribes,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -176,6 +177,13 @@ func (x *Manifest) GetPermissions() *Permissions {
 	return nil
 }
 
+func (x *Manifest) GetHttp() *HTTPManifest {
+	if x != nil {
+		return x.Http
+	}
+	return nil
+}
+
 func (x *Manifest) GetPublishes() []string {
 	if x != nil {
 		return x.Publishes
@@ -234,6 +242,60 @@ func (x *Permissions) GetSetRequester() bool {
 	return false
 }
 
+type HTTPManifest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 是否启用 /api/<插件>/ 路由。
+	Enabled bool `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// 插件路由下可免登录的完整 URL 路径，按转义后的路径精确匹配。
+	PublicPaths   []string `protobuf:"bytes,2,rep,name=public_paths,json=publicPaths,proto3" json:"public_paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HTTPManifest) Reset() {
+	*x = HTTPManifest{}
+	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HTTPManifest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HTTPManifest) ProtoMessage() {}
+
+func (x *HTTPManifest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HTTPManifest.ProtoReflect.Descriptor instead.
+func (*HTTPManifest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *HTTPManifest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *HTTPManifest) GetPublicPaths() []string {
+	if x != nil {
+		return x.PublicPaths
+	}
+	return nil
+}
+
 type ServiceProvision struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	ServiceName string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
@@ -248,7 +310,7 @@ type ServiceProvision struct {
 
 func (x *ServiceProvision) Reset() {
 	*x = ServiceProvision{}
-	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -260,7 +322,7 @@ func (x *ServiceProvision) String() string {
 func (*ServiceProvision) ProtoMessage() {}
 
 func (x *ServiceProvision) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -273,7 +335,7 @@ func (x *ServiceProvision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceProvision.ProtoReflect.Descriptor instead.
 func (*ServiceProvision) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{2}
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ServiceProvision) GetServiceName() string {
@@ -314,7 +376,7 @@ type ServiceDependency struct {
 
 func (x *ServiceDependency) Reset() {
 	*x = ServiceDependency{}
-	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -326,7 +388,7 @@ func (x *ServiceDependency) String() string {
 func (*ServiceDependency) ProtoMessage() {}
 
 func (x *ServiceDependency) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -339,7 +401,7 @@ func (x *ServiceDependency) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceDependency.ProtoReflect.Descriptor instead.
 func (*ServiceDependency) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{3}
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ServiceDependency) GetServiceName() string {
@@ -360,7 +422,7 @@ var File_kernel_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\x9a\x03\n" +
+	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\xc7\x03\n" +
 	"\bManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
@@ -369,13 +431,17 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\bprovides\x18\x05 \x03(\v2\x1b.kernel.v1.ServiceProvisionR\bprovides\x12@\n" +
 	"\fdependencies\x18\x06 \x03(\v2\x1c.kernel.v1.ServiceDependencyR\fdependencies\x12,\n" +
 	"\x12startup_timeout_ms\x18\a \x01(\x05R\x10startupTimeoutMs\x128\n" +
-	"\vpermissions\x18\b \x01(\v2\x16.kernel.v1.PermissionsR\vpermissions\x12\x1c\n" +
+	"\vpermissions\x18\b \x01(\v2\x16.kernel.v1.PermissionsR\vpermissions\x12+\n" +
+	"\x04http\x18\t \x01(\v2\x17.kernel.v1.HTTPManifestR\x04http\x12\x1c\n" +
 	"\tpublishes\x18\v \x03(\tR\tpublishes\x12\x1e\n" +
 	"\n" +
 	"subscribes\x18\f \x03(\tR\n" +
 	"subscribes\"2\n" +
 	"\vPermissions\x12#\n" +
-	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\"\xc3\x01\n" +
+	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\"K\n" +
+	"\fHTTPManifest\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
+	"\fpublic_paths\x18\x02 \x03(\tR\vpublicPaths\"\xc3\x01\n" +
 	"\x10ServiceProvision\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x14\n" +
 	"\x05order\x18\x02 \x01(\x05R\x05order\x12C\n" +
@@ -404,24 +470,26 @@ func file_kernel_v1_manifest_proto_rawDescGZIP() []byte {
 }
 
 var file_kernel_v1_manifest_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_kernel_v1_manifest_proto_goTypes = []any{
 	(HookFailurePolicy)(0),    // 0: kernel.v1.HookFailurePolicy
 	(*Manifest)(nil),          // 1: kernel.v1.Manifest
 	(*Permissions)(nil),       // 2: kernel.v1.Permissions
-	(*ServiceProvision)(nil),  // 3: kernel.v1.ServiceProvision
-	(*ServiceDependency)(nil), // 4: kernel.v1.ServiceDependency
+	(*HTTPManifest)(nil),      // 3: kernel.v1.HTTPManifest
+	(*ServiceProvision)(nil),  // 4: kernel.v1.ServiceProvision
+	(*ServiceDependency)(nil), // 5: kernel.v1.ServiceDependency
 }
 var file_kernel_v1_manifest_proto_depIdxs = []int32{
-	3, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
-	4, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
+	4, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
+	5, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
 	2, // 2: kernel.v1.Manifest.permissions:type_name -> kernel.v1.Permissions
-	0, // 3: kernel.v1.ServiceProvision.failure_policy:type_name -> kernel.v1.HookFailurePolicy
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	3, // 3: kernel.v1.Manifest.http:type_name -> kernel.v1.HTTPManifest
+	0, // 4: kernel.v1.ServiceProvision.failure_policy:type_name -> kernel.v1.HookFailurePolicy
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_manifest_proto_init() }
@@ -429,14 +497,14 @@ func file_kernel_v1_manifest_proto_init() {
 	if File_kernel_v1_manifest_proto != nil {
 		return
 	}
-	file_kernel_v1_manifest_proto_msgTypes[2].OneofWrappers = []any{}
+	file_kernel_v1_manifest_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_manifest_proto_rawDesc), len(file_kernel_v1_manifest_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

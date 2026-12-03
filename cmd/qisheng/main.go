@@ -13,6 +13,7 @@ import (
 
 // version 由构建命令通过链接参数设置。
 var version = "0.0.0-dev"
+var newServer = server.New
 
 func main() {
 	os.Exit(runConsole(newRootCommand(profiles.Load, builtinPlugins)))
@@ -27,5 +28,5 @@ func runConsole(root *cobra.Command) int {
 }
 
 func builtinPlugins(dataDir string) []sdk.Plugin {
-	return []sdk.Plugin{server.New(version), storage.New(version, dataDir)}
+	return []sdk.Plugin{newServer(version), storage.New(version, dataDir)}
 }
