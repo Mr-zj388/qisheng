@@ -49,8 +49,13 @@ func (h siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 入口 HTML 带有本次请求的 nonce，每次都重新渲染。
+	pageTemplate, err := frontendPage(r.Context(), h.page)
+	if err != nil {
+		writeError(h.logger, w, r, err)
+		return
+	}
 	var page bytes.Buffer
-	if err := h.page.Execute(&page, struct {
+	if err := pageTemplate.Execute(&page, struct {
 		Nonce string
 		Web   *siteContributions
 	}{Nonce: httpx.CSPNonce(r), Web: h.web}); err != nil {

@@ -16,20 +16,26 @@ type siteContributions struct {
 	Plugins   template.JS
 }
 
-func loadSiteContributions(ctx context.Context, client kernelv1.PluginServiceClient) (*siteContributions, error) {
+type siteImportMap struct {
+	Imports map[string]string `json:"imports"`
+}
+
+func readSharedModules() (siteImportMap, error) {
 	built, err := site.ReadFile("site/dist/shared-modules.json")
 	if err != nil {
-		return nil, fmt.Errorf("读取共享前端模块映射: %w", err)
+		return siteImportMap{}, fmt.Errorf("读取共享前端模块映射: %w", err)
 	}
-	var importMap struct {
-		Imports map[string]string `json:"imports"`
-	}
+	var importMap siteImportMap
 	if err := json.Unmarshal(built, &importMap); err != nil {
-		return nil, fmt.Errorf("解析共享前端模块映射: %w", err)
+		return siteImportMap{}, fmt.Errorf("解析共享前端模块映射: %w", err)
 	}
 	if len(importMap.Imports) == 0 {
-		return nil, fmt.Errorf("共享前端模块映射为空")
+		return siteImportMap{}, fmt.Errorf("共享前端模块映射为空")
 	}
+	return importMap, nil
+}
+
+func loadSiteContributions(ctx context.Context, client kernelv1.PluginServiceClient, importMap siteImportMap) (*siteContributions, error) {
 	list, err := client.ListPlugins(ctx, &kernelv1.ListPluginsRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("读取插件界面贡献: %w", err)

@@ -12,9 +12,9 @@ import (
 	"github.com/google/uuid"
 )
 
-func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
+func accessLog(logger *slog.Logger, expectedHost string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		response := &statusWriter{ResponseWriter: w, cspNonce: rand.Text()}
+		response := &statusWriter{ResponseWriter: w, cspNonce: rand.Text(), expectedHost: expectedHost}
 		id, err := uuid.NewV7()
 		if err != nil {
 			writeError(logger, response, r, err)
@@ -43,8 +43,9 @@ func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
 
 type statusWriter struct {
 	http.ResponseWriter
-	code     int
-	cspNonce string
+	code         int
+	cspNonce     string
+	expectedHost string
 }
 
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -58,6 +59,7 @@ func (w *statusWriter) WriteHeader(code int) {
 	}
 	// 路由提供方可能设置响应头，在发出响应时统一应用 server 的策略。
 	setSecurityHeaders(w.Header(), w.cspNonce)
+	applyDevelopmentCSP(w.Header(), w.expectedHost)
 	w.ResponseWriter.WriteHeader(code)
 }
 

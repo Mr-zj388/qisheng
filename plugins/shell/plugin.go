@@ -67,23 +67,20 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return err
 	}
-	index, err := fs.ReadFile(site, "site/dist/index.html")
-	var web *siteContributions
-	if err == nil {
-		web, err = loadSiteContributions(ctx, kernelv1.NewPluginServiceClient(conn))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-	}
+	client := kernelv1.NewPluginServiceClient(conn)
+	index, web, err := loadFrontend(ctx, client)
 	if errors.Is(err, fs.ErrNotExist) {
 		index, err = fs.ReadFile(site, "site/unbuilt.html")
 	}
 	if err != nil {
 		return fmt.Errorf("读取前端外壳入口: %w", err)
 	}
-	page, err := template.New("index").Parse(string(index))
-	if err != nil {
-		return fmt.Errorf("解析前端外壳入口: %w", err)
+	var page *template.Template
+	if index != nil {
+		page, err = parseSitePage(index)
+		if err != nil {
+			return err
+		}
 	}
 	db, err := sqlite.Open(ctx, host, migrations)
 	if err != nil {
@@ -98,4 +95,25 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	httpx.RegisterRouteProvider(host, mux)
 	shellv1.RegisterShellServiceServer(host, shellService{})
 	return nil
+}
+
+func parseSitePage(index []byte) (*template.Template, error) {
+	page, err := template.New("index").Parse(string(index))
+	if err != nil {
+		return nil, fmt.Errorf("解析前端外壳入口: %w", err)
+	}
+	return page, nil
+}
+
+func loadEmbeddedFrontend(ctx context.Context, client kernelv1.PluginServiceClient) ([]byte, *siteContributions, error) {
+	index, err := fs.ReadFile(site, "site/dist/index.html")
+	if err != nil {
+		return nil, nil, err
+	}
+	imports, err := readSharedModules()
+	if err != nil {
+		return nil, nil, err
+	}
+	web, err := loadSiteContributions(ctx, client, imports)
+	return index, web, err
 }
