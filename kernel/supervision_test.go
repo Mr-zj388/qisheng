@@ -179,7 +179,7 @@ func TestCriticalStartupTimeoutStopsKernel(t *testing.T) {
 		}}
 		started := time.Now()
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-		err := kernel.Run(t.Context(), logger, []sdk.Plugin{slow}, "slow")
+		err := kernel.Run(t.Context(), logger, []sdk.Plugin{slow}, kernel.Options{CriticalPluginIDs: []string{"slow"}})
 		var critical *kernel.CriticalPluginStartError
 		if !errors.As(err, &critical) || critical.PluginID != "slow" || !strings.Contains(critical.Err.Error(), "启动超时") {
 			t.Fatalf("关键插件启动超时应返回插件和原因，实际为 %v", err)

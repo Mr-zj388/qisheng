@@ -15,6 +15,7 @@ import (
 	testv1 "github.com/Mr-zj388/qisheng/gen/go/testplugin/v1"
 	"github.com/Mr-zj388/qisheng/kernel"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type testPlugin struct {
@@ -27,6 +28,7 @@ type testPlugin struct {
 	subscribes           []string
 	startupTimeoutMS     int32
 	setRequester         bool
+	configSchema         *structpb.Struct
 	start                func(context.Context, sdk.Host) error
 }
 
@@ -34,6 +36,7 @@ func (p testPlugin) Manifest() *kernelv1.Manifest {
 	manifest := &kernelv1.Manifest{
 		Id: p.id, DisplayName: p.id, StartupTimeoutMs: p.startupTimeoutMS,
 		Publishes: p.publishes, Subscribes: p.subscribes,
+		ConfigSchema: p.configSchema,
 	}
 	if p.setRequester {
 		manifest.Permissions = &kernelv1.Permissions{SetRequester: true}
@@ -110,7 +113,7 @@ func TestRunStopsPluginsAndCleanupsInReverseOrder(t *testing.T) {
 			}},
 		}
 		logger := slog.New(slog.NewTextHandler(&logs, nil))
-		if err := kernel.Run(ctx, logger, plugins); err != nil {
+		if err := kernel.Run(ctx, logger, plugins, kernel.Options{}); err != nil {
 			t.Fatal(err)
 		}
 		want := []string{"start first", "start second", "release second", "cleanup second", "stop first"}
@@ -149,7 +152,7 @@ func TestRunRollsBackAfterCriticalStartError(t *testing.T) {
 		}},
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	err := kernel.Run(t.Context(), logger, plugins, "second")
+	err := kernel.Run(t.Context(), logger, plugins, kernel.Options{CriticalPluginIDs: []string{"second"}})
 	var critical *kernel.CriticalPluginStartError
 	if !errors.As(err, &critical) || critical.PluginID != "second" || !errors.Is(err, startErr) || !errors.Is(err, cleanupErr) {
 		t.Errorf("应返回启动和清理错误，实际为 %v", err)

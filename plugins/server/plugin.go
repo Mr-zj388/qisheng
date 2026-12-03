@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"time"
@@ -12,6 +13,9 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/google/jsonschema-go/jsonschema"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 const (
@@ -24,6 +28,25 @@ type plugin struct {
 	version string
 }
 
+type config struct {
+	ReadHeaderTimeoutMS int32 `json:"readHeaderTimeoutMs,omitempty" jsonschema:"读取 HTTP 请求头的超时时间（毫秒），默认 5000"`
+}
+
+var configSchema = func() *structpb.Struct {
+	schema, err := jsonschema.For[config](nil)
+	if err != nil {
+		panic(err)
+	}
+	timeout := schema.Properties["readHeaderTimeoutMs"]
+	timeout.Minimum = new(float64(1))
+	timeout.Maximum = new(float64(math.MaxInt32))
+	result, err := sdk.ConfigSchema(schema)
+	if err != nil {
+		panic(err)
+	}
+	return result
+}()
+
 // New 创建本机 HTTP 服务插件。
 func New(version string) sdk.Plugin {
 	return &plugin{version: version}
@@ -31,10 +54,11 @@ func New(version string) sdk.Plugin {
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
 	return &kernelv1.Manifest{
-		Id:          "server",
-		Version:     p.version,
-		DisplayName: "HTTP 服务",
-		Description: "提供本机 HTTP 接口",
+		Id:           "server",
+		Version:      p.version,
+		DisplayName:  "HTTP 服务",
+		Description:  "提供本机 HTTP 接口",
+		ConfigSchema: proto.CloneOf(configSchema),
 		Dependencies: []*kernelv1.ServiceDependency{
 			{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
 			{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName, Optional: true},
@@ -47,6 +71,10 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 }
 
 func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.Context, string, string) (net.Listener, error)) error {
+	cfg := config{ReadHeaderTimeoutMS: int32(readHeaderTimeout / time.Millisecond)}
+	if err := host.Config(&cfg); err != nil {
+		return err
+	}
 	conn, err := host.Dependency(kernelv1.PluginService_ServiceDesc.ServiceName)
 	if err != nil {
 		return fmt.Errorf("获取插件清单服务: %w", err)
@@ -77,6 +105,7 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	mux.HandleFunc("/readyz", probeMethodNotAllowed)
 	mux.Handle("/", routeHandler{host: host, plugins: plugins})
 	server := newHTTPServer(host.Logger(), listener, mux)
+	server.ReadHeaderTimeout = time.Duration(cfg.ReadHeaderTimeoutMS) * time.Millisecond
 	host.Go(func(context.Context) error {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("运行本机 HTTP 服务: %w", err)

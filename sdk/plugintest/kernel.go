@@ -8,6 +8,7 @@ import (
 
 	"github.com/Mr-zj388/qisheng/kernel"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"go.yaml.in/yaml/v4"
 )
 
 type Options struct {
@@ -15,6 +16,9 @@ type Options struct {
 	Logger *slog.Logger
 	// CriticalPluginIDs 将指定测试插件标为关键。
 	CriticalPluginIDs []string
+	// ProfileConfig 和 UserConfig 分别提供按插件 ID 索引的配置与覆盖。
+	ProfileConfig map[string]yaml.Node
+	UserConfig    map[string]yaml.Node
 }
 
 // Start 等待必需依赖已就绪的测试插件完成加载并登记自动卸载。
@@ -25,7 +29,11 @@ func Start(t testing.TB, options Options, plugins ...sdk.Plugin) error {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	stop, err := kernel.Start(t.Context(), logger, plugins, options.CriticalPluginIDs...)
+	stop, err := kernel.Start(t.Context(), logger, plugins, kernel.Options{
+		CriticalPluginIDs: options.CriticalPluginIDs,
+		ProfileConfig:     options.ProfileConfig,
+		UserConfig:        options.UserConfig,
+	})
 	if err != nil {
 		return err
 	}

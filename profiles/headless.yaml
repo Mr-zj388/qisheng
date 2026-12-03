@@ -1,6 +1,9 @@
+# yaml-language-server: $schema=../config.schema.json
 plugins:
   - id: server
     critical: true
+    config:
+      readHeaderTimeoutMs: 5000
   - id: storage
     critical: true
   - id: secrets

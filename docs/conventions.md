@@ -12,7 +12,7 @@
 
 | 命令 | 作用 |
 |---|---|
-| `task gen` | 由 `proto/` 生成 Go 代码和前端 TypeScript 类型（buf generate），修改契约后运行 |
+| `task gen` | 由 `proto/` 生成契约代码（buf generate），由内置插件清单生成 `config.schema.json`，修改契约或配置结构后运行 |
 | `task fmt` | 格式化：gofmt 与 goimports、Prettier、buf format |
 | `task lint` | golangci-lint、archlint（依赖规则）、ESLint（含 boundaries 规则）、buf lint |
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
@@ -35,7 +35,7 @@ go tool '-modfile=tools/go.mod' task check
 .\bin\qisheng.exe serve
 ```
 
-- `task gen` 用 buf 生成 `gen/go/`，再用工具模块锁定的 goimports 统一导入格式。提交生成结果，CI 会检查生成目录的变更和新增文件。
+- `task gen` 用 buf 生成 `gen/go/`，再用工具模块锁定的 goimports 统一导入格式。提交生成结果，CI 会检查 `gen/` 和 `config.schema.json` 的变更和新增文件。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
 - `task build VERSION=v0.1.0` 为 `bin/qisheng.exe` 注入指定版本，省略 `VERSION` 时使用 `0.0.0-dev`。插件清单使用相同的版本。
 - `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP 和命令行验证行为。测试使用 `e2e` 构建标签，由 `task e2e` 运行。
@@ -142,4 +142,7 @@ go tool '-modfile=tools/go.mod' task check
 - **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行按天写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`，保留 14 天；控制台版同时向标准错误输出文本；日志不记录密钥和会话正文。
 - 进程内 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。
 - 骨架阶段，控制台版的标准错误提供文本日志。HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。
-- **配置**：组合配置为 `profiles/<组合>.yaml`，显式列出要加载的插件和各插件的配置；数据目录中的 `config.yaml` 只能覆盖插件配置（对象深合并，数组和标量整体替换），不能增减插件。插件在清单中声明配置结构（JSON Schema，用 google/jsonschema-go 由 Go 结构体生成），启动时校验，校验失败的插件不启动；配置只在插件启动时读取，修改后重启插件生效。`task gen` 生成汇总各插件配置结构的 `config.schema.json`，YAML 文件开头引用它，编辑器可以补全和校验（对齐 Codex 的 `config.schema.json`）。环境变量只用于开发时覆盖，包括 `QISHENG_PROFILE`、`QISHENG_DATA_DIR`、`QISHENG_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。
+- **配置**：组合文件 `profiles/<组合>.yaml` 用 `plugins` 列表选择插件，每个条目可填 `id`、`critical`、`config`。可选的用户文件 `<数据目录>/config.yaml` 用 `plugins` 映射按插件 ID 填写覆盖值。对象深合并，数组和标量整体替换。用户文件只能覆盖配置，组合中没有的插件 ID 会被忽略并记录警告。
+- 插件用清单的 `config_schema` 声明 JSON Schema，可用 `jsonschema.For` 从 Go 结构体生成并用 `sdk.ConfigSchema` 转换。省略配置结构时插件只接受空对象。内核校验合并后的配置，插件只在 `Start` 中用 `host.Config` 读取。配置作为本次程序运行的快照，修改文件后重启程序生效。
+- 从仓库根目录复制 [config.example.yaml](../config.example.yaml) 到数据目录并命名为 `config.yaml`。首行 `# yaml-language-server: $schema=…` 填写相对于该 YAML 的 schema 路径，也可以用绝对文件 URI。组合文件也用首行引用生成的 `config.schema.json`。编辑器可以补全内置插件及其配置字段，并校验已填写的值。Go 结构体生成的对象配置允许在两层分别只填部分字段，完整的校验在程序启动时执行。数组整体替换，数组内的对象仍须完整。
+- 环境变量只用于开发时覆盖，包括 `QISHENG_PROFILE`、`QISHENG_DATA_DIR`、`QISHENG_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。

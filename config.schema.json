@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "properties": {
+    "plugins": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/server"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "HTTP 服务",
+                    "const": "server"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "minItems": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "server": {
+              "$ref": "#/$defs/server"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "由 task gen 生成。",
+  "$defs": {
+    "server": {
+      "type": "object",
+      "properties": {
+        "readHeaderTimeoutMs": {
+          "type": "integer",
+          "description": "读取 HTTP 请求头的超时时间（毫秒），默认 5000",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "$id": "urn:qisheng:config:server",
+      "additionalProperties": false
+    }
+  },
+  "title": "奇胜插件配置",
+  "required": [
+    "plugins"
+  ],
+  "additionalProperties": false
+}

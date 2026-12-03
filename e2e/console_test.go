@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -57,25 +58,28 @@ func TestConsoleCommands(t *testing.T) {
 }
 
 func TestConsoleServe(t *testing.T) {
-	testConsoleServe(t, *consolePath, func(ctx context.Context, client *http.Client, url string) {
-		for _, probe := range []struct {
-			method string
-			path   string
-			status int
-		}{
-			{http.MethodPost, "/readyz", http.StatusMethodNotAllowed},
-			{http.MethodPost, "/healthz", http.StatusMethodNotAllowed},
-		} {
-			status, _, err := request(ctx, client, probe.method, url+probe.path)
-			if err != nil || status != probe.status {
-				t.Errorf("%s %s 返回 %d，期望 %d，错误 %v", probe.method, probe.path, status, probe.status, err)
-			}
-		}
-	})
+	for _, tc := range []struct {
+		name       string
+		withConfig bool
+	}{
+		{name: "首次启动"},
+		{name: "加载用户配置", withConfig: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testConsoleServe(t, *consolePath, tc.withConfig, func(ctx context.Context, client *http.Client, url string) {
+				for _, path := range []string{"/readyz", "/healthz"} {
+					status, _, err := request(ctx, client, http.MethodPost, url+path)
+					if err != nil || status != http.StatusMethodNotAllowed {
+						t.Errorf("POST %s 返回 %d，期望 %d，错误 %v", path, status, http.StatusMethodNotAllowed, err)
+					}
+				}
+			})
+		})
+	}
 }
 
 func TestConsoleServesPluginRoute(t *testing.T) {
-	testConsoleServe(t, *probePath, func(ctx context.Context, client *http.Client, url string) {
+	testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, url string) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/server/route-probe?message=hello%2Bworld", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -97,13 +101,22 @@ func TestConsoleServesPluginRoute(t *testing.T) {
 	})
 }
 
-func testConsoleServe(t *testing.T, path string, verify func(context.Context, *http.Client, string)) {
+func testConsoleServe(t *testing.T, path string, withConfig bool, verify func(context.Context, *http.Client, string)) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 
 	dir := t.TempDir()
 	dataDir := filepath.Join(dir, "data")
+	if withConfig {
+		if err := os.Mkdir(dataDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		config := []byte("plugins:\n  server: {readHeaderTimeoutMs: 200}\n  inactive: {}\n")
+		if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), config, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	logFile, err := os.Create(filepath.Join(dir, "console.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -143,6 +156,12 @@ func testConsoleServe(t *testing.T, path string, verify func(context.Context, *h
 	if info, err := os.Stat(dataDir); err != nil || !info.IsDir() {
 		t.Errorf("指定的数据目录未初始化：%v", err)
 	}
+	if withConfig {
+		if log := readConsoleLog(t, logFile.Name()); !strings.Contains(log, "level=WARN msg=忽略当前组合未启用插件的用户配置 plugin_id=inactive") {
+			t.Errorf("用户配置引用未启用插件时应告警，且 server 照常就绪：%s", log)
+		}
+		assertReadHeaderTimeout(t, ctx, strings.TrimPrefix(url, "http://"))
+	}
 	verify(ctx, client, url)
 	client.CloseIdleConnections()
 
@@ -159,6 +178,60 @@ func testConsoleServe(t *testing.T, path string, verify func(context.Context, *h
 	}
 	if log := readConsoleLog(t, logFile.Name()); !strings.Contains(log, "msg=插件已停止 plugin_id=server") {
 		t.Errorf("退出时未确认 server 停止：%s", log)
+	}
+}
+
+func assertReadHeaderTimeout(t *testing.T, ctx context.Context, addr string) {
+	t.Helper()
+	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	// 组合默认等待 5 秒，用户配置覆盖为 200 毫秒。
+	if err := conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(conn, "GET /healthz HTTP/1.1\r\nHost: "); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, conn); err != nil {
+		t.Errorf("请求头读取应在用户配置的超时后关闭连接：%v", err)
+	}
+}
+
+func TestConsoleRejectsInvalidUserConfig(t *testing.T) {
+	for _, tc := range []struct {
+		name, config string
+		want         []string
+	}{
+		{"关键插件字段无效", "plugins: {server: {readHeaderTimeoutMs: -1}}", []string{"关键插件 server 启动失败", "/properties/readHeaderTimeoutMs"}},
+		{"用户配置设定关键标记", "plugins: {server: {critical: false}}", []string{"关键插件 server 启动失败", "critical"}},
+		{"用户配置改写插件列表", "plugins: [{id: server}]", []string{"解析用户配置"}},
+		{"用户配置包含第二份 YAML 文档", "plugins: {}\n---\nplugins: {}", []string{"解析用户配置"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(tc.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(ctx, *consolePath, "serve", "--profile", "headless", "--data-dir", dir)
+			output, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				t.Errorf("应以状态码 1 退出，实际为 %v：%s", err, output)
+			}
+			for _, message := range tc.want {
+				if !strings.Contains(string(output), message) {
+					t.Errorf("应提示 %q，实际为 %s", message, output)
+				}
+			}
+			if addressLine.Match(output) {
+				t.Errorf("配置错误时关键插件不能监听：%s", output)
+			}
+		})
 	}
 }
 
