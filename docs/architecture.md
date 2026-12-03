@@ -1,6 +1,6 @@
 # 架构说明
 
-GOGOGO 是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
+奇胜（qisheng）是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
 
 > **状态（2026-12-02）**：本文是已确定的架构方案，代码尚未开始编写，下面描述的结构和机制**都还没有实现**。实现顺序见[开发计划](roadmap.md)，每完成一个里程碑，就核对本文与实际代码是否一致。需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
 
@@ -10,15 +10,17 @@ GOGOGO 是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 
 |---|---|
 | Go 1.27 | 用户指定；编译成单个可执行文件，并发模型和标准库适合本地常驻服务 |
 | 模块化单体 + 插件内核 | 默认所有插件在同一进程内运行，部署和调试简单；插件之间只通过 gRPC 契约通信，任何插件都可以移到独立进程（[ADR-0004](adr/0004-everything-is-a-plugin.md)、[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)） |
-| gRPC + Protobuf（buf 管理）+ HashiCorp go-plugin | 插件契约与进程外运行；buf 负责代码生成、契约 lint 和兼容性检查；同一份 proto 同时生成 Go 代码和前端的 TypeScript 类型（[ADR-0015](adr/0015-frontend-types-from-proto.md)） |
+| gRPC + Protobuf（buf 管理）+ HashiCorp go-plugin + grpchan | 插件契约与进程外运行；buf 负责代码生成、契约 lint 和兼容性检查；同一份 proto 同时生成 Go 代码和前端的 TypeScript 类型（protobuf-es v2，[ADR-0015](adr/0015-frontend-types-from-proto.md)）；进程内传输用 grpchan 的 `inprocgrpc`：它实现 `grpc.ClientConnInterface`，生成的客户端直接可用，每次调用复制一次消息 |
 | SQLite（modernc.org/sqlite） | 每个插件一个数据库文件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）；纯 Go 实现，构建不需要 CGO |
-| Wails v3（2026-11 已发布 v3.1.0 稳定版） | 桌面窗口、托盘、单实例；窗口只加载本机 HTTP 服务（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)） |
+| Wails v3（2026-11 已发布 v3.1.0 稳定版） | 桌面窗口和托盘，在 `desktop` 插件自己的 goroutine 中运行；窗口只加载本机 HTTP 服务（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；单实例由内核的实例锁保证（[ADR-0014](adr/0014-single-kernel-local-socket.md)），不用 Wails 自带的单实例功能 |
 | LangChainGo | 用户指定；用在向量化（`llamacpp` 提供方）和知识库的向量存储实现中；对话调用由提供方插件直接实现（[ADR-0013](adr/0013-direct-chat-protocols.md)） |
 | llama.cpp 的 llama-server（Vulkan 构建） | 本地向量化与重排（[ADR-0003](adr/0003-local-bge-m3-via-llama-cpp.md)） |
 | Exa 的免密钥 MCP 接口 | 网页搜索的默认提供方，不需要配置 API Key，已在本机实测可用；搜索提供方可以替换 |
-| React + TypeScript + Vite，pnpm workspace | 用户指定前端；每个插件的前端包单独构建，运行时通过 import map 加载 |
+| React + TypeScript + Vite，pnpm workspace | 用户指定前端；每个插件的前端包单独构建，运行时通过 import map 加载；路由用 React Router v7（插件页面在第一次进入时经 `patchRoutesOnNavigation` 补进路由表），服务端状态用 TanStack Query v5 |
 | Ant Design + Ant Design X | 成熟的中文组件库；Ant Design X 提供会话列表、消息气泡、思考过程、发送框等 AI 交互组件；通过主题变量接入设计变量 |
 | log/slog、OpenTelemetry、Prometheus | 结构化日志用标准库；链路追踪和指标用业界标准 |
+| google/jsonschema-go | 由 Go 结构体生成插件的配置结构（JSON Schema）并校验；官方 MCP Go SDK 也使用它 |
+| cobra、Playwright | 命令行子命令；浏览器端到端测试 |
 
 具体版本在 M0 搭建骨架时按官方资料核对后锁定。
 
@@ -26,9 +28,9 @@ GOGOGO 是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 
 
 ```mermaid
 flowchart LR
-    subgraph Main["主进程 gogogo.exe"]
+    subgraph Main["主进程 qishengw.exe（桌面版）或 qisheng.exe（headless）"]
         Kernel["内核"]
-        FW["框架层插件<br/>storage · server · auth · secrets<br/>scheduler · notifications · shell · desktop"]
+        FW["框架层插件<br/>storage · server · auth · secrets · system<br/>scheduler · notifications · shell · desktop"]
         Biz["业务插件<br/>conversations · agents · tools · models<br/>knowledge · notes · todos …"]
     end
     Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
@@ -41,15 +43,16 @@ flowchart LR
     Biz -- "stdio / HTTP" --> MCP
 ```
 
-- **组合**（profile）决定加载哪些插件：`desktop`（默认，带窗口和托盘）和 `headless`（无界面，只提供接口，用于自动化和测试）。组合是 `profiles/` 下的配置文件，可以按插件 ID 覆盖配置。
+- **组合**（profile）决定加载哪些插件：`desktop`（默认，带窗口和托盘）和 `headless`（无界面，只提供接口，用于自动化和测试）。组合是 `profiles/` 下的配置文件，显式列出要加载的插件和各插件的配置。
+- 同一份代码构建两个可执行文件：控制台版 `qisheng.exe`（命令行子命令、`headless` 组合、`mcp`）和桌面版 `qishengw.exe`（`desktop` 组合，GUI 子系统）（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
 - 主进程之外的进程都由插件托管：llama-server 由 `llamacpp` 插件按需启动、空闲退出；进程外插件由内核经 go-plugin 启动；MinerU 由 `mineru` 插件按需启动。
-- 每个数据目录只运行一个内核：启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令（`gogogo mcp`、`gogogo eval` 等）经 `<数据目录>/run/gogogo.sock` 连接正在运行的实例，没有实例时先在后台启动（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
+- 每个数据目录只运行一个内核：启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令（`qisheng mcp`、`qisheng eval` 等）经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例，没有实例时先在后台启动（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
 
 ## 目录与分层
 
 ```text
-GOGOGO/
-├── cmd/gogogo/              # 应用入口：解析参数，按组合启动内核；在这里登记全部内置插件
+qisheng/
+├── cmd/qisheng/              # 应用入口：解析参数，按组合启动内核；在这里登记全部内置插件
 ├── profiles/                # 组合配置：desktop.yaml、headless.yaml
 ├── kernel/                  # 内核：插件运行时与加载器，不含任何业务能力
 ├── sdk/                     # 插件开发包：插件 API、两种传输，以及框架层公共机制（错误、日志、配置、SQLite、文件存储、任务队列、事务性发件箱、SSE）
@@ -67,27 +70,31 @@ GOGOGO/
 │   ├── types.go、errors.go  # 类型、常量与错误
 │   ├── internal/            # 插件内部的独立机制（如知识库的解析器、向量索引），其他插件无法导入
 │   ├── migrations/          # 本插件数据库的迁移脚本
-│   └── web/                 # 前端包（可选）
-├── web/packages/ui-sdk/     # 前端插件开发包与公共界面组件（@gogogo/ui-sdk）
+│   └── web/                 # 前端包（可选）：Vite 库模式构建到 web/dist，经 //go:embed 嵌入插件包
+├── web/packages/ui-sdk/     # 前端插件开发包与公共界面组件（@qisheng/ui-sdk）
 ├── scripts/                 # 开发与部署脚本
+├── tools/                   # 开发工具：独立的 go.mod 固定 Go 工具版本；archlint 依赖规则检查器
 └── docs/
 ```
 
-- **层的对应**：内核、框架层插件和 `sdk/` 是框架层；`pkg/` 是工具层；`@gogogo/ui-sdk` 的组件是公共界面组件；每个业务插件是一个业务模块。
+- **层的对应**：内核、框架层插件和 `sdk/` 是框架层；`pkg/` 是工具层；`@qisheng/ui-sdk` 的组件是公共界面组件；每个业务插件是一个业务模块。
 - **插件内的调用方向**：入口层 → 管理层 → 执行层与数据访问层。没有编排职责（权限、事务、多步流程）的简单操作，入口层可以直接调用执行层或数据访问层。执行层不读取时间、随机数和配置，由管理层取得后作为参数传入。
 - **前端包内部**同样分层：页面组件、`use<Entities>` Hook（管理层）、`<module>.rules.ts`（执行层）、`<module>.api.ts`（数据访问层）。
+- **前端工程**是仓库根目录的一个 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`；外壳就是 `plugins/shell/web`。
 - 文件命名见 [docs/conventions.md](conventions.md)。
 
 ## 内核
 
 内核只提供插件运行所需的机制（参照 DeepSeek Harness，见 [ADR-0004](adr/0004-everything-is-a-plugin.md)）：
 
-- **生命周期**：插件实例的状态依次为等待依赖、加载中、运行中、卸载中、已卸载，出错时为失败。每个实例持有一个 `context.Context`，卸载时取消；实例登记的资源（goroutine、定时器、子进程）按登记的逆序清理。
-- **服务与依赖**：插件在清单中声明自己提供和依赖的 gRPC 服务，只拿得到声明依赖的服务；依赖全部就绪后才启动，依赖被替换或卸载时，依赖它的插件随之重新加载。同一个服务可以有多个提供方时，称为**扩展点**（如工具、搜索提供方）。
-- **传输**：进程内插件之间走内存通道，进程外插件走 go-plugin 建立的 gRPC 连接，插件拿到的客户端接口相同（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)）。日志、链路追踪、超时等拦截器对两种传输一视同仁。调用方的插件身份由传输层标记，插件不能自报（[ADR-0010](adr/0010-external-plugins-trusted-on-install.md)）。
-- **事件与钩子**：事件分两类：会改变其他插件状态的领域事件经发件箱投递，保证至少送达一次，接收方按事件 ID 去重，并按实体版本号丢弃过期事件；纯通知（如进度刷新）只在内存中广播，丢失无妨（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。钩子按顺序调用，可以改写或拦截（如请求模型前改写提示词）；审批不经过钩子，由 `tools` 判断（ADR-0011）。
+- **生命周期**：插件实现 `Manifest()` 和 `Start(ctx, host)`：在 `Start` 中注册服务、取得依赖、启动后台任务，返回即进入运行中。实例的状态依次为等待依赖、加载中、运行中、卸载中、已卸载，出错时为失败。每个实例持有一个 `context.Context`，卸载时取消；没有单独的停止方法，实例经 `host.Defer` 登记的清理和经 `host.Go` 启动的 goroutine 在卸载时按登记的逆序处理，受管 goroutine panic 或返回错误即视为失败。运行中失败时，依赖它的插件先停下、回到等待依赖，提供方恢复后自动再启动。`Start` 默认 30 秒超时（清单可放宽到 5 分钟），卸载时每个插件最多等 10 秒。失败的插件按 1、2、4……秒退避自动重启（间隔最长 1 分钟），10 分钟内连续失败 5 次就停在失败状态；进程外插件崩溃也用这套规则（参照 Erlang/OTP 监督树的重启强度）。组合中标为关键的插件（如 `storage`、`server`、`auth`、`shell`）启动失败时，整个程序退出并说明原因。内核记录每次状态变化的时间和原因，供插件页和启动过程追踪使用。
+- **服务与依赖**：插件在清单中按服务全名（如 `secrets.v1.SecretService`）声明自己提供和依赖的 gRPC 服务，只拿得到声明依赖的服务。服务分两种，由契约在 proto 中用自定义选项标明：**普通服务**同一时间只能有一个提供方，加载的插件中出现两个就拒绝启动；**扩展点**可以有零到多个提供方（如工具、搜索提供方）。对普通服务的依赖分必需和可选：必需依赖全部就绪后才启动，提供方停止或被替换时依赖方先停下；可选依赖不影响启动，调用时没有提供方返回 `UNAVAILABLE`。扩展点的使用方经 `host.Providers` 取得当前的提供方，提供方增减不会让使用方重新加载。版本只看包名中的 `v1`。
+- **传输**：进程内插件之间走内存通道，进程外插件走 go-plugin 建立的 gRPC 连接，插件拿到的客户端接口相同（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)）。日志、链路追踪、超时等拦截器对两种传输一视同仁。调用方的插件身份由传输层标记，插件不能自报（[ADR-0010](adr/0010-external-plugins-trusted-on-install.md)）。进程内用 grpchan 的 `inprocgrpc`，每个提供方插件一个通道（扩展点的多个提供方注册的是同名服务）；插件拿到的连接由内核包装：只放行清单声明的服务，调用时才解析提供方，写入调用方身份，并按进程外的上限（4 MiB）检查消息大小，避免插件换到进程外才出错。
+- **事件与钩子**：事件分两类：会改变其他插件状态的领域事件经发件箱投递，保证至少送达一次，接收方按事件 ID 去重，并按实体版本号丢弃过期事件；纯通知（如进度刷新）只在内存中广播，丢失无妨（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。钩子是标为钩子的扩展点，按清单中的顺序依次调用，可以拦下或改写拥有方允许改写的字段，默认出错即放行，结果模型对齐 Codex（[ADR-0021](adr/0021-hooks-as-ordered-extension-points.md)）；审批不经过钩子，由 `tools` 判断（ADR-0011）。
 - **配置**：组合配置叠加数据目录中的用户配置，按插件清单声明的结构校验，校验失败的插件不会启动。
-- **加载器**：内置插件在 `cmd/gogogo` 中登记；外部插件从插件目录按静态清单（`plugin.json`）发现，只能作为独立进程运行，启用前和权限增加时请用户确认清单声明的权限；安全模式下不加载外部插件（ADR-0010）。
+- **加载器**：内置插件在 `cmd/qisheng` 中登记；外部插件从插件目录按静态清单（`plugin.json`）发现，只能作为独立进程运行，启用前和权限增加时请用户确认清单声明的权限；安全模式下不加载外部插件（ADR-0010）。
+- **内核服务**：内核以 gRPC 向插件提供 `kernel.v1.PluginService`（插件、清单、状态和依赖，以及状态变化的订阅）和 `kernel.v1.KernelService`（`StopKernel` 整体关闭），与插件契约走同一套传输，在清单中声明依赖后才能使用。
+- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务；清单的 `permissions` 只放要用的密钥名和设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。权限判断只看调用方；请求者（用户、访问令牌或系统）随上下文沿调用链传递，要不要审批看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。
 
 ## 插件之间的通信
 
@@ -97,7 +104,7 @@ GOGOGO/
 | 扩展点 | 一种能力有多个提供方 | 如 `tools.v1.ToolProvider`、`search.v1.SearchProvider` |
 | 事件 | 事后通知 | 发布方不等待订阅方；领域事件经发件箱投递，纯通知只在内存中广播 |
 | 钩子 | 事前介入 | 按顺序执行，可以改写或拦截 |
-| HTTP | 前端调用 | 每个插件提供自己的 HTTP 处理器，由 `server` 插件按 `/api/<插件>/` 反向代理，统一鉴权和错误响应；SSE 同样经此转发。请求和响应的类型在 proto 中定义并生成前端类型（ADR-0015）；本机命令行经套接字访问同一套接口（ADR-0014） |
+| HTTP | 前端调用 | 每个插件提供自己的 HTTP 处理器，经 `server.v1.RouteProvider` 的双向流隧道接入 `server`（[ADR-0016](adr/0016-plugin-http-over-grpc-tunnel.md)），由 `server` 按 `/api/<插件>/` 转发，统一鉴权和错误响应；SSE 同样经此转发。路由和前端包在清单中静态声明（[ADR-0017](adr/0017-static-ui-and-routes-in-manifest.md)）。请求和响应的类型在 proto 中定义并生成前端类型（ADR-0015）；本机命令行经套接字访问同一套接口（ADR-0014） |
 
 ## 插件（业务模块）
 
@@ -105,14 +112,15 @@ GOGOGO/
 
 | 插件 | 职责 | 公开入口 |
 |---|---|---|
-| 存储（storage） | 为每个插件打开独立的 SQLite 数据库（WAL，一个写连接加读连接池），执行迁移；为每个插件准备文件目录；备份时短暂暂停写入，对全部数据库和文件目录一起做快照 | `storage.v1.StorageService`；进程外插件拿到数据库路径后自行打开 |
-| HTTP 服务（server） | 监听 127.0.0.1 的随机端口，并在 `<数据目录>/run/gogogo.sock` 为本机命令行提供同一套接口（ADR-0014）；把 `/api/<插件>/` 和 `/plugins/<插件>/` 反向代理到对应插件；Host 白名单、Origin 校验（拒绝跨站请求）、鉴权检查、统一错误响应、访问日志（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；统一下发 CSP，只放行本机来源（[ADR-0009](adr/0009-egress-by-destination.md)） | 扩展点 `server.v1.RouteProvider` |
-| 登录鉴权（auth） | 单用户登录、会话 Cookie、访问令牌（带权限范围：可调用的工具、可检索的知识库）；为桌面窗口签发一次性登录令牌 | `auth.v1.AuthService` |
-| 密钥（secrets） | 用 Windows DPAPI 加密保存 API Key 等密钥，只给声明了权限的插件读取（接口层把关，不防以用户身份运行的程序，见 ADR-0010） | `secrets.v1.SecretService` |
+| 存储（storage） | 按调用方身份为每个插件分配并创建独立的 SQLite 数据库路径和文件目录，插件拿不到其他插件的路径；数据库由 SDK 在插件所在的进程中打开（WAL，一个写连接加读连接池）并执行迁移（ADR-0005）；备份时经各插件暂停写入，对全部数据库和文件目录一起做快照 | `storage.v1.StorageService` |
+| HTTP 服务（server） | 监听 127.0.0.1 的随机端口，并在 `<数据目录>/run/qisheng.sock` 为本机命令行提供同一套接口（ADR-0014）；按清单建路由表，把 `/api/<插件>/` 和 `/plugins/<插件>/` 经 HTTP 隧道转发到对应插件（ADR-0016、ADR-0017）；Host 白名单、跨站请求拦截（`http.CrossOriginProtection`）、鉴权并设定请求者（ADR-0019）、统一错误响应、访问日志、`/healthz` 与 `/readyz`（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；统一下发 CSP，只放行本机来源（[ADR-0009](adr/0009-egress-by-destination.md)） | 扩展点 `server.v1.RouteProvider`（HTTP 隧道） |
+| 登录鉴权（auth） | 单用户登录与登录会话（Cookie）；为桌面窗口和本机命令行签发一次性登录令牌（30 秒内有效，只能用一次）；访问令牌（M6，带权限范围：可调用的工具、可检索的知识库）；密码登录在开放其他设备访问时再做 | `auth.v1.LoginSessionService`、`auth.v1.LoginTokenService`；M6 增加访问令牌的服务 |
+| 密钥（secrets） | 用 Windows DPAPI 加密保存 API Key 等密钥，以“插件 ID + 密钥名”为附加熵，密文挪给别的插件也解不开；每个插件只能读写自己命名空间中、清单里声明过的密钥，列表只返回名字（接口层把关，不防以用户身份运行的程序，见 ADR-0010、ADR-0020） | `secrets.v1.SecretService` |
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`；扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发 | `notifications.v1.NotificationService`；扩展点 `notifications.v1.Channel` |
-| 前端外壳（shell） | 前端外壳应用；收集各插件登记的前端包，生成 import map；导航、命令面板、设置页 | 扩展点 `shell.v1.UIContribution` |
-| 桌面（desktop） | Wails 窗口、托盘、开机自启，再次启动时激活已有窗口；桌面通知渠道。只在 `desktop` 组合中加载 | 实现 `notifications.v1.Channel` |
+| 前端外壳（shell） | 前端外壳应用；经内核读取各插件清单中声明的前端包和界面贡献，生成 import map 和导航；命令面板、设置页 | 前端包和界面贡献在清单中声明（ADR-0017） |
+| 系统（system） | “插件”页：列出插件、状态、依赖和清单；M2 起负责启用、停用、依赖关系图和启动过程追踪 | 依赖内核的 `kernel.v1.PluginService` |
+| 桌面（desktop） | Wails 窗口与托盘（在本插件的 goroutine 中运行），关窗缩到托盘，再次启动时激活已有窗口；托盘的“退出”经 `kernel.v1.KernelService` 整体关闭；WebView2 的用户数据放在 `<数据目录>/webview2/`；开机自启和桌面通知渠道（M5）。只在 `desktop` 组合中加载 | 实现 `notifications.v1.Channel` |
 
 ### 会话（conversations）
 
@@ -186,7 +194,7 @@ GOGOGO/
 
 - 职责：作为客户端连接外部 MCP 服务，把它们的工具按声明的标记分级后登记进工具注册表；作为服务端，只把工作台自己的工具开放给外部 AI 客户端：访问令牌限定可调用的工具（默认只读）和可检索的知识库，会改动数据的工具要在创建令牌时明确勾选，调用时不再审批（ADR-0009）。
 - 数据：`mcp_servers`（外部服务的配置）。
-- 公开入口：`gogogo mcp` 子命令（标准输入输出，经本机套接字转发到运行中的实例，ADR-0014）；HTTP 的 `/mcp` 端点留给以后开放远程访问；工具提供方。
+- 公开入口：`qisheng mcp` 子命令（标准输入输出，经本机套接字转发到运行中的实例，ADR-0014）；HTTP 的 `/mcp` 端点留给以后开放远程访问；工具提供方。
 
 ### 运行状态与用量（usage）
 
@@ -203,12 +211,13 @@ GOGOGO/
 
 ## 依赖规则
 
-- 内核、`sdk/` 和 `pkg/` 不导入任何插件；`pkg/` 只依赖标准库和第三方库。（golangci-lint 的 depguard 规则检查）
-- 插件之间只通过 `gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（depguard 检查；`internal/` 子包由 Go 编译器保证）
+- 内核、`sdk/` 和 `pkg/` 不导入任何插件；`pkg/` 只依赖标准库和第三方库。（`tools/archlint` 检查）
+- 插件之间只通过 `gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（archlint 检查；`internal/` 子包由 Go 编译器保证）
 - `proto/common/v1/` 只含消息类型，不引用任何插件的契约。（buf lint 检查）
-- 框架层插件不依赖业务插件的契约；业务插件通过框架层的扩展点登记自己（路由、前端包、通知渠道等）。（depguard 检查）
+- 框架层插件不依赖业务插件的契约；业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
 - 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
-- 前端插件包只导入 `@gogogo/ui-sdk`、自己插件和公共的生成类型（`gen/ts/<插件>/v1`、`gen/ts/common/v1`）以及自己的文件；跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
+- 前端插件包只导入 `@qisheng/ui-sdk`、自己插件和公共的生成类型（`gen/ts/<插件>/v1`、`gen/ts/common/v1`）以及自己的文件；跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
+- `tools/archlint` 是自写的 `go/analysis` 检查器，从目录结构推导规则（框架层插件的名单写在检查器里），由 `task lint` 运行，新增插件不用改配置。golangci-lint 的 depguard 只能按包路径前缀为每个插件单独配置规则，漏配就会漏检，所以不用它管这件事。
 - 已知缺口：插件内的分层方向（入口层 → 管理层 → 执行层与数据访问层）都在同一个 Go 包里，编译器和 depguard 都检查不到，依靠代码评审。
 
 ## 数据归属
@@ -223,24 +232,28 @@ GOGOGO/
 | 模型权重与 llama.cpp 运行时：开发时在仓库的 `models/`、`runtime/`，安装后在 `<数据目录>/models/`、`<数据目录>/runtime/`，第一次使用时按清单下载 | llamacpp | 不直接访问，通过 `models` 调用 |
 | MinerU 的 Python 环境 `<数据目录>/runtime/mineru/` | mineru | 不直接访问，通过 `knowledge.v1.Parser` 调用 |
 | 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 经该插件的 HTTP 接口读取，需要登录 |
-| 日志 `<数据目录>/logs/` | 内核 | 只用于排查问题 |
+| 日志 `<数据目录>/logs/`（按天分文件，保留 14 天） | 内核 | 只用于排查问题 |
 | 实例锁与本机套接字 `<数据目录>/run/` | 内核 | 命令行子命令经套接字连接运行中的实例 |
+| WebView2 的用户数据 `<数据目录>/webview2/` | desktop | 不直接访问 |
 | 用户的代码目录 | 用户；workspaces 只在授权的工作区内操作 | `WorkspaceService` 与相关工具 |
 
 SDK 在插件的数据库里管理两张表：`outbox`（事务性发件箱，只由投递器读取；`conversations` 改为从会话日志发布，见 ADR-0012）和 `inbox`（已处理的事件 ID，在处理事件的同一个事务里写入，用于去重）。同一实体的领域事件带递增的版本号，接收方丢弃比已处理版本更旧的事件（ADR-0005）。
 
-数据目录：开发时为仓库下的 `data/`，安装后为 `%LOCALAPPDATA%\GOGOGO\`。
+数据目录：开发时为仓库下的 `data/`，安装后为 `%LOCALAPPDATA%\Qisheng\`。
 
 ## 术语表
 
-业务术语（会话、知识库、文档、块、出处等）及其英文名以 [CONTEXT.md](../CONTEXT.md) 为准。下表只列架构术语：
+业务术语（会话、知识库、文档、块、出处、请求者、登录会话等）及其英文名以 [CONTEXT.md](../CONTEXT.md) 为准。下表只列架构术语：
 
 | 中文 | 英文名词 | 说明 |
 |---|---|---|
 | 内核 | Kernel | 插件运行时与加载器 |
 | 插件实例 | Instance | 运行中的一个插件，拥有自己的上下文和资源 |
 | 插件清单 | Manifest | 插件声明的身份、提供与依赖的服务、权限、配置结构、钩子和前端包 |
-| 内置插件 | Built-in Plugin | 编译进主程序、在 `cmd/gogogo` 中登记的插件，可以在进程内或进程外运行 |
+| 调用方 | Caller | 发起一次插件间调用的插件，由内核的传输层标记，插件不能自报 |
+| 关键插件 | Critical Plugin | 组合中标为关键的插件，启动失败时整个程序退出 |
+| 前端包 | UI Package | 插件附带的前端代码，由外壳按清单动态加载 |
+| 内置插件 | Built-in Plugin | 编译进主程序、在 `cmd/qisheng` 中登记的插件，可以在进程内或进程外运行 |
 | 外部插件 | External Plugin | 从插件目录安装、不编译进主程序的插件，只能作为独立进程运行，安装即信任 |
 | 安全模式 | Safe Mode | 不加载任何外部插件的启动方式，用于排查插件引起的问题 |
 | 条目 | Item | 运行中产生的一个完整单元：消息、思考、工具调用、工具结果或上下文压缩；会话日志和模型调用共用同一结构 |
