@@ -36,6 +36,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 	if len(entries) == 1 {
 		web.Entry = assetPrefix + strings.TrimPrefix(entries[0], "site/dist/")
 	}
+	web.Entry = frontendEntry(web.Entry)
 	return &kernelv1.Manifest{
 		Id:          "system",
 		Version:     p.version,

@@ -76,7 +76,7 @@ export default [
   ...tseslint.configs.recommended,
   {
     files: ["plugins/*/web/**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],
-    ignores: ["plugins/*/web/vite.config.{ts,js,mts,mjs,cts,cjs}"],
+    ignores: ["plugins/*/web/vite{,.dev}.config.{ts,js,mts,mjs,cts,cjs}"],
     plugins: { "module-boundaries": { rules: { imports: boundaries } } },
     rules: { "module-boundaries/imports": "error" },
   },

@@ -6,7 +6,7 @@ vars:
   PNPM: corepack pnpm
   PRETTIER: >-
     {{.PNPM}} exec prettier --no-error-on-unmatched-pattern
-    "*.json" "*.mjs" "*.ts" "pnpm-workspace.yaml"
+    "*.json" "*.mjs" "*.ts" "pnpm-workspace.yaml" "scripts/**/*.mjs"
     "web/**/*.{json,ts,tsx,css}" "plugins/*/web/**/*.{json,ts,tsx,css,html}"
     "plugins/*/site/*.html" "gen/ts/package.json" "e2e/**/*.ts"
 
@@ -47,7 +47,9 @@ tasks:
     cmds:
       - go -C tools build -o ../bin/archlint.exe ./archlint
       - 'GOFLAGS="${GOFLAGS} -tags=e2e" ./bin/archlint.exe ./...'
+      - 'GOFLAGS="${GOFLAGS} -tags=e2e,dev" ./bin/archlint.exe ./...'
       - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e ./..."
+      - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e,dev ./..."
       - "{{.GO_TOOL}} buf lint"
       - "{{.PNPM}} exec eslint ."
 
@@ -56,6 +58,7 @@ tasks:
     cmds:
       - go build ./...
       - go vet -tags=e2e ./...
+      - go vet -tags=e2e,dev ./...
       - "{{.PNPM}} exec tsc --noEmit"
 
   test:
@@ -74,12 +77,19 @@ tasks:
       - go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
       - go build -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw.exe ./cmd/qisheng
 
+  dev:
+    desc: 启动使用仓库 data/ 的控制台版和 Vite
+    cmds:
+      - go build -tags=dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev.exe ./cmd/qisheng
+      - node scripts/dev.mjs ./bin/qisheng-dev.exe data
+
   e2e:
     desc: 运行控制台版、桌面版与 Chromium 端到端测试
     cmds:
       - task: build
       - go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
       - go build -tags=e2e -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw-e2e.exe ./cmd/qisheng
+      - go build -tags=e2e,dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev-e2e.exe ./cmd/qisheng
       - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qishengw-bin=../bin/qishengw.exe -qishengw-e2e-bin=../bin/qishengw-e2e.exe -qisheng-version={{.VERSION}}
       - "{{.PNPM}} exec playwright test"
 

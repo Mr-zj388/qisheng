@@ -44,6 +44,26 @@ go tool '-modfile=tools/go.mod' task check
 - HTTP 隧道和浏览器登录验收使用额外构建的 `bin/qisheng-e2e.exe`。`e2e` 构建标签注册测试路由，提供可推进的登录时钟，并允许测试捕获 `open` 交给浏览器的地址。常规构建的 `bin/qisheng.exe` 用于控制台基础行为验收。
 - `serve` 默认加载内置的 `headless` 组合。`qishengw.exe` 启动 `desktop` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
+### 前端开发
+
+安装依赖后，在仓库根目录用普通权限启动开发实例。
+
+```powershell
+go tool '-modfile=tools/go.mod' task dev
+```
+
+开发命令使用 `dev` 构建标签生成 `bin/qisheng-dev.exe`，启动使用仓库下 `data/` 的 `headless` 组合和仅监听 `127.0.0.1` 随机端口的 Vite。看到 Go 的「HTTP 服务已监听」后，在另一个普通权限终端运行以下命令。它经本机套接字申请一次性令牌，在系统浏览器中打开 Go 的地址。按 Ctrl+C 结束整个开发实例，任一服务退出时另一个也随之关闭。
+
+```powershell
+.\bin\qisheng-dev.exe open --data-dir data
+```
+
+- 修改 [ShellLayout.tsx](../plugins/shell/web/src/ShellLayout.tsx) 的「工作台」标题，再点开「插件」页并修改 [PluginListPage.tsx](../plugins/system/web/src/PluginListPage.tsx) 的「名称」列标题。浏览器应自动显示新文本，登录会话应继续有效。[Chromium 端到端测试](../e2e/dev.spec.ts) 在临时前端工作区各修改一次，结束后清理临时目录。
+- 修改 Go 代码或 Vite 开发配置后，重新运行 `task dev`。
+- Go 每次获取经 Vite 转换的外壳 HTML，再渲染插件 import map 和当次响应的 CSP nonce。`system` 的 import map 入口保持在本插件路径下，由 Go 在登录检查后转发到 Vite 的 TypeScript 源文件。外壳与插件共用同一个 Vite 实例和 React 运行时。
+- 唯一的 CSP 放宽是在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
+- [HTTP 端到端测试](../e2e/dev_test.go) 对照两种构建的请求防护，检查开发 CSP 只出现在 HTML 上，并确认常规构建即使收到 Vite 端口也不会转发资源、接受 WebSocket 或调整 CSP。
+
 ## 命名
 
 业务名词以 [CONTEXT.md](../CONTEXT.md) 为准，一个概念全项目只用一个英文名词；新名词先写进 CONTEXT.md 再使用。

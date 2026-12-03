@@ -52,6 +52,10 @@ func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builti
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
+			ctx, err := watchDevelopmentShutdown(ctx)
+			if err != nil {
+				return err
+			}
 			selection, err := loadProfile(profileName)
 			if err != nil {
 				return err

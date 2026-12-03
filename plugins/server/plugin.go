@@ -91,6 +91,11 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	if err != nil {
 		return fmt.Errorf("获取登录会话服务: %w", err)
 	}
+	frontend, err := newDevelopmentFrontend(host.Logger())
+	if err != nil {
+		return err
+	}
+	host.Defer(frontend.close)
 	listener, err := listen(ctx, "tcp4", listenAddress)
 	if err != nil {
 		return fmt.Errorf("监听本机 HTTP 端口: %w", err)
@@ -141,7 +146,7 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 			version: p.version, port: listener.Addr().(*net.TCPAddr).Port,
 		})
 	}
-	mux.Handle("/", routeHandler{host: host, plugins: plugins, login: login})
+	mux.Handle("/", frontend.wrap(login, routeHandler{host: host, plugins: plugins, login: login}))
 	server := newHTTPServer(host.Logger(), listener, mux)
 	server.ReadHeaderTimeout = time.Duration(cfg.ReadHeaderTimeoutMS) * time.Millisecond
 	for _, l := range listeners {
@@ -171,7 +176,7 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 
 func newHTTPServer(logger *slog.Logger, listener net.Listener, handler http.Handler) *http.Server {
 	return &http.Server{
-		Handler: accessLog(logger, localPortGuard(logger, listener.Addr(), handler)),
+		Handler: accessLog(logger, listener.Addr().String(), localPortGuard(logger, listener.Addr(), handler)),
 		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
 			if conn.LocalAddr().Network() == "unix" {
 				return context.WithValue(ctx, localSocketKey{}, true)

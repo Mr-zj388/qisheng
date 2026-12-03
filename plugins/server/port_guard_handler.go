@@ -34,7 +34,7 @@ func localPortGuard(logger *slog.Logger, addr net.Addr, next http.Handler) http.
 		}
 		for _, line := range r.Header.Values("Upgrade") {
 			for protocol := range strings.SplitSeq(line, ",") {
-				if strings.EqualFold(strings.TrimSpace(protocol), "websocket") {
+				if strings.EqualFold(strings.TrimSpace(protocol), "websocket") && !allowDevelopmentHMR(r, expectedOrigin) {
 					writeError(logger, w, r, upgradeNotAllowed)
 					return
 				}
