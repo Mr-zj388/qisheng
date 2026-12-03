@@ -6,11 +6,12 @@
 
 ## M0 工程骨架与插件内核
 
-- **内容**：Go 模块与目录骨架；内核（生命周期、服务与依赖、内存通道传输、事件与钩子、配置校验、加载器）；框架层插件 `storage`、`server`、`auth`、`secrets`、`shell`、`desktop`；前端外壳（React + Ant Design）与 `@gogogo/ui-sdk`；Taskfile 及格式化、lint（含依赖规则）、类型检查、测试命令；`desktop` 和 `headless` 两个组合；数据目录排他锁与本机套接字（ADR-0014）；清单结构用 proto 定义，调用方身份由传输层标记（ADR-0010）；`task gen` 同时生成 Go 代码和 TypeScript 类型（ADR-0015）；GitHub Actions 在 Windows runner 上对每个合并请求运行 `task check`，`main` 开启分支保护，要求 CI 通过。
+- **内容**：Go 模块与目录骨架；内核：完整的生命周期状态机（按依赖并行启动、逆序停止，运行中失败时依赖方先停、提供方恢复后自动再启动）、服务与依赖（普通服务与扩展点，必需与可选依赖）、内存通道传输（grpchan 的 `inprocgrpc`）、事件与钩子的声明、权限检查和调用机制、配置校验、内置插件加载、内核服务 `kernel.v1.PluginService`；SDK：插件 API、`errs`、日志、配置、SQLite 与迁移、HTTP 辅助（protojson、统一响应体、HTTP 隧道适配器）、插件测试工具；框架层插件 `storage`、`server`、`auth`、`secrets`、`shell`、`system`、`desktop`；前端外壳（React + Ant Design）与 `@gogogo/ui-sdk`；Taskfile 及格式化、lint（含 archlint 依赖规则）、类型检查、测试命令；`desktop` 和 `headless` 两个组合，控制台版 `gogogo.exe` 和桌面版 `gogogow.exe` 两个可执行文件（ADR-0018）；数据目录排他锁与本机套接字（ADR-0014）；清单结构用 proto 定义，调用方身份由传输层标记（ADR-0010）；`task gen` 同时生成 Go 代码和 TypeScript 类型（ADR-0015）；GitHub Actions 在 Windows runner 上对每个合并请求运行 `task check`，`main` 开启分支保护，要求 CI 通过。
+- **推迟到首个使用方**：SSE 辅助（M1）、按内容哈希的文件存储（M3）、任务队列（M4）、事务性发件箱与 `inbox`（M5）、启用停用与进程外插件的崩溃重启（M2）、开机自启与桌面通知渠道（M5）、OpenTelemetry 与安全模式（M6）。
 - **验收**：
   - `task check` 通过；合并请求的 CI 运行 `task check`，不通过不能合并。
-  - 桌面窗口打开后自动登录，显示外壳和“插件”页：列出已加载的插件、状态和依赖关系。这是第一个由插件贡献的页面。
-  - `headless` 组合启动后能响应健康检查。
+  - 桌面窗口打开后自动登录，显示外壳和“插件”页：列出已加载的插件、状态和依赖关系。这是第一个由插件贡献的页面（`system` 插件），经清单声明、import map 动态加载。
+  - 控制台版以 `headless` 组合启动后能响应健康检查。
   - 故意加入一个违反依赖规则的导入，lint 会报错。
   - 跨站请求和 Host 不符的请求被拒绝；页面引用外部图片或脚本时被 CSP 拦截。
   - 同一个数据目录再启动一个实例：桌面版激活已有窗口，组合不同则拒绝启动并提示正在运行的实例。

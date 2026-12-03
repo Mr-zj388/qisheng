@@ -19,8 +19,9 @@ status: accepted
   - 校验 Origin，拒绝一切跨站请求，不开放 CORS；
   - GET 请求不产生副作用，改动数据的操作只用 POST、PUT、PATCH、DELETE；
   - 所有接口都要求登录或访问令牌。
-- 桌面窗口启动时，由 `desktop` 插件向 `auth` 申请一次性令牌（只能用一次，几秒内过期），换成 `HttpOnly`、`SameSite=Strict` 的会话 Cookie，用户不必每次输入密码。
-- 以后开放手机访问时，再单独配置监听地址和访问控制。
+- 桌面窗口启动时，由 `desktop` 插件向 `auth` 申请一次性令牌（只能用一次，几秒内过期），换成 `HttpOnly`、`SameSite=Strict` 的会话 Cookie，用户不必每次输入密码。令牌放在 URL 片段里（`#login=<令牌>`）交给外壳，外壳用 POST 换取 Cookie 后把它从地址栏抹掉：片段不会发给服务器，令牌不会进访问日志和 Referer，也不违反“GET 不产生副作用”。开发时由 `gogogo open` 经本机套接字申请同样的令牌，用系统浏览器打开。
+- 会话 Cookie 的名字带数据目录的短哈希：浏览器的 Cookie 不区分端口，开发实例和安装版同时运行在 127.0.0.1 上时会互相覆盖。
+- 以后开放手机访问时，再单独配置监听地址和访问控制，密码登录也到那时再做。
 - 本机命令行和 MCP 客户端不经过这个端口，而是经数据目录中的套接字连接（ADR-0014）。
 - Wails 在 Windows 上依赖 WebView2，Windows 11 已自带。
 - 如果 Wails 以后在 Windows 上支持流式响应，可以重新评估进程内的方案。

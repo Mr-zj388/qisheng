@@ -14,12 +14,14 @@
 |---|---|
 | `task gen` | 由 `proto/` 生成 Go 代码和前端 TypeScript 类型（buf generate），修改契约后运行 |
 | `task fmt` | 格式化：gofmt 与 goimports、Prettier、buf format |
-| `task lint` | golangci-lint（含 depguard 依赖规则）、ESLint（含 boundaries 规则）、buf lint |
+| `task lint` | golangci-lint、archlint（依赖规则）、ESLint（含 boundaries 规则）、buf lint |
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
 | `task test` | `go test ./...`、Vitest |
-| `task check` | 依次执行以上检查、`buf breaking` 和构建，提交前运行，需全部通过 |
+| `task check` | 依次执行以上检查和构建，提交前运行，需全部通过；M2 起加入 `buf breaking`（以 `main` 为基准） |
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
 | `scripts/models/smoke-test.ps1` | 本地模型冒烟测试，同时实测显存和速度（已可用） |
+
+Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）的版本由独立的 `tools/go.mod` 固定，Taskfile 用 `go tool -modfile=tools/go.mod <工具>` 调用，本地和 CI 一致；前端工具（含 `protoc-gen-es`）由 pnpm 锁定；buf 只用本地插件，不依赖 BSR 的远程插件。
 
 ## 命名
 
@@ -58,6 +60,8 @@
 | CSS 类名 | BEM：`<block>__<element>--<modifier>` |
 | 测试文件 | 被测文件名加 `.test`，如 `notes.rules.test.ts` |
 
+管理层 Hook 基于 TanStack Query（外壳提供唯一的 `QueryClient`），页面路由用 React Router v7。
+
 同一个业务操作从前端到后端用同一个函数名，如前端 `createNote` → 后端 `CreateNote` → 数据访问层 `insertNote`。
 
 ### 数据库与其他
@@ -71,7 +75,7 @@
 
 - **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致；失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
-- **类型来源**：请求体、响应中的 `data` 和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 生成，不手写（ADR-0015）。
+- **类型来源**：请求体、响应中的 `data` 和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
 - **字段校验失败**：422。
 - **分页**：游标分页 `{ items, nextCursor }`，`nextCursor` 为 `null` 表示没有更多；查询参数为 `cursor`、`limit`（默认 20，最大 100）。
 - **通用错误码**：`VALIDATION_FAILED`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMITED`、`INTERNAL_ERROR`、`UPSTREAM_UNAVAILABLE`。
@@ -110,4 +114,4 @@
 - **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
 - **跨插件写操作**：会改变其他插件状态的操作，把待投递的事件和业务数据写在同一个事务里（SDK 的事务性发件箱），由投递器送达；处理其他插件发来的领域事件时，按事件 ID 去重（SDK 的 `inbox` 表）；同一实体的事件带递增的版本号，比已处理版本旧的直接丢弃。
 - **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行写入 `<数据目录>/logs/`，开发时同时在控制台输出文本；日志不记录密钥和会话正文。
-- **配置**：组合配置为 `profiles/<组合>.yaml`，叠加数据目录中的 `config.yaml`；插件在清单中声明配置结构，启动时校验。环境变量只用于开发时覆盖，包括 `GOGOGO_PROFILE`、`GOGOGO_DATA_DIR`、`GOGOGO_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。
+- **配置**：组合配置为 `profiles/<组合>.yaml`，显式列出要加载的插件和各插件的配置；数据目录中的 `config.yaml` 只能覆盖插件配置（对象深合并，数组和标量整体替换），不能增减插件。插件在清单中声明配置结构（JSON Schema，用 google/jsonschema-go 由 Go 结构体生成），启动时校验，校验失败的插件不启动；配置只在插件启动时读取，修改后重启插件生效。`task gen` 生成汇总各插件配置结构的 `config.schema.json`，YAML 文件开头引用它，编辑器可以补全和校验（对齐 Codex 的 `config.schema.json`）。环境变量只用于开发时覆盖，包括 `GOGOGO_PROFILE`、`GOGOGO_DATA_DIR`、`GOGOGO_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。
