@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package storage.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/storage/v1;storagev1";
+
+service StorageService {
+  // 创建调用方的文件目录，并返回调用方专属的绝对路径。
+  rpc GetPaths(GetPathsRequest) returns (GetPathsResponse);
+}
+
+message GetPathsRequest {}
+
+message GetPathsResponse {
+  // 数据库文件由 SDK 在打开时创建。
+  string database_path = 1;
+  string files_dir = 2;
+}

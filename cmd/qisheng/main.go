@@ -5,7 +5,9 @@ import (
 	"os"
 
 	"github.com/Mr-zj388/qisheng/plugins/server"
+	"github.com/Mr-zj388/qisheng/plugins/storage"
 	"github.com/Mr-zj388/qisheng/profiles"
+	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/spf13/cobra"
 )
 
@@ -13,7 +15,7 @@ import (
 var version = "0.0.0-dev"
 
 func main() {
-	os.Exit(runConsole(newRootCommand(profiles.Load, server.New(version))))
+	os.Exit(runConsole(newRootCommand(profiles.Load, builtinPlugins)))
 }
 
 func runConsole(root *cobra.Command) int {
@@ -22,4 +24,8 @@ func runConsole(root *cobra.Command) int {
 		return 1
 	}
 	return 0
+}
+
+func builtinPlugins(dataDir string) []sdk.Plugin {
+	return []sdk.Plugin{server.New(version), storage.New(version, dataDir)}
 }

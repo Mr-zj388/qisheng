@@ -10,7 +10,7 @@ import (
 	"time"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	"github.com/Mr-zj388/qisheng/plugins/server"
+	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
 )
@@ -20,7 +20,15 @@ const stopKernelTestDataDir = "QISHENG_TEST_STOP_KERNEL_DATA_DIR"
 // 测试子进程走真实 serve 命令和 server 插件，由测试插件发起内核 RPC。
 func TestServeExitsAfterStopKernel(t *testing.T) {
 	if dataDir := os.Getenv(stopKernelTestDataDir); dataDir != "" {
-		cmd := newRootCommand(profiles.Load, stopKernelPlugin{Plugin: server.New(version)})
+		cmd := newRootCommand(profiles.Load, func(dataDir string) []sdk.Plugin {
+			plugins := builtinPlugins(dataDir)
+			for i, plugin := range plugins {
+				if plugin.Manifest().GetId() == "server" {
+					plugins[i] = stopKernelPlugin{Plugin: plugin}
+				}
+			}
+			return plugins
+		})
 		cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", dataDir})
 		if err := cmd.Execute(); err != nil {
 			t.Fatal(err)
@@ -33,8 +41,9 @@ func TestServeExitsAfterStopKernel(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
+	dataDir := filepath.Join(t.TempDir(), "data")
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestServeExitsAfterStopKernel$")
-	cmd.Env = append(cmd.Environ(), stopKernelTestDataDir+"="+filepath.Join(t.TempDir(), "data"))
+	cmd.Env = append(cmd.Environ(), stopKernelTestDataDir+"="+dataDir)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("StopKernel 后 serve 子进程应以 0 退出，实际为 %v：%s", err, output)
@@ -43,6 +52,9 @@ func TestServeExitsAfterStopKernel(t *testing.T) {
 	stopped := strings.Index(string(output), "msg=插件已停止 plugin_id=server")
 	if ack < 0 || stopped <= ack {
 		t.Fatalf("应收到 StopKernel 的确认并停止 server：%s", output)
+	}
+	if info, err := os.Stat(filepath.Join(dataDir, "plugins", "server", "files")); err != nil || !info.IsDir() {
+		t.Fatalf("headless 的存储服务应使用 --data-dir 创建文件目录，得到 %v，错误 %v", info, err)
 	}
 }
 
@@ -54,11 +66,19 @@ func (p stopKernelPlugin) Manifest() *kernelv1.Manifest {
 	manifest := p.Plugin.Manifest()
 	manifest.Dependencies = append(manifest.Dependencies,
 		&kernelv1.ServiceDependency{ServiceName: kernelv1.KernelService_ServiceDesc.ServiceName},
+		&kernelv1.ServiceDependency{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
 	)
 	return manifest
 }
 
 func (p stopKernelPlugin) Start(ctx context.Context, host sdk.Host) error {
+	storageConn, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	if _, err := storagev1.NewStorageServiceClient(storageConn).GetPaths(ctx, &storagev1.GetPathsRequest{}); err != nil {
+		return err
+	}
 	conn, err := host.Dependency(kernelv1.KernelService_ServiceDesc.ServiceName)
 	if err != nil {
 		return err
