@@ -2,10 +2,11 @@ package main
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -120,9 +121,20 @@ func (p stopKernelPlugin) Start(ctx context.Context, host sdk.Host) error {
 		if err != nil {
 			return err
 		}
-		if entries := list.GetPlugins(); len(entries) != 2 ||
-			entries[0].GetManifest().GetId() != "server" || entries[1].GetManifest().GetId() != "storage" {
-			return errors.New("组合只应加载 server 和 storage")
+		// 只加载组合列出的插件，用户配置中的 inactive 不会因此被加载。
+		selection, err := profiles.Load("headless")
+		if err != nil {
+			return err
+		}
+		var want, got []string
+		for _, entry := range selection {
+			want = append(want, entry.ID)
+		}
+		for _, entry := range list.GetPlugins() {
+			got = append(got, entry.GetManifest().GetId())
+		}
+		if !slices.Equal(got, want) {
+			return fmt.Errorf("组合应只加载 %v，实际为 %v", want, got)
 		}
 		if _, err := client.StopKernel(ctx, &kernelv1.StopKernelRequest{}); err != nil {
 			return err
