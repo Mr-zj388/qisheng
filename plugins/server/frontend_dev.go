@@ -96,7 +96,7 @@ func (f developmentFrontend) wrap(login loginHandler, next http.Handler) http.Ha
 			writeError(logger, w, r, routeNotFound)
 			return
 		}
-		r, err := login.authenticate(w, r, !systemEntry && !strings.HasPrefix(r.URL.Path, devweb.SystemSources))
+		r, err := login.authenticate(w, r, !systemEntry && !strings.HasPrefix(r.URL.Path, devweb.SystemSources), false)
 		if err != nil {
 			writeError(logger, w, r, err)
 			return
