@@ -1,42 +1,47 @@
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { NavLink, Outlet } from "react-router";
 import { AppThemeProvider } from "@qisheng/ui-sdk";
 import type { ThemePreference } from "@qisheng/ui-sdk";
+import { getThemePreference, updateThemePreference } from "./theme.api";
 
-const THEME_PREFERENCE_KEY = "qisheng.theme";
-
-function readThemePreference(): ThemePreference {
-  try {
-    const value = localStorage.getItem(THEME_PREFERENCE_KEY);
-    if (value === "light" || value === "dark") return value;
-  } catch {
-    // 浏览器禁用本地存储时仍可打开工作台。
-  }
-  return "system";
-}
+const THEME_QUERY_KEY = ["shell", "theme-preference"];
 
 export interface ThemeSettings {
   preference: ThemePreference;
+  isPending: boolean;
+  loadFailed: boolean;
+  saveFailed: boolean;
   setPreference: (preference: ThemePreference) => void;
 }
 
 export function ShellLayout() {
-  const [preference, setPreference] = useState(readThemePreference);
+  const queryClient = useQueryClient();
+  const load = useQuery({
+    queryKey: THEME_QUERY_KEY,
+    queryFn: ({ signal }) => getThemePreference(signal),
+  });
+  const save = useMutation({
+    mutationFn: updateThemePreference,
+    onSuccess: async (_, preference) => {
+      await queryClient.cancelQueries({ queryKey: THEME_QUERY_KEY });
+      queryClient.setQueryData(THEME_QUERY_KEY, preference);
+    },
+  });
   // Chrome 会隐藏 nonce 属性值，使用 HTMLElement.nonce 读取。
   const nonce =
     document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')
       ?.nonce ?? "";
 
   const settings: ThemeSettings = {
-    preference,
-    setPreference(next) {
-      localStorage.setItem(THEME_PREFERENCE_KEY, next);
-      setPreference(next);
-    },
+    preference: load.data ?? "system",
+    isPending: load.isPending || save.isPending,
+    loadFailed: load.isError,
+    saveFailed: save.isError,
+    setPreference: save.mutate,
   };
 
   return (
-    <AppThemeProvider nonce={nonce} preference={preference}>
+    <AppThemeProvider nonce={nonce} preference={settings.preference}>
       <div className="shell">
         <aside className="shell__sidebar">
           <div className="shell__brand">奇胜</div>

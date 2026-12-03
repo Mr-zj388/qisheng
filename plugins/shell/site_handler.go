@@ -26,7 +26,7 @@ type siteHandler struct {
 func (h siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		h.writeError(w, r, errs.New("METHOD_NOT_ALLOWED", http.StatusMethodNotAllowed, codes.Unimplemented, "页面只支持读取"))
+		writeError(h.logger, w, r, errs.New("METHOD_NOT_ALLOWED", http.StatusMethodNotAllowed, codes.Unimplemented, "页面只支持读取"))
 		return
 	}
 
@@ -39,18 +39,18 @@ func (h siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if !errors.Is(err, fs.ErrNotExist) {
-				h.writeError(w, r, err)
+				writeError(h.logger, w, r, err)
 				return
 			}
 		}
-		h.writeError(w, r, errs.New("NOT_FOUND", http.StatusNotFound, codes.NotFound, "找不到前端资源"))
+		writeError(h.logger, w, r, errs.New("NOT_FOUND", http.StatusNotFound, codes.NotFound, "找不到前端资源"))
 		return
 	}
 
 	// 入口 HTML 带有本次请求的 nonce，每次都重新渲染。
 	var page bytes.Buffer
 	if err := h.page.Execute(&page, struct{ Nonce string }{Nonce: httpx.CSPNonce(r)}); err != nil {
-		h.writeError(w, r, err)
+		writeError(h.logger, w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -58,11 +58,11 @@ func (h siteHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(page.Bytes()))
 }
 
-func (h siteHandler) writeError(w http.ResponseWriter, r *http.Request, err error) {
+func writeError(logger *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
 	if _, ok := errs.FromGRPC(err); !ok {
-		h.logger.ErrorContext(r.Context(), "提供前端外壳失败", "request_id", httpx.RequestID(r.Context()), "error", err)
+		logger.ErrorContext(r.Context(), "处理外壳 HTTP 请求失败", "request_id", httpx.RequestID(r.Context()), "error", err)
 	}
 	if err := httpx.WriteError(w, r, err); err != nil {
-		h.logger.DebugContext(r.Context(), "写入前端外壳错误响应失败", "request_id", httpx.RequestID(r.Context()), "error", err)
+		logger.DebugContext(r.Context(), "写入前端外壳错误响应失败", "request_id", httpx.RequestID(r.Context()), "error", err)
 	}
 }

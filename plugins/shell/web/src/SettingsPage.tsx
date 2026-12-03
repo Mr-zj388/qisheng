@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Card, Radio } from "antd";
 import { useOutletContext } from "react-router";
 import type { ThemePreference } from "@qisheng/ui-sdk";
@@ -11,8 +10,8 @@ const THEME_OPTIONS: { label: string; value: ThemePreference }[] = [
 ];
 
 export function SettingsPage() {
-  const { preference, setPreference } = useOutletContext<ThemeSettings>();
-  const [saveFailed, setSaveFailed] = useState(false);
+  const { preference, isPending, loadFailed, saveFailed, setPreference } =
+    useOutletContext<ThemeSettings>();
   return (
     <>
       <h1 className="shell__heading">设置</h1>
@@ -22,20 +21,16 @@ export function SettingsPage() {
           aria-label="主题"
           options={THEME_OPTIONS}
           value={preference}
+          disabled={isPending}
           onChange={(event) => {
             const option = THEME_OPTIONS.find(
               ({ value }) => value === event.target.value,
             );
-            if (!option) return;
-            try {
-              setPreference(option.value);
-              setSaveFailed(false);
-            } catch {
-              setSaveFailed(true);
-            }
+            if (option) setPreference(option.value);
           }}
         />
-        {saveFailed && <p role="alert">浏览器无法保存主题设置。</p>}
+        {loadFailed && <p role="alert">无法读取主题设置。</p>}
+        {saveFailed && <p role="alert">无法保存主题设置。</p>}
       </Card>
     </>
   );

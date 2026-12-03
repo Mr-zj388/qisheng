@@ -139,7 +139,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 密钥（secrets） | 由 `headless` 作为非关键插件加载，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 核对 `permissions.secret_names`。列表只返回已保存且仍获声明的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`；扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发 | `notifications.v1.NotificationService`；扩展点 `notifications.v1.Channel` |
-| 前端外壳（shell） | 前端外壳应用；经内核读取各插件清单中声明的前端包和界面贡献，生成 import map 和导航；命令面板、设置页 | 前端包和界面贡献在清单中声明（ADR-0017） |
+| 前端外壳（shell） | 前端外壳应用；经内核读取各插件清单中声明的前端包和界面贡献，生成 import map 和导航；命令面板、设置页。主题偏好保存在当前数据目录的 shell 数据库中，浏览器和桌面窗口通过同源接口读写 | 前端包和界面贡献在清单中声明（ADR-0017）；`GET /api/shell/theme-preference` 读取主题偏好，`PUT` 更换偏好 |
 | 系统（system） | “插件”页：列出插件、状态、依赖和清单；M2 起负责启用、停用、依赖关系图和启动过程追踪 | 依赖内核的 `kernel.v1.PluginService` |
 | 桌面（desktop） | Wails 窗口与托盘（在本插件的 goroutine 中运行），关窗缩到托盘，再次启动时激活已有窗口；托盘的“退出”经 `kernel.v1.KernelService` 整体关闭；WebView2 的用户数据放在 `<数据目录>/webview2/`；开机自启和桌面通知渠道（M5）。只在 `desktop` 组合中加载 | 实现 `notifications.v1.Channel` |
 

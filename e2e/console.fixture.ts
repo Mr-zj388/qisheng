@@ -4,6 +4,47 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test as base } from "@playwright/test";
 
+const TRANSIENT_NETWORK_ERRORS = new Set<unknown>([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+export async function waitForConsoleReady(
+  getConsoleURL: () => string | undefined,
+) {
+  let url = "";
+  await expect
+    .poll(
+      async () => {
+        const candidate = getConsoleURL();
+        if (!candidate) return false;
+        url = candidate;
+        const signal = AbortSignal.timeout(1000);
+        try {
+          return (await fetch(`${url}/readyz`, { signal })).ok;
+        } catch (error) {
+          if (signal.aborted && error === signal.reason) return false;
+          const cause: unknown =
+            error instanceof TypeError ? error.cause : undefined;
+          if (
+            typeof cause === "object" &&
+            cause !== null &&
+            "code" in cause &&
+            TRANSIENT_NETWORK_ERRORS.has(cause.code)
+          )
+            return false;
+          throw error;
+        }
+      },
+      { timeout: 10_000, message: "等待控制台版就绪" },
+    )
+    .toBe(true);
+  return url;
+}
+
 export const test = base.extend<object, { consoleURL: string }>({
   consoleURL: [
     async ({}, use) => {
@@ -35,30 +76,22 @@ export const test = base.extend<object, { consoleURL: string }>({
         logs += chunk;
       });
       try {
-        let url = "";
-        await expect
-          .poll(
-            async () => {
-              if (startupError || child.exitCode !== null) {
-                throw new Error(`控制台版未能启动：\n${logs}`, {
-                  cause: startupError,
-                });
-              }
-              const address = /plugin_id=server addr=(127\.0\.0\.1:\d+)/.exec(
-                logs,
-              )?.[1];
-              if (!address) return false;
-              url = `http://${address}`;
-              return (
-                await fetch(`${url}/readyz`, {
-                  signal: AbortSignal.timeout(1000),
-                })
-              ).ok;
-            },
-            { timeout: 10_000, message: "等待控制台版就绪" },
-          )
-          .toBe(true);
-        await use(url);
+        // close 在 stderr 排空后发出，进程退出可以打断正在进行的就绪探测。
+        let failure: Error | undefined;
+        const failed = closed.then(() => {
+          failure = new Error(`控制台版未能启动：\n${logs}`, {
+            cause: startupError,
+          });
+          throw failure;
+        });
+        const ready = waitForConsoleReady(() => {
+          if (failure) throw failure;
+          const address = /plugin_id=server addr=(127\.0\.0\.1:\d+)/.exec(
+            logs,
+          )?.[1];
+          return address ? `http://${address}` : undefined;
+        });
+        await use(await Promise.race([ready, failed]));
       } finally {
         child.kill();
         await closed;

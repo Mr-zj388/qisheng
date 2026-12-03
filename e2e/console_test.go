@@ -103,11 +103,7 @@ func TestConsoleServesPluginRoute(t *testing.T) {
 
 func testConsoleServe(t *testing.T, path string, withConfig bool, verify func(context.Context, *http.Client, string)) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
-
-	dir := t.TempDir()
-	dataDir := filepath.Join(dir, "data")
+	dataDir := filepath.Join(t.TempDir(), "data")
 	if withConfig {
 		if err := os.Mkdir(dataDir, 0o700); err != nil {
 			t.Fatal(err)
@@ -117,6 +113,15 @@ func testConsoleServe(t *testing.T, path string, withConfig bool, verify func(co
 			t.Fatal(err)
 		}
 	}
+	testConsoleServeInDataDir(t, path, dataDir, withConfig, verify)
+}
+
+func testConsoleServeInDataDir(t *testing.T, path, dataDir string, withConfig bool, verify func(context.Context, *http.Client, string)) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	dir := t.TempDir()
 	logFile, err := os.Create(filepath.Join(dir, "console.log"))
 	if err != nil {
 		t.Fatal(err)

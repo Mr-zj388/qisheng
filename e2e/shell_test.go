@@ -49,7 +49,7 @@ func TestConsoleWithoutFrontend(t *testing.T) {
 		t.Fatalf("未构建前端时 go build 失败：%v\n%s", err, output)
 	}
 
-	testConsoleServe(t, binary, func(ctx context.Context, client *http.Client, url string) {
+	testConsoleServe(t, binary, false, func(ctx context.Context, client *http.Client, url string) {
 		status, body, err := request(ctx, client, http.MethodGet, url+"/")
 		if err != nil || status != http.StatusOK || !strings.Contains(string(body), "前端未构建") {
 			t.Fatalf("未构建前端时应显示提示，得到 HTTP %d，%s，错误 %v", status, body, err)

@@ -49,6 +49,42 @@ describe("接口请求", () => {
     });
   });
 
+  test("无数据接口接收 data 为 null 的成功响应", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ code: 200, message: "OK", data: null }),
+        ),
+    );
+    await expect(
+      request("/api/shell/theme-preference", null, { method: "PUT" }),
+    ).resolves.toBeUndefined();
+  });
+
+  test("无数据接口拒绝非 null 数据，有消息的接口仍按描述符解码", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ code: 200, message: "OK", data: {} }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ code: 200, message: "OK", data: null }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      request("/api/shell/theme-preference", null),
+    ).rejects.toMatchObject({
+      errorCode: "INVALID_RESPONSE",
+    });
+    await expect(
+      request("/api/system/plugins", ListPluginsResponseSchema),
+    ).rejects.toMatchObject({
+      errorCode: "INVALID_RESPONSE",
+    });
+  });
+
   test.each([
     () => new Response("网页"),
     () => Response.json({ code: 201, message: "OK", data: {} }),

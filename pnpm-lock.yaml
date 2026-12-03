@@ -218,6 +218,9 @@ importers:
 
   plugins/shell/web:
     dependencies:
+      '@qisheng/proto':
+        specifier: workspace:*
+        version: link:../../../gen/ts
       '@qisheng/ui-sdk':
         specifier: workspace:*
         version: link:../../../web/packages/ui-sdk

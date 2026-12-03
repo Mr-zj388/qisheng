@@ -2,6 +2,13 @@ import { expect } from "@playwright/test";
 import type { APIResponse, Page, Response } from "@playwright/test";
 import { test } from "./console.fixture";
 
+test.beforeEach(async ({ request }) => {
+  const response = await request.put("/api/shell/theme-preference", {
+    data: { preference: "system" },
+  });
+  expect(response.status()).toBe(200);
+});
+
 test("打开工作台，保存深色设置，跟随系统主题实时变化", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
@@ -15,6 +22,7 @@ test("打开工作台，保存深色设置，跟随系统主题实时变化", as
   await page.getByText("深色", { exact: true }).click();
   await expect(main).toHaveCSS("color-scheme", "dark");
 
+  await page.evaluate(() => localStorage.setItem("qisheng.theme", "light"));
   await page.reload();
   await expect(page.getByRole("radio", { name: "深色" })).toBeChecked();
   await expect(main).toHaveCSS("color-scheme", "dark");
@@ -24,6 +32,7 @@ test("打开工作台，保存深色设置，跟随系统主题实时变化", as
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(main).toHaveCSS("color-scheme", "dark");
   await page.getByText("浅色", { exact: true }).click();
+  await expect(page.getByRole("radio", { name: "浅色" })).toBeChecked();
   await expect(main).toHaveCSS("color-scheme", "light");
 });
 

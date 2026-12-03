@@ -7,17 +7,23 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"net/http"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
+	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
+	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 )
 
 // site 中保留未构建提示，前端构建只覆盖 site/dist。
 //
 //go:embed site
 var site embed.FS
+
+//go:embed migrations
+var migrations embed.FS
 
 type plugin struct {
 	version string
@@ -37,10 +43,14 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Provides: []*kernelv1.ServiceProvision{
 			{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName},
 		},
+		Dependencies: []*kernelv1.ServiceDependency{
+			{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
+		},
+		Http: &kernelv1.HTTPManifest{Enabled: true},
 	}
 }
 
-func (p *plugin) Start(_ context.Context, host sdk.Host) error {
+func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	index, err := fs.ReadFile(site, "site/dist/index.html")
 	if errors.Is(err, fs.ErrNotExist) {
 		index, err = fs.ReadFile(site, "site/unbuilt.html")
@@ -52,6 +62,16 @@ func (p *plugin) Start(_ context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("解析前端外壳入口: %w", err)
 	}
-	httpx.RegisterRouteProvider(host, siteHandler{page: page, logger: host.Logger()})
+	db, err := sqlite.Open(ctx, host, migrations)
+	if err != nil {
+		return err
+	}
+	logger := host.Logger()
+	mux := http.NewServeMux()
+	theme := themePreferenceHandler{db: db, logger: logger}
+	mux.Handle("/api/shell", theme)
+	mux.Handle("/api/shell/", theme)
+	mux.Handle("/", siteHandler{page: page, logger: logger})
+	httpx.RegisterRouteProvider(host, mux)
 	return nil
 }

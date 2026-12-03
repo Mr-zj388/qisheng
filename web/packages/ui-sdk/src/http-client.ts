@@ -16,12 +16,22 @@ export class ApiError extends Error {
   }
 }
 
-/** 请求统一响应体，按生成的消息描述符解码 data。取消请求沿用 Fetch 的错误。 */
-export async function request<Desc extends DescMessage>(
+/** 请求统一响应体。传入 null 表示接口成功时 data 必须为 null。 */
+export function request(
+  path: string,
+  schema: null,
+  init?: RequestInit,
+): Promise<void>;
+export function request<Desc extends DescMessage>(
   path: string,
   schema: Desc,
   init?: RequestInit,
-): Promise<MessageShape<Desc>> {
+): Promise<MessageShape<Desc>>;
+export async function request<Desc extends DescMessage>(
+  path: string,
+  schema: Desc | null,
+  init?: RequestInit,
+): Promise<MessageShape<Desc> | void> {
   let response: Response;
   try {
     response = await fetch(path, init);
@@ -66,6 +76,15 @@ export async function request<Desc extends DescMessage>(
       typeof body.errorCode === "string" ? body.errorCode : "HTTP_ERROR",
       response.status,
       typeof body.traceId === "string" ? body.traceId : undefined,
+    );
+  }
+
+  if (schema === null) {
+    if (body.data === null) return;
+    throw new ApiError(
+      "服务返回了预期之外的数据",
+      "INVALID_RESPONSE",
+      response.status,
     );
   }
 
