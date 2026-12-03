@@ -2,26 +2,32 @@ package main
 
 import (
 	"fmt"
+	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
-	"golang.org/x/tools/go/analysis/unitchecker"
+	"golang.org/x/tools/go/analysis/singlechecker"
 )
 
 const modulePath = "github.com/Mr-zj388/qisheng"
 
 var analyzer = &analysis.Analyzer{
-	Name: "archlint",
-	Doc:  "检查奇胜的 Go 包依赖规则",
-	Run:  run,
+	Name:             "archlint",
+	Doc:              "检查奇胜的 Go 包依赖规则",
+	Run:              run,
+	RunDespiteErrors: true,
 }
 
 func main() {
-	unitchecker.Main(analyzer)
+	singlechecker.Main(analyzer)
 }
 
 func run(pass *analysis.Pass) (any, error) {
+	if len(pass.Files) == 0 {
+		return nil, nil
+	}
 	importer := pass.Pkg.Path()
 	// Go 为测试生成的入口会导入被测包和外部测试包。
 	if pass.Pkg.Name() == "main" && strings.HasSuffix(importer, ".test") {
@@ -31,8 +37,16 @@ func run(pass *analysis.Pass) (any, error) {
 	if !ok {
 		return nil, nil
 	}
-	// 外部测试包随被测包遵守同一套规则，插件 ID 本身不含下划线。
-	layer, subpath, _ := strings.Cut(strings.TrimSuffix(relative, "_test"), "/")
+	// 外部测试包使用带 _test 后缀的导入路径，源码仍位于被测包的目录。
+	var testedPackage string
+	if candidate, ok := strings.CutSuffix(importer, "_test"); ok {
+		filename := pass.Fset.PositionFor(pass.Files[0].Package, false).Filename
+		if filepath.Base(filepath.Dir(filename)) == path.Base(candidate) {
+			testedPackage = candidate
+			relative = strings.TrimSuffix(relative, "_test")
+		}
+	}
+	layer, subpath, _ := strings.Cut(relative, "/")
 	switch layer {
 	case "kernel", "sdk", "pkg", "plugins":
 	default:
@@ -44,6 +58,9 @@ func run(pass *analysis.Pass) (any, error) {
 			imported, err := strconv.Unquote(spec.Path.Value)
 			if err != nil {
 				return nil, fmt.Errorf("解析 %s 的导入路径 %s: %w", importer, spec.Path.Value, err)
+			}
+			if layer == "pkg" && imported == testedPackage {
+				continue
 			}
 			if rule := violatedRule(layer, pluginID, imported); rule != "" {
 				pass.ReportRangef(spec.Path, "%s：%s 导入了 %s", rule, importer, imported)
