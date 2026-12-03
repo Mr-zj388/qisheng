@@ -25,26 +25,26 @@ func Open(dataDir string, stderr io.Writer, now func() time.Time) (*slog.Logger,
 		return nil, nil, fmt.Errorf("创建日志目录 %q: %w", dir, err)
 	}
 	writer := &dailyWriter{dir: dir, now: now}
+	var handler slog.Handler = slog.NewJSONHandler(writer, nil)
+	if stderr != nil {
+		textHandler := slog.NewTextHandler(stderr, nil)
+		writer.console = slog.New(textHandler)
+		handler = slog.NewMultiHandler(handler, textHandler)
+	}
 	if err := writer.rotate(now()); err != nil {
 		return nil, nil, err
 	}
-	jsonHandler := slog.NewJSONHandler(writer, nil)
-	if stderr == nil {
-		return slog.New(jsonHandler), writer, nil
-	}
-	textHandler := slog.NewTextHandler(stderr, nil)
-	writer.reportError = slog.New(textHandler)
-	return slog.New(slog.NewMultiHandler(jsonHandler, textHandler)), writer, nil
+	return slog.New(handler), writer, nil
 }
 
 type dailyWriter struct {
-	mu          sync.Mutex
-	dir         string
-	now         func() time.Time
-	day         string
-	file        *os.File
-	reportError *slog.Logger
-	closed      bool
+	mu      sync.Mutex
+	dir     string
+	now     func() time.Time
+	day     string
+	file    *os.File
+	console *slog.Logger
+	closed  bool
 }
 
 func (w *dailyWriter) Write(data []byte) (n int, err error) {
@@ -55,8 +55,8 @@ func (w *dailyWriter) Write(data []byte) (n int, err error) {
 	}
 	// slog 的便捷方法不返回 Handler 错误，在控制台单独报告写盘失败。
 	defer func() {
-		if err != nil && w.reportError != nil {
-			w.reportError.Error("写入日志文件失败", "error", err)
+		if err != nil && w.console != nil {
+			w.console.Error("写入日志文件失败", "error", err)
 		}
 	}()
 	now := w.now()
@@ -77,11 +77,31 @@ func (w *dailyWriter) rotate(now time.Time) error {
 		}
 	}
 	day := now.Format(time.DateOnly)
+	path := filepath.Join(w.dir, logPrefix+day+logSuffix)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return fmt.Errorf("打开日志文件 %q: %w", path, err)
+	}
+	w.file, w.day = file, day
+
+	if err := w.prune(now); err != nil {
+		const message = "清理过期日志失败"
+		// 直接写入已打开的文件，避免清理告警重新进入 dailyWriter。
+		slog.New(slog.NewJSONHandler(file, nil)).Warn(message, "error", err)
+		if w.console != nil {
+			w.console.Warn(message, "error", err)
+		}
+	}
+	return nil
+}
+
+func (w *dailyWriter) prune(now time.Time) error {
 	entries, err := os.ReadDir(w.dir)
 	if err != nil {
 		return fmt.Errorf("列出日志文件: %w", err)
 	}
 	oldest := now.AddDate(0, 0, 1-retentionDays).Format(time.DateOnly)
+	var cleanupErr error
 	for _, entry := range entries {
 		date, prefixed := strings.CutPrefix(entry.Name(), logPrefix)
 		date, suffixed := strings.CutSuffix(date, logSuffix)
@@ -90,17 +110,11 @@ func (w *dailyWriter) rotate(now time.Time) error {
 				continue
 			}
 			if err := os.Remove(filepath.Join(w.dir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("清理过期日志 %q: %w", entry.Name(), err)
+				cleanupErr = errors.Join(cleanupErr, fmt.Errorf("删除归档 %q: %w", entry.Name(), err))
 			}
 		}
 	}
-	path := filepath.Join(w.dir, logPrefix+day+logSuffix)
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return fmt.Errorf("打开日志文件 %q: %w", path, err)
-	}
-	w.file, w.day = file, day
-	return nil
+	return cleanupErr
 }
 
 func (w *dailyWriter) Close() error {
