@@ -148,7 +148,7 @@ flowchart LR
 ### 4.1 目录
 
 ```
-GOGOGO/
+qisheng/
 ├── models/                         # 模型权重，不纳入版本控制
 │   ├── bge-m3/                     # bge-m3-Q8_0.gguf
 │   └── bge-reranker-v2-m3/         # bge-reranker-v2-m3-Q8_0.gguf

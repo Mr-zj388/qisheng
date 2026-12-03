@@ -1,4 +1,4 @@
-# GOGOGO
+# 奇胜（qisheng）
 
 以 Agent 为核心、一切皆插件的个人工作台：Go 插件内核与后端，React 前端，Wails 桌面外壳。用中文沟通。
 

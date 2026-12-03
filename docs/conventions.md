@@ -17,7 +17,7 @@
 | `task lint` | golangci-lint、archlint（依赖规则）、ESLint（含 boundaries 规则）、buf lint |
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
 | `task test` | `go test ./...`、Vitest |
-| `task build` | 构建各插件的前端包和两个可执行文件 `gogogo.exe`、`gogogow.exe` |
+| `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
 | `task e2e` | Playwright 端到端测试：用 Chromium 测试 `headless` 组合 |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
 | `task check` | 依次执行格式检查（不改写文件）、lint、类型检查、测试、构建和端到端测试，提交前运行，需全部通过；M2 起加入 `buf breaking`（以 `main` 为基准） |
@@ -72,7 +72,7 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 - 表名为小写下划线复数，如 `notes`、`note_versions`；外键为单数表名加 `_id`；时间列以 `_at` 结尾，存 UTC 的 RFC 3339 字符串（毫秒精度，可按字典序排序）；布尔列以 `is_` 开头；主键为 UUIDv7 字符串。
 - 数据库列与 JSON 字段之间的命名转换只在数据访问层完成。
 - 错误码为 `<ENTITY>_<原因>`，如 `NOTE_NOT_FOUND`。
-- 环境变量为 `GOGOGO_<NAME>`；前端为 `VITE_<NAME>`。
+- 环境变量为 `QISHENG_<NAME>`；前端为 `VITE_<NAME>`。
 
 ## 接口约定（本项目取值）
 
@@ -117,5 +117,5 @@ Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）�
 
 - **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
 - **跨插件写操作**：会改变其他插件状态的操作，把待投递的事件和业务数据写在同一个事务里（SDK 的事务性发件箱），由投递器送达；处理其他插件发来的领域事件时，按事件 ID 去重（SDK 的 `inbox` 表）；同一实体的事件带递增的版本号，比已处理版本旧的直接丢弃。
-- **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行按天写入 `<数据目录>/logs/gogogo-YYYY-MM-DD.log`，保留 14 天；控制台版同时向标准错误输出文本；日志不记录密钥和会话正文。
-- **配置**：组合配置为 `profiles/<组合>.yaml`，显式列出要加载的插件和各插件的配置；数据目录中的 `config.yaml` 只能覆盖插件配置（对象深合并，数组和标量整体替换），不能增减插件。插件在清单中声明配置结构（JSON Schema，用 google/jsonschema-go 由 Go 结构体生成），启动时校验，校验失败的插件不启动；配置只在插件启动时读取，修改后重启插件生效。`task gen` 生成汇总各插件配置结构的 `config.schema.json`，YAML 文件开头引用它，编辑器可以补全和校验（对齐 Codex 的 `config.schema.json`）。环境变量只用于开发时覆盖，包括 `GOGOGO_PROFILE`、`GOGOGO_DATA_DIR`、`GOGOGO_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。
+- **日志**：只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志以 JSON 行按天写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`，保留 14 天；控制台版同时向标准错误输出文本；日志不记录密钥和会话正文。
+- **配置**：组合配置为 `profiles/<组合>.yaml`，显式列出要加载的插件和各插件的配置；数据目录中的 `config.yaml` 只能覆盖插件配置（对象深合并，数组和标量整体替换），不能增减插件。插件在清单中声明配置结构（JSON Schema，用 google/jsonschema-go 由 Go 结构体生成），启动时校验，校验失败的插件不启动；配置只在插件启动时读取，修改后重启插件生效。`task gen` 生成汇总各插件配置结构的 `config.schema.json`，YAML 文件开头引用它，编辑器可以补全和校验（对齐 Codex 的 `config.schema.json`）。环境变量只用于开发时覆盖，包括 `QISHENG_PROFILE`、`QISHENG_DATA_DIR`、`QISHENG_LOG_LEVEL`，新增时同步更新 `.env.example`。密钥只存在 `secrets` 插件中。
