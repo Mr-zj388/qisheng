@@ -45,6 +45,13 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 		}
 		p.critical = true
 	}
+	for _, id := range options.StopOnRuntimeFailurePluginIDs {
+		p := byID[id]
+		if p == nil {
+			return nil, fmt.Errorf("启用运行故障关停的插件 %q 不在当前组合中", id)
+		}
+		p.stopOnRuntimeFailure = true
+	}
 	for _, ids := range providers {
 		slices.Sort(ids)
 	}

@@ -13,3 +13,4 @@ plugins:
     critical: true
   - id: desktop
     critical: true
+    stopOnRuntimeFailure: true

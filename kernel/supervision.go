@@ -93,7 +93,7 @@ func (k *lifecycle) send(ctx context.Context, event attemptEvent) {
 	}
 }
 
-func (k *lifecycle) fail(ctx context.Context, p *pluginInstance, err error) {
+func (k *lifecycle) fail(ctx context.Context, p *pluginInstance, err error) error {
 	now := time.Now()
 	expired := 0
 	for _, at := range p.failures {
@@ -118,17 +118,23 @@ func (k *lifecycle) fail(ctx context.Context, p *pluginInstance, err error) {
 	k.transition(p, kernelv1.PluginState_PLUGIN_STATE_FAILED, reason)
 	p.attempt.host.logger.Error("插件失败", "reason", reason)
 	if wasRunning {
-		k.stopDependents(ctx, p)
+		if shutdownErr := k.stopDependents(ctx, p, err); shutdownErr != nil {
+			return shutdownErr
+		}
 	}
 	restartAt := now
 	if p.startReason != "" {
 		restartAt = now.Add(p.backoff)
 	}
 	k.finishAttempt(ctx, p, restartAt)
+	return nil
 }
 
-func (k *lifecycle) stopDependents(ctx context.Context, root *pluginInstance) {
+func (k *lifecycle) stopDependents(ctx context.Context, root *pluginInstance, cause error) error {
 	rootID := root.manifest.GetId()
+	if root.stopOnRuntimeFailure {
+		return fmt.Errorf("插件 %s 运行失败，整体关停: %w", rootID, cause)
+	}
 	affected := map[string]bool{rootID: true}
 	for _, p := range slices.Backward(k.stopOrder) {
 		for _, dep := range p.dependencies {
@@ -139,12 +145,20 @@ func (k *lifecycle) stopDependents(ctx context.Context, root *pluginInstance) {
 			}
 		}
 	}
-	reason := fmt.Sprintf("必需依赖的插件 %s 失败", rootID)
+	var stopping []*pluginInstance
 	for _, p := range k.stopOrder {
 		if p == root || !affected[p.manifest.GetId()] ||
 			(p.state != kernelv1.PluginState_PLUGIN_STATE_RUNNING && p.state != kernelv1.PluginState_PLUGIN_STATE_LOADING) {
 			continue
 		}
+		if p.stopOnRuntimeFailure {
+			// 在局部卸载之前检查策略，让整体关停使用统一的依赖逆序。
+			return fmt.Errorf("插件 %s 的必需依赖发生故障，整体关停（故障插件 %s）: %w", p.manifest.GetId(), rootID, cause)
+		}
+		stopping = append(stopping, p)
+	}
+	reason := fmt.Sprintf("必需依赖的插件 %s 失败", rootID)
+	for _, p := range stopping {
 		a := p.attempt
 		k.transition(p, kernelv1.PluginState_PLUGIN_STATE_UNLOADING, reason)
 		a.beginStop()
@@ -153,6 +167,7 @@ func (k *lifecycle) stopDependents(ctx context.Context, root *pluginInstance) {
 		p.startReason = "必需依赖已恢复，重新启动"
 		k.finishAttempt(ctx, p, time.Now())
 	}
+	return nil
 }
 
 func (k *lifecycle) finishAttempt(ctx context.Context, p *pluginInstance, restartAt time.Time) {

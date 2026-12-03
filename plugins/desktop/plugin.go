@@ -25,7 +25,7 @@ type plugin struct {
 }
 
 type windowOptions struct {
-	target   string
+	loginURL func(context.Context) (string, error)
 	dataPath string
 	logger   *slog.Logger
 	ready    chan<- struct{}
@@ -81,20 +81,20 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("获取前端外壳入口: %w", err)
 	}
-	token, err := authv1.NewLoginTokenServiceClient(authConn).IssueLoginToken(ctx, &authv1.IssueLoginTokenRequest{
-		Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP,
-	})
-	if err != nil {
-		return fmt.Errorf("签发桌面窗口登录令牌: %w", err)
-	}
-
 	activate := make(chan struct{}, 1)
 	ready := make(chan struct{})
 	finished := make(chan error, 1)
 	logger := host.Logger()
 	stop := kernelv1.NewKernelServiceClient(kernelConn)
+	issuer := authv1.NewLoginTokenServiceClient(authConn)
 	options := windowOptions{
-		target:   origin.GetOrigin() + entry.GetPath() + "#" + url.Values{"login": {token.GetToken()}}.Encode(),
+		loginURL: func(ctx context.Context) (string, error) {
+			token, err := issuer.IssueLoginToken(ctx, &authv1.IssueLoginTokenRequest{Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP})
+			if err != nil {
+				return "", fmt.Errorf("签发桌面窗口登录令牌: %w", err)
+			}
+			return origin.GetOrigin() + entry.GetPath() + "#" + url.Values{"login": {token.GetToken()}}.Encode(), nil
+		},
 		dataPath: filepath.Join(p.dataDir, "webview2"),
 		logger:   logger,
 		ready:    ready,

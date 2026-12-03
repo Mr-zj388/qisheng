@@ -68,9 +68,10 @@ func writeConfigSchema(out io.Writer, builtins []sdk.Plugin) error {
 		profileEntry.OneOf = append(profileEntry.OneOf, &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
-				"id":       {Type: "string", Const: new(any(id)), Description: manifest.GetDisplayName()},
-				"critical": {Type: "boolean"},
-				"config":   ref,
+				"id":                   {Type: "string", Const: new(any(id)), Description: manifest.GetDisplayName()},
+				"critical":             {Type: "boolean"},
+				"stopOnRuntimeFailure": {Type: "boolean", Description: "运行中故障或因必需依赖故障需要卸载时，关停整个内核"},
+				"config":               ref,
 			},
 			Required:             []string{"id"},
 			AdditionalProperties: deny,

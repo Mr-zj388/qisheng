@@ -65,7 +65,10 @@ func TestManagedFailureRestartsRequiredDependents(t *testing.T) {
 						extensionHost = host
 						return nil
 					}}
-				options := plugintest.Options{CriticalPluginIDs: []string{"provider"}}
+				options := plugintest.Options{
+					CriticalPluginIDs:             []string{"provider"},
+					StopOnRuntimeFailurePluginIDs: []string{"optional"},
+				}
 				if err := plugintest.Start(t, options, leaf, optional, consumer, provider, pluginObserver(&client)); err != nil {
 					t.Fatal(err)
 				}
@@ -167,6 +170,70 @@ func TestFailureBudgetCountsStartupTimeoutAndManagedFailure(t *testing.T) {
 			t.Fatalf("第 5 次失败应记录原因和停止重启：%s", last)
 		}
 	})
+}
+
+func TestRuntimeFailurePolicyStopsKernelBeforeRetry(t *testing.T) {
+	for _, failedID := range []string{"desktop", "provider"} {
+		t.Run(failedID, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				trigger := make(chan struct{})
+				cause := errors.New("测试运行故障原始原因")
+				var cleaned []string
+				start := func(plugin testPlugin) testPlugin {
+					register := plugin.start
+					plugin.start = func(ctx context.Context, host sdk.Host) error {
+						if register != nil {
+							if err := register(ctx, host); err != nil {
+								return err
+							}
+						}
+						host.Defer(func() error { cleaned = append(cleaned, plugin.id); return nil })
+						if plugin.id == failedID {
+							host.Go(func(ctx context.Context) error {
+								select {
+								case <-trigger:
+									return cause
+								case <-ctx.Done():
+									return nil
+								}
+							})
+						}
+						return nil
+					}
+					return plugin
+				}
+				provider := start(probeProvider())
+				middle := start(testPlugin{id: "middle", dependencies: []string{probeService}, provides: []string{targetService},
+					start: func(_ context.Context, host sdk.Host) error {
+						testv1.RegisterTargetServiceServer(host, target{})
+						return nil
+					},
+				})
+				desktop := start(testPlugin{id: "desktop", dependencies: []string{targetService}})
+				other := start(testPlugin{id: "other"})
+				stop, err := plugintest.Launch(t, plugintest.Options{StopOnRuntimeFailurePluginIDs: []string{"desktop"}},
+					other, desktop, middle, provider)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = stop() }()
+
+				beforeFailure := time.Now()
+				close(trigger)
+				synctest.Wait()
+				if !slices.Equal(cleaned, []string{"desktop", "middle", "provider", "other"}) {
+					t.Errorf("故障应立即按依赖逆序清理整个组合，实际为 %v", cleaned)
+				}
+				if err := stop(); !errors.Is(err, cause) || !strings.Contains(err.Error(), failedID) ||
+					!strings.Contains(err.Error(), "desktop") {
+					t.Errorf("应保留故障插件、受影响插件和原始错误，实际为 %v", err)
+				}
+				if elapsed := time.Since(beforeFailure); elapsed != 0 {
+					t.Errorf("整体关停前不应等待退避，实际耗时 %v", elapsed)
+				}
+			})
+		})
+	}
 }
 
 func TestCriticalStartupTimeoutStopsKernel(t *testing.T) {

@@ -13,11 +13,12 @@ import (
 //go:embed *.yaml
 var files embed.FS
 
-// Plugin 指定组合中启用的插件及其启动失败是否触发内核关停。
+// Plugin 指定组合中启用的插件及其故障关停策略。
 type Plugin struct {
-	ID       string    `yaml:"id"`
-	Critical bool      `yaml:"critical"`
-	Config   yaml.Node `yaml:"config"`
+	ID                   string    `yaml:"id"`
+	Critical             bool      `yaml:"critical"`
+	StopOnRuntimeFailure bool      `yaml:"stopOnRuntimeFailure"`
+	Config               yaml.Node `yaml:"config"`
 }
 
 // Load 读取内置组合，按文件中的顺序返回插件。

@@ -16,6 +16,8 @@ type Options struct {
 	Logger *slog.Logger
 	// CriticalPluginIDs 将指定测试插件标为关键。
 	CriticalPluginIDs []string
+	// StopOnRuntimeFailurePluginIDs 指定运行故障时触发整体关停的测试插件。
+	StopOnRuntimeFailurePluginIDs []string
 	// ProfileConfig 和 UserConfig 分别提供按插件 ID 索引的配置与覆盖。
 	ProfileConfig map[string]yaml.Node
 	UserConfig    map[string]yaml.Node
@@ -25,15 +27,7 @@ type Options struct {
 // 测试通过插件收到的 sdk.Host 及其连接调用服务，可在 synctest.Test 中使用假时钟。
 func Start(t testing.TB, options Options, plugins ...sdk.Plugin) error {
 	t.Helper()
-	logger := options.Logger
-	if logger == nil {
-		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
-	}
-	stop, err := kernel.Start(t.Context(), logger, plugins, kernel.Options{
-		CriticalPluginIDs: options.CriticalPluginIDs,
-		ProfileConfig:     options.ProfileConfig,
-		UserConfig:        options.UserConfig,
-	})
+	stop, err := Launch(t, options, plugins...)
 	if err != nil {
 		return err
 	}
@@ -43,4 +37,19 @@ func Start(t testing.TB, options Options, plugins ...sdk.Plugin) error {
 		}
 	})
 	return nil
+}
+
+// Launch 等待测试插件启动，返回关停函数，供测试读取内核的退出原因。
+func Launch(t testing.TB, options Options, plugins ...sdk.Plugin) (func() error, error) {
+	t.Helper()
+	logger := options.Logger
+	if logger == nil {
+		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	}
+	return kernel.Start(t.Context(), logger, plugins, kernel.Options{
+		CriticalPluginIDs:             options.CriticalPluginIDs,
+		StopOnRuntimeFailurePluginIDs: options.StopOnRuntimeFailurePluginIDs,
+		ProfileConfig:                 options.ProfileConfig,
+		UserConfig:                    options.UserConfig,
+	})
 }

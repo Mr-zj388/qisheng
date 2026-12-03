@@ -2,6 +2,7 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -33,6 +34,8 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 		return fmt.Errorf("初始化 WebView2 的 COM 线程: %w", err)
 	}
 	defer windows.CoUninitialize()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	showError := func(err error) {
 		options.logger.Error("桌面窗口出错", "error", err)
 		if err := windialog.Show(fmt.Sprintf("桌面窗口出错：%v", err), windows.MB_ICONERROR); err != nil {
@@ -57,6 +60,7 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 		},
 	})
 	done := make(chan struct{})
+	startupFailure := make(chan error, 1)
 	defer close(done)
 	app.Event.OnApplicationEvent(events.Windows.ApplicationStarted, func(*application.ApplicationEvent) {
 		var window *application.WebviewWindow
@@ -75,7 +79,7 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 				return
 			}
 			window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-				Title: "奇胜", URL: options.target, Width: 1200, Height: 800, Hidden: true,
+				Title: "奇胜", URL: "about:blank", Width: 1200, Height: 800, Hidden: true,
 			})
 			hwnd = uintptr(window.NativeWindow())
 			var hint sync.Once
@@ -109,9 +113,23 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 			tray := app.SystemTray.New()
 			tray.SetTooltip("奇胜")
 			tray.SetMenu(menu).OnClick(show).OnRightClick(tray.ShowMenu)
-			window.Show()
-			close(options.ready)
 		})
+		if ctx.Err() == nil {
+			// Windows 上 NewWithOptions 返回时 WebView2 已初始化，此时才签发短期令牌。
+			target, err := options.loginURL(ctx)
+			if err != nil {
+				startupFailure <- err
+				cancel()
+			} else {
+				application.InvokeSync(func() {
+					if ctx.Err() == nil {
+						window.SetURL(target)
+						window.Show()
+						close(options.ready)
+					}
+				})
+			}
+		}
 		for {
 			select {
 			case <-ctx.Done():
@@ -133,5 +151,11 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 			}
 		}
 	})
-	return app.Run()
+	err := app.Run()
+	select {
+	case startupErr := <-startupFailure:
+		return errors.Join(startupErr, err)
+	default:
+		return err
+	}
 }

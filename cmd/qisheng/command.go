@@ -116,6 +116,9 @@ func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selec
 		if entry.Critical {
 			options.CriticalPluginIDs = append(options.CriticalPluginIDs, entry.ID)
 		}
+		if entry.StopOnRuntimeFailure {
+			options.StopOnRuntimeFailurePluginIDs = append(options.StopOnRuntimeFailurePluginIDs, entry.ID)
+		}
 	}
 	userConfig, err := profiles.LoadUserConfig(dataDir)
 	if err != nil {

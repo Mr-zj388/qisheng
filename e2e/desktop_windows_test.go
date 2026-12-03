@@ -73,6 +73,8 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	}
 	first, stop := consoleCommand(ctx, t, *desktopProbe)
 	configure(first)
+	stopFile := filepath.Join(dataDir, "request-desktop-stop")
+	first.Env = append(first.Env, "QISHENG_E2E_DESKTOP_STOP_FILE="+stopFile)
 	process := launchConsole(t, first, stop)
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
 	defer client.CloseIdleConnections()
@@ -113,17 +115,33 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	if output, err := second.CombinedOutput(); err != nil {
 		t.Fatalf("第二个桌面进程应成功请求激活并退出：%v，输出 %q", err, output)
 	}
+	const activationMessage = `"msg":"桌面测试窗口已收到激活请求"`
+	for !strings.Contains(readDesktopLog(t, dataDir), activationMessage) {
+		select {
+		case <-process.exited:
+			t.Fatalf("首个进程在收到独立关停信号前退出：%v", process.waitErr)
+		case <-ctx.Done():
+			t.Fatal("首个进程未收到激活请求")
+		case <-ticker.C:
+		}
+	}
+	if status, _, err := request(ctx, client, http.MethodGet, origin+"/readyz"); err != nil || status != http.StatusOK {
+		t.Fatalf("激活请求结束后首个进程应仍然就绪，实际返回 HTTP %d，错误 %v", status, err)
+	}
+	if err := os.WriteFile(stopFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case <-process.exited:
 		if process.waitErr != nil {
 			t.Fatalf("StopKernel 应使已有桌面进程以状态码 0 退出：%v", process.waitErr)
 		}
 	case <-ctx.Done():
-		t.Fatal("已有桌面进程收到激活后未完成关停")
+		t.Fatal("已有桌面进程收到独立关停信号后未完成关停")
 	}
 
 	log := readDesktopLog(t, dataDir)
-	activation := strings.Index(log, `"msg":"桌面测试窗口已收到激活请求"`)
+	activation := strings.Index(log, activationMessage)
 	stops := regexp.MustCompile(`"msg":"插件已停止","plugin_id":"([^"]+)"`).FindAllStringSubmatchIndex(log, -1)
 	order := make(map[string]int, len(stops))
 	for _, match := range stops {
