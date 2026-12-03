@@ -25,6 +25,7 @@ var errShutdownTimeout = errors.New("插件卸载超时")
 
 type lifecycle struct {
 	services  *serviceRegistry
+	broadcast eventBroker
 	logger    *slog.Logger
 	plugins   []*pluginInstance
 	stopOrder []*pluginInstance
@@ -42,7 +43,7 @@ type lifecycle struct {
 type pluginInstance struct {
 	plugin       sdk.Plugin
 	manifest     *kernelv1.Manifest
-	declarations serviceDeclarations
+	declarations pluginDeclarations
 	timeout      time.Duration
 	critical     bool
 	dependencies []*kernelv1.PluginDependency
@@ -85,12 +86,13 @@ func Start(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criti
 
 func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criticalIDs []string) (*lifecycle, error) {
 	k := &lifecycle{
-		services: &serviceRegistry{providers: make(map[string]map[string]serviceProvider)},
-		logger:   logger,
-		events:   make(chan attemptEvent),
-		started:  make(chan error, 1),
-		closed:   make(chan struct{}),
-		changed:  make(chan struct{}),
+		services:  &serviceRegistry{providers: make(map[string]map[string]serviceProvider)},
+		broadcast: eventBroker{topics: make(map[string]map[*eventSubscription]struct{})},
+		logger:    logger,
+		events:    make(chan attemptEvent),
+		started:   make(chan error, 1),
+		closed:    make(chan struct{}),
+		changed:   make(chan struct{}),
 	}
 	ctx, k.cancel = context.WithCancelCause(ctx)
 	serviceHost, err := k.prepare(context.WithoutCancel(ctx), plugins, criticalIDs)

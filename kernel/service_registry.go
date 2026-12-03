@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"sync"
+	"time"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/kernel/internal/rpccontext"
@@ -29,6 +30,7 @@ type serviceRegistry struct {
 type serviceProvider struct {
 	ctx     context.Context
 	channel *inprocgrpc.Channel
+	hook    sdk.HookPolicy
 }
 
 func validatePluginID(id string) error {
@@ -42,49 +44,94 @@ func validatePluginID(id string) error {
 	return nil
 }
 
-type serviceDeclarations struct {
-	provides        map[string]bool
+type pluginDeclarations struct {
+	provides        map[string]serviceProvision
 	dependencies    map[string]struct{}
 	canSetRequester bool
+	events          eventDeclarations
 }
 
-func (k *lifecycle) newPluginHost(ctx context.Context, id string, declarations serviceDeclarations) *pluginHost {
+type serviceProvision struct {
+	registered bool
+	hook       sdk.HookPolicy
+}
+
+func (k *lifecycle) newPluginHost(ctx context.Context, id string, declarations pluginDeclarations) *pluginHost {
 	h := &pluginHost{
 		id: id, ctx: ctx, logger: k.logger.With("plugin_id", id), services: k.services,
 		canSetRequester: declarations.canSetRequester,
 		provides:        maps.Clone(declarations.provides), dependencies: declarations.dependencies,
+		eventBroker: &k.broadcast, eventDeclarations: declarations.events,
 	}
 	h.channel = h.newChannel()
 	return h
 }
 
-func validateServiceDeclarations(manifest *kernelv1.Manifest) (serviceDeclarations, error) {
-	provides := make(map[string]bool, len(manifest.GetProvides()))
+func validatePluginDeclarations(manifest *kernelv1.Manifest) (pluginDeclarations, error) {
+	provides := make(map[string]serviceProvision, len(manifest.GetProvides()))
 	dependencies := make(map[string]struct{}, len(manifest.GetDependencies()))
 	for _, provision := range manifest.GetProvides() {
 		name := provision.GetServiceName()
-		if serviceDescriptor(name) == nil {
-			return serviceDeclarations{}, fmt.Errorf("提供的服务 %q 没有对应的 Protobuf 服务契约", name)
+		service := serviceDescriptor(name)
+		if service == nil {
+			return pluginDeclarations{}, fmt.Errorf("提供的服务 %q 没有对应的 Protobuf 服务契约", name)
 		}
 		if _, exists := provides[name]; exists {
-			return serviceDeclarations{}, fmt.Errorf("重复声明提供服务 %q", name)
+			return pluginDeclarations{}, fmt.Errorf("重复声明提供服务 %q", name)
 		}
-		provides[name] = false
+		hook, err := validateHookPolicy(service, provision)
+		if err != nil {
+			return pluginDeclarations{}, fmt.Errorf("提供的服务 %q: %w", name, err)
+		}
+		provides[name] = serviceProvision{hook: hook}
 	}
 	for _, dependency := range manifest.GetDependencies() {
 		name := dependency.GetServiceName()
 		if !protoreflect.FullName(name).IsValid() {
-			return serviceDeclarations{}, fmt.Errorf("依赖的服务名 %q 无效", name)
+			return pluginDeclarations{}, fmt.Errorf("依赖的服务名 %q 无效", name)
 		}
 		if _, exists := dependencies[name]; exists {
-			return serviceDeclarations{}, fmt.Errorf("重复声明依赖服务 %q", name)
+			return pluginDeclarations{}, fmt.Errorf("重复声明依赖服务 %q", name)
 		}
 		dependencies[name] = struct{}{}
 	}
-	return serviceDeclarations{
+	events, err := validateEventDeclarations(manifest)
+	if err != nil {
+		return pluginDeclarations{}, err
+	}
+	return pluginDeclarations{
 		provides: provides, dependencies: dependencies,
-		canSetRequester: manifest.GetPermissions().GetSetRequester(),
+		canSetRequester: manifest.GetPermissions().GetSetRequester(), events: events,
 	}, nil
+}
+
+func validateHookPolicy(service protoreflect.ServiceDescriptor, provision *kernelv1.ServiceProvision) (sdk.HookPolicy, error) {
+	policy := provision.GetFailurePolicy()
+	if proto.GetExtension(service.Options(), kernelv1.E_Hook) != true {
+		if provision.GetOrder() != 0 || policy != 0 || provision.TimeoutMs != nil {
+			return sdk.HookPolicy{}, fmt.Errorf("只有钩子点可以设置钩子策略")
+		}
+		return sdk.HookPolicy{}, nil
+	}
+	if proto.GetExtension(service.Options(), kernelv1.E_ExtensionPoint) != true {
+		return sdk.HookPolicy{}, fmt.Errorf("钩子点必须标为扩展点")
+	}
+	switch policy {
+	case kernelv1.HookFailurePolicy_HOOK_FAILURE_POLICY_UNSPECIFIED:
+		policy = kernelv1.HookFailurePolicy_HOOK_FAILURE_POLICY_CONTINUE
+	case kernelv1.HookFailurePolicy_HOOK_FAILURE_POLICY_CONTINUE, kernelv1.HookFailurePolicy_HOOK_FAILURE_POLICY_BLOCK:
+	default:
+		return sdk.HookPolicy{}, fmt.Errorf("无效的钩子失败策略 %d", policy)
+	}
+	const defaultTimeout, maximumTimeout = 5 * time.Second, 60 * time.Second
+	timeout := defaultTimeout
+	if provision.TimeoutMs != nil {
+		timeout = time.Duration(provision.GetTimeoutMs()) * time.Millisecond
+		if timeout <= 0 || timeout > maximumTimeout {
+			return sdk.HookPolicy{}, fmt.Errorf("钩子 timeout_ms 必须在 1 到 %d 之间", maximumTimeout.Milliseconds())
+		}
+	}
+	return sdk.HookPolicy{Order: provision.GetOrder(), FailurePolicy: policy, Timeout: timeout}, nil
 }
 
 func serviceDescriptor(name string) protoreflect.ServiceDescriptor {
@@ -113,12 +160,12 @@ func (h *pluginHost) RegisterService(desc *grpc.ServiceDesc, implementation any)
 		return
 	}
 	name := desc.ServiceName
-	registered, declared := h.provides[name]
+	provision, declared := h.provides[name]
 	if !declared {
 		h.registerErr = fmt.Errorf("注册了清单未声明的服务 %q", name)
 		return
 	}
-	if registered {
+	if provision.registered {
 		h.registerErr = fmt.Errorf("重复注册服务 %q", name)
 		return
 	}
@@ -129,7 +176,8 @@ func (h *pluginHost) RegisterService(desc *grpc.ServiceDesc, implementation any)
 		}
 	}()
 	h.channel.RegisterService(desc, implementation)
-	h.provides[name] = true
+	provision.registered = true
+	h.provides[name] = provision
 }
 
 func (h *pluginHost) publish() error {
@@ -140,17 +188,17 @@ func (h *pluginHost) publish() error {
 		return h.registerErr
 	}
 	for _, name := range slices.Sorted(maps.Keys(h.provides)) {
-		if !h.provides[name] {
+		if !h.provides[name].registered {
 			return fmt.Errorf("清单声明了服务 %q，但启动时未注册", name)
 		}
 	}
 	h.services.mu.Lock()
 	defer h.services.mu.Unlock()
-	for name := range h.provides {
+	for name, provision := range h.provides {
 		if h.services.providers[name] == nil {
 			h.services.providers[name] = make(map[string]serviceProvider)
 		}
-		h.services.providers[name][h.id] = serviceProvider{ctx: h.ctx, channel: h.channel}
+		h.services.providers[name][h.id] = serviceProvider{ctx: h.ctx, channel: h.channel, hook: provision.hook}
 	}
 	return nil
 }
@@ -189,12 +237,13 @@ func (h *pluginHost) Providers(serviceName string) ([]sdk.Provider, error) {
 		return nil, wrongServiceKind(serviceName, "普通服务", "Dependency")
 	}
 	h.services.mu.RLock()
-	ids := slices.Sorted(maps.Keys(h.services.providers[serviceName]))
-	h.services.mu.RUnlock()
-	providers := make([]sdk.Provider, 0, len(ids))
-	for _, id := range ids {
+	defer h.services.mu.RUnlock()
+	available := h.services.providers[serviceName]
+	providers := make([]sdk.Provider, 0, len(available))
+	for _, id := range slices.Sorted(maps.Keys(available)) {
 		providers = append(providers, sdk.Provider{
 			PluginID: id,
+			Hook:     available[id].hook,
 			Conn: &serviceConn{
 				services: h.services, callerCtx: h.ctx, callerID: h.id,
 				serviceName: serviceName, providerID: id,

@@ -27,6 +27,11 @@ func undeclaredDependency(name string) *errs.Error {
 		fmt.Sprintf("插件未声明依赖服务 %q", name))
 }
 
+func undeclaredEvent(topic, action string) *errs.Error {
+	return errs.New("EVENT_TOPIC_UNDECLARED", http.StatusForbidden, codes.PermissionDenied,
+		fmt.Sprintf("插件未声明%s事件主题 %q", action, topic))
+}
+
 func wrongServiceKind(name, kind, method string) *errs.Error {
 	return errs.New("SERVICE_KIND_MISMATCH", http.StatusBadRequest, codes.FailedPrecondition,
 		fmt.Sprintf("服务 %q 是%s，请使用 host.%s", name, kind, method))

@@ -17,12 +17,12 @@ type kernelServices struct {
 }
 
 func (k *lifecycle) registerKernelServices(ctx context.Context) (func() error, error) {
-	provides := map[string]bool{
-		kernelv1.PluginService_ServiceDesc.ServiceName: false,
-		kernelv1.KernelService_ServiceDesc.ServiceName: false,
+	provides := map[string]serviceProvision{
+		kernelv1.PluginService_ServiceDesc.ServiceName: {},
+		kernelv1.KernelService_ServiceDesc.ServiceName: {},
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	host := k.newPluginHost(ctx, kernelID, serviceDeclarations{provides: provides})
+	host := k.newPluginHost(ctx, kernelID, pluginDeclarations{provides: provides})
 	handler := &kernelServices{lifecycle: k}
 	kernelv1.RegisterPluginServiceServer(host, handler)
 	kernelv1.RegisterKernelServiceServer(host, handler)

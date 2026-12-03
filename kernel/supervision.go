@@ -183,6 +183,7 @@ func (a *pluginAttempt) beginStop() {
 	}
 	a.host.services.remove(a.host)
 	a.cancel()
+	a.host.closeSubscriptions()
 	a.cleaned = make(chan struct{})
 	a.stopDone = make(chan struct{})
 	result := make(chan error, 1)

@@ -100,6 +100,10 @@ qisheng/
 
 `host.Dependency` 按服务名取得普通服务连接。`host.Providers` 按插件 ID 返回扩展点的当前提供方及其专用连接。每条连接都限定服务并在每次调用时查找提供方。内核在服务端上下文写入该次调用的插件 ID，处理函数通过 `sdk.CallerID(ctx)` 读取。一元请求和响应及流中的每条消息均按 Protobuf 编码大小执行 4 MiB 上限。
 
+插件分别在清单 `publishes` 和 `subscribes` 中声明主题，经 `host.Publish` 和 `host.Subscribe` 广播和订阅。每个订阅从创建时起接收新事件，按先入先出保留最近 64 条。满队列丢弃最旧的一条，订阅方用 `Dropped` 查询累计数。消息采用 Protobuf 快照和 4 MiB 上限，订阅方收到独立副本。主动关闭或实例卸载时清空队列，阻塞的 `Recv` 返回 `io.EOF`。
+
+钩子契约同时设置 `extension_point` 和 `hook` 服务选项。拥有方声明依赖，调用 `sdk.RunHooks`，用生成的客户端调用每个处理方，并按自己的契约应用补充上下文和允许改写的字段。SDK 经 `host.Providers` 取得处理方与已校验的顺序、超时和失败策略，逐一调用直到结束或拦截。失败日志记录钩子服务、处理方和状态码。
+
 Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时卸载，用测试插件取得的宿主与连接观察结果。`testing/synctest.Test` 可以为测试内核和插件中的标准库计时操作提供假时钟。`proto/testplugin/v1` 下的契约只供测试使用，测试插件实现在 `_test.go` 中。
 
 内核只提供插件运行所需的机制（参照 DeepSeek Harness，见 [ADR-0004](adr/0004-everything-is-a-plugin.md)）：

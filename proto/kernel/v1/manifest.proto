@@ -4,7 +4,7 @@ package kernel.v1;
 
 option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
 
-// Manifest 声明插件的身份、展示信息、服务和权限。
+// Manifest 声明插件的身份、展示信息、服务、事件和权限。
 message Manifest {
   string id = 1;
   string version = 2;
@@ -15,6 +15,8 @@ message Manifest {
   // 0 使用默认的 30 秒，显式设置可放宽到 5 分钟。
   int32 startup_timeout_ms = 7;
   Permissions permissions = 8;
+  repeated string publishes = 11;
+  repeated string subscribes = 12;
 }
 
 message Permissions {
@@ -23,6 +25,18 @@ message Permissions {
 
 message ServiceProvision {
   string service_name = 1;
+  // 以下字段仅用于钩子。同一钩子点按 order 升序调用。
+  int32 order = 2;
+  HookFailurePolicy failure_policy = 3;
+  // 省略时使用 5 秒，显式设置为 1 到 60000 毫秒。
+  optional int32 timeout_ms = 4;
+}
+
+enum HookFailurePolicy {
+  // 默认记录失败并继续。
+  HOOK_FAILURE_POLICY_UNSPECIFIED = 0;
+  HOOK_FAILURE_POLICY_CONTINUE = 1;
+  HOOK_FAILURE_POLICY_BLOCK = 2;
 }
 
 message ServiceDependency {

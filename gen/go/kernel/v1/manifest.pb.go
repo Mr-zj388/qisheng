@@ -22,7 +22,57 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Manifest 声明插件的身份、展示信息、服务和权限。
+type HookFailurePolicy int32
+
+const (
+	// 默认记录失败并继续。
+	HookFailurePolicy_HOOK_FAILURE_POLICY_UNSPECIFIED HookFailurePolicy = 0
+	HookFailurePolicy_HOOK_FAILURE_POLICY_CONTINUE    HookFailurePolicy = 1
+	HookFailurePolicy_HOOK_FAILURE_POLICY_BLOCK       HookFailurePolicy = 2
+)
+
+// Enum value maps for HookFailurePolicy.
+var (
+	HookFailurePolicy_name = map[int32]string{
+		0: "HOOK_FAILURE_POLICY_UNSPECIFIED",
+		1: "HOOK_FAILURE_POLICY_CONTINUE",
+		2: "HOOK_FAILURE_POLICY_BLOCK",
+	}
+	HookFailurePolicy_value = map[string]int32{
+		"HOOK_FAILURE_POLICY_UNSPECIFIED": 0,
+		"HOOK_FAILURE_POLICY_CONTINUE":    1,
+		"HOOK_FAILURE_POLICY_BLOCK":       2,
+	}
+)
+
+func (x HookFailurePolicy) Enum() *HookFailurePolicy {
+	p := new(HookFailurePolicy)
+	*p = x
+	return p
+}
+
+func (x HookFailurePolicy) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (HookFailurePolicy) Descriptor() protoreflect.EnumDescriptor {
+	return file_kernel_v1_manifest_proto_enumTypes[0].Descriptor()
+}
+
+func (HookFailurePolicy) Type() protoreflect.EnumType {
+	return &file_kernel_v1_manifest_proto_enumTypes[0]
+}
+
+func (x HookFailurePolicy) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use HookFailurePolicy.Descriptor instead.
+func (HookFailurePolicy) EnumDescriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{0}
+}
+
+// Manifest 声明插件的身份、展示信息、服务、事件和权限。
 type Manifest struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -34,6 +84,8 @@ type Manifest struct {
 	// 0 使用默认的 30 秒，显式设置可放宽到 5 分钟。
 	StartupTimeoutMs int32        `protobuf:"varint,7,opt,name=startup_timeout_ms,json=startupTimeoutMs,proto3" json:"startup_timeout_ms,omitempty"`
 	Permissions      *Permissions `protobuf:"bytes,8,opt,name=permissions,proto3" json:"permissions,omitempty"`
+	Publishes        []string     `protobuf:"bytes,11,rep,name=publishes,proto3" json:"publishes,omitempty"`
+	Subscribes       []string     `protobuf:"bytes,12,rep,name=subscribes,proto3" json:"subscribes,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -124,6 +176,20 @@ func (x *Manifest) GetPermissions() *Permissions {
 	return nil
 }
 
+func (x *Manifest) GetPublishes() []string {
+	if x != nil {
+		return x.Publishes
+	}
+	return nil
+}
+
+func (x *Manifest) GetSubscribes() []string {
+	if x != nil {
+		return x.Subscribes
+	}
+	return nil
+}
+
 type Permissions struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SetRequester  bool                   `protobuf:"varint,1,opt,name=set_requester,json=setRequester,proto3" json:"set_requester,omitempty"`
@@ -169,8 +235,13 @@ func (x *Permissions) GetSetRequester() bool {
 }
 
 type ServiceProvision struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ServiceName   string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	ServiceName string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	// 以下字段仅用于钩子。同一钩子点按 order 升序调用。
+	Order         int32             `protobuf:"varint,2,opt,name=order,proto3" json:"order,omitempty"`
+	FailurePolicy HookFailurePolicy `protobuf:"varint,3,opt,name=failure_policy,json=failurePolicy,proto3,enum=kernel.v1.HookFailurePolicy" json:"failure_policy,omitempty"`
+	// 省略时使用 5 秒，显式设置为 1 到 60000 毫秒。
+	TimeoutMs     *int32 `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3,oneof" json:"timeout_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -210,6 +281,27 @@ func (x *ServiceProvision) GetServiceName() string {
 		return x.ServiceName
 	}
 	return ""
+}
+
+func (x *ServiceProvision) GetOrder() int32 {
+	if x != nil {
+		return x.Order
+	}
+	return 0
+}
+
+func (x *ServiceProvision) GetFailurePolicy() HookFailurePolicy {
+	if x != nil {
+		return x.FailurePolicy
+	}
+	return HookFailurePolicy_HOOK_FAILURE_POLICY_UNSPECIFIED
+}
+
+func (x *ServiceProvision) GetTimeoutMs() int32 {
+	if x != nil && x.TimeoutMs != nil {
+		return *x.TimeoutMs
+	}
+	return 0
 }
 
 type ServiceDependency struct {
@@ -268,7 +360,7 @@ var File_kernel_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\xdc\x02\n" +
+	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\x9a\x03\n" +
 	"\bManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
@@ -277,14 +369,27 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\bprovides\x18\x05 \x03(\v2\x1b.kernel.v1.ServiceProvisionR\bprovides\x12@\n" +
 	"\fdependencies\x18\x06 \x03(\v2\x1c.kernel.v1.ServiceDependencyR\fdependencies\x12,\n" +
 	"\x12startup_timeout_ms\x18\a \x01(\x05R\x10startupTimeoutMs\x128\n" +
-	"\vpermissions\x18\b \x01(\v2\x16.kernel.v1.PermissionsR\vpermissions\"2\n" +
+	"\vpermissions\x18\b \x01(\v2\x16.kernel.v1.PermissionsR\vpermissions\x12\x1c\n" +
+	"\tpublishes\x18\v \x03(\tR\tpublishes\x12\x1e\n" +
+	"\n" +
+	"subscribes\x18\f \x03(\tR\n" +
+	"subscribes\"2\n" +
 	"\vPermissions\x12#\n" +
-	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\"5\n" +
+	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\"\xc3\x01\n" +
 	"\x10ServiceProvision\x12!\n" +
-	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"R\n" +
+	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x14\n" +
+	"\x05order\x18\x02 \x01(\x05R\x05order\x12C\n" +
+	"\x0efailure_policy\x18\x03 \x01(\x0e2\x1c.kernel.v1.HookFailurePolicyR\rfailurePolicy\x12\"\n" +
+	"\n" +
+	"timeout_ms\x18\x04 \x01(\x05H\x00R\ttimeoutMs\x88\x01\x01B\r\n" +
+	"\v_timeout_ms\"R\n" +
 	"\x11ServiceDependency\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x1a\n" +
-	"\boptional\x18\x02 \x01(\bR\boptionalB7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
+	"\boptional\x18\x02 \x01(\bR\boptional*y\n" +
+	"\x11HookFailurePolicy\x12#\n" +
+	"\x1fHOOK_FAILURE_POLICY_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cHOOK_FAILURE_POLICY_CONTINUE\x10\x01\x12\x1d\n" +
+	"\x19HOOK_FAILURE_POLICY_BLOCK\x10\x02B7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
 
 var (
 	file_kernel_v1_manifest_proto_rawDescOnce sync.Once
@@ -298,22 +403,25 @@ func file_kernel_v1_manifest_proto_rawDescGZIP() []byte {
 	return file_kernel_v1_manifest_proto_rawDescData
 }
 
+var file_kernel_v1_manifest_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_kernel_v1_manifest_proto_goTypes = []any{
-	(*Manifest)(nil),          // 0: kernel.v1.Manifest
-	(*Permissions)(nil),       // 1: kernel.v1.Permissions
-	(*ServiceProvision)(nil),  // 2: kernel.v1.ServiceProvision
-	(*ServiceDependency)(nil), // 3: kernel.v1.ServiceDependency
+	(HookFailurePolicy)(0),    // 0: kernel.v1.HookFailurePolicy
+	(*Manifest)(nil),          // 1: kernel.v1.Manifest
+	(*Permissions)(nil),       // 2: kernel.v1.Permissions
+	(*ServiceProvision)(nil),  // 3: kernel.v1.ServiceProvision
+	(*ServiceDependency)(nil), // 4: kernel.v1.ServiceDependency
 }
 var file_kernel_v1_manifest_proto_depIdxs = []int32{
-	2, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
-	3, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
-	1, // 2: kernel.v1.Manifest.permissions:type_name -> kernel.v1.Permissions
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	3, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
+	4, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
+	2, // 2: kernel.v1.Manifest.permissions:type_name -> kernel.v1.Permissions
+	0, // 3: kernel.v1.ServiceProvision.failure_policy:type_name -> kernel.v1.HookFailurePolicy
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_manifest_proto_init() }
@@ -321,18 +429,20 @@ func file_kernel_v1_manifest_proto_init() {
 	if File_kernel_v1_manifest_proto != nil {
 		return
 	}
+	file_kernel_v1_manifest_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_manifest_proto_rawDesc), len(file_kernel_v1_manifest_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_kernel_v1_manifest_proto_goTypes,
 		DependencyIndexes: file_kernel_v1_manifest_proto_depIdxs,
+		EnumInfos:         file_kernel_v1_manifest_proto_enumTypes,
 		MessageInfos:      file_kernel_v1_manifest_proto_msgTypes,
 	}.Build()
 	File_kernel_v1_manifest_proto = out.File

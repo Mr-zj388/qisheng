@@ -24,6 +24,170 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ProbeUpdated struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sequence      int32                  `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProbeUpdated) Reset() {
+	*x = ProbeUpdated{}
+	mi := &file_testplugin_v1_services_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProbeUpdated) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProbeUpdated) ProtoMessage() {}
+
+func (x *ProbeUpdated) ProtoReflect() protoreflect.Message {
+	mi := &file_testplugin_v1_services_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProbeUpdated.ProtoReflect.Descriptor instead.
+func (*ProbeUpdated) Descriptor() ([]byte, []int) {
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ProbeUpdated) GetSequence() int32 {
+	if x != nil {
+		return x.Sequence
+	}
+	return 0
+}
+
+type EvaluateRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	ProbeId           string                 `protobuf:"bytes,1,opt,name=probe_id,json=probeId,proto3" json:"probe_id,omitempty"`
+	Input             string                 `protobuf:"bytes,2,opt,name=input,proto3" json:"input,omitempty"`
+	AdditionalContext []string               `protobuf:"bytes,3,rep,name=additional_context,json=additionalContext,proto3" json:"additional_context,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *EvaluateRequest) Reset() {
+	*x = EvaluateRequest{}
+	mi := &file_testplugin_v1_services_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EvaluateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EvaluateRequest) ProtoMessage() {}
+
+func (x *EvaluateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_testplugin_v1_services_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EvaluateRequest.ProtoReflect.Descriptor instead.
+func (*EvaluateRequest) Descriptor() ([]byte, []int) {
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *EvaluateRequest) GetProbeId() string {
+	if x != nil {
+		return x.ProbeId
+	}
+	return ""
+}
+
+func (x *EvaluateRequest) GetInput() string {
+	if x != nil {
+		return x.Input
+	}
+	return ""
+}
+
+func (x *EvaluateRequest) GetAdditionalContext() []string {
+	if x != nil {
+		return x.AdditionalContext
+	}
+	return nil
+}
+
+type EvaluateResponse struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	BlockReason       string                 `protobuf:"bytes,1,opt,name=block_reason,json=blockReason,proto3" json:"block_reason,omitempty"`
+	UpdatedInput      *string                `protobuf:"bytes,2,opt,name=updated_input,json=updatedInput,proto3,oneof" json:"updated_input,omitempty"`
+	AdditionalContext []string               `protobuf:"bytes,3,rep,name=additional_context,json=additionalContext,proto3" json:"additional_context,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *EvaluateResponse) Reset() {
+	*x = EvaluateResponse{}
+	mi := &file_testplugin_v1_services_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EvaluateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EvaluateResponse) ProtoMessage() {}
+
+func (x *EvaluateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_testplugin_v1_services_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EvaluateResponse.ProtoReflect.Descriptor instead.
+func (*EvaluateResponse) Descriptor() ([]byte, []int) {
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *EvaluateResponse) GetBlockReason() string {
+	if x != nil {
+		return x.BlockReason
+	}
+	return ""
+}
+
+func (x *EvaluateResponse) GetUpdatedInput() string {
+	if x != nil && x.UpdatedInput != nil {
+		return *x.UpdatedInput
+	}
+	return ""
+}
+
+func (x *EvaluateResponse) GetAdditionalContext() []string {
+	if x != nil {
+		return x.AdditionalContext
+	}
+	return nil
+}
+
 type ExchangeRequest struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	Payload           []byte                 `protobuf:"bytes,1,opt,name=payload,proto3" json:"payload,omitempty"`
@@ -35,7 +199,7 @@ type ExchangeRequest struct {
 
 func (x *ExchangeRequest) Reset() {
 	*x = ExchangeRequest{}
-	mi := &file_testplugin_v1_services_proto_msgTypes[0]
+	mi := &file_testplugin_v1_services_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -47,7 +211,7 @@ func (x *ExchangeRequest) String() string {
 func (*ExchangeRequest) ProtoMessage() {}
 
 func (x *ExchangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_testplugin_v1_services_proto_msgTypes[0]
+	mi := &file_testplugin_v1_services_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -60,7 +224,7 @@ func (x *ExchangeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeRequest.ProtoReflect.Descriptor instead.
 func (*ExchangeRequest) Descriptor() ([]byte, []int) {
-	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{0}
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ExchangeRequest) GetPayload() []byte {
@@ -97,7 +261,7 @@ type ExchangeResponse struct {
 
 func (x *ExchangeResponse) Reset() {
 	*x = ExchangeResponse{}
-	mi := &file_testplugin_v1_services_proto_msgTypes[1]
+	mi := &file_testplugin_v1_services_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -109,7 +273,7 @@ func (x *ExchangeResponse) String() string {
 func (*ExchangeResponse) ProtoMessage() {}
 
 func (x *ExchangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_testplugin_v1_services_proto_msgTypes[1]
+	mi := &file_testplugin_v1_services_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -122,7 +286,7 @@ func (x *ExchangeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExchangeResponse.ProtoReflect.Descriptor instead.
 func (*ExchangeResponse) Descriptor() ([]byte, []int) {
-	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{1}
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ExchangeResponse) GetPayload() []byte {
@@ -171,7 +335,7 @@ type TunnelRequest struct {
 
 func (x *TunnelRequest) Reset() {
 	*x = TunnelRequest{}
-	mi := &file_testplugin_v1_services_proto_msgTypes[2]
+	mi := &file_testplugin_v1_services_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -183,7 +347,7 @@ func (x *TunnelRequest) String() string {
 func (*TunnelRequest) ProtoMessage() {}
 
 func (x *TunnelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_testplugin_v1_services_proto_msgTypes[2]
+	mi := &file_testplugin_v1_services_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -196,7 +360,7 @@ func (x *TunnelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunnelRequest.ProtoReflect.Descriptor instead.
 func (*TunnelRequest) Descriptor() ([]byte, []int) {
-	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{2}
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *TunnelRequest) GetPayload() []byte {
@@ -231,7 +395,7 @@ type TunnelResponse struct {
 
 func (x *TunnelResponse) Reset() {
 	*x = TunnelResponse{}
-	mi := &file_testplugin_v1_services_proto_msgTypes[3]
+	mi := &file_testplugin_v1_services_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -243,7 +407,7 @@ func (x *TunnelResponse) String() string {
 func (*TunnelResponse) ProtoMessage() {}
 
 func (x *TunnelResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_testplugin_v1_services_proto_msgTypes[3]
+	mi := &file_testplugin_v1_services_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -256,7 +420,7 @@ func (x *TunnelResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunnelResponse.ProtoReflect.Descriptor instead.
 func (*TunnelResponse) Descriptor() ([]byte, []int) {
-	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{3}
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *TunnelResponse) GetPayload() []byte {
@@ -288,7 +452,7 @@ type InspectRequest struct {
 
 func (x *InspectRequest) Reset() {
 	*x = InspectRequest{}
-	mi := &file_testplugin_v1_services_proto_msgTypes[4]
+	mi := &file_testplugin_v1_services_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -300,7 +464,7 @@ func (x *InspectRequest) String() string {
 func (*InspectRequest) ProtoMessage() {}
 
 func (x *InspectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_testplugin_v1_services_proto_msgTypes[4]
+	mi := &file_testplugin_v1_services_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -313,7 +477,7 @@ func (x *InspectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectRequest.ProtoReflect.Descriptor instead.
 func (*InspectRequest) Descriptor() ([]byte, []int) {
-	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{4}
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{7}
 }
 
 type InspectResponse struct {
@@ -326,7 +490,7 @@ type InspectResponse struct {
 
 func (x *InspectResponse) Reset() {
 	*x = InspectResponse{}
-	mi := &file_testplugin_v1_services_proto_msgTypes[5]
+	mi := &file_testplugin_v1_services_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -338,7 +502,7 @@ func (x *InspectResponse) String() string {
 func (*InspectResponse) ProtoMessage() {}
 
 func (x *InspectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_testplugin_v1_services_proto_msgTypes[5]
+	mi := &file_testplugin_v1_services_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -351,7 +515,7 @@ func (x *InspectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InspectResponse.ProtoReflect.Descriptor instead.
 func (*InspectResponse) Descriptor() ([]byte, []int) {
-	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{5}
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *InspectResponse) GetProviderId() string {
@@ -376,7 +540,7 @@ type IdentifyRequest struct {
 
 func (x *IdentifyRequest) Reset() {
 	*x = IdentifyRequest{}
-	mi := &file_testplugin_v1_services_proto_msgTypes[6]
+	mi := &file_testplugin_v1_services_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -388,7 +552,7 @@ func (x *IdentifyRequest) String() string {
 func (*IdentifyRequest) ProtoMessage() {}
 
 func (x *IdentifyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_testplugin_v1_services_proto_msgTypes[6]
+	mi := &file_testplugin_v1_services_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -401,7 +565,7 @@ func (x *IdentifyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentifyRequest.ProtoReflect.Descriptor instead.
 func (*IdentifyRequest) Descriptor() ([]byte, []int) {
-	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{6}
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{9}
 }
 
 type IdentifyResponse struct {
@@ -414,7 +578,7 @@ type IdentifyResponse struct {
 
 func (x *IdentifyResponse) Reset() {
 	*x = IdentifyResponse{}
-	mi := &file_testplugin_v1_services_proto_msgTypes[7]
+	mi := &file_testplugin_v1_services_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -426,7 +590,7 @@ func (x *IdentifyResponse) String() string {
 func (*IdentifyResponse) ProtoMessage() {}
 
 func (x *IdentifyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_testplugin_v1_services_proto_msgTypes[7]
+	mi := &file_testplugin_v1_services_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -439,7 +603,7 @@ func (x *IdentifyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdentifyResponse.ProtoReflect.Descriptor instead.
 func (*IdentifyResponse) Descriptor() ([]byte, []int) {
-	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{7}
+	return file_testplugin_v1_services_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *IdentifyResponse) GetCallerId() string {
@@ -460,7 +624,18 @@ var File_testplugin_v1_services_proto protoreflect.FileDescriptor
 
 const file_testplugin_v1_services_proto_rawDesc = "" +
 	"\n" +
-	"\x1ctestplugin/v1/services.proto\x12\rtestplugin.v1\x1a\x19common/v1/requester.proto\x1a\x1fkernel/v1/service_options.proto\"s\n" +
+	"\x1ctestplugin/v1/services.proto\x12\rtestplugin.v1\x1a\x19common/v1/requester.proto\x1a\x1fkernel/v1/service_options.proto\"*\n" +
+	"\fProbeUpdated\x12\x1a\n" +
+	"\bsequence\x18\x01 \x01(\x05R\bsequence\"q\n" +
+	"\x0fEvaluateRequest\x12\x19\n" +
+	"\bprobe_id\x18\x01 \x01(\tR\aprobeId\x12\x14\n" +
+	"\x05input\x18\x02 \x01(\tR\x05input\x12-\n" +
+	"\x12additional_context\x18\x03 \x03(\tR\x11additionalContext\"\xa0\x01\n" +
+	"\x10EvaluateResponse\x12!\n" +
+	"\fblock_reason\x18\x01 \x01(\tR\vblockReason\x12(\n" +
+	"\rupdated_input\x18\x02 \x01(\tH\x00R\fupdatedInput\x88\x01\x01\x12-\n" +
+	"\x12additional_context\x18\x03 \x03(\tR\x11additionalContextB\x10\n" +
+	"\x0e_updated_input\"s\n" +
 	"\x0fExchangeRequest\x12\x18\n" +
 	"\apayload\x18\x01 \x01(\fR\apayload\x12.\n" +
 	"\x13response_size_bytes\x18\x02 \x01(\x05R\x11responseSizeBytes\x12\x16\n" +
@@ -494,7 +669,9 @@ const file_testplugin_v1_services_proto_rawDesc = "" +
 	"\x15ProbeExtensionService\x12H\n" +
 	"\aInspect\x12\x1d.testplugin.v1.InspectRequest\x1a\x1e.testplugin.v1.InspectResponse\x1a\x04\x80\xb5\x18\x012\\\n" +
 	"\rTargetService\x12K\n" +
-	"\bIdentify\x12\x1e.testplugin.v1.IdentifyRequest\x1a\x1f.testplugin.v1.IdentifyResponseB?Z=github.com/Mr-zj388/qisheng/gen/go/testplugin/v1;testpluginv1b\x06proto3"
+	"\bIdentify\x12\x1e.testplugin.v1.IdentifyRequest\x1a\x1f.testplugin.v1.IdentifyResponse2i\n" +
+	"\x10ProbeHookService\x12K\n" +
+	"\bEvaluate\x12\x1e.testplugin.v1.EvaluateRequest\x1a\x1f.testplugin.v1.EvaluateResponse\x1a\b\x80\xb5\x18\x01\x88\xb5\x18\x01B?Z=github.com/Mr-zj388/qisheng/gen/go/testplugin/v1;testpluginv1b\x06proto3"
 
 var (
 	file_testplugin_v1_services_proto_rawDescOnce sync.Once
@@ -508,36 +685,41 @@ func file_testplugin_v1_services_proto_rawDescGZIP() []byte {
 	return file_testplugin_v1_services_proto_rawDescData
 }
 
-var file_testplugin_v1_services_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_testplugin_v1_services_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_testplugin_v1_services_proto_goTypes = []any{
-	(*ExchangeRequest)(nil),  // 0: testplugin.v1.ExchangeRequest
-	(*ExchangeResponse)(nil), // 1: testplugin.v1.ExchangeResponse
-	(*TunnelRequest)(nil),    // 2: testplugin.v1.TunnelRequest
-	(*TunnelResponse)(nil),   // 3: testplugin.v1.TunnelResponse
-	(*InspectRequest)(nil),   // 4: testplugin.v1.InspectRequest
-	(*InspectResponse)(nil),  // 5: testplugin.v1.InspectResponse
-	(*IdentifyRequest)(nil),  // 6: testplugin.v1.IdentifyRequest
-	(*IdentifyResponse)(nil), // 7: testplugin.v1.IdentifyResponse
-	(*v1.Requester)(nil),     // 8: common.v1.Requester
+	(*ProbeUpdated)(nil),     // 0: testplugin.v1.ProbeUpdated
+	(*EvaluateRequest)(nil),  // 1: testplugin.v1.EvaluateRequest
+	(*EvaluateResponse)(nil), // 2: testplugin.v1.EvaluateResponse
+	(*ExchangeRequest)(nil),  // 3: testplugin.v1.ExchangeRequest
+	(*ExchangeResponse)(nil), // 4: testplugin.v1.ExchangeResponse
+	(*TunnelRequest)(nil),    // 5: testplugin.v1.TunnelRequest
+	(*TunnelResponse)(nil),   // 6: testplugin.v1.TunnelResponse
+	(*InspectRequest)(nil),   // 7: testplugin.v1.InspectRequest
+	(*InspectResponse)(nil),  // 8: testplugin.v1.InspectResponse
+	(*IdentifyRequest)(nil),  // 9: testplugin.v1.IdentifyRequest
+	(*IdentifyResponse)(nil), // 10: testplugin.v1.IdentifyResponse
+	(*v1.Requester)(nil),     // 11: common.v1.Requester
 }
 var file_testplugin_v1_services_proto_depIdxs = []int32{
-	8, // 0: testplugin.v1.ExchangeResponse.requester:type_name -> common.v1.Requester
-	8, // 1: testplugin.v1.ExchangeResponse.forwarded_requester:type_name -> common.v1.Requester
-	8, // 2: testplugin.v1.TunnelResponse.requester:type_name -> common.v1.Requester
-	8, // 3: testplugin.v1.IdentifyResponse.requester:type_name -> common.v1.Requester
-	0, // 4: testplugin.v1.ProbeService.Exchange:input_type -> testplugin.v1.ExchangeRequest
-	2, // 5: testplugin.v1.ProbeService.Tunnel:input_type -> testplugin.v1.TunnelRequest
-	4, // 6: testplugin.v1.ProbeExtensionService.Inspect:input_type -> testplugin.v1.InspectRequest
-	6, // 7: testplugin.v1.TargetService.Identify:input_type -> testplugin.v1.IdentifyRequest
-	1, // 8: testplugin.v1.ProbeService.Exchange:output_type -> testplugin.v1.ExchangeResponse
-	3, // 9: testplugin.v1.ProbeService.Tunnel:output_type -> testplugin.v1.TunnelResponse
-	5, // 10: testplugin.v1.ProbeExtensionService.Inspect:output_type -> testplugin.v1.InspectResponse
-	7, // 11: testplugin.v1.TargetService.Identify:output_type -> testplugin.v1.IdentifyResponse
-	8, // [8:12] is the sub-list for method output_type
-	4, // [4:8] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	11, // 0: testplugin.v1.ExchangeResponse.requester:type_name -> common.v1.Requester
+	11, // 1: testplugin.v1.ExchangeResponse.forwarded_requester:type_name -> common.v1.Requester
+	11, // 2: testplugin.v1.TunnelResponse.requester:type_name -> common.v1.Requester
+	11, // 3: testplugin.v1.IdentifyResponse.requester:type_name -> common.v1.Requester
+	3,  // 4: testplugin.v1.ProbeService.Exchange:input_type -> testplugin.v1.ExchangeRequest
+	5,  // 5: testplugin.v1.ProbeService.Tunnel:input_type -> testplugin.v1.TunnelRequest
+	7,  // 6: testplugin.v1.ProbeExtensionService.Inspect:input_type -> testplugin.v1.InspectRequest
+	9,  // 7: testplugin.v1.TargetService.Identify:input_type -> testplugin.v1.IdentifyRequest
+	1,  // 8: testplugin.v1.ProbeHookService.Evaluate:input_type -> testplugin.v1.EvaluateRequest
+	4,  // 9: testplugin.v1.ProbeService.Exchange:output_type -> testplugin.v1.ExchangeResponse
+	6,  // 10: testplugin.v1.ProbeService.Tunnel:output_type -> testplugin.v1.TunnelResponse
+	8,  // 11: testplugin.v1.ProbeExtensionService.Inspect:output_type -> testplugin.v1.InspectResponse
+	10, // 12: testplugin.v1.TargetService.Identify:output_type -> testplugin.v1.IdentifyResponse
+	2,  // 13: testplugin.v1.ProbeHookService.Evaluate:output_type -> testplugin.v1.EvaluateResponse
+	9,  // [9:14] is the sub-list for method output_type
+	4,  // [4:9] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_testplugin_v1_services_proto_init() }
@@ -545,15 +727,16 @@ func file_testplugin_v1_services_proto_init() {
 	if File_testplugin_v1_services_proto != nil {
 		return
 	}
+	file_testplugin_v1_services_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_testplugin_v1_services_proto_rawDesc), len(file_testplugin_v1_services_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   11,
 			NumExtensions: 0,
-			NumServices:   3,
+			NumServices:   4,
 		},
 		GoTypes:           file_testplugin_v1_services_proto_goTypes,
 		DependencyIndexes: file_testplugin_v1_services_proto_depIdxs,
