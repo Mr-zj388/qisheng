@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -57,7 +58,19 @@ func (p *routeProvider) ServeHTTP(stream serverv1.RouteProvider_ServeHTTPServer)
 		request.Body = io.NopCloser(&tunnelBody{stream: stream})
 	}
 	writer := &tunnelWriter{stream: stream, header: make(http.Header)}
-	p.handler.ServeHTTP(writer, request)
+	// 请求由隧道重建，外层 net/http 看不到它解析出的 multipart 临时文件。
+	var cleanupErr error
+	func() {
+		defer func() {
+			if request.MultipartForm != nil {
+				cleanupErr = request.MultipartForm.RemoveAll()
+			}
+		}()
+		p.handler.ServeHTTP(writer, request)
+	}()
+	if cleanupErr != nil {
+		return errors.Join(writer.err, fmt.Errorf("清理 HTTP 隧道 multipart 临时文件: %w", cleanupErr))
+	}
 	return writer.FlushError()
 }
 

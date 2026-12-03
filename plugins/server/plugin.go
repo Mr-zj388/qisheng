@@ -43,12 +43,16 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 }
 
 func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	return p.start(ctx, host, (&net.ListenConfig{}).Listen)
+}
+
+func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.Context, string, string) (net.Listener, error)) error {
 	conn, err := host.Dependency(kernelv1.PluginService_ServiceDesc.ServiceName)
 	if err != nil {
 		return fmt.Errorf("获取插件清单服务: %w", err)
 	}
 	plugins := kernelv1.NewPluginServiceClient(conn)
-	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", listenAddress)
+	listener, err := listen(ctx, "tcp4", listenAddress)
 	if err != nil {
 		return fmt.Errorf("监听本机 HTTP 端口: %w", err)
 	}

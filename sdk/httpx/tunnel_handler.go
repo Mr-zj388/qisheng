@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
@@ -22,7 +23,7 @@ import (
 func RouteHandler(client serverv1.RouteProviderClient, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		started, err := forwardHTTP(w, r, client)
-		if err == nil || r.Context().Err() != nil {
+		if err == nil {
 			return
 		}
 		if started {
@@ -43,7 +44,7 @@ func RouteHandler(client serverv1.RouteProviderClient, logger *slog.Logger) http
 	})
 }
 
-func forwardHTTP(w http.ResponseWriter, r *http.Request, client serverv1.RouteProviderClient) (bool, error) {
+func forwardHTTP(w http.ResponseWriter, r *http.Request, client serverv1.RouteProviderClient) (started bool, err error) {
 	hasBody := r.Body != nil && r.Body != http.NoBody
 	requestID := RequestID(r.Context())
 	headers := encodeHeaders(r.Header)
@@ -55,8 +56,35 @@ func forwardHTTP(w http.ResponseWriter, r *http.Request, client serverv1.RoutePr
 	if proto.Size(head) > maxHeadBytes {
 		return false, errs.New("REQUEST_HEADER_TOO_LARGE", http.StatusRequestHeaderFieldsTooLarge, codes.ResourceExhausted, "请求头部过大")
 	}
-	ctx, cancel := context.WithCancelCause(r.Context())
-	defer cancel(nil)
+	requestCtx := r.Context()
+	parent := requestCtx
+	expectContinue := hasBody && r.ProtoMajor == 1 && slices.ContainsFunc(strings.Split(r.Header.Get("Expect"), ","), func(value string) bool {
+		return strings.EqualFold(strings.TrimSpace(value), "100-continue")
+	})
+	if expectContinue {
+		parent = context.WithoutCancel(parent)
+	}
+	ctx, cancel := context.WithCancelCause(parent)
+	stopClientCancel := func() bool { return false }
+	if expectContinue {
+		// HTTP/1.1 的读取截止时间也会取消请求上下文。需要在本地主动中断前断开此转发。
+		stopClientCancel = context.AfterFunc(requestCtx, func() { cancel(requestCtx.Err()) })
+	}
+	controller := http.NewResponseController(w)
+	var upload *bodyUpload
+	var interruptedLocally bool
+	defer func() {
+		// 在清理上传前判断客户端是否断开，保留已经收到的业务错误。
+		if !interruptedLocally && requestCtx.Err() != nil {
+			err = nil
+		}
+		stopClientCancel()
+		cancel(nil)
+		if upload != nil {
+			upload.interrupt(controller, nil)
+			<-upload.done
+		}
+	}()
 	stream, err := client.ServeHTTP(ctx)
 	if err != nil {
 		return false, err
@@ -65,41 +93,70 @@ func forwardHTTP(w http.ResponseWriter, r *http.Request, client serverv1.RoutePr
 		return false, err
 	}
 
-	controller := http.NewResponseController(w)
 	if hasBody {
 		if err := controller.EnableFullDuplex(); err != nil && !errors.Is(err, http.ErrNotSupported) {
 			return false, fmt.Errorf("启用 HTTP 双向传输: %w", err)
 		}
-		done := make(chan struct{})
+		upload = &bodyUpload{body: r.Body, done: make(chan struct{})}
 		go func() {
-			defer close(done)
-			if err := sendBody(stream, r.Body); err != nil && !errors.Is(err, io.EOF) {
+			defer close(upload.done)
+			if err := sendBody(stream, upload); err != nil && !errors.Is(err, io.EOF) {
 				cancel(err)
-			}
-		}()
-		defer func() {
-			cancel(nil)
-			select {
-			case <-done:
-			default:
-				// 提供方可以提前响应。打断仍在等待上传的读取，再交还连接给 net/http。
-				if err := controller.SetReadDeadline(time.Now()); err != nil {
-					_ = r.Body.Close()
-				}
-				<-done
 			}
 		}()
 	} else if err := stream.CloseSend(); err != nil {
 		return false, err
 	}
 
-	started, err := receiveResponse(w, controller, stream)
+	beforeResponse := func() {
+		if expectContinue {
+			// net/http 在首次写出最终响应时会锁住 Expect 请求的正文，先结束上传读取。
+			upload.interrupt(controller, func() {
+				interruptedLocally = stopClientCancel() && requestCtx.Err() == nil
+			})
+		}
+	}
+	started, err = receiveResponse(w, controller, stream, beforeResponse)
 	if err != nil {
-		if cause := context.Cause(ctx); cause != nil && r.Context().Err() == nil {
+		if cause := context.Cause(ctx); cause != nil {
 			return started, cause
 		}
 	}
 	return started, err
+}
+
+type bodyUpload struct {
+	body     io.ReadCloser
+	done     chan struct{}
+	stopping atomic.Bool
+}
+
+func (u *bodyUpload) Read(data []byte) (int, error) {
+	if u.stopping.Load() {
+		return 0, io.EOF
+	}
+	n, err := u.body.Read(data)
+	if u.stopping.Load() {
+		return n, io.EOF
+	}
+	return n, err
+}
+
+func (u *bodyUpload) interrupt(controller *http.ResponseController, beforeInterrupt func()) {
+	if u.stopping.Swap(true) {
+		return
+	}
+	select {
+	case <-u.done:
+		return
+	default:
+	}
+	if beforeInterrupt != nil {
+		beforeInterrupt()
+	}
+	// 先唤醒阻塞在网络读取的 goroutine。随后关闭正文，等待 net/http 交还读锁。
+	_ = controller.SetReadDeadline(time.Now())
+	_ = u.body.Close()
 }
 
 func sendBody(stream serverv1.RouteProvider_ServeHTTPClient, body io.Reader) error {
@@ -121,7 +178,7 @@ func sendBody(stream serverv1.RouteProvider_ServeHTTPClient, body io.Reader) err
 	}
 }
 
-func receiveResponse(w http.ResponseWriter, controller *http.ResponseController, stream serverv1.RouteProvider_ServeHTTPClient) (bool, error) {
+func receiveResponse(w http.ResponseWriter, controller *http.ResponseController, stream serverv1.RouteProvider_ServeHTTPClient, beforeResponse func()) (bool, error) {
 	first, err := stream.Recv()
 	if errors.Is(err, io.EOF) {
 		return false, fmt.Errorf("HTTP 隧道未返回响应头部")
@@ -138,6 +195,7 @@ func receiveResponse(w http.ResponseWriter, controller *http.ResponseController,
 			w.Header()[name] = values
 		}
 	}
+	beforeResponse()
 	w.WriteHeader(int(head.GetStatusCode()))
 	for {
 		if err := controller.Flush(); err != nil {

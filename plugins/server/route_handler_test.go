@@ -1,23 +1,26 @@
-package server_test
+package server
 
 import (
 	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
-	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
@@ -78,7 +81,7 @@ func (l *serverLog) Write(data []byte) (int, error) {
 func startServer(t *testing.T, logs *serverLog, plugins ...sdk.Plugin) {
 	t.Helper()
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, append([]sdk.Plugin{server.New("test")}, plugins...)...); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, append([]sdk.Plugin{New("test")}, plugins...)...); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -297,30 +300,179 @@ func TestHTTPRouteConvertsBusinessErrorAndRejectsWebSocket(t *testing.T) {
 
 func TestHTTPRouteRespondsBeforeUploadEnds(t *testing.T) {
 	logs := newServerLog()
+	sendBody := make(chan struct{}, 1)
 	probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, err := io.ReadFull(r.Body, make([]byte, 1)); err != nil {
 			t.Error(err)
 			return
 		}
 		w.WriteHeader(http.StatusAccepted)
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			t.Error(err)
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-sendBody:
+		}
+		if _, err := io.WriteString(w, "提前响应"); err != nil {
+			t.Error(err)
+		}
 	}))
 	startServer(t, logs, probe)
 	address := strings.TrimPrefix(await(t, logs.address), "http://")
+	for _, expect := range []bool{false, true} {
+		t.Run(fmt.Sprintf("Expect=%t", expect), func(t *testing.T) {
+			_, reader := partialUpload(t, address, expect)
+			res, err := http.ReadResponse(reader, &http.Request{Method: http.MethodPost})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sendBody <- struct{}{}
+			if body := readHTTP(t, res, nil); res.StatusCode != http.StatusAccepted || body != "提前响应" {
+				t.Fatalf("未结束的上传应能收到完整的提前响应：%d %q", res.StatusCode, body)
+			}
+		})
+	}
+}
+
+func TestHTTPRouteRejectsBeforeUploadEnds(t *testing.T) {
+	logs := newServerLog()
+	probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.ReadFull(r.Body, make([]byte, 1)); err != nil {
+			t.Error(err)
+			return
+		}
+		err := errs.New("PROBE_REJECTED", http.StatusUnprocessableEntity, codes.InvalidArgument, "测试上传被拒绝")
+		if err := httpx.WriteError(w, r, err); err != nil {
+			t.Error(err)
+		}
+	}))
+	startServer(t, logs, probe)
+	address := strings.TrimPrefix(await(t, logs.address), "http://")
+	for _, expect := range []bool{false, true} {
+		t.Run(fmt.Sprintf("Expect=%t", expect), func(t *testing.T) {
+			_, reader := partialUpload(t, address, expect)
+			res, err := http.ReadResponse(reader, &http.Request{Method: http.MethodPost})
+			assertHTTPError(t, res, err, http.StatusUnprocessableEntity, "PROBE_REJECTED", "测试上传被拒绝")
+		})
+	}
+}
+
+func TestHTTPRouteCancelsWhenUploadClientDisconnects(t *testing.T) {
+	logs := newServerLog()
+	received := make(chan struct{}, 1)
+	canceled := make(chan error, 1)
+	probe := routeProbe(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if _, err := io.ReadFull(r.Body, make([]byte, 1)); err != nil {
+			t.Error(err)
+			return
+		}
+		received <- struct{}{}
+		<-r.Context().Done()
+		canceled <- r.Context().Err()
+	}))
+	startServer(t, logs, probe)
+	address := strings.TrimPrefix(await(t, logs.address), "http://")
+	conn, _ := partialUpload(t, address, true)
+	await(t, received)
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := await(t, canceled); !errors.Is(err, context.Canceled) {
+		t.Fatalf("客户端断开后应取消插件请求，实际为 %v", err)
+	}
+}
+
+func partialUpload(t *testing.T, address string, expect bool) (net.Conn, *bufio.Reader) {
+	t.Helper()
 	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(t.Context(), "tcp", address)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = conn.Close() }()
-	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := conn.SetDeadline(time.Now().Add(2 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fmt.Fprintf(conn, "POST %s/early HTTP/1.1\r\nHost: %s\r\nContent-Length: 1048576\r\n\r\na", probeAPI, address); err != nil {
+	header := ""
+	if expect {
+		header = "Expect: 100-continue\r\n"
+	}
+	if _, err := fmt.Fprintf(conn, "POST %s/early HTTP/1.1\r\nHost: %s\r\nContent-Length: 1048576\r\n%s\r\n", probeAPI, address, header); err != nil {
 		t.Fatal(err)
 	}
-	res, err := http.ReadResponse(bufio.NewReader(conn), &http.Request{Method: http.MethodPost})
-	body := readHTTP(t, res, err)
-	if res.StatusCode != http.StatusAccepted || body != "" {
-		t.Fatalf("未结束的上传应能收到完整的提前响应：%d %q", res.StatusCode, body)
+	reader := bufio.NewReader(conn)
+	req := &http.Request{Method: http.MethodPost}
+	if expect {
+		res, err := http.ReadResponse(reader, req)
+		if body := readHTTP(t, res, err); res.StatusCode != http.StatusContinue || body != "" {
+			t.Fatalf("发送部分正文前应收到 100 Continue：%d %q", res.StatusCode, body)
+		}
+	}
+	if _, err := io.WriteString(conn, "a"); err != nil {
+		t.Fatal(err)
+	}
+	return conn, reader
+}
+
+func TestHTTPRouteRemovesMultipartTempFiles(t *testing.T) {
+	for _, panics := range []bool{false, true} {
+		t.Run(fmt.Sprintf("panic=%t", panics), func(t *testing.T) {
+			logs := newServerLog()
+			diskFile := make(chan string, 1)
+			probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if err := r.ParseMultipartForm(1024); err != nil {
+					t.Error(err)
+					return
+				}
+				file, _, err := r.FormFile("upload")
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer func() { _ = file.Close() }()
+				onDisk, ok := file.(*os.File)
+				if !ok {
+					t.Error("multipart 文件应超过内存阈值并落盘")
+					return
+				}
+				info, err := os.Stat(onDisk.Name())
+				if err != nil || info.Size() != 128*1024 {
+					t.Errorf("无法确认落盘的 multipart 文件：%v", err)
+					return
+				}
+				diskFile <- onDisk.Name()
+				if panics {
+					panic("测试 multipart 处理器异常")
+				}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			startServer(t, logs, probe)
+			var body bytes.Buffer
+			writer := multipart.NewWriter(&body)
+			part, err := writer.CreateFormFile("upload", "probe.bin")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := part.Write(bytes.Repeat([]byte("x"), 128*1024)); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			res, err := testClient(t).Post(await(t, logs.address)+probeAPI+"/multipart", writer.FormDataContentType(), &body)
+			if panics {
+				assertHTTPError(t, res, err, http.StatusInternalServerError, "INTERNAL_ERROR", "")
+			} else if body := readHTTP(t, res, err); res.StatusCode != http.StatusNoContent || body != "" {
+				t.Fatalf("multipart 响应不符：%d %q", res.StatusCode, body)
+			}
+			path := await(t, diskFile)
+			t.Cleanup(func() { _ = os.Remove(path) })
+			if _, err := os.Stat(path); !os.IsNotExist(err) {
+				t.Errorf("处理器结束后临时文件应已清理，实际检查错误为 %v", err)
+			}
+		})
 	}
 }
 
@@ -388,6 +540,103 @@ func TestHTTPRouteBecomesAvailableOnProviderStart(t *testing.T) {
 	}
 }
 
+func TestHTTPRouteRecoversAfterProviderRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// 用内存连接承载真实 HTTP，使 Accept 和空闲连接的读取能随假时钟等待。
+		lifetime, closeListener := context.WithCancel(t.Context())
+		defer closeListener()
+		listener := &pipeListener{ctx: lifetime, close: closeListener, incoming: make(chan net.Conn)}
+
+		server := &plugin{version: "test"}
+		serverUnderTest := testPlugin{manifest: server.Manifest(), start: func(ctx context.Context, host sdk.Host) error {
+			return server.start(ctx, host, func(context.Context, string, string) (net.Listener, error) { return listener, nil })
+		}}
+		trigger := make(chan struct{})
+		attempt := 0
+		probe := routeProbe(nil)
+		probe.start = func(_ context.Context, host sdk.Host) error {
+			attempt++
+			instance := fmt.Sprintf("实例 %d", attempt)
+			httpx.RegisterRouteProvider(host, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if _, err := io.WriteString(w, instance); err != nil {
+					t.Error(err)
+				}
+			}))
+			if attempt == 1 {
+				host.Go(func(ctx context.Context) error {
+					select {
+					case <-trigger:
+						return errors.New("测试提供方运行中失败")
+					case <-ctx.Done():
+						return nil
+					}
+				})
+			}
+			return nil
+		}
+		if err := plugintest.Start(t, plugintest.Options{}, serverUnderTest, probe); err != nil {
+			t.Fatal(err)
+		}
+
+		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DialContext: listener.dial}}
+		t.Cleanup(client.CloseIdleConnections)
+		url := "http://" + listener.Addr().String() + probeAPI + "/"
+		checkInstance := func(want string) {
+			t.Helper()
+			res, err := client.Get(url)
+			if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || body != want {
+				t.Fatalf("同一地址应返回 %q，实际为 %d %q", want, res.StatusCode, body)
+			}
+		}
+		checkInstance("实例 1")
+		close(trigger)
+		synctest.Wait()
+		time.Sleep(time.Second - time.Nanosecond)
+		synctest.Wait()
+		res, err := client.Get(url)
+		assertHTTPError(t, res, err, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "")
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		checkInstance("实例 2")
+	})
+}
+
+type pipeListener struct {
+	ctx      context.Context
+	close    context.CancelFunc
+	incoming chan net.Conn
+}
+
+func (l *pipeListener) Accept() (net.Conn, error) {
+	select {
+	case conn := <-l.incoming:
+		return conn, nil
+	case <-l.ctx.Done():
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *pipeListener) Close() error { l.close(); return nil }
+
+func (l *pipeListener) Addr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 12345}
+}
+
+func (l *pipeListener) dial(ctx context.Context, _, _ string) (conn net.Conn, err error) {
+	client, server := net.Pipe()
+	select {
+	case l.incoming <- server:
+		return client, nil
+	case <-ctx.Done():
+		err = ctx.Err()
+	case <-l.ctx.Done():
+		err = net.ErrClosed
+	}
+	_ = client.Close()
+	_ = server.Close()
+	return nil, err
+}
+
 func TestHTTPRouteServesStaticFilesAndQueriesPublicPaths(t *testing.T) {
 	logs := newServerLog()
 	files := fstest.MapFS{"app.123.js": {Data: []byte("export {};\n")}}
@@ -421,7 +670,7 @@ func TestHTTPRouteServesStaticFilesAndQueriesPublicPaths(t *testing.T) {
 	res, err = client.Get(base + "/settings")
 	assertHTTPError(t, res, err, http.StatusNotFound, "NOT_FOUND", "")
 	for path, want := range map[string]bool{asset: true, asset + "/child": false, "/api/other/public": false, probeAPI + "/public": false} {
-		got, err := server.IsPublicPath(t.Context(), manifests, path)
+		got, err := IsPublicPath(t.Context(), manifests, path)
 		if err != nil || got != want {
 			t.Errorf("免登录查询 %q = %t (%v)，期望 %t", path, got, err, want)
 		}
