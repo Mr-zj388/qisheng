@@ -78,7 +78,7 @@ func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginI
 	if timeout == 0 {
 		timeout = defaultStartupTimeout
 	}
-	declarations, err := validateServiceDeclarations(manifest)
+	declarations, err := validatePluginDeclarations(manifest)
 	if err != nil {
 		return nil, err
 	}

@@ -62,7 +62,8 @@ go tool '-modfile=tools/go.mod' task check
 
 - 包名为 `<插件>.v1`；服务为 `<Entity>Service`；方法与 Go 函数同名，如 `GetNote`、`ListNotes`；请求与响应为 `<方法>Request`、`<方法>Response`。敏感能力拆成单独的服务，因为插件能做什么由它依赖哪些服务决定（ADR-0020）。
 - 字段名用小写下划线（Protobuf 风格），JSON 映射后为小驼峰；数值字段带单位后缀，如 `timeout_ms`、`size_bytes`。
-- 事件主题为 `<插件>.<实体>.<动作过去式>`，如 `knowledge.document.ingested`；对应的消息为 `DocumentIngested`。
+- 事件主题为 `<插件>.<实体>.<动作过去式>`，如 `knowledge.document.ingested`，对应的消息为 `DocumentIngested`。发布方使用本插件 ID 作前缀，后两段以小写字母开头，可含小写字母、数字和下划线。
+- 钩子契约同时设置 `option (kernel.v1.extension_point) = true` 和 `option (kernel.v1.hook) = true`。处理方在对应的 `provides` 条目填写 `order`、`failure_policy` 和 `timeout_ms`。`order` 升序，相同时按插件 ID 排列。超时省略时为 5 秒，显式值的范围为 1–60000 毫秒。失败策略默认继续，可设为 `HOOK_FAILURE_POLICY_BLOCK`。
 - 工具名用小写下划线并以插件名开头，如 `knowledge_search`、`notes_create`。
 
 ### 前端

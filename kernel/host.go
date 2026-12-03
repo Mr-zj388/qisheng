@@ -19,9 +19,13 @@ type pluginHost struct {
 	canSetRequester bool
 	fail            context.CancelCauseFunc
 
+	eventBroker       *eventBroker
+	eventDeclarations eventDeclarations
+	subscriptions     map[*eventSubscription]struct{}
+
 	services     *serviceRegistry
 	channel      *inprocgrpc.Channel
-	provides     map[string]bool
+	provides     map[string]serviceProvision
 	dependencies map[string]struct{}
 	registerMu   sync.Mutex
 	registerErr  error

@@ -361,3 +361,105 @@ var TargetService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "testplugin/v1/services.proto",
 }
+
+const (
+	ProbeHookService_Evaluate_FullMethodName = "/testplugin.v1.ProbeHookService/Evaluate"
+)
+
+// ProbeHookServiceClient is the client API for ProbeHookService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+type ProbeHookServiceClient interface {
+	Evaluate(ctx context.Context, in *EvaluateRequest, opts ...grpc.CallOption) (*EvaluateResponse, error)
+}
+
+type probeHookServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewProbeHookServiceClient(cc grpc.ClientConnInterface) ProbeHookServiceClient {
+	return &probeHookServiceClient{cc}
+}
+
+func (c *probeHookServiceClient) Evaluate(ctx context.Context, in *EvaluateRequest, opts ...grpc.CallOption) (*EvaluateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EvaluateResponse)
+	err := c.cc.Invoke(ctx, ProbeHookService_Evaluate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ProbeHookServiceServer is the server API for ProbeHookService service.
+// All implementations must embed UnimplementedProbeHookServiceServer
+// for forward compatibility.
+type ProbeHookServiceServer interface {
+	Evaluate(context.Context, *EvaluateRequest) (*EvaluateResponse, error)
+	mustEmbedUnimplementedProbeHookServiceServer()
+}
+
+// UnimplementedProbeHookServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedProbeHookServiceServer struct{}
+
+func (UnimplementedProbeHookServiceServer) Evaluate(context.Context, *EvaluateRequest) (*EvaluateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Evaluate not implemented")
+}
+func (UnimplementedProbeHookServiceServer) mustEmbedUnimplementedProbeHookServiceServer() {}
+func (UnimplementedProbeHookServiceServer) testEmbeddedByValue()                          {}
+
+// UnsafeProbeHookServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ProbeHookServiceServer will
+// result in compilation errors.
+type UnsafeProbeHookServiceServer interface {
+	mustEmbedUnimplementedProbeHookServiceServer()
+}
+
+func RegisterProbeHookServiceServer(s grpc.ServiceRegistrar, srv ProbeHookServiceServer) {
+	// If the following call panics, it indicates UnimplementedProbeHookServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ProbeHookService_ServiceDesc, srv)
+}
+
+func _ProbeHookService_Evaluate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EvaluateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ProbeHookServiceServer).Evaluate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ProbeHookService_Evaluate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ProbeHookServiceServer).Evaluate(ctx, req.(*EvaluateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// ProbeHookService_ServiceDesc is the grpc.ServiceDesc for ProbeHookService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ProbeHookService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "testplugin.v1.ProbeHookService",
+	HandlerType: (*ProbeHookServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "Evaluate",
+			Handler:    _ProbeHookService_Evaluate_Handler,
+		},
+	},
+	Streams:  []grpc.StreamDesc{},
+	Metadata: "testplugin/v1/services.proto",
+}

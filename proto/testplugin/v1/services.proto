@@ -23,6 +23,29 @@ service TargetService {
   rpc Identify(IdentifyRequest) returns (IdentifyResponse);
 }
 
+service ProbeHookService {
+  option (kernel.v1.extension_point) = true;
+  option (kernel.v1.hook) = true;
+
+  rpc Evaluate(EvaluateRequest) returns (EvaluateResponse);
+}
+
+message ProbeUpdated {
+  int32 sequence = 1;
+}
+
+message EvaluateRequest {
+  string probe_id = 1;
+  string input = 2;
+  repeated string additional_context = 3;
+}
+
+message EvaluateResponse {
+  string block_reason = 1;
+  optional string updated_input = 2;
+  repeated string additional_context = 3;
+}
+
 message ExchangeRequest {
   bytes payload = 1;
   int32 response_size_bytes = 2;

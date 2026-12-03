@@ -20,21 +20,28 @@ import (
 type testPlugin struct {
 	id                   string
 	provides             []string
+	hookProvides         []*kernelv1.ServiceProvision
 	dependencies         []string
 	optionalDependencies []string
+	publishes            []string
+	subscribes           []string
 	startupTimeoutMS     int32
 	setRequester         bool
 	start                func(context.Context, sdk.Host) error
 }
 
 func (p testPlugin) Manifest() *kernelv1.Manifest {
-	manifest := &kernelv1.Manifest{Id: p.id, DisplayName: p.id, StartupTimeoutMs: p.startupTimeoutMS}
+	manifest := &kernelv1.Manifest{
+		Id: p.id, DisplayName: p.id, StartupTimeoutMs: p.startupTimeoutMS,
+		Publishes: p.publishes, Subscribes: p.subscribes,
+	}
 	if p.setRequester {
 		manifest.Permissions = &kernelv1.Permissions{SetRequester: true}
 	}
 	for _, name := range p.provides {
 		manifest.Provides = append(manifest.Provides, &kernelv1.ServiceProvision{ServiceName: name})
 	}
+	manifest.Provides = append(manifest.Provides, p.hookProvides...)
 	for _, name := range p.dependencies {
 		manifest.Dependencies = append(manifest.Dependencies, &kernelv1.ServiceDependency{ServiceName: name})
 	}

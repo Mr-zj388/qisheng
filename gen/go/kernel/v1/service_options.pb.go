@@ -31,6 +31,14 @@ var file_kernel_v1_service_options_proto_extTypes = []protoimpl.ExtensionInfo{
 		Tag:           "varint,50000,opt,name=extension_point",
 		Filename:      "kernel/v1/service_options.proto",
 	},
+	{
+		ExtendedType:  (*descriptorpb.ServiceOptions)(nil),
+		ExtensionType: (*bool)(nil),
+		Field:         50001,
+		Name:          "kernel.v1.hook",
+		Tag:           "varint,50001,opt,name=hook",
+		Filename:      "kernel/v1/service_options.proto",
+	},
 }
 
 // Extension fields to descriptorpb.ServiceOptions.
@@ -39,6 +47,10 @@ var (
 	//
 	// optional bool extension_point = 50000;
 	E_ExtensionPoint = &file_kernel_v1_service_options_proto_extTypes[0]
+	// 标记按顺序执行的钩子点，须同时设置 extension_point。
+	//
+	// optional bool hook = 50001;
+	E_Hook = &file_kernel_v1_service_options_proto_extTypes[1]
 )
 
 var File_kernel_v1_service_options_proto protoreflect.FileDescriptor
@@ -46,17 +58,19 @@ var File_kernel_v1_service_options_proto protoreflect.FileDescriptor
 const file_kernel_v1_service_options_proto_rawDesc = "" +
 	"\n" +
 	"\x1fkernel/v1/service_options.proto\x12\tkernel.v1\x1a google/protobuf/descriptor.proto:J\n" +
-	"\x0fextension_point\x12\x1f.google.protobuf.ServiceOptions\x18І\x03 \x01(\bR\x0eextensionPointB7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
+	"\x0fextension_point\x12\x1f.google.protobuf.ServiceOptions\x18І\x03 \x01(\bR\x0eextensionPoint:5\n" +
+	"\x04hook\x12\x1f.google.protobuf.ServiceOptions\x18ц\x03 \x01(\bR\x04hookB7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
 
 var file_kernel_v1_service_options_proto_goTypes = []any{
 	(*descriptorpb.ServiceOptions)(nil), // 0: google.protobuf.ServiceOptions
 }
 var file_kernel_v1_service_options_proto_depIdxs = []int32{
 	0, // 0: kernel.v1.extension_point:extendee -> google.protobuf.ServiceOptions
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	0, // [0:1] is the sub-list for extension extendee
+	0, // 1: kernel.v1.hook:extendee -> google.protobuf.ServiceOptions
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	0, // [0:2] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
 }
 
@@ -72,7 +86,7 @@ func file_kernel_v1_service_options_proto_init() {
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_service_options_proto_rawDesc), len(file_kernel_v1_service_options_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   0,
-			NumExtensions: 1,
+			NumExtensions: 2,
 			NumServices:   0,
 		},
 		GoTypes:           file_kernel_v1_service_options_proto_goTypes,

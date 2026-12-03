@@ -7,6 +7,7 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/protobuf/proto"
 )
 
 // Plugin 提供内置插件的清单与实例启动入口。
@@ -27,6 +28,10 @@ type Host interface {
 	Dependency(serviceName string) (grpc.ClientConnInterface, error)
 	// Providers 返回已声明的扩展点当前可用的提供方，按插件 ID 排序。
 	Providers(serviceName string) ([]Provider, error)
+	// Publish 广播已声明主题的 Protobuf 消息，返回后可以复用原消息。
+	Publish(topic string, message proto.Message) error
+	// Subscribe 为已声明主题创建独立队列，实例卸载时自动结束。
+	Subscribe(topic string) (EventSubscription, error)
 	// WithRequester 为后续调用派生带请求者的上下文。
 	// 清单未声明权限或请求者无效时记录警告并返回原上下文。
 	WithRequester(ctx context.Context, requester *commonv1.Requester) context.Context
@@ -43,4 +48,6 @@ type Host interface {
 type Provider struct {
 	PluginID string
 	Conn     grpc.ClientConnInterface
+	// Hook 是钩子处理方的有效策略，普通扩展点使用零值。
+	Hook HookPolicy
 }
