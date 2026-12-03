@@ -15,7 +15,7 @@ type Options struct {
 	Logger *slog.Logger
 }
 
-// Start 等待指定插件完成启动并登记自动卸载。
+// Start 等待必需依赖已就绪的测试插件完成加载并登记自动卸载。
 // 测试通过插件收到的 sdk.Host 及其连接调用服务，可在 synctest.Test 中使用假时钟。
 func Start(t testing.TB, options Options, plugins ...sdk.Plugin) error {
 	t.Helper()
