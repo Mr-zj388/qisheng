@@ -141,7 +141,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`；扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发 | `notifications.v1.NotificationService`；扩展点 `notifications.v1.Channel` |
 | 前端外壳（shell） | 前端外壳应用；经内核读取各插件清单中声明的前端包和界面贡献，生成 import map 和导航；命令面板、设置页。主题偏好保存在当前数据目录的 shell 数据库中，浏览器和桌面窗口通过同源接口读写 | `shell.v1.ShellService.GetEntryPath` 返回入口路径；前端包和界面贡献在清单中声明（ADR-0017）；`GET /api/shell/theme-preference` 读取主题偏好，`PUT` 更换偏好 |
-| 系统（system） | `headless` 非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
+| 系统（system） | `headless` 和 `desktop` 组合中的非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
 | 桌面（desktop） | 在本插件的 goroutine 中运行 Wails 窗口与托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘，托盘的“退出”经 `kernel.v1.KernelService.StopKernel` 整体关闭。WebView2 用户数据放在 `<数据目录>/webview2/`。只在 `desktop` 组合中加载 | `POST /api/desktop/activate` 经本机套接字激活已有窗口；M5 实现 `notifications.v1.Channel` |
 
 ### 会话（conversations）

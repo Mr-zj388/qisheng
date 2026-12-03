@@ -140,6 +140,10 @@
                     "type": "string",
                     "description": "系统",
                     "const": "system"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
                   }
                 },
                 "required": [
