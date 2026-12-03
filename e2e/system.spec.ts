@@ -7,12 +7,24 @@ const systemAsset = "/plugins/system/assets/";
 const pluginsPath = "/system/plugins";
 const systemAPI = "/api/system/plugins";
 
-async function login(page: Page) {
+async function loginAndWaitForSystem(page: Page) {
   const token = await issueLoginToken(page.request);
   const response = await page.goto(`/#login=${token}`);
   await expect(
     page.getByRole("link", { name: "插件", exact: true }),
   ).toHaveAttribute("href", pluginsPath);
+  // 导航来自清单，出现时 system 的隧道路由可能还在等待插件启动。
+  await expect
+    .poll(
+      async () => {
+        const result = await page.request.get(systemAPI);
+        const status = result.status();
+        await result.dispose();
+        return status;
+      },
+      { message: "等待 system 插件提供接口" },
+    )
+    .toBe(200);
   return response;
 }
 
@@ -39,7 +51,7 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
     );
   });
 
-  const homeResponse = await login(page);
+  const homeResponse = await loginAndWaitForSystem(page);
   expect(requests.filter((path) => path.startsWith(systemAsset))).toEqual([]);
   const runtime = /^\/plugins\/shell\/assets\/react-[\w-]+\.js$/;
   const initialReact = requests.filter((path) => runtime.test(path));
@@ -133,7 +145,7 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
   await withConsole(async ({ url }) => {
     const page = await browser.newPage({ baseURL: url });
     try {
-      await login(page);
+      await loginAndWaitForSystem(page);
       await page.getByRole("link", { name: "插件", exact: true }).click();
       const failed = page.getByRole("row").filter({
         has: page
