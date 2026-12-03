@@ -15,12 +15,20 @@ message Manifest {
   // 0 使用默认的 30 秒，显式设置可放宽到 5 分钟。
   int32 startup_timeout_ms = 7;
   Permissions permissions = 8;
+  HTTPManifest http = 9;
   repeated string publishes = 11;
   repeated string subscribes = 12;
 }
 
 message Permissions {
   bool set_requester = 1;
+}
+
+message HTTPManifest {
+  // 是否启用 /api/<插件>/ 路由。
+  bool enabled = 1;
+  // 插件路由下可免登录的完整 URL 路径，按转义后的路径精确匹配。
+  repeated string public_paths = 2;
 }
 
 message ServiceProvision {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 )
 
@@ -36,17 +37,22 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Description: "提供本机 HTTP 接口",
 		Dependencies: []*kernelv1.ServiceDependency{
 			{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
+			{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName, Optional: true},
 		},
 	}
 }
 
 func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	return p.start(ctx, host, (&net.ListenConfig{}).Listen)
+}
+
+func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.Context, string, string) (net.Listener, error)) error {
 	conn, err := host.Dependency(kernelv1.PluginService_ServiceDesc.ServiceName)
 	if err != nil {
-		return err
+		return fmt.Errorf("获取插件清单服务: %w", err)
 	}
 	plugins := kernelv1.NewPluginServiceClient(conn)
-	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", listenAddress)
+	listener, err := listen(ctx, "tcp4", listenAddress)
 	if err != nil {
 		return fmt.Errorf("监听本机 HTTP 端口: %w", err)
 	}
@@ -63,8 +69,15 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
+	probeMethodNotAllowed := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeError(host.Logger(), w, r, methodNotAllowed)
+	}
+	mux.HandleFunc("/healthz", probeMethodNotAllowed)
+	mux.HandleFunc("/readyz", probeMethodNotAllowed)
+	mux.Handle("/", routeHandler{host: host, plugins: plugins})
 	server := &http.Server{
-		Handler:           mux,
+		Handler:           accessLog(host.Logger(), mux),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ErrorLog:          slog.NewLogLogger(host.Logger().Handler(), slog.LevelError),
 	}

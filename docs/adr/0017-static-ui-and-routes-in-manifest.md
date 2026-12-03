@@ -15,4 +15,6 @@ status: accepted
 - 外部插件不执行代码就能展示它声明的路由和界面扩展，供用户确认（ADR-0010 把它们算作权限）；外部插件的 `plugin.json` 包含同样的内容。
 - `shell.v1.UIContribution` 不再是 RPC 扩展点。运行时才知道的状态（如未读数）由插件的前端包自己调接口获取。
 - `server.v1.RouteProvider` 仍是扩展点，只承担 HTTP 隧道（ADR-0016）。
+- `http.enabled` 启用 `/api/<插件>/`，声明提供 `RouteProvider` 的插件可经 `/plugins/<插件>/` 提供静态文件和缓存响应头。插件处理器收到包含命名空间和插件 ID 的完整路径。`http.publicPaths` 声明免登录规则，按所属路由下的完整转义路径精确匹配，查询串不参与匹配。
+- `server` 在请求到达时读取最新清单，并从宿主取得当前提供方。路由已声明但提供方暂不可用时返回 `503` 和 `SERVICE_UNAVAILABLE`。
 - 新增一种界面贡献（如回复渲染器）要先扩展清单结构。

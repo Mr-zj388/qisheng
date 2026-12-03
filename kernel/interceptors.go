@@ -6,6 +6,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/Mr-zj388/qisheng/internal/tracecontext"
 	"github.com/Mr-zj388/qisheng/kernel/internal/rpccontext"
 	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"github.com/google/uuid"
@@ -45,15 +46,21 @@ func (h *pluginHost) handleRPC(ctx context.Context, method string, handle func(c
 	h.rpcMu.Unlock()
 	defer h.activeRPCs.Done()
 
-	ctx = h.services.identity.Transfer(ctx, inprocgrpc.ClientContext(ctx))
+	clientCtx := inprocgrpc.ClientContext(ctx)
+	ctx = h.services.identity.Transfer(ctx, clientCtx)
 	caller := rpccontext.CallerID(ctx)
 	logger := h.logger.With("method", method, "caller_id", caller)
-	requestID, err := uuid.NewV7()
-	if err != nil {
-		logger.ErrorContext(ctx, "生成 RPC 请求 ID 失败", "error", err)
-		return internalError.GRPCStatus().Err()
+	requestID := tracecontext.RequestID(clientCtx)
+	if requestID == "" {
+		id, err := uuid.NewV7()
+		if err != nil {
+			logger.ErrorContext(ctx, "生成 RPC 请求 ID 失败", "error", err)
+			return internalError.GRPCStatus().Err()
+		}
+		requestID = id.String()
 	}
-	logger = logger.With("request_id", requestID.String())
+	ctx = tracecontext.WithRequestID(ctx, requestID)
+	logger = logger.With("request_id", requestID)
 	started := time.Now()
 	defer func() {
 		if recovered := recover(); recovered != nil {
