@@ -22,7 +22,8 @@ func (h *pluginHost) newChannel() *inprocgrpc.Channel {
 			if err != nil {
 				return err
 			}
-			return checkMessage(response, false)
+			response, err = checkMessage(response, false)
+			return err
 		})
 		return response, err
 	})
@@ -93,8 +94,9 @@ func (s *serverStream) Context() context.Context {
 }
 
 func (s *serverStream) SendMsg(message any) error {
-	if err := checkMessage(message, false); err != nil {
+	msg, err := checkMessage(message, false)
+	if err != nil {
 		return err
 	}
-	return s.ServerStream.SendMsg(message)
+	return s.ServerStream.SendMsg(msg)
 }

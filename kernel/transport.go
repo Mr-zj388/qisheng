@@ -31,7 +31,8 @@ func (c *serviceConn) Invoke(ctx context.Context, method string, request, respon
 	if err != nil {
 		return err
 	}
-	if err := checkMessage(request, true); err != nil {
+	req, err := checkMessage(request, true)
+	if err != nil {
 		return err
 	}
 	if msg, ok := response.(proto.Message); !ok || !msg.ProtoReflect().IsValid() {
@@ -39,7 +40,8 @@ func (c *serviceConn) Invoke(ctx context.Context, method string, request, respon
 	}
 	ctx, finish := c.bindCall(ctx, provider)
 	defer finish()
-	return provider.channel.Invoke(ctx, method, request, response, opts...)
+	// 通道在服务端 goroutine 中解码，取消返回后仍可能读取交给它的消息。
+	return provider.channel.Invoke(ctx, method, proto.Clone(req), response, opts...)
 }
 
 func (c *serviceConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
@@ -120,11 +122,12 @@ type clientStream struct {
 }
 
 func (s *clientStream) SendMsg(message any) error {
-	if err := checkMessage(message, true); err != nil {
+	msg, err := checkMessage(message, true)
+	if err != nil {
 		s.finish()
 		return err
 	}
-	err := s.ClientStream.SendMsg(message)
+	err = s.ClientStream.SendMsg(msg)
 	// io.EOF 之后由 RecvMsg 读取服务端的最终状态。
 	if err != nil && !errors.Is(err, io.EOF) {
 		s.finish()
@@ -144,7 +147,7 @@ func (s *clientStream) RecvMsg(message any) error {
 	return err
 }
 
-func checkMessage(message any, request bool) error {
+func checkMessage(message any, request bool) (proto.Message, error) {
 	direction := "响应"
 	if request {
 		direction = "请求"
@@ -152,13 +155,13 @@ func checkMessage(message any, request bool) error {
 	msg, ok := message.(proto.Message)
 	if !ok || !msg.ProtoReflect().IsValid() {
 		if request {
-			return status.Error(codes.InvalidArgument, "请求需要有效的 Protobuf 消息")
+			return nil, status.Error(codes.InvalidArgument, "请求需要有效的 Protobuf 消息")
 		}
-		return fmt.Errorf("处理函数未返回有效的 Protobuf 消息")
+		return nil, fmt.Errorf("处理函数未返回有效的 Protobuf 消息")
 	}
 	if size := proto.Size(msg); size > maxMessageBytes {
-		return errs.New("SERVICE_MESSAGE_TOO_LARGE", http.StatusRequestEntityTooLarge, codes.ResourceExhausted,
+		return nil, errs.New("SERVICE_MESSAGE_TOO_LARGE", http.StatusRequestEntityTooLarge, codes.ResourceExhausted,
 			fmt.Sprintf("%s消息为 %d 字节，超过 4 MiB 上限", direction, size)).GRPCStatus().Err()
 	}
-	return nil
+	return msg, nil
 }

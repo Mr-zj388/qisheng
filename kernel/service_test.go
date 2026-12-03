@@ -9,7 +9,9 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -210,6 +212,73 @@ func TestServiceRegistrationMatchesManifest(t *testing.T) {
 				t.Fatalf("应报告插件和服务并清理实例，实际错误 %v，已清理 %v", err, cleaned)
 			}
 		})
+	}
+}
+
+type requestProbe struct {
+	testv1.UnimplementedProbeServiceServer
+	received chan<- string
+}
+
+func (p requestProbe) Exchange(_ context.Context, req *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
+	p.received <- string(req.GetPayload())
+	return &testv1.ExchangeResponse{}, nil
+}
+
+func TestUnaryRequestSnapshotAfterCancel(t *testing.T) {
+	waitCtx, stopWaiting := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stopWaiting()
+	beforeDecode := make(chan struct{})
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	received := make(chan string, 1)
+	provider := testPlugin{id: "provider", provides: []string{probeService}, start: func(_ context.Context, host sdk.Host) error {
+		desc := testv1.ProbeService_ServiceDesc
+		desc.Methods = slices.Clone(desc.Methods)
+		handle := desc.Methods[0].Handler
+		// 让生成的处理函数在收到取消之后才解码请求。
+		desc.Methods[0].Handler = func(srv any, ctx context.Context, decode func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
+			close(beforeDecode)
+			<-release
+			return handle(srv, ctx, decode, interceptor)
+		}
+		host.RegisterService(&desc, requestProbe{received: received})
+		return nil
+	}}
+	client := startProbeClient(t, provider)
+	callCtx, cancel := context.WithCancel(waitCtx)
+	defer cancel()
+	req := &testv1.ExchangeRequest{Payload: []byte("before")}
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.Exchange(callCtx, req)
+		done <- err
+	}()
+	select {
+	case <-beforeDecode:
+	case <-waitCtx.Done():
+		t.Fatal("服务端未到达解码屏障")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if status.Code(err) != codes.Canceled {
+			t.Fatalf("取消后应返回 Canceled，实际为 %v", err)
+		}
+	case <-waitCtx.Done():
+		t.Fatal("服务端仍在等待解码时，取消的调用未返回")
+	}
+
+	req.Payload[0] = 'X'
+	unblock()
+	select {
+	case got := <-received:
+		if got != "before" {
+			t.Errorf("服务端读取到 %q，期望调用取消前的内容 %q", got, "before")
+		}
+	case <-waitCtx.Done():
+		t.Fatal("服务端未读取请求")
 	}
 }
 
