@@ -55,7 +55,7 @@ func TestConsoleSupervision(t *testing.T) {
 		os.Exit(runConsole(root))
 	}
 
-	for _, id := range []string{"server", "storage"} {
+	for _, id := range []string{"server", "storage", "shell"} {
 		t.Run("关键插件 "+id+" 失败", func(t *testing.T) {
 			cmd, cancel := supervisionCommand(t, "critical-"+id)
 			defer cancel()

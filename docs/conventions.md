@@ -2,7 +2,7 @@
 
 本文写明本项目实际采用的约定，没有安装 modular-development skill 的开发者和 agent 也能照做。规则来自 modular-development skill，与它不同的地方写明了原因。
 
-> M0 工程骨架已提供 Go 和 Protobuf 的检查、构建及控制台版端到端测试。下表也列出了 M0 后续阶段接入的命令能力。
+> M0 工程骨架已提供 Go、Protobuf 和前端的检查与构建，端到端测试覆盖控制台版和 Chromium。下表也列出了 M0 后续阶段接入的命令能力。
 
 ## 语言
 
@@ -18,7 +18,7 @@
 | `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
 | `task test` | `go test ./...`、Vitest |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
-| `task e2e` | Playwright 端到端测试：用 Chromium 测试 `headless` 组合 |
+| `task e2e` | 运行 Go 控制台版端到端测试和 Playwright Chromium 测试，使用 `headless` 组合 |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
 | `task check` | 依次执行格式检查（不改写文件）、lint、类型检查、测试、构建和端到端测试，提交前运行，需全部通过；M2 起加入 `buf breaking`（以 `main` 为基准） |
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
@@ -26,19 +26,21 @@
 
 Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）的版本由独立的 `tools/go.mod` 固定，Taskfile 用 `go tool -modfile=tools/go.mod <工具>` 调用，本地和 CI 一致；前端工具（含 `protoc-gen-es`）由 pnpm 锁定；buf 只用本地插件，不依赖 BSR 的远程插件。
 
-当前可在仓库根目录的 PowerShell 中使用 Go 1.27.4 运行以下命令。
+当前可在仓库根目录的 PowerShell 中使用 Go 1.27.4 和 Node.js 22 运行以下命令。Corepack 从根目录的 `packageManager` 读取 pnpm 版本。
 
 ```powershell
+corepack pnpm install --frozen-lockfile
+corepack pnpm exec playwright install chromium --only-shell
 go tool '-modfile=tools/go.mod' task gen
 go tool '-modfile=tools/go.mod' task check
 .\bin\qisheng.exe version
 .\bin\qisheng.exe serve
 ```
 
-- `task gen` 用 buf 生成 `gen/go/`，再用工具模块锁定的 goimports 统一导入格式。提交生成结果，CI 会检查 `gen/` 和 `config.schema.json` 的变更和新增文件。
+- `task gen` 用 buf 生成 `gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
-- `task build VERSION=v0.1.0` 为 `bin/qisheng.exe` 注入指定版本，省略 `VERSION` 时使用 `0.0.0-dev`。插件清单使用相同的版本。
-- `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP 和命令行验证行为。测试使用 `e2e` 构建标签，由 `task e2e` 运行。
+- `task build VERSION=v0.1.0` 先用 Vite 构建外壳，再嵌入 `bin/qisheng.exe` 并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
+- `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP、命令行及 Chromium 验证行为。Go 端到端测试使用 `e2e` 构建标签。
 - HTTP 隧道的控制台验收使用额外构建的 `bin/qisheng-e2e.exe`，其 `e2e` 构建标签注册测试路由。常规构建的 `bin/qisheng.exe` 继续用于控制台基础行为验收。
 - `serve` 默认加载内置的 `headless` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
@@ -97,8 +99,8 @@ go tool '-modfile=tools/go.mod' task check
 - **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
 - **路径分配**：`/api/<插件>/…` 为插件接口；`/plugins/<插件>/…` 为插件前端包的静态文件（文件名带内容哈希，长期缓存）；`/healthz`（进程存活）和 `/readyz`（关键插件都已运行）免登录、不含细节；其余路径交给外壳的单页应用，插件页面按插件 ID 分区（如 `/system/plugins`），外壳使用 `/` 和 `/settings`。
 - `GET /healthz` 用 HTTP 200 表示进程存活，响应体为空。
-- **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致；失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
-- **类型来源**：请求体、响应中的 `data` 和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
+- **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致。无数据的成功响应返回 `data: null`，前端调用 `request(path, null, init)`。失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
+- **类型来源**：请求体、有数据的成功响应和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
 - **字段校验失败**：422。
 - **分页**：游标分页 `{ items, nextCursor }`，`nextCursor` 为 `null` 表示没有更多；查询参数为 `cursor`、`limit`（默认 20，最大 100）。
 - **通用错误码**：`VALIDATION_FAILED`、`UNAUTHORIZED`、`FORBIDDEN`、`NOT_FOUND`、`CONFLICT`、`RATE_LIMITED`、`INTERNAL_ERROR`、`UPSTREAM_UNAVAILABLE`。

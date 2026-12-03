@@ -7,3 +7,6 @@ plugins:
   - local: [go, tool, -modfile=tools/go.mod, protoc-gen-go-grpc]
     out: gen/go
     opt: paths=source_relative
+  - local: [node, node_modules/@bufbuild/protoc-gen-es/bin/protoc-gen-es]
+    out: gen/ts/proto
+    opt: [target=ts, json_types=true, import_extension=js]

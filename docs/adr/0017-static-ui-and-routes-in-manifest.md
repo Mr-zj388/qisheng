@@ -16,5 +16,6 @@ status: accepted
 - `shell.v1.UIContribution` 不再是 RPC 扩展点。运行时才知道的状态（如未读数）由插件的前端包自己调接口获取。
 - `server.v1.RouteProvider` 仍是扩展点，只承担 HTTP 隧道（ADR-0016）。
 - `http.enabled` 启用 `/api/<插件>/`，声明提供 `RouteProvider` 的插件可经 `/plugins/<插件>/` 提供静态文件和缓存响应头。插件处理器收到包含命名空间和插件 ID 的完整路径。`http.publicPaths` 声明免登录规则，按所属路由下的完整转义路径精确匹配，查询串不参与匹配。
+- `/healthz` 和 `/readyz` 由 `server` 直接提供，`/api` 和 `/plugins` 保留给插件路由，其他页面路径经隧道交给 `shell`。外壳入口随请求渲染 CSP nonce，使用 `Cache-Control: no-store`。带内容哈希的外壳资源使用一年不可变缓存。
 - `server` 在请求到达时读取最新清单，并从宿主取得当前提供方。路由已声明但提供方暂不可用时返回 `503` 和 `SERVICE_UNAVAILABLE`。
 - 新增一种界面贡献（如回复渲染器）要先扩展清单结构。

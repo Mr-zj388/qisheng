@@ -1,0 +1,18 @@
+{
+  "name": "@qisheng/ui-sdk",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./motion.css": "./src/styles/motion.css"
+  },
+  "peerDependencies": {
+    "@bufbuild/protobuf": "2.17.0",
+    "antd": "6.7.2",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@qisheng/proto": "workspace:*",
+    "@types/react": "19.3.3"
+  }
+}

@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package shell.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/shell/v1;shellv1";
+
+message GetThemePreferenceResponse {
+  // system、light 或 dark。
+  string preference = 1;
+}
+
+message UpdateThemePreferenceRequest {
+  // system、light 或 dark。
+  string preference = 1;
+}

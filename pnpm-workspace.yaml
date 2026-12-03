@@ -1,0 +1,4 @@
+packages:
+  - web/packages/ui-sdk
+  - plugins/*/web
+  - gen/ts

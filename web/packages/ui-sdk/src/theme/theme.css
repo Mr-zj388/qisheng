@@ -1,0 +1,10 @@
+@import "../styles/motion.css";
+
+.app-theme {
+  color-scheme: light;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+.app-theme[data-color-scheme="dark"] {
+  color-scheme: dark;
+}

@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "web/**/*.ts",
+    "web/**/*.tsx",
+    "plugins/*/web/**/*.ts",
+    "plugins/*/web/**/*.tsx",
+    "gen/ts/**/*.ts",
+    "e2e/**/*.ts",
+    "*.ts"
+  ]
+}

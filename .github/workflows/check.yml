@@ -32,7 +32,33 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum') }}-
-      - name: 生成并核对 Go 契约代码与插件配置结构
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: 获取 pnpm 存储路径
+        id: pnpm-store
+        shell: pwsh
+        run: |
+          $store = corepack pnpm store path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "path=$store" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-pnpm-
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: 安装前端依赖
+        run: corepack pnpm install --frozen-lockfile
+      - name: 安装 Chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright
+        run: corepack pnpm exec playwright install chromium --only-shell
+      - name: 生成并核对 Go、TypeScript 契约代码与插件配置结构
         shell: pwsh
         run: |
           go tool '-modfile=tools/go.mod' task gen
@@ -46,4 +72,5 @@ jobs:
       - name: 运行工程检查
         env:
           GOLANGCI_LINT_CACHE: ${{ runner.temp }}/golangci-lint
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright
         run: go tool '-modfile=tools/go.mod' task check
