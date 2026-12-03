@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package common.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/common/v1;commonv1";
+
+// Requester 表示一次操作替谁发起，供请求传递和审计使用。
+message Requester {
+  RequesterKind kind = 1;
+  // 系统任务没有客户端。
+  ClientKind client = 2;
+  // 仅访问令牌请求者使用，保存令牌 ID。
+  string access_token_id = 3;
+}
+
+enum RequesterKind {
+  REQUESTER_KIND_UNSPECIFIED = 0;
+  REQUESTER_KIND_USER = 1;
+  REQUESTER_KIND_ACCESS_TOKEN = 2;
+  REQUESTER_KIND_SYSTEM = 3;
+}
+
+enum ClientKind {
+  CLIENT_KIND_UNSPECIFIED = 0;
+  CLIENT_KIND_DESKTOP = 1;
+  CLIENT_KIND_BROWSER = 2;
+  CLIENT_KIND_CLI = 3;
+  CLIENT_KIND_MCP = 4;
+}

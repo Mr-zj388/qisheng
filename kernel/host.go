@@ -11,10 +11,11 @@ import (
 )
 
 type pluginHost struct {
-	id       string
-	ctx      context.Context
-	logger   *slog.Logger
-	cleanups []func() error
+	id              string
+	ctx             context.Context
+	logger          *slog.Logger
+	cleanups        []func() error
+	canSetRequester bool
 
 	services     *serviceRegistry
 	channel      *inprocgrpc.Channel

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	"github.com/Mr-zj388/qisheng/kernel/internal/rpccontext"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"google.golang.org/grpc"
@@ -21,6 +22,7 @@ import (
 var pluginIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,31}$`)
 
 type serviceRegistry struct {
+	identity  rpccontext.Scope
 	mu        sync.RWMutex
 	providers map[string]map[string]serviceProvider
 }
@@ -45,8 +47,9 @@ func newPluginHost(ctx context.Context, logger *slog.Logger, services *serviceRe
 	id := manifest.GetId()
 	h := &pluginHost{
 		id: id, ctx: ctx, logger: logger.With("plugin_id", id), services: services,
-		provides:     make(map[string]bool, len(manifest.GetProvides())),
-		dependencies: make(map[string]struct{}, len(manifest.GetDependencies())),
+		canSetRequester: manifest.GetPermissions().GetSetRequester(),
+		provides:        make(map[string]bool, len(manifest.GetProvides())),
+		dependencies:    make(map[string]struct{}, len(manifest.GetDependencies())),
 	}
 	for _, provision := range manifest.GetProvides() {
 		name := provision.GetServiceName()

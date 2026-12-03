@@ -107,7 +107,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - **配置**：组合配置叠加数据目录中的用户配置，按插件清单声明的结构校验，校验失败的插件不会启动。
 - **加载器**：内置插件在 `cmd/qisheng` 中登记；外部插件从插件目录按静态清单（`plugin.json`）发现，只能作为独立进程运行，启用前和权限增加时请用户确认清单声明的权限；安全模式下不加载外部插件（ADR-0010）。
 - **内核服务**：内核以 gRPC 向插件提供 `kernel.v1.PluginService`（插件、清单、状态和依赖，以及状态变化的订阅）和 `kernel.v1.KernelService`（`StopKernel` 整体关闭），与插件契约走同一套传输，在清单中声明依赖后才能使用。
-- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务；清单的 `permissions` 只放要用的密钥名和设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。权限判断只看调用方；请求者（用户、访问令牌或系统）随上下文沿调用链传递，要不要审批看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。
+- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务；清单的 `permissions` 只放要用的密钥名和设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。权限判断只看调用方；请求者（用户、访问令牌或系统）随上下文沿调用链传递，要不要审批看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。插件用 `sdk.Requester(ctx)` 读取请求者及客户端，声明 `permissions.set_requester` 后可用 `host.WithRequester` 设定请求者。内核在一元和流式 RPC 中传递可信身份，新上下文的调用按系统处理。
 
 ## 插件之间的通信
 
@@ -279,7 +279,7 @@ SDK 在插件的数据库里管理两张表：`outbox`（事务性发件箱，�
 
 ## 未实现
 
-已实现控制台版 `serve`、`version`、帮助、`headless` 组合、`GET /healthz`、按依赖并行启动与逆序卸载、内核状态查询与关停服务、进程内服务注册与调用、调用方身份、统一 RPC 错误、插件测试工具和 Go 工程检查。其余能力按[开发计划](roadmap.md)的里程碑推进：
+已实现控制台版 `serve`、`version`、帮助、`headless` 组合、`GET /healthz`、按依赖并行启动与逆序卸载、内核状态查询与关停服务、进程内服务注册与调用、调用方身份、请求者的设定与传递、统一 RPC 错误、插件测试工具和 Go 工程检查。其余能力按[开发计划](roadmap.md)的里程碑推进：
 
 - M0 工程骨架与插件内核的其余能力
 - M1 首个功能：日常会话

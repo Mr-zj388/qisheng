@@ -6,7 +6,7 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/Mr-zj388/qisheng/internal/rpccontext"
+	"github.com/Mr-zj388/qisheng/kernel/internal/rpccontext"
 	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
@@ -45,8 +45,8 @@ func (h *pluginHost) handleRPC(ctx context.Context, method string, handle func(c
 	h.rpcMu.Unlock()
 	defer h.activeRPCs.Done()
 
-	caller := rpccontext.CallerID(inprocgrpc.ClientContext(ctx))
-	ctx = rpccontext.WithCaller(ctx, caller)
+	ctx = h.services.identity.Transfer(ctx, inprocgrpc.ClientContext(ctx))
+	caller := rpccontext.CallerID(ctx)
 	logger := h.logger.With("method", method, "caller_id", caller)
 	requestID, err := uuid.NewV7()
 	if err != nil {

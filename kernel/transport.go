@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Mr-zj388/qisheng/internal/rpccontext"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -98,7 +97,7 @@ func (c *serviceConn) resolve(ctx context.Context, method string) (serviceProvid
 
 func (c *serviceConn) bindCall(ctx context.Context, provider serviceProvider) (context.Context, func()) {
 	// 每次调用都写入连接绑定的身份，覆盖上游调用留下的身份。
-	ctx, cancel := context.WithCancel(rpccontext.WithCaller(ctx, c.callerID))
+	ctx, cancel := context.WithCancel(c.services.identity.WithCaller(ctx, c.callerID))
 	stopCaller := context.AfterFunc(c.callerCtx, cancel)
 	stopProvider := context.AfterFunc(provider.ctx, cancel)
 	context.AfterFunc(ctx, func() {

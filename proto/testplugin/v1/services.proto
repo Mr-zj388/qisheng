@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package testplugin.v1;
 
+import "common/v1/requester.proto";
 import "kernel/v1/service_options.proto";
 
 option go_package = "github.com/Mr-zj388/qisheng/gen/go/testplugin/v1;testpluginv1";
@@ -32,6 +33,8 @@ message ExchangeResponse {
   bytes payload = 1;
   string caller_id = 2;
   string forwarded_caller_id = 3;
+  common.v1.Requester requester = 4;
+  common.v1.Requester forwarded_requester = 5;
 }
 
 message TunnelRequest {
@@ -43,6 +46,7 @@ message TunnelRequest {
 message TunnelResponse {
   bytes payload = 1;
   string caller_id = 2;
+  common.v1.Requester requester = 3;
 }
 
 message InspectRequest {}
@@ -56,4 +60,5 @@ message IdentifyRequest {}
 
 message IdentifyResponse {
   string caller_id = 1;
+  common.v1.Requester requester = 2;
 }

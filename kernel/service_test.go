@@ -35,7 +35,8 @@ var (
 
 type probe struct {
 	testv1.UnimplementedProbeServiceServer
-	target testv1.TargetServiceClient
+	target         testv1.TargetServiceClient
+	forwardContext func(context.Context) context.Context
 }
 
 func (p probe) Exchange(ctx context.Context, req *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
@@ -50,13 +51,17 @@ func (p probe) Exchange(ctx context.Context, req *testv1.ExchangeRequest) (*test
 	if size := req.GetResponseSizeBytes(); size > 0 {
 		return &testv1.ExchangeResponse{Payload: make([]byte, size)}, nil
 	}
-	resp := &testv1.ExchangeResponse{CallerId: sdk.CallerID(ctx)}
+	resp := &testv1.ExchangeResponse{CallerId: sdk.CallerID(ctx), Requester: sdk.Requester(ctx)}
 	if p.target != nil {
+		if p.forwardContext != nil {
+			ctx = p.forwardContext(ctx)
+		}
 		result, err := p.target.Identify(ctx, &testv1.IdentifyRequest{})
 		if err != nil {
 			return nil, err
 		}
 		resp.ForwardedCallerId = result.GetCallerId()
+		resp.ForwardedRequester = result.GetRequester()
 	}
 	return resp, nil
 }
@@ -79,7 +84,9 @@ func (probe) Tunnel(stream grpc.BidiStreamingServer[testv1.TunnelRequest, testv1
 		if size := req.GetResponseSizeBytes(); size > 0 {
 			err = stream.Send(&testv1.TunnelResponse{Payload: make([]byte, size)})
 		} else {
-			err = stream.Send(&testv1.TunnelResponse{CallerId: sdk.CallerID(stream.Context())})
+			err = stream.Send(&testv1.TunnelResponse{
+				CallerId: sdk.CallerID(stream.Context()), Requester: sdk.Requester(stream.Context()),
+			})
 		}
 		if err != nil {
 			return err
@@ -92,7 +99,7 @@ type target struct {
 }
 
 func (target) Identify(ctx context.Context, _ *testv1.IdentifyRequest) (*testv1.IdentifyResponse, error) {
-	return &testv1.IdentifyResponse{CallerId: sdk.CallerID(ctx)}, nil
+	return &testv1.IdentifyResponse{CallerId: sdk.CallerID(ctx), Requester: sdk.Requester(ctx)}, nil
 }
 
 type extension struct {
@@ -170,12 +177,15 @@ func TestServiceCallerIdentity(t *testing.T) {
 			return nil
 		}}
 	client := startProbeClient(t, final, relay)
-	fake := metadata.Pairs("caller-id", "impostor", "caller_id", "impostor", "x-plugin-id", "impostor")
+	fake := metadata.Pairs("caller-id", "impostor", "caller_id", "impostor", "x-plugin-id", "impostor",
+		"requester-kind", "user", "requester-client", "browser")
 	ctx := metadata.NewOutgoingContext(metadata.NewIncomingContext(forgedContext{t.Context()}, fake), fake)
 	resp, err := client.Exchange(ctx, &testv1.ExchangeRequest{})
 	if err != nil || resp.GetCallerId() != "caller" || resp.GetForwardedCallerId() != "relay" {
 		t.Fatalf("调用链的身份应为 caller → relay，得到 %v，错误 %v", resp, err)
 	}
+	assertRequester(t, resp.GetRequester(), sdk.Requester(context.Background()))
+	assertRequester(t, resp.GetForwardedRequester(), sdk.Requester(context.Background()))
 	stream, err := client.Tunnel(ctx)
 	if err != nil {
 		t.Fatal(err)

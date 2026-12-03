@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Manifest 声明插件的身份、展示信息和服务。
+// Manifest 声明插件的身份、展示信息、服务和权限。
 type Manifest struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -32,7 +32,8 @@ type Manifest struct {
 	Provides     []*ServiceProvision    `protobuf:"bytes,5,rep,name=provides,proto3" json:"provides,omitempty"`
 	Dependencies []*ServiceDependency   `protobuf:"bytes,6,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
 	// 0 使用默认的 30 秒，显式设置可放宽到 5 分钟。
-	StartupTimeoutMs int32 `protobuf:"varint,7,opt,name=startup_timeout_ms,json=startupTimeoutMs,proto3" json:"startup_timeout_ms,omitempty"`
+	StartupTimeoutMs int32        `protobuf:"varint,7,opt,name=startup_timeout_ms,json=startupTimeoutMs,proto3" json:"startup_timeout_ms,omitempty"`
+	Permissions      *Permissions `protobuf:"bytes,8,opt,name=permissions,proto3" json:"permissions,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -116,6 +117,57 @@ func (x *Manifest) GetStartupTimeoutMs() int32 {
 	return 0
 }
 
+func (x *Manifest) GetPermissions() *Permissions {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+type Permissions struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SetRequester  bool                   `protobuf:"varint,1,opt,name=set_requester,json=setRequester,proto3" json:"set_requester,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Permissions) Reset() {
+	*x = Permissions{}
+	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Permissions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Permissions) ProtoMessage() {}
+
+func (x *Permissions) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Permissions.ProtoReflect.Descriptor instead.
+func (*Permissions) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *Permissions) GetSetRequester() bool {
+	if x != nil {
+		return x.SetRequester
+	}
+	return false
+}
+
 type ServiceProvision struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ServiceName   string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
@@ -125,7 +177,7 @@ type ServiceProvision struct {
 
 func (x *ServiceProvision) Reset() {
 	*x = ServiceProvision{}
-	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -137,7 +189,7 @@ func (x *ServiceProvision) String() string {
 func (*ServiceProvision) ProtoMessage() {}
 
 func (x *ServiceProvision) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -150,7 +202,7 @@ func (x *ServiceProvision) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceProvision.ProtoReflect.Descriptor instead.
 func (*ServiceProvision) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{1}
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ServiceProvision) GetServiceName() string {
@@ -170,7 +222,7 @@ type ServiceDependency struct {
 
 func (x *ServiceDependency) Reset() {
 	*x = ServiceDependency{}
-	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -182,7 +234,7 @@ func (x *ServiceDependency) String() string {
 func (*ServiceDependency) ProtoMessage() {}
 
 func (x *ServiceDependency) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	mi := &file_kernel_v1_manifest_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -195,7 +247,7 @@ func (x *ServiceDependency) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceDependency.ProtoReflect.Descriptor instead.
 func (*ServiceDependency) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{2}
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ServiceDependency) GetServiceName() string {
@@ -216,7 +268,7 @@ var File_kernel_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\xa2\x02\n" +
+	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\xdc\x02\n" +
 	"\bManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
@@ -224,7 +276,10 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x127\n" +
 	"\bprovides\x18\x05 \x03(\v2\x1b.kernel.v1.ServiceProvisionR\bprovides\x12@\n" +
 	"\fdependencies\x18\x06 \x03(\v2\x1c.kernel.v1.ServiceDependencyR\fdependencies\x12,\n" +
-	"\x12startup_timeout_ms\x18\a \x01(\x05R\x10startupTimeoutMs\"5\n" +
+	"\x12startup_timeout_ms\x18\a \x01(\x05R\x10startupTimeoutMs\x128\n" +
+	"\vpermissions\x18\b \x01(\v2\x16.kernel.v1.PermissionsR\vpermissions\"2\n" +
+	"\vPermissions\x12#\n" +
+	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\"5\n" +
 	"\x10ServiceProvision\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"R\n" +
 	"\x11ServiceDependency\x12!\n" +
@@ -243,20 +298,22 @@ func file_kernel_v1_manifest_proto_rawDescGZIP() []byte {
 	return file_kernel_v1_manifest_proto_rawDescData
 }
 
-var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_kernel_v1_manifest_proto_goTypes = []any{
 	(*Manifest)(nil),          // 0: kernel.v1.Manifest
-	(*ServiceProvision)(nil),  // 1: kernel.v1.ServiceProvision
-	(*ServiceDependency)(nil), // 2: kernel.v1.ServiceDependency
+	(*Permissions)(nil),       // 1: kernel.v1.Permissions
+	(*ServiceProvision)(nil),  // 2: kernel.v1.ServiceProvision
+	(*ServiceDependency)(nil), // 3: kernel.v1.ServiceDependency
 }
 var file_kernel_v1_manifest_proto_depIdxs = []int32{
-	1, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
-	2, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	2, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
+	3, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
+	1, // 2: kernel.v1.Manifest.permissions:type_name -> kernel.v1.Permissions
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_manifest_proto_init() }
@@ -270,7 +327,7 @@ func file_kernel_v1_manifest_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_manifest_proto_rawDesc), len(file_kernel_v1_manifest_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
