@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +19,7 @@ type pluginHost struct {
 	cleanups        []func() error
 	canSetRequester bool
 	fail            context.CancelCauseFunc
+	config          json.RawMessage
 
 	eventBroker       *eventBroker
 	eventDeclarations eventDeclarations
@@ -38,6 +40,19 @@ type pluginHost struct {
 
 func (h *pluginHost) Logger() *slog.Logger {
 	return h.logger
+}
+
+func (h *pluginHost) Config(dst any) error {
+	h.registerMu.Lock()
+	starting := !h.sealed && h.ctx.Err() == nil
+	h.registerMu.Unlock()
+	if !starting {
+		return fmt.Errorf("只能在插件 %s 启动期间读取配置", h.id)
+	}
+	if err := json.Unmarshal(h.config, dst); err != nil {
+		return fmt.Errorf("解码插件 %s 的配置: %w", h.id, err)
+	}
+	return nil
 }
 
 func (h *pluginHost) Go(task func(context.Context) error) {

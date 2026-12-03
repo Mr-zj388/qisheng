@@ -35,6 +35,8 @@ type Host interface {
 	// WithRequester 为后续调用派生带请求者的上下文。
 	// 清单未声明权限或请求者无效时记录警告并返回原上下文。
 	WithRequester(ctx context.Context, requester *commonv1.Requester) context.Context
+	// Config 在 Start 中将本插件已校验的配置快照解码到 dst 指向的值。
+	Config(dst any) error
 	// Logger 返回带插件 ID 的日志器，可在后台任务中使用。
 	Logger() *slog.Logger
 	// Go 由 Start 顺序调用，启动使用实例上下文的任务并登记等待。

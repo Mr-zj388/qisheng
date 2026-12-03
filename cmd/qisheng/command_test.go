@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +29,7 @@ func TestServeExitsAfterStopKernel(t *testing.T) {
 					plugins[i] = stopKernelPlugin{Plugin: plugin}
 				}
 			}
-			return plugins
+			return append(plugins, startupProbe{manifest: &kernelv1.Manifest{Id: "inactive"}})
 		})
 		cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", dataDir})
 		if err := cmd.Execute(); err != nil {
@@ -41,7 +43,10 @@ func TestServeExitsAfterStopKernel(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	dataDir := filepath.Join(t.TempDir(), "data")
+	dataDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), []byte("plugins: {inactive: {}}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestServeExitsAfterStopKernel$")
 	cmd.Env = append(cmd.Environ(), stopKernelTestDataDir+"="+dataDir)
 	output, err := cmd.CombinedOutput()
@@ -55,6 +60,9 @@ func TestServeExitsAfterStopKernel(t *testing.T) {
 	}
 	if info, err := os.Stat(filepath.Join(dataDir, "plugins", "server", "files")); err != nil || !info.IsDir() {
 		t.Fatalf("headless 的存储服务应使用 --data-dir 创建文件目录，得到 %v，错误 %v", info, err)
+	}
+	if !strings.Contains(string(output), "level=WARN msg=忽略当前组合未启用插件的用户配置 plugin_id=inactive") {
+		t.Errorf("应对已登记但未选中的插件配置记录警告：%s", output)
 	}
 }
 
@@ -109,6 +117,25 @@ func (p stopKernelPlugin) Start(ctx context.Context, host sdk.Host) error {
 			}
 		}
 		cancel()
+		list, err := plugins.ListPlugins(ctx, &kernelv1.ListPluginsRequest{})
+		if err != nil {
+			return err
+		}
+		// 只加载组合列出的插件，用户配置中的 inactive 不会因此被加载。
+		selection, err := profiles.Load("headless")
+		if err != nil {
+			return err
+		}
+		var want, got []string
+		for _, entry := range selection {
+			want = append(want, entry.ID)
+		}
+		for _, entry := range list.GetPlugins() {
+			got = append(got, entry.GetManifest().GetId())
+		}
+		if !slices.Equal(got, want) {
+			return fmt.Errorf("组合应只加载 %v，实际为 %v", want, got)
+		}
 		if _, err := client.StopKernel(ctx, &kernelv1.StopKernelRequest{}); err != nil {
 			return err
 		}

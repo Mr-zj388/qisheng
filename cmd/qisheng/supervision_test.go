@@ -37,12 +37,16 @@ func TestConsoleSupervision(t *testing.T) {
 		}
 		root := newRootCommand(load, func(dataDir string) []sdk.Plugin {
 			if !critical {
-				return []sdk.Plugin{server.New(version), startupProbe{id: "probe", gated: mode == "gated"}}
+				return []sdk.Plugin{server.New(version), startupProbe{
+					manifest: &kernelv1.Manifest{Id: "probe", DisplayName: "测试探针"},
+					gated:    mode == "gated",
+				}}
 			}
 			plugins := builtinPlugins(dataDir)
 			for i, plugin := range plugins {
-				if plugin.Manifest().GetId() == criticalID {
-					plugins[i] = startupProbe{id: criticalID}
+				manifest := plugin.Manifest()
+				if manifest.GetId() == criticalID {
+					plugins[i] = startupProbe{manifest: manifest}
 				}
 			}
 			return plugins
@@ -173,12 +177,12 @@ func waitForConsoleProbe(t *testing.T, ready func() bool) {
 }
 
 type startupProbe struct {
-	id    string
-	gated bool
+	manifest *kernelv1.Manifest
+	gated    bool
 }
 
 func (p startupProbe) Manifest() *kernelv1.Manifest {
-	return &kernelv1.Manifest{Id: p.id, DisplayName: "测试探针"}
+	return p.manifest
 }
 
 func (p startupProbe) Start(context.Context, sdk.Host) error {

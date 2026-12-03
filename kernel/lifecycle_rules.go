@@ -12,7 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, criticalIDs []string) (func() error, error) {
+func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options Options) (func() error, error) {
 	byID := make(map[string]*pluginInstance, len(plugins))
 	providers := map[string][]string{
 		kernelv1.KernelService_ServiceDesc.ServiceName: {kernelID},
@@ -38,7 +38,7 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, criticalI
 			providers[name] = append(providers[name], id)
 		}
 	}
-	for _, id := range criticalIDs {
+	for _, id := range options.CriticalPluginIDs {
 		p := byID[id]
 		if p == nil {
 			return nil, fmt.Errorf("关键插件 %q 不在当前组合中", id)
@@ -64,6 +64,9 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, criticalI
 		return nil, err
 	}
 	k.stopOrder = order
+	if err := k.configure(byID, options); err != nil {
+		return nil, err
+	}
 	return k.registerKernelServices(ctx)
 }
 

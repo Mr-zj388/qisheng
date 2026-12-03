@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/fullstorydev/grpchan v1.1.2
+	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
 	github.com/spf13/cobra v1.10.2
 	go.yaml.in/yaml/v4 v4.0.0

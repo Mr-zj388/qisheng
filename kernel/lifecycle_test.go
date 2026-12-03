@@ -283,7 +283,7 @@ func TestShutdownTimeoutContinues(t *testing.T) {
 			})
 			return nil
 		}}
-		stop, err := kernel.Start(t.Context(), logger, []sdk.Plugin{consumer, provider})
+		stop, err := kernel.Start(t.Context(), logger, []sdk.Plugin{consumer, provider}, kernel.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -409,7 +409,9 @@ func pluginObserver(client *kernelv1.PluginServiceClient) testPlugin {
 
 func runTestKernel(ctx context.Context, plugins ...sdk.Plugin) <-chan error {
 	done := make(chan error, 1)
-	go func() { done <- kernel.Run(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), plugins) }()
+	go func() {
+		done <- kernel.Run(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), plugins, kernel.Options{})
+	}()
 	return done
 }
 

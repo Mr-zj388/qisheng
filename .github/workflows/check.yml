@@ -32,12 +32,12 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum') }}-
-      - name: 生成并核对 Go 契约代码
+      - name: 生成并核对 Go 契约代码与插件配置结构
         shell: pwsh
         run: |
           go tool '-modfile=tools/go.mod' task gen
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $changes = git status --porcelain=v1 --untracked-files=all -- gen
+          $changes = git status --porcelain=v1 --untracked-files=all -- gen config.schema.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($changes) {
             $changes | Write-Output

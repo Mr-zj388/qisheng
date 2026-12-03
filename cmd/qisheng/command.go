@@ -13,6 +13,7 @@ import (
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v4"
 )
 
 func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string) []sdk.Plugin) *cobra.Command {
@@ -23,7 +24,7 @@ func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtin
 		SilenceErrors: true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.AddCommand(newServeCommand(loadProfile, builtins), &cobra.Command{
+	root.AddCommand(newServeCommand(loadProfile, builtins), newConfigSchemaCommand(builtins), &cobra.Command{
 		Use:   "version",
 		Short: "显示版本号",
 		Args:  cobra.NoArgs,
@@ -73,19 +74,25 @@ func serve(ctx context.Context, logger *slog.Logger, dataDir string, selection [
 		registered[plugin.Manifest().GetId()] = plugin
 	}
 	plugins := make([]sdk.Plugin, 0, len(selection))
-	var criticalIDs []string
+	options := kernel.Options{ProfileConfig: make(map[string]yaml.Node)}
 	for _, entry := range selection {
 		plugin, ok := registered[entry.ID]
 		if !ok {
 			return fmt.Errorf("引用了未登记的插件 %q", entry.ID)
 		}
 		plugins = append(plugins, plugin)
+		options.ProfileConfig[entry.ID] = entry.Config
 		if entry.Critical {
-			criticalIDs = append(criticalIDs, entry.ID)
+			options.CriticalPluginIDs = append(options.CriticalPluginIDs, entry.ID)
 		}
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return fmt.Errorf("创建数据目录 %q: %w", dataDir, err)
 	}
-	return kernel.Run(ctx, logger, plugins, criticalIDs...)
+	userConfig, err := profiles.LoadUserConfig(dataDir)
+	if err != nil {
+		return err
+	}
+	options.UserConfig = userConfig
+	return kernel.Run(ctx, logger, plugins, options)
 }

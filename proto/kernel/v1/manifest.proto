@@ -2,9 +2,11 @@ syntax = "proto3";
 
 package kernel.v1;
 
+import "google/protobuf/struct.proto";
+
 option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
 
-// Manifest 声明插件的身份、展示信息、服务、事件和权限。
+// Manifest 声明插件的身份、展示信息、服务、事件、权限和配置结构。
 message Manifest {
   string id = 1;
   string version = 2;
@@ -16,6 +18,8 @@ message Manifest {
   int32 startup_timeout_ms = 7;
   Permissions permissions = 8;
   HTTPManifest http = 9;
+  // 插件配置的 JSON Schema。省略时插件不接受配置字段。
+  google.protobuf.Struct config_schema = 10;
   repeated string publishes = 11;
   repeated string subscribes = 12;
 }

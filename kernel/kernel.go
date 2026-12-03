@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"go.yaml.in/yaml/v4"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -46,6 +48,7 @@ type pluginInstance struct {
 	declarations pluginDeclarations
 	timeout      time.Duration
 	critical     bool
+	config       json.RawMessage
 	dependencies []*kernelv1.PluginDependency
 	state        kernelv1.PluginState
 	history      []*kernelv1.PluginStateChange
@@ -55,10 +58,16 @@ type pluginInstance struct {
 	backoff      time.Duration
 }
 
+// Options 指定组合选中的关键插件，以及按插件 ID 索引的两层配置。
+type Options struct {
+	CriticalPluginIDs []string
+	ProfileConfig     map[string]yaml.Node
+	UserConfig        map[string]yaml.Node
+}
+
 // Run 运行选定的插件，直到收到关停请求、上下文取消或关键插件启动失败。
-// criticalIDs 指定当前组合中的关键插件。
-func Run(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criticalIDs ...string) error {
-	k, err := launch(ctx, logger, plugins, criticalIDs)
+func Run(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, options Options) error {
+	k, err := launch(ctx, logger, plugins, options)
 	if err != nil {
 		return err
 	}
@@ -68,8 +77,8 @@ func Run(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, critica
 
 // Start 等待当前可启动的插件结束加载，返回可重复调用的关停函数。
 // 上下文取消或收到 StopKernel 也会触发关停。
-func Start(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criticalIDs ...string) (func() error, error) {
-	k, err := launch(ctx, logger, plugins, criticalIDs)
+func Start(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, options Options) (func() error, error) {
+	k, err := launch(ctx, logger, plugins, options)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +93,7 @@ func Start(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criti
 	}, nil
 }
 
-func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criticalIDs []string) (*lifecycle, error) {
+func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, options Options) (*lifecycle, error) {
 	k := &lifecycle{
 		services:  &serviceRegistry{providers: make(map[string]map[string]serviceProvider)},
 		broadcast: eventBroker{topics: make(map[string]map[*eventSubscription]struct{})},
@@ -95,7 +104,7 @@ func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, crit
 		changed:   make(chan struct{}),
 	}
 	ctx, k.cancel = context.WithCancelCause(ctx)
-	serviceHost, err := k.prepare(context.WithoutCancel(ctx), plugins, criticalIDs)
+	serviceHost, err := k.prepare(context.WithoutCancel(ctx), plugins, options)
 	if err != nil {
 		k.cancel(err)
 		return nil, err

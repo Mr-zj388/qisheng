@@ -9,10 +9,11 @@ env:
 
 tasks:
   gen:
-    desc: 生成 Go 契约代码
+    desc: 生成 Go 契约代码与插件配置结构
     cmds:
       - "{{.GO_TOOL}} buf generate"
       - "{{.GO_TOOL}} goimports -w gen/go"
+      - go run ./cmd/qisheng config-schema > config.schema.json
 
   fmt:
     desc: 格式化 Go 与 Protobuf 文件

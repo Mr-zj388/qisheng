@@ -1,0 +1,3 @@
+# yaml-language-server: $schema=./config.schema.json
+# 复制到数据目录并命名为 config.yaml，同时将上面的引用改为 schema 的实际路径。
+plugins: {}

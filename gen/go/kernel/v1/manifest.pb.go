@@ -13,6 +13,7 @@ import (
 
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	structpb "google.golang.org/protobuf/types/known/structpb"
 )
 
 const (
@@ -72,7 +73,7 @@ func (HookFailurePolicy) EnumDescriptor() ([]byte, []int) {
 	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{0}
 }
 
-// Manifest 声明插件的身份、展示信息、服务、事件和权限。
+// Manifest 声明插件的身份、展示信息、服务、事件、权限和配置结构。
 type Manifest struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Id           string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -85,10 +86,12 @@ type Manifest struct {
 	StartupTimeoutMs int32         `protobuf:"varint,7,opt,name=startup_timeout_ms,json=startupTimeoutMs,proto3" json:"startup_timeout_ms,omitempty"`
 	Permissions      *Permissions  `protobuf:"bytes,8,opt,name=permissions,proto3" json:"permissions,omitempty"`
 	Http             *HTTPManifest `protobuf:"bytes,9,opt,name=http,proto3" json:"http,omitempty"`
-	Publishes        []string      `protobuf:"bytes,11,rep,name=publishes,proto3" json:"publishes,omitempty"`
-	Subscribes       []string      `protobuf:"bytes,12,rep,name=subscribes,proto3" json:"subscribes,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// 插件配置的 JSON Schema。省略时插件不接受配置字段。
+	ConfigSchema  *structpb.Struct `protobuf:"bytes,10,opt,name=config_schema,json=configSchema,proto3" json:"config_schema,omitempty"`
+	Publishes     []string         `protobuf:"bytes,11,rep,name=publishes,proto3" json:"publishes,omitempty"`
+	Subscribes    []string         `protobuf:"bytes,12,rep,name=subscribes,proto3" json:"subscribes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Manifest) Reset() {
@@ -180,6 +183,13 @@ func (x *Manifest) GetPermissions() *Permissions {
 func (x *Manifest) GetHttp() *HTTPManifest {
 	if x != nil {
 		return x.Http
+	}
+	return nil
+}
+
+func (x *Manifest) GetConfigSchema() *structpb.Struct {
+	if x != nil {
+		return x.ConfigSchema
 	}
 	return nil
 }
@@ -431,7 +441,7 @@ var File_kernel_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\xc7\x03\n" +
+	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\x1a\x1cgoogle/protobuf/struct.proto\"\x85\x04\n" +
 	"\bManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
@@ -441,7 +451,9 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\fdependencies\x18\x06 \x03(\v2\x1c.kernel.v1.ServiceDependencyR\fdependencies\x12,\n" +
 	"\x12startup_timeout_ms\x18\a \x01(\x05R\x10startupTimeoutMs\x128\n" +
 	"\vpermissions\x18\b \x01(\v2\x16.kernel.v1.PermissionsR\vpermissions\x12+\n" +
-	"\x04http\x18\t \x01(\v2\x17.kernel.v1.HTTPManifestR\x04http\x12\x1c\n" +
+	"\x04http\x18\t \x01(\v2\x17.kernel.v1.HTTPManifestR\x04http\x12<\n" +
+	"\rconfig_schema\x18\n" +
+	" \x01(\v2\x17.google.protobuf.StructR\fconfigSchema\x12\x1c\n" +
 	"\tpublishes\x18\v \x03(\tR\tpublishes\x12\x1e\n" +
 	"\n" +
 	"subscribes\x18\f \x03(\tR\n" +
@@ -488,18 +500,20 @@ var file_kernel_v1_manifest_proto_goTypes = []any{
 	(*HTTPManifest)(nil),      // 3: kernel.v1.HTTPManifest
 	(*ServiceProvision)(nil),  // 4: kernel.v1.ServiceProvision
 	(*ServiceDependency)(nil), // 5: kernel.v1.ServiceDependency
+	(*structpb.Struct)(nil),   // 6: google.protobuf.Struct
 }
 var file_kernel_v1_manifest_proto_depIdxs = []int32{
 	4, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
 	5, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
 	2, // 2: kernel.v1.Manifest.permissions:type_name -> kernel.v1.Permissions
 	3, // 3: kernel.v1.Manifest.http:type_name -> kernel.v1.HTTPManifest
-	0, // 4: kernel.v1.ServiceProvision.failure_policy:type_name -> kernel.v1.HookFailurePolicy
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	6, // 4: kernel.v1.Manifest.config_schema:type_name -> google.protobuf.Struct
+	0, // 5: kernel.v1.ServiceProvision.failure_policy:type_name -> kernel.v1.HookFailurePolicy
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_manifest_proto_init() }

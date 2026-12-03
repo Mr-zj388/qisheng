@@ -48,6 +48,7 @@ func (k *lifecycle) start(ctx context.Context, p *pluginInstance) {
 	failure, fail := context.WithCancelCause(instanceCtx)
 	host := k.newPluginHost(instanceCtx, p.manifest.GetId(), p.declarations)
 	host.fail = fail
+	host.config = p.config
 	a := &pluginAttempt{host: host, cancel: cancel, failure: failure, startDone: make(chan struct{})}
 	p.attempt = a
 	k.transition(p, kernelv1.PluginState_PLUGIN_STATE_LOADING, cmp.Or(p.startReason, "必需依赖已就绪"))

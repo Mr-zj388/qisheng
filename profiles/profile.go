@@ -1,11 +1,11 @@
 package profiles
 
 import (
-	"bytes"
 	"embed"
 	"errors"
 	"fmt"
-	"io"
+	"os"
+	"path/filepath"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -15,8 +15,9 @@ var files embed.FS
 
 // Plugin 指定组合中启用的插件及其启动失败是否触发内核关停。
 type Plugin struct {
-	ID       string `yaml:"id"`
-	Critical bool   `yaml:"critical"`
+	ID       string    `yaml:"id"`
+	Critical bool      `yaml:"critical"`
+	Config   yaml.Node `yaml:"config"`
 }
 
 // Load 读取内置组合，按文件中的顺序返回插件。
@@ -28,17 +29,8 @@ func Load(name string) ([]Plugin, error) {
 	var profile struct {
 		Plugins []Plugin `yaml:"plugins"`
 	}
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
-	decoder.KnownFields(true)
-	if err := decoder.Decode(&profile); err != nil {
+	if err := yaml.Load(data, &profile, yaml.WithKnownFields()); err != nil {
 		return nil, fmt.Errorf("解析组合 %q: %w", name, err)
-	}
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		if err != nil {
-			return nil, fmt.Errorf("解析组合 %q: %w", name, err)
-		}
-		return nil, fmt.Errorf("组合 %q 只能包含一份 YAML 文档", name)
 	}
 	if len(profile.Plugins) == 0 {
 		return nil, fmt.Errorf("组合 %q 必须列出要加载的插件", name)
@@ -51,4 +43,23 @@ func Load(name string) ([]Plugin, error) {
 		seen[plugin.ID] = true
 	}
 	return profile.Plugins, nil
+}
+
+// LoadUserConfig 读取数据目录中可选的插件配置覆盖。
+func LoadUserConfig(dataDir string) (map[string]yaml.Node, error) {
+	path := filepath.Join(dataDir, "config.yaml")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("读取用户配置 %q: %w", path, err)
+	}
+	var config struct {
+		Plugins map[string]yaml.Node `yaml:"plugins"`
+	}
+	if err := yaml.Load(data, &config, yaml.WithKnownFields()); err != nil {
+		return nil, fmt.Errorf("解析用户配置 %q: %w", path, err)
+	}
+	return config.Plugins, nil
 }

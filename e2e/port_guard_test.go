@@ -24,7 +24,7 @@ const portGuardProbePath = "/api/server/route-probe"
 var cspNonceSource = regexp.MustCompile(`^'nonce-[A-Za-z0-9+/_-]{22,}={0,2}'$`)
 
 func TestConsoleGuardsLocalHTTP(t *testing.T) {
-	testConsoleServe(t, *probePath, func(ctx context.Context, client *http.Client, baseURL string) {
+	testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, baseURL string) {
 		host := strings.TrimPrefix(baseURL, "http://")
 		_, port, err := net.SplitHostPort(host)
 		if err != nil {
