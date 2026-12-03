@@ -30,7 +30,7 @@ func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtin
 	schemaCommand := newConfigSchemaCommand(func(dataDir string) []sdk.Plugin {
 		return builtins(dataDir, nil)
 	})
-	root.AddCommand(newServeCommand(loadProfile, builtins), newOpenCommand(), schemaCommand, &cobra.Command{
+	root.AddCommand(newServeCommand(loadProfile, builtins), newOpenCommand(), newStatusCommand(), schemaCommand, &cobra.Command{
 		Use:   "version",
 		Short: "显示版本号",
 		Args:  cobra.NoArgs,

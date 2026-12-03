@@ -5,6 +5,7 @@ import { RouterProvider } from "react-router/dom";
 import { ShellLayout, WorkspacePage } from "./ShellLayout";
 import { SettingsPage } from "./SettingsPage";
 import { exchangeLoginToken } from "./login.api";
+import { createPluginRoutes } from "./plugin-routes";
 import "./shell.css";
 
 async function startShell() {
@@ -26,16 +27,23 @@ async function startShell() {
   }
 
   const queryClient = new QueryClient();
-  const router = createBrowserRouter([
-    {
-      element: <ShellLayout loginFailed={loginFailed} />,
-      children: [
-        { index: true, element: <WorkspacePage /> },
-        { path: "settings", element: <SettingsPage /> },
-        { path: "*", element: <WorkspacePage /> },
-      ],
-    },
-  ]);
+  const { navigation, patchRoutesOnNavigation } = createPluginRoutes();
+  const router = createBrowserRouter(
+    [
+      {
+        id: "shell",
+        element: (
+          <ShellLayout loginFailed={loginFailed} navigation={navigation} />
+        ),
+        children: [
+          { index: true, element: <WorkspacePage /> },
+          { path: "settings", element: <SettingsPage /> },
+          { path: "*", element: <WorkspacePage /> },
+        ],
+      },
+    ],
+    { patchRoutesOnNavigation },
+  );
   const root = document.getElementById("root");
   if (!root) throw new Error("缺少工作台页面的挂载节点");
   createRoot(root).render(

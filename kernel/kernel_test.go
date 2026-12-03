@@ -29,6 +29,7 @@ type testPlugin struct {
 	startupTimeoutMS     int32
 	setRequester         bool
 	configSchema         *structpb.Struct
+	web                  *kernelv1.WebManifest
 	start                func(context.Context, sdk.Host) error
 }
 
@@ -36,7 +37,7 @@ func (p testPlugin) Manifest() *kernelv1.Manifest {
 	manifest := &kernelv1.Manifest{
 		Id: p.id, DisplayName: p.id, StartupTimeoutMs: p.startupTimeoutMS,
 		Publishes: p.publishes, Subscribes: p.subscribes,
-		ConfigSchema: p.configSchema,
+		ConfigSchema: p.configSchema, Web: p.web,
 	}
 	if p.setRequester {
 		manifest.Permissions = &kernelv1.Permissions{SetRequester: true}

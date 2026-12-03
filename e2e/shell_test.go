@@ -17,19 +17,21 @@ import (
 
 func TestConsoleWithoutFrontend(t *testing.T) {
 	// 模拟删除全部 Vite 产物，保留仓库中的提示页，也不改动实际构建目录。
-	dist, err := filepath.Abs("../plugins/shell/site/dist")
-	if err != nil {
-		t.Fatal(err)
-	}
 	overlay := struct{ Replace map[string]string }{Replace: make(map[string]string)}
-	err = filepath.WalkDir(dist, func(path string, entry fs.DirEntry, err error) error {
-		if err == nil && !entry.IsDir() {
-			overlay.Replace[path] = ""
+	for _, plugin := range []string{"shell", "system"} {
+		dist, err := filepath.Abs(filepath.Join("../plugins", plugin, "site", "dist"))
+		if err != nil {
+			t.Fatal(err)
 		}
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+		err = filepath.WalkDir(dist, func(path string, entry fs.DirEntry, err error) error {
+			if err == nil && !entry.IsDir() {
+				overlay.Replace[path] = ""
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	overlayJSON, err := json.Marshal(overlay)
 	if err != nil {

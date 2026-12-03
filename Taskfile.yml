@@ -70,6 +70,7 @@ tasks:
     run: once
     cmds:
       - "{{.PNPM}} --filter @qisheng/plugin-shell build"
+      - "{{.PNPM}} --filter @qisheng/plugin-system build"
       - go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
 
   e2e:

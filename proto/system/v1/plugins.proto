@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package system.v1;
+
+import "kernel/v1/plugin.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/system/v1;systemv1";
+
+// ListPluginsResponse 是 GET /api/system/plugins 的响应数据。
+message ListPluginsResponse {
+  repeated PluginStatus plugins = 1;
+}
+
+message PluginStatus {
+  string id = 1;
+  string display_name = 2;
+  string description = 3;
+  string version = 4;
+  kernel.v1.PluginState state = 5;
+  repeated kernel.v1.PluginDependency dependencies = 6;
+  repeated kernel.v1.PluginStateChange state_changes = 7;
+}

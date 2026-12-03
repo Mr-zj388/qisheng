@@ -106,6 +106,26 @@
                   "id"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/system"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "系统",
+                    "const": "system"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
               }
             ]
           },
@@ -128,6 +148,9 @@
             },
             "storage": {
               "$ref": "#/$defs/storage"
+            },
+            "system": {
+              "$ref": "#/$defs/system"
             }
           },
           "additionalProperties": false
@@ -164,6 +187,10 @@
       "additionalProperties": false
     },
     "storage": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "system": {
       "type": "object",
       "additionalProperties": false
     }

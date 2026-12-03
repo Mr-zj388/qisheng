@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -51,13 +50,8 @@ func newOpenCommand() *cobra.Command {
 }
 
 func requestBrowserLoginURL(ctx context.Context, dataDir string) (string, error) {
-	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return datadir.DialContext(ctx, dataDir)
-	}}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
+	client := newLocalHTTPClient(dataDir)
+	defer client.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://qisheng/api/auth/login-token", nil)
 	if err != nil {
 		return "", err

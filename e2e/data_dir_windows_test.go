@@ -222,7 +222,8 @@ func TestConsoleLocalSocket(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		child := exec.CommandContext(ctx, exe, "-test.run=^TestConsoleLocalSocket$")
+		child := exec.CommandContext(ctx, exe, "-test.run=^TestConsoleLocalSocket$",
+			"-qisheng-bin="+*consolePath, "-qisheng-e2e-bin="+*probePath, "-qisheng-version="+*consoleVersion)
 		child.Env = append(child.Environ(), socketClientDataDir+"="+dataDir, socketClientTCPURL+"="+url)
 		child.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), CreationFlags: windows.CREATE_NO_WINDOW}
 		if output, err := child.CombinedOutput(); err != nil {
@@ -282,6 +283,39 @@ func assertLocalSocketHTTP(t *testing.T, ctx context.Context, dataDir, url strin
 	}
 
 	assertLocalSocketLogin(t, ctx, dataDir, url, local, tcp)
+	assertConsoleStatus(t, ctx, dataDir, url)
+}
+
+func assertConsoleStatus(t *testing.T, ctx context.Context, dataDir, origin string) {
+	t.Helper()
+	address, err := url.Parse(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "组合：headless\n版本：" + *consoleVersion + "\nHTTP 端口：" + address.Port() +
+		"\n插件：\n  server\t运行中\n  storage\t运行中\n  auth\t运行中\n  secrets\t运行中\n  shell\t运行中\n  system\t运行中\n"
+
+	// /readyz 只保证关键插件运行，非关键插件的状态以命令输出为准。
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		output, err := exec.CommandContext(ctx, *consolePath, "status", "--data-dir", dataDir).CombinedOutput()
+		if err != nil {
+			t.Fatalf("qisheng status 失败：%v，%s", err, output)
+		}
+		got := string(output)
+		if strings.Contains(got, "\n  secrets\t运行中\n") && strings.Contains(got, "\n  system\t运行中\n") {
+			if got != want {
+				t.Fatalf("qisheng status 应返回当前实例的元数据和插件状态，得到：\n%s\n期望：\n%s", got, want)
+			}
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("等待非关键插件进入运行中失败：%v，qisheng status 最后输出：\n%s", ctx.Err(), got)
+		case <-ticker.C:
+		}
+	}
 }
 
 func assertLocalSocketLogin(t *testing.T, ctx context.Context, dataDir, origin string, local, tcp *http.Client) {

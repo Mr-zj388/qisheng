@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file kernel/v1/manifest.proto.
  */
 export const file_kernel_v1_manifest: GenFile = /*@__PURE__*/
-  fileDesc("ChhrZXJuZWwvdjEvbWFuaWZlc3QucHJvdG8SCWtlcm5lbC52MSL8AgoITWFuaWZlc3QSCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSLQoIcHJvdmlkZXMYBSADKAsyGy5rZXJuZWwudjEuU2VydmljZVByb3Zpc2lvbhIyCgxkZXBlbmRlbmNpZXMYBiADKAsyHC5rZXJuZWwudjEuU2VydmljZURlcGVuZGVuY3kSGgoSc3RhcnR1cF90aW1lb3V0X21zGAcgASgFEisKC3Blcm1pc3Npb25zGAggASgLMhYua2VybmVsLnYxLlBlcm1pc3Npb25zEiUKBGh0dHAYCSABKAsyFy5rZXJuZWwudjEuSFRUUE1hbmlmZXN0Ei4KDWNvbmZpZ19zY2hlbWEYCiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhEKCXB1Ymxpc2hlcxgLIAMoCRISCgpzdWJzY3JpYmVzGAwgAygJIjoKC1Blcm1pc3Npb25zEhUKDXNldF9yZXF1ZXN0ZXIYASABKAgSFAoMc2VjcmV0X25hbWVzGAIgAygJIjUKDEhUVFBNYW5pZmVzdBIPCgdlbmFibGVkGAEgASgIEhQKDHB1YmxpY19wYXRocxgCIAMoCSKVAQoQU2VydmljZVByb3Zpc2lvbhIUCgxzZXJ2aWNlX25hbWUYASABKAkSDQoFb3JkZXIYAiABKAUSNAoOZmFpbHVyZV9wb2xpY3kYAyABKA4yHC5rZXJuZWwudjEuSG9va0ZhaWx1cmVQb2xpY3kSFwoKdGltZW91dF9tcxgEIAEoBUgAiAEBQg0KC190aW1lb3V0X21zIjsKEVNlcnZpY2VEZXBlbmRlbmN5EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIQCghvcHRpb25hbBgCIAEoCCp5ChFIb29rRmFpbHVyZVBvbGljeRIjCh9IT09LX0ZBSUxVUkVfUE9MSUNZX1VOU1BFQ0lGSUVEEAASIAocSE9PS19GQUlMVVJFX1BPTElDWV9DT05USU5VRRABEh0KGUhPT0tfRkFJTFVSRV9QT0xJQ1lfQkxPQ0sQAkI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2tlcm5lbC92MTtrZXJuZWx2MWIGcHJvdG8z", [file_google_protobuf_struct]);
+  fileDesc("ChhrZXJuZWwvdjEvbWFuaWZlc3QucHJvdG8SCWtlcm5lbC52MSKhAwoITWFuaWZlc3QSCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSLQoIcHJvdmlkZXMYBSADKAsyGy5rZXJuZWwudjEuU2VydmljZVByb3Zpc2lvbhIyCgxkZXBlbmRlbmNpZXMYBiADKAsyHC5rZXJuZWwudjEuU2VydmljZURlcGVuZGVuY3kSGgoSc3RhcnR1cF90aW1lb3V0X21zGAcgASgFEisKC3Blcm1pc3Npb25zGAggASgLMhYua2VybmVsLnYxLlBlcm1pc3Npb25zEiUKBGh0dHAYCSABKAsyFy5rZXJuZWwudjEuSFRUUE1hbmlmZXN0Ei4KDWNvbmZpZ19zY2hlbWEYCiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhEKCXB1Ymxpc2hlcxgLIAMoCRISCgpzdWJzY3JpYmVzGAwgAygJEiMKA3dlYhgNIAEoCzIWLmtlcm5lbC52MS5XZWJNYW5pZmVzdCKiAQoLV2ViTWFuaWZlc3QSDQoFZW50cnkYASABKAkSMAoKbmF2aWdhdGlvbhgCIAMoCzIcLmtlcm5lbC52MS5XZWJOYXZpZ2F0aW9uSXRlbRIhCgVwYWdlcxgDIAMoCzISLmtlcm5lbC52MS5XZWJQYWdlEi8KCHNldHRpbmdzGAQgAygLMh0ua2VybmVsLnYxLldlYlNldHRpbmdzU2VjdGlvbiIxChFXZWJOYXZpZ2F0aW9uSXRlbRINCgVsYWJlbBgBIAEoCRINCgVyb3V0ZRgCIAEoCSItCgdXZWJQYWdlEg0KBXJvdXRlGAEgASgJEhMKC2V4cG9ydF9uYW1lGAIgASgJIkQKEldlYlNldHRpbmdzU2VjdGlvbhIKCgJpZBgBIAEoCRINCgVsYWJlbBgCIAEoCRITCgtleHBvcnRfbmFtZRgDIAEoCSI6CgtQZXJtaXNzaW9ucxIVCg1zZXRfcmVxdWVzdGVyGAEgASgIEhQKDHNlY3JldF9uYW1lcxgCIAMoCSI1CgxIVFRQTWFuaWZlc3QSDwoHZW5hYmxlZBgBIAEoCBIUCgxwdWJsaWNfcGF0aHMYAiADKAkilQEKEFNlcnZpY2VQcm92aXNpb24SFAoMc2VydmljZV9uYW1lGAEgASgJEg0KBW9yZGVyGAIgASgFEjQKDmZhaWx1cmVfcG9saWN5GAMgASgOMhwua2VybmVsLnYxLkhvb2tGYWlsdXJlUG9saWN5EhcKCnRpbWVvdXRfbXMYBCABKAVIAIgBAUINCgtfdGltZW91dF9tcyI7ChFTZXJ2aWNlRGVwZW5kZW5jeRIUCgxzZXJ2aWNlX25hbWUYASABKAkSEAoIb3B0aW9uYWwYAiABKAgqeQoRSG9va0ZhaWx1cmVQb2xpY3kSIwofSE9PS19GQUlMVVJFX1BPTElDWV9VTlNQRUNJRklFRBAAEiAKHEhPT0tfRkFJTFVSRV9QT0xJQ1lfQ09OVElOVUUQARIdChlIT09LX0ZBSUxVUkVfUE9MSUNZX0JMT0NLEAJCN1o1Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL2dlbi9nby9rZXJuZWwvdjE7a2VybmVsdjFiBnByb3RvMw", [file_google_protobuf_struct]);
 
 /**
  * Manifest 声明插件的身份、展示信息、服务、事件、权限和配置结构。
@@ -83,6 +83,11 @@ export type Manifest = Message<"kernel.v1.Manifest"> & {
    * @generated from field: repeated string subscribes = 12;
    */
   subscribes: string[];
+
+  /**
+   * @generated from field: kernel.v1.WebManifest web = 13;
+   */
+  web?: WebManifest | undefined;
 };
 
 /**
@@ -154,6 +159,11 @@ export type ManifestJson = {
    * @generated from field: repeated string subscribes = 12;
    */
   subscribes?: string[];
+
+  /**
+   * @generated from field: kernel.v1.WebManifest web = 13;
+   */
+  web?: WebManifestJson;
 };
 
 /**
@@ -162,6 +172,196 @@ export type ManifestJson = {
  */
 export const ManifestSchema: GenMessage<Manifest, {jsonType: ManifestJson}> = /*@__PURE__*/
   messageDesc(file_kernel_v1_manifest, 0);
+
+/**
+ * @generated from message kernel.v1.WebManifest
+ */
+export type WebManifest = Message<"kernel.v1.WebManifest"> & {
+  /**
+   * 构建后的入口 URL，位于 /plugins/<插件>/。前端未构建时可省略。
+   *
+   * @generated from field: string entry = 1;
+   */
+  entry: string;
+
+  /**
+   * @generated from field: repeated kernel.v1.WebNavigationItem navigation = 2;
+   */
+  navigation: WebNavigationItem[];
+
+  /**
+   * @generated from field: repeated kernel.v1.WebPage pages = 3;
+   */
+  pages: WebPage[];
+
+  /**
+   * @generated from field: repeated kernel.v1.WebSettingsSection settings = 4;
+   */
+  settings: WebSettingsSection[];
+};
+
+/**
+ * @generated from message kernel.v1.WebManifest
+ */
+export type WebManifestJson = {
+  /**
+   * 构建后的入口 URL，位于 /plugins/<插件>/。前端未构建时可省略。
+   *
+   * @generated from field: string entry = 1;
+   */
+  entry?: string;
+
+  /**
+   * @generated from field: repeated kernel.v1.WebNavigationItem navigation = 2;
+   */
+  navigation?: WebNavigationItemJson[];
+
+  /**
+   * @generated from field: repeated kernel.v1.WebPage pages = 3;
+   */
+  pages?: WebPageJson[];
+
+  /**
+   * @generated from field: repeated kernel.v1.WebSettingsSection settings = 4;
+   */
+  settings?: WebSettingsSectionJson[];
+};
+
+/**
+ * Describes the message kernel.v1.WebManifest.
+ * Use `create(WebManifestSchema)` to create a new message.
+ */
+export const WebManifestSchema: GenMessage<WebManifest, {jsonType: WebManifestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_manifest, 1);
+
+/**
+ * @generated from message kernel.v1.WebNavigationItem
+ */
+export type WebNavigationItem = Message<"kernel.v1.WebNavigationItem"> & {
+  /**
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * 指向本清单中声明的页面。
+   *
+   * @generated from field: string route = 2;
+   */
+  route: string;
+};
+
+/**
+ * @generated from message kernel.v1.WebNavigationItem
+ */
+export type WebNavigationItemJson = {
+  /**
+   * @generated from field: string label = 1;
+   */
+  label?: string;
+
+  /**
+   * 指向本清单中声明的页面。
+   *
+   * @generated from field: string route = 2;
+   */
+  route?: string;
+};
+
+/**
+ * Describes the message kernel.v1.WebNavigationItem.
+ * Use `create(WebNavigationItemSchema)` to create a new message.
+ */
+export const WebNavigationItemSchema: GenMessage<WebNavigationItem, {jsonType: WebNavigationItemJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_manifest, 2);
+
+/**
+ * @generated from message kernel.v1.WebPage
+ */
+export type WebPage = Message<"kernel.v1.WebPage"> & {
+  /**
+   * 完整页面路径，首段为插件 ID。
+   *
+   * @generated from field: string route = 1;
+   */
+  route: string;
+
+  /**
+   * @generated from field: string export_name = 2;
+   */
+  exportName: string;
+};
+
+/**
+ * @generated from message kernel.v1.WebPage
+ */
+export type WebPageJson = {
+  /**
+   * 完整页面路径，首段为插件 ID。
+   *
+   * @generated from field: string route = 1;
+   */
+  route?: string;
+
+  /**
+   * @generated from field: string export_name = 2;
+   */
+  exportName?: string;
+};
+
+/**
+ * Describes the message kernel.v1.WebPage.
+ * Use `create(WebPageSchema)` to create a new message.
+ */
+export const WebPageSchema: GenMessage<WebPage, {jsonType: WebPageJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_manifest, 3);
+
+/**
+ * @generated from message kernel.v1.WebSettingsSection
+ */
+export type WebSettingsSection = Message<"kernel.v1.WebSettingsSection"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string label = 2;
+   */
+  label: string;
+
+  /**
+   * @generated from field: string export_name = 3;
+   */
+  exportName: string;
+};
+
+/**
+ * @generated from message kernel.v1.WebSettingsSection
+ */
+export type WebSettingsSectionJson = {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id?: string;
+
+  /**
+   * @generated from field: string label = 2;
+   */
+  label?: string;
+
+  /**
+   * @generated from field: string export_name = 3;
+   */
+  exportName?: string;
+};
+
+/**
+ * Describes the message kernel.v1.WebSettingsSection.
+ * Use `create(WebSettingsSectionSchema)` to create a new message.
+ */
+export const WebSettingsSectionSchema: GenMessage<WebSettingsSection, {jsonType: WebSettingsSectionJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_manifest, 4);
 
 /**
  * @generated from message kernel.v1.Permissions
@@ -202,7 +402,7 @@ export type PermissionsJson = {
  * Use `create(PermissionsSchema)` to create a new message.
  */
 export const PermissionsSchema: GenMessage<Permissions, {jsonType: PermissionsJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_manifest, 1);
+  messageDesc(file_kernel_v1_manifest, 5);
 
 /**
  * @generated from message kernel.v1.HTTPManifest
@@ -247,7 +447,7 @@ export type HTTPManifestJson = {
  * Use `create(HTTPManifestSchema)` to create a new message.
  */
 export const HTTPManifestSchema: GenMessage<HTTPManifest, {jsonType: HTTPManifestJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_manifest, 2);
+  messageDesc(file_kernel_v1_manifest, 6);
 
 /**
  * @generated from message kernel.v1.ServiceProvision
@@ -312,7 +512,7 @@ export type ServiceProvisionJson = {
  * Use `create(ServiceProvisionSchema)` to create a new message.
  */
 export const ServiceProvisionSchema: GenMessage<ServiceProvision, {jsonType: ServiceProvisionJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_manifest, 3);
+  messageDesc(file_kernel_v1_manifest, 7);
 
 /**
  * @generated from message kernel.v1.ServiceDependency
@@ -349,7 +549,7 @@ export type ServiceDependencyJson = {
  * Use `create(ServiceDependencySchema)` to create a new message.
  */
 export const ServiceDependencySchema: GenMessage<ServiceDependency, {jsonType: ServiceDependencyJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_manifest, 4);
+  messageDesc(file_kernel_v1_manifest, 8);
 
 /**
  * @generated from enum kernel.v1.HookFailurePolicy

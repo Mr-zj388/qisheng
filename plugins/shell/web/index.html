@@ -4,7 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>奇胜工作台</title>
-    <!-- 插件 import map 放在模块入口之前。 -->
+    <script type="importmap" nonce="{{.Nonce}}">
+      {{.Web.ImportMap}}
+    </script>
+    <script type="application/json" id="plugin-web" nonce="{{.Nonce}}">
+      {{.Web.Plugins}}
+    </script>
   </head>
   <body>
     <div id="root"></div>

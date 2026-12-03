@@ -36,7 +36,7 @@ func TestConsoleCommands(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{name: "帮助", want: []string{"qisheng [command]", "serve", "open", "version"}},
+		{name: "帮助", want: []string{"qisheng [command]", "serve", "open", "status", "version"}},
 		{name: "版本", args: []string{"version"}, want: []string{*consoleVersion}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -55,6 +55,18 @@ func TestConsoleCommands(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestConsoleStatusWithoutInstance(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, *consolePath, "status", "--data-dir", testpath.TempDir(t))
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || len(out) != 0 ||
+		!strings.Contains(string(exit.Stderr), "无法连接运行中的奇胜，请先运行 qisheng serve") {
+		t.Fatalf("没有实例时应在标准错误提示并以 1 退出：%q，%v", out, err)
 	}
 }
 

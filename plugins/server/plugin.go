@@ -133,6 +133,12 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 		w.Header().Set("Allow", "POST")
 		writeError(host.Logger(), w, r, methodNotAllowed)
 	})
+	if p.instance != nil {
+		mux.Handle("/api/server/status", instanceStatusHandler{
+			login: login, plugins: plugins, profile: p.instance.Profile(),
+			version: p.version, port: listener.Addr().(*net.TCPAddr).Port,
+		})
+	}
 	mux.Handle("/", routeHandler{host: host, plugins: plugins, login: login})
 	server := newHTTPServer(host.Logger(), listener, mux)
 	server.ReadHeaderTimeout = time.Duration(cfg.ReadHeaderTimeoutMS) * time.Millisecond
