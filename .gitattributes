@@ -1,0 +1,3 @@
+# Windows 检出时保留格式检查所需的 LF。
+*.go text eol=lf
+*.proto text eol=lf

@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package kernel.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
+
+// Manifest 声明插件的身份和展示信息。
+message Manifest {
+  string id = 1;
+  string version = 2;
+  string display_name = 3;
+  string description = 4;
+}

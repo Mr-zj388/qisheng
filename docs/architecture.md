@@ -2,7 +2,7 @@
 
 奇胜（qisheng）是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
 
-> **状态（2026-12-02）**：本文是已确定的架构方案，代码尚未开始编写，下面描述的结构和机制**都还没有实现**。实现顺序见[开发计划](roadmap.md)，每完成一个里程碑，就核对本文与实际代码是否一致。需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
+> **状态**：M0 已建立可运行的控制台骨架。下面同时记录现有实现和计划中的架构，进度见[开发计划](roadmap.md)。需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
 
 ## 技术选择
 
@@ -74,6 +74,7 @@ qisheng/
 ├── web/packages/ui-sdk/     # 前端插件开发包与公共界面组件（@qisheng/ui-sdk）
 ├── scripts/                 # 开发与部署脚本
 ├── tools/                   # 开发工具：独立的 go.mod 固定 Go 工具版本；archlint 依赖规则检查器
+├── e2e/                     # 控制台版端到端测试，由 task e2e 运行
 └── docs/
 ```
 
@@ -84,6 +85,8 @@ qisheng/
 - 文件命名见 [docs/conventions.md](conventions.md)。
 
 ## 内核
+
+骨架阶段，入口将 `profiles/headless.yaml` 嵌入可执行文件，并按文件中的插件 ID 从内置登记中取得插件。内核顺序启动选中的插件，关停和启动失败时按相反顺序取消各实例上下文并执行清理。插件在 `Start` 中依次登记清理动作和受管 goroutine，卸载时以同一逆序栈执行清理和等待。
 
 内核只提供插件运行所需的机制（参照 DeepSeek Harness，见 [ADR-0004](adr/0004-everything-is-a-plugin.md)）：
 
@@ -266,9 +269,9 @@ SDK 在插件的数据库里管理两张表：`outbox`（事务性发件箱，�
 
 ## 未实现
 
-截至 2026-12-02，以上全部未实现，按[开发计划](roadmap.md)的里程碑推进：
+已实现控制台版 `serve`、`version`、帮助、`headless` 组合、最小插件生命周期、`GET /healthz` 和 Go 工程检查。其余能力按[开发计划](roadmap.md)的里程碑推进：
 
-- M0 工程骨架与插件内核
+- M0 工程骨架与插件内核的其余能力
 - M1 首个功能：日常会话
 - M2 插件双运行方式
 - M3 Agent 能力
