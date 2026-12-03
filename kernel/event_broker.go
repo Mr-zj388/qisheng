@@ -148,10 +148,10 @@ func (s *eventSubscription) Recv(ctx context.Context) (proto.Message, error) {
 		}
 		ready := s.ready
 		b.mu.Unlock()
+		// 两种唤醒都重新检查订阅状态，使卸载优先返回 EOF。
 		select {
 		case <-ready:
 		case <-ctx.Done():
-			return nil, ctx.Err()
 		}
 	}
 }

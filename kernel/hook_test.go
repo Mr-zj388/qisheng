@@ -59,22 +59,33 @@ func TestHooksRunInOrderAndSeePriorChanges(t *testing.T) {
 	}
 }
 
-func TestHookBlockStopsFollowingProviders(t *testing.T) {
-	var host sdk.Host
-	blocker := hookProvider("blocker", &kernelv1.ServiceProvision{ServiceName: hookService},
-		func(context.Context, *testv1.EvaluateRequest) (*testv1.EvaluateResponse, error) {
-			return &testv1.EvaluateResponse{BlockReason: "上下文不足"}, nil
-		})
-	later := hookProvider("later", &kernelv1.ServiceProvision{ServiceName: hookService, Order: 1},
-		func(context.Context, *testv1.EvaluateRequest) (*testv1.EvaluateResponse, error) {
-			t.Error("后续处理方收到已被拦下的请求")
-			return &testv1.EvaluateResponse{}, nil
-		})
-	startTestPlugins(t, hookOwner(&host), later, blocker)
-	result, err := sdk.RunHooks(t.Context(), host, hookService, &testv1.EvaluateRequest{}, invokeProbeHook)
-	if err != nil || result.BlockReason != "上下文不足" {
-		t.Fatalf("应保留拦截原因，实际为 %+v，错误 %v", result, err)
-	}
+func TestHookBlockSurvivesDeadlineAfterRPC(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var host sdk.Host
+		blocker := hookProvider("blocker", &kernelv1.ServiceProvision{ServiceName: hookService},
+			func(context.Context, *testv1.EvaluateRequest) (*testv1.EvaluateResponse, error) {
+				return &testv1.EvaluateResponse{BlockReason: "上下文不足"}, nil
+			})
+		later := hookProvider("later", &kernelv1.ServiceProvision{ServiceName: hookService, Order: 1},
+			func(context.Context, *testv1.EvaluateRequest) (*testv1.EvaluateResponse, error) {
+				t.Error("后续处理方收到已被拦下的请求")
+				return &testv1.EvaluateResponse{}, nil
+			})
+		startTestPlugins(t, hookOwner(&host), later, blocker)
+
+		invoke := func(ctx context.Context, conn grpc.ClientConnInterface, req *testv1.EvaluateRequest) (sdk.HookResult[*testv1.EvaluateRequest], error) {
+			result, err := invokeProbeHook(ctx, conn, req)
+			if err == nil && result.BlockReason != "" {
+				// 模拟拥有方已收到拦截，处理响应时跨过处理方的截止时间。
+				<-ctx.Done()
+			}
+			return result, err
+		}
+		result, err := sdk.RunHooks(t.Context(), host, hookService, &testv1.EvaluateRequest{}, invoke)
+		if err != nil || result.BlockReason != "上下文不足" {
+			t.Fatalf("应保留期限内收到的拦截原因，实际为 %+v，错误 %v", result, err)
+		}
+	})
 }
 
 func TestHookFailuresFollowPolicyAndTimeout(t *testing.T) {

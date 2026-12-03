@@ -57,13 +57,9 @@ func RunHooks[T any](
 		}
 		callCtx, cancel := context.WithTimeout(ctx, provider.Hook.Timeout)
 		next, err := invoke(callCtx, provider.Conn, current.State)
-		deadlineErr := callCtx.Err()
 		cancel()
 		if err := ctx.Err(); err != nil {
 			return HookResult[T]{}, err
-		}
-		if deadlineErr != nil {
-			err = status.FromContextError(deadlineErr).Err()
 		}
 		if err != nil {
 			code := status.Code(err)

@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	testv1 "github.com/Mr-zj388/qisheng/gen/go/testplugin/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
@@ -20,27 +21,27 @@ import (
 const probeTopic = "publisher.probe.updated"
 
 func TestEventBroadcastKeepsNewestForSlowSubscriber(t *testing.T) {
-	var publisher sdk.Host
-	var fast, slow sdk.EventSubscription
-	startTestPlugins(t, eventPublisher(&publisher), eventSubscriber("fast", &fast), eventSubscriber("slow", &slow))
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
+	synctest.Test(t, func(t *testing.T) {
+		var publisher sdk.Host
+		var fast, slow sdk.EventSubscription
+		startTestPlugins(t, eventPublisher(&publisher), eventSubscriber("fast", &fast), eventSubscriber("slow", &slow))
 
-	const total, capacity = 70, 64
-	for i := int32(1); i <= total; i++ {
-		event := &testv1.ProbeUpdated{Sequence: i}
-		if err := publisher.Publish(probeTopic, event); err != nil {
-			t.Fatal(err)
+		const total, capacity = 70, 64
+		for i := int32(1); i <= total; i++ {
+			event := &testv1.ProbeUpdated{Sequence: i}
+			if err := publisher.Publish(probeTopic, event); err != nil {
+				t.Fatal(err)
+			}
+			event.Sequence = -1
+			recvProbeUpdated(t, t.Context(), fast, i).Sequence = -2
 		}
-		event.Sequence = -1
-		recvProbeUpdated(t, ctx, fast, i).Sequence = -2
-	}
-	if fast.Dropped() != 0 || slow.Dropped() != total-capacity {
-		t.Fatalf("快订阅和慢订阅丢弃数分别为 %d、%d", fast.Dropped(), slow.Dropped())
-	}
-	for i := int32(total - capacity + 1); i <= total; i++ {
-		recvProbeUpdated(t, ctx, slow, i)
-	}
+		if fast.Dropped() != 0 || slow.Dropped() != total-capacity {
+			t.Fatalf("快订阅和慢订阅丢弃数分别为 %d、%d", fast.Dropped(), slow.Dropped())
+		}
+		for i := int32(total - capacity + 1); i <= total; i++ {
+			recvProbeUpdated(t, t.Context(), slow, i)
+		}
+	})
 }
 
 func TestEventRequiresMatchingManifestDeclaration(t *testing.T) {
@@ -93,10 +94,25 @@ func TestEventSubscriptionsEndWhenPluginRestarts(t *testing.T) {
 		var publisher sdk.Host
 		var oldHost sdk.Host
 		var queued sdk.EventSubscription
-		fail := make(chan struct{})
+		var client kernelv1.PluginServiceClient
+		fail := make(chan struct{}, 1)
+		startRecv := make(chan struct{})
 		fresh := make(chan sdk.EventSubscription, 1)
 		received := make(chan error, 1)
-		p := testPlugin{id: "subscriber", subscribes: []string{probeTopic},
+		provider := probeProvider()
+		provider.start = func(_ context.Context, host sdk.Host) error {
+			testv1.RegisterProbeServiceServer(host, probe{})
+			host.Go(func(ctx context.Context) error {
+				select {
+				case <-fail:
+					return errors.New("测试依赖失败")
+				case <-ctx.Done():
+					return nil
+				}
+			})
+			return nil
+		}
+		p := testPlugin{id: "subscriber", subscribes: []string{probeTopic}, dependencies: []string{probeService},
 			start: func(_ context.Context, host sdk.Host) error {
 				sub, err := host.Subscribe(probeTopic)
 				if err != nil {
@@ -109,33 +125,35 @@ func TestEventSubscriptionsEndWhenPluginRestarts(t *testing.T) {
 				oldHost, queued = host, sub
 				host.Go(func(ctx context.Context) error {
 					select {
-					case <-fail:
-						return errors.New("测试插件失败")
+					case <-startRecv:
 					case <-ctx.Done():
 						return nil
 					}
+					waiting, err := host.Subscribe(probeTopic)
+					if err != nil {
+						return err
+					}
+					_, err = waiting.Recv(ctx)
+					received <- err
+					if errors.Is(err, io.EOF) {
+						return nil
+					}
+					return err
 				})
 				return nil
 			}}
-		startTestPlugins(t, eventPublisher(&publisher), p)
+		startTestPlugins(t, eventPublisher(&publisher), provider, p, pluginObserver(&client))
 		if err := publisher.Publish(probeTopic, &testv1.ProbeUpdated{Sequence: 1}); err != nil {
 			t.Fatal(err)
 		}
-		waiting, err := oldHost.Subscribe(probeTopic)
-		if err != nil {
-			t.Fatal(err)
-		}
-		go func() {
-			_, err := waiting.Recv(t.Context())
-			received <- err
-		}()
+		close(startRecv)
 		synctest.Wait()
 		select {
 		case err := <-received:
 			t.Fatalf("新订阅不应收到此前的事件，实际提前结束：%v", err)
 		default:
 		}
-		close(fail)
+		fail <- struct{}{}
 		synctest.Wait()
 		select {
 		case err := <-received:
@@ -154,6 +172,8 @@ func TestEventSubscriptionsEndWhenPluginRestarts(t *testing.T) {
 
 		time.Sleep(time.Second)
 		synctest.Wait()
+		history := assertPluginState(t, supervisionList(t, client), "subscriber", running).GetStateChanges()
+		assertHistory(t, history, waiting, loading, running, unloading, waiting, loading, running)
 		select {
 		case sub := <-fresh:
 			if err := publisher.Publish(probeTopic, &testv1.ProbeUpdated{Sequence: 2}); err != nil {
