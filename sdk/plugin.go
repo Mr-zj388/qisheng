@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	"google.golang.org/grpc"
 )
 
 // Plugin 提供内置插件的清单与实例启动入口。
@@ -16,6 +17,13 @@ type Plugin interface {
 
 // Host 提供插件实例可用的宿主能力。
 type Host interface {
+	// RegisterService 在 Start 中登记清单已声明的服务。可直接传给生成的注册函数。
+	// 登记错误由内核统一在 Start 完成后报告。服务在 Start 成功后才对外可用。
+	grpc.ServiceRegistrar
+	// Dependency 返回绑定到已声明的普通服务的连接，每次调用时解析当前提供方。
+	Dependency(serviceName string) (grpc.ClientConnInterface, error)
+	// Providers 返回已声明的扩展点当前可用的提供方，按插件 ID 排序。
+	Providers(serviceName string) ([]Provider, error)
 	// Logger 返回带插件 ID 的日志器，可在后台任务中使用。
 	Logger() *slog.Logger
 	// Go 由 Start 顺序调用，启动使用实例上下文的任务并登记等待。
@@ -23,4 +31,10 @@ type Host interface {
 	Go(task func(context.Context) error)
 	// Defer 由 Start 顺序调用。实例上下文取消后，清理与等待按登记的逆序执行。
 	Defer(cleanup func() error)
+}
+
+// Provider 是扩展点的一个提供方。Conn 绑定到该插件和该扩展点。
+type Provider struct {
+	PluginID string
+	Conn     grpc.ClientConnInterface
 }

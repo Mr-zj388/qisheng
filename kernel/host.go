@@ -5,12 +5,28 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"sync"
+
+	"github.com/fullstorydev/grpchan/inprocgrpc"
 )
 
 type pluginHost struct {
+	id       string
 	ctx      context.Context
 	logger   *slog.Logger
 	cleanups []func() error
+
+	services     *serviceRegistry
+	channel      *inprocgrpc.Channel
+	provides     map[string]bool
+	dependencies map[string]struct{}
+	registerMu   sync.Mutex
+	registerErr  error
+	sealed       bool
+
+	rpcMu      sync.Mutex
+	activeRPCs sync.WaitGroup
+	closing    bool
 }
 
 func (h *pluginHost) Logger() *slog.Logger {
@@ -36,6 +52,11 @@ func (h *pluginHost) Defer(cleanup func() error) {
 }
 
 func (h *pluginHost) stop() error {
+	h.rpcMu.Lock()
+	h.closing = true
+	h.rpcMu.Unlock()
+	h.activeRPCs.Wait()
+
 	var cleanupErr error
 	for _, cleanup := range slices.Backward(h.cleanups) {
 		if err := cleanup(); err != nil {

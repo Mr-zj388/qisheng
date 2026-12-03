@@ -86,7 +86,13 @@ qisheng/
 
 ## 内核
 
-骨架阶段，入口将 `profiles/headless.yaml` 嵌入可执行文件，并按文件中的插件 ID 从内置登记中取得插件。内核顺序启动选中的插件，关停和启动失败时按相反顺序取消各实例上下文并执行清理。插件在 `Start` 中依次登记清理动作和受管 goroutine，卸载时以同一逆序栈执行清理和等待。
+当前入口将 `profiles/headless.yaml` 嵌入可执行文件，并按文件中的插件 ID 从内置登记中取得插件。内核顺序启动选中的插件。关停或启动失败时，内核逆序撤下服务并取消实例上下文，等待已接收的 RPC 处理函数退出，再按登记的逆序执行清理和等待受管 goroutine。
+
+插件在清单的 `provides` 和 `dependencies` 条目中填写 `service_name`。扩展点在契约中设置 `option (kernel.v1.extension_point) = true`。插件在 `Start` 中把 `sdk.Host` 传给生成的 `Register…Server` 函数，内核在启动成功且注册与清单一致后发布该插件的服务。顺序启动阶段，插件可以先取得依赖连接，服务调用在提供方就绪前返回 `UNAVAILABLE`。
+
+`host.Dependency` 按服务名取得普通服务连接。`host.Providers` 按插件 ID 返回扩展点的当前提供方及其专用连接。每条连接都限定服务并在每次调用时查找提供方。内核在服务端上下文写入该次调用的插件 ID，处理函数通过 `sdk.CallerID(ctx)` 读取。一元请求和响应及流中的每条消息均按 Protobuf 编码大小执行 4 MiB 上限。
+
+Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时卸载，用测试插件取得的宿主与连接观察结果。`testing/synctest.Test` 可以为测试内核和插件中的标准库计时操作提供假时钟。`proto/testplugin/v1` 下的契约只供测试使用，测试插件实现在 `_test.go` 中。
 
 内核只提供插件运行所需的机制（参照 DeepSeek Harness，见 [ADR-0004](adr/0004-everything-is-a-plugin.md)）：
 
@@ -269,7 +275,7 @@ SDK 在插件的数据库里管理两张表：`outbox`（事务性发件箱，�
 
 ## 未实现
 
-已实现控制台版 `serve`、`version`、帮助、`headless` 组合、最小插件生命周期、`GET /healthz` 和 Go 工程检查。其余能力按[开发计划](roadmap.md)的里程碑推进：
+已实现控制台版 `serve`、`version`、帮助、`headless` 组合、最小插件生命周期、`GET /healthz`、进程内服务注册与调用、调用方身份、统一 RPC 错误、插件测试工具和 Go 工程检查。其余能力按[开发计划](roadmap.md)的里程碑推进：
 
 - M0 工程骨架与插件内核的其余能力
 - M1 首个功能：日常会话

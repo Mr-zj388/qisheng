@@ -17,12 +17,21 @@ import (
 )
 
 type testPlugin struct {
-	id    string
-	start func(context.Context, sdk.Host) error
+	id           string
+	provides     []string
+	dependencies []string
+	start        func(context.Context, sdk.Host) error
 }
 
 func (p testPlugin) Manifest() *kernelv1.Manifest {
-	return &kernelv1.Manifest{Id: p.id}
+	manifest := &kernelv1.Manifest{Id: p.id}
+	for _, name := range p.provides {
+		manifest.Provides = append(manifest.Provides, &kernelv1.ServiceProvision{ServiceName: name})
+	}
+	for _, name := range p.dependencies {
+		manifest.Dependencies = append(manifest.Dependencies, &kernelv1.ServiceDependency{ServiceName: name})
+	}
+	return manifest
 }
 
 func (p testPlugin) Start(ctx context.Context, host sdk.Host) error {

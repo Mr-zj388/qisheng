@@ -22,13 +22,15 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Manifest 声明插件的身份和展示信息。
+// Manifest 声明插件的身份、展示信息和服务。
 type Manifest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	DisplayName   string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	Description   string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
+	Provides      []*ServiceProvision    `protobuf:"bytes,5,rep,name=provides,proto3" json:"provides,omitempty"`
+	Dependencies  []*ServiceDependency   `protobuf:"bytes,6,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -91,16 +93,124 @@ func (x *Manifest) GetDescription() string {
 	return ""
 }
 
+func (x *Manifest) GetProvides() []*ServiceProvision {
+	if x != nil {
+		return x.Provides
+	}
+	return nil
+}
+
+func (x *Manifest) GetDependencies() []*ServiceDependency {
+	if x != nil {
+		return x.Dependencies
+	}
+	return nil
+}
+
+type ServiceProvision struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ServiceName   string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceProvision) Reset() {
+	*x = ServiceProvision{}
+	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceProvision) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceProvision) ProtoMessage() {}
+
+func (x *ServiceProvision) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_manifest_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceProvision.ProtoReflect.Descriptor instead.
+func (*ServiceProvision) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ServiceProvision) GetServiceName() string {
+	if x != nil {
+		return x.ServiceName
+	}
+	return ""
+}
+
+type ServiceDependency struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ServiceName   string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServiceDependency) Reset() {
+	*x = ServiceDependency{}
+	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServiceDependency) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServiceDependency) ProtoMessage() {}
+
+func (x *ServiceDependency) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_manifest_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServiceDependency.ProtoReflect.Descriptor instead.
+func (*ServiceDependency) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_manifest_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ServiceDependency) GetServiceName() string {
+	if x != nil {
+		return x.ServiceName
+	}
+	return ""
+}
+
 var File_kernel_v1_manifest_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\n" +
-	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"y\n" +
+	"\x18kernel/v1/manifest.proto\x12\tkernel.v1\"\xf4\x01\n" +
 	"\bManifest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12!\n" +
 	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12 \n" +
-	"\vdescription\x18\x04 \x01(\tR\vdescriptionB7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
+	"\vdescription\x18\x04 \x01(\tR\vdescription\x127\n" +
+	"\bprovides\x18\x05 \x03(\v2\x1b.kernel.v1.ServiceProvisionR\bprovides\x12@\n" +
+	"\fdependencies\x18\x06 \x03(\v2\x1c.kernel.v1.ServiceDependencyR\fdependencies\"5\n" +
+	"\x10ServiceProvision\x12!\n" +
+	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"6\n" +
+	"\x11ServiceDependency\x12!\n" +
+	"\fservice_name\x18\x01 \x01(\tR\vserviceNameB7Z5github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1b\x06proto3"
 
 var (
 	file_kernel_v1_manifest_proto_rawDescOnce sync.Once
@@ -114,16 +224,20 @@ func file_kernel_v1_manifest_proto_rawDescGZIP() []byte {
 	return file_kernel_v1_manifest_proto_rawDescData
 }
 
-var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_kernel_v1_manifest_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_kernel_v1_manifest_proto_goTypes = []any{
-	(*Manifest)(nil), // 0: kernel.v1.Manifest
+	(*Manifest)(nil),          // 0: kernel.v1.Manifest
+	(*ServiceProvision)(nil),  // 1: kernel.v1.ServiceProvision
+	(*ServiceDependency)(nil), // 2: kernel.v1.ServiceDependency
 }
 var file_kernel_v1_manifest_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: kernel.v1.Manifest.provides:type_name -> kernel.v1.ServiceProvision
+	2, // 1: kernel.v1.Manifest.dependencies:type_name -> kernel.v1.ServiceDependency
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_manifest_proto_init() }
@@ -137,7 +251,7 @@ func file_kernel_v1_manifest_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_manifest_proto_rawDesc), len(file_kernel_v1_manifest_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
