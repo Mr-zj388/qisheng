@@ -2,3 +2,5 @@ node_modules/
 gen/ts/proto/
 plugins/*/site/dist/
 bin/
+# 由 task gen 生成，靠 CI 的生成核对保证一致。
+config.schema.json
