@@ -144,6 +144,7 @@ func testConsoleServe(t *testing.T, path string, verify func(context.Context, *h
 		t.Errorf("指定的数据目录未初始化：%v", err)
 	}
 	verify(ctx, client, url)
+	client.CloseIdleConnections()
 
 	if err := interruptConsole(ctx, cmd.Process); err != nil {
 		t.Fatalf("发送 Ctrl+C 失败：%v", err)

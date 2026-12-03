@@ -76,11 +76,7 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	mux.HandleFunc("/healthz", probeMethodNotAllowed)
 	mux.HandleFunc("/readyz", probeMethodNotAllowed)
 	mux.Handle("/", routeHandler{host: host, plugins: plugins})
-	server := &http.Server{
-		Handler:           accessLog(host.Logger(), mux),
-		ReadHeaderTimeout: readHeaderTimeout,
-		ErrorLog:          slog.NewLogLogger(host.Logger().Handler(), slog.LevelError),
-	}
+	server := newHTTPServer(host.Logger(), listener, mux)
 	host.Go(func(context.Context) error {
 		if err := server.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return fmt.Errorf("运行本机 HTTP 服务: %w", err)
@@ -98,4 +94,13 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	})
 	host.Logger().Info("HTTP 服务已监听", "addr", listener.Addr().String())
 	return nil
+}
+
+func newHTTPServer(logger *slog.Logger, listener net.Listener, handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:                      accessLog(logger, localPortGuard(logger, listener.Addr(), handler)),
+		ReadHeaderTimeout:            readHeaderTimeout,
+		ErrorLog:                     slog.NewLogLogger(logger.Handler(), slog.LevelError),
+		DisableGeneralOptionsHandler: true,
+	}
 }

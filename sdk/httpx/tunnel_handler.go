@@ -49,6 +49,10 @@ func forwardHTTP(w http.ResponseWriter, r *http.Request, client serverv1.RoutePr
 	requestID := RequestID(r.Context())
 	headers := encodeHeaders(r.Header)
 	headers[InternalHeaderPrefix+"Request-Id"] = &serverv1.HeaderValues{Values: []string{requestID}}
+	// 和请求 ID 一样，内部 nonce 不受外部 Connection 头指定的逐跳字段影响。
+	if nonce := CSPNonce(r); nonce != "" {
+		headers[CSPNonceHeader] = &serverv1.HeaderValues{Values: []string{nonce}}
+	}
 	head := &serverv1.ServeHTTPRequest{Frame: &serverv1.ServeHTTPRequest_Head{Head: &serverv1.RequestHead{
 		Method: r.Method, Path: r.URL.EscapedPath(), RawQuery: r.URL.RawQuery, ForceQuery: r.URL.ForceQuery,
 		Headers: headers, RequestId: requestID, Host: r.Host, ContentLengthBytes: r.ContentLength, HasBody: hasBody,

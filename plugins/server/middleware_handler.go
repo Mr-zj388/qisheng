@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/rand"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,15 +14,15 @@ import (
 
 func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		response := &statusWriter{ResponseWriter: w, cspNonce: rand.Text()}
 		id, err := uuid.NewV7()
 		if err != nil {
-			writeError(logger, w, r, err)
+			writeError(logger, response, r, err)
 			return
 		}
 		started := time.Now()
 		requestID := id.String()
 		r = r.WithContext(tracecontext.WithRequestID(r.Context(), requestID))
-		response := &statusWriter{ResponseWriter: w}
 		w.Header().Set(httpx.RequestIDHeader, requestID)
 		defer func() {
 			logger.InfoContext(r.Context(), "HTTP 请求已结束", "request_id", requestID, "method", r.Method,
@@ -32,24 +33,18 @@ func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
 				delete(r.Header, name)
 			}
 		}
-		for _, line := range r.Header.Values("Upgrade") {
-			for protocol := range strings.SplitSeq(line, ",") {
-				if strings.EqualFold(strings.TrimSpace(protocol), "websocket") {
-					writeError(logger, response, r, upgradeNotAllowed)
-					return
-				}
-			}
-		}
+		r.Header.Set(httpx.CSPNonceHeader, response.cspNonce)
 		next.ServeHTTP(response, r)
 		if response.code == 0 {
-			response.code = http.StatusOK
+			response.WriteHeader(http.StatusOK)
 		}
 	})
 }
 
 type statusWriter struct {
 	http.ResponseWriter
-	code int
+	code     int
+	cspNonce string
 }
 
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
@@ -61,12 +56,21 @@ func (w *statusWriter) WriteHeader(code int) {
 	if code >= 200 {
 		w.code = code
 	}
+	// 路由提供方可能设置响应头，在发出响应时统一应用 server 的策略。
+	setSecurityHeaders(w.Header(), w.cspNonce)
 	w.ResponseWriter.WriteHeader(code)
 }
 
 func (w *statusWriter) Write(body []byte) (int, error) {
 	if w.code == 0 {
-		w.code = http.StatusOK
+		w.WriteHeader(http.StatusOK)
 	}
 	return w.ResponseWriter.Write(body)
+}
+
+func (w *statusWriter) FlushError() error {
+	if w.code == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
 }

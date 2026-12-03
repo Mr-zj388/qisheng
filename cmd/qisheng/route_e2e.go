@@ -35,6 +35,16 @@ func (p routeProbe) Start(ctx context.Context, host sdk.Host) error {
 			host.Logger().DebugContext(r.Context(), "写入探针响应失败", "error", err)
 		}
 	})
+	mux.HandleFunc("POST /api/server/route-probe", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src *")
+		w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
+		w.Header().Set("X-Content-Type-Options", "invalid")
+		w.Header().Set("Referrer-Policy", "unsafe-url")
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		if err := httpx.WriteJSON(w, http.StatusOK, wrapperspb.String(httpx.CSPNonce(r))); err != nil {
+			host.Logger().DebugContext(r.Context(), "写入探针响应失败", "error", err)
+		}
+	})
 	httpx.RegisterRouteProvider(host, mux)
 	return p.Plugin.Start(ctx, host)
 }
