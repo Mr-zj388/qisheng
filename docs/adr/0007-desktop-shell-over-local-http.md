@@ -16,12 +16,14 @@ status: accepted
 - 本机端口需要防护：
   - 只监听 127.0.0.1，端口随机选取；
   - 只接受 Host 为 `127.0.0.1:<端口>` 的请求，防止 DNS 重绑定；
-  - 校验 Origin，拒绝一切跨站请求，不开放 CORS：会改动数据的请求用 Go 标准库的 `http.CrossOriginProtection`（依据 `Sec-Fetch-Site` 和 `Origin`）检查。同一台机器上其他端口的网页在浏览器看来与本服务“同站”，`SameSite` Cookie 挡不住，只能靠这一层；所有响应带 `Cross-Origin-Resource-Policy: same-origin`，其他网页不能嵌入本服务的图片等资源；
+  - 会改动数据的请求用 Go 标准库的 `http.CrossOriginProtection` 检查。该检查优先采用 `Sec-Fetch-Site`，请求带 `Origin` 时也要求它与 TCP 监听的 HTTP 来源完全一致。同一台机器上其他端口的网页在浏览器看来与本服务“同站”，`SameSite` Cookie 挡不住这类请求；
+  - HTTP 处理器生成的响应统一带 `Cross-Origin-Resource-Policy: same-origin`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 和 CSP，不开放 CORS。CSP 用 `'self'` 限定当前来源，每次响应为脚本和样式生成同一个随机 nonce；
   - GET 请求不产生副作用，改动数据的操作只用 POST、PUT、PATCH、DELETE；
   - 所有接口都要求登录或访问令牌。
 - 桌面窗口启动时，由 `desktop` 插件向 `auth` 申请一次性令牌（只能用一次，30 秒内过期），换成 `HttpOnly`、`SameSite=Strict` 的登录会话 Cookie，用户不必每次输入密码。令牌放在 URL 片段里（`#login=<令牌>`）交给外壳，外壳用 POST 换取 Cookie 后把它从地址栏抹掉：片段不会发给服务器，令牌不会进访问日志和 Referer，也不违反“GET 不产生副作用”。开发时由 `qisheng open` 经本机套接字申请同样的令牌，用系统浏览器打开。
 - 登录会话 Cookie 的名字带数据目录的短哈希：浏览器的 Cookie 不区分端口，开发实例和安装版同时运行在 127.0.0.1 上时会互相覆盖。
 - 以后开放手机访问时，再单独配置监听地址和访问控制，密码登录也到那时再做。
 - 本机命令行和 MCP 客户端不经过这个端口，而是经数据目录中的套接字连接（ADR-0014）。
+- `server` 根据监听器的网络类型启用 Host 和跨源检查。AF_UNIX 沿用同一套 HTTP 路由与响应头，连接权限由套接字监听器负责（ADR-0014）。
 - Wails 在 Windows 上依赖 WebView2，Windows 11 已自带。
 - 如果 Wails 以后在 Windows 上支持流式响应，可以重新评估进程内的方案。

@@ -7,6 +7,14 @@ import (
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 )
 
+// CSPNonceHeader 是 server 经隧道传递 CSP nonce 的内部请求头。
+const CSPNonceHeader = InternalHeaderPrefix + "Csp-Nonce"
+
+// CSPNonce 返回本次响应的 CSP nonce。未经过 server 的请求可能为空。
+func CSPNonce(r *http.Request) string {
+	return r.Header.Get(CSPNonceHeader)
+}
+
 func encodeHeaders(headers http.Header) map[string]*serverv1.HeaderValues {
 	filtered := headers.Clone()
 	stripHopHeaders(filtered)

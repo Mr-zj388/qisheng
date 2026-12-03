@@ -107,7 +107,9 @@ go tool '-modfile=tools/go.mod' task check
 - **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
 - **插件之间（gRPC）**：使用 gRPC 标准状态码。项目业务错误的 `google.rpc.ErrorInfo` 详情使用 `qisheng` 域，`reason` 保存业务错误码，`metadata.http_status` 保存 HTTP 状态。`errs.FromGRPC` 从详情还原业务错误，供调用方获取错误码和可展示消息，也供后续 `server` 转换统一响应体。
 - **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。
-- **安全**：GET 请求不得改动数据；跨站请求和 Host 不符的请求由 `server` 插件统一拒绝，插件不必自己处理；CSP 由 `server` 插件统一下发，只放行本机来源，插件前端包不得引用外部地址（字体、脚本、图片都随包提供）。外壳内联的 import map 和 Ant Design 注入的样式用每次响应随机生成的 nonce 放行。每个请求生成 UUIDv7 请求 ID，写入响应头 `X-Request-Id` 并带进日志。
+- **安全**：GET、HEAD、OPTIONS 请求不得改动数据。TCP 请求的 Host 必须与实际监听地址一致，采用绝对形式请求目标的请求也拒绝，统一返回 `400 INVALID_HOST`。跨源写请求返回 `403 CROSS_ORIGIN_REQUEST`。由 `net/http` 在进入 HTTP 处理器前拒绝的报文（如完全缺失 Host 头的 HTTP/1.1 请求）使用标准库的协议错误响应。AF_UNIX 不做 Host 和跨源检查。两种监听的应用响应都由 `server` 统一设置安全响应头和 CSP，且不开放 CORS。
+- **前端资源**：CSP 只放行当前来源，插件前端包的字体、脚本和图片随包提供。渲染外壳时通过 `httpx.CSPNonce(r)` 取得本次响应的随机 nonce，为内联 import map 和 Ant Design 注入的样式设置同一个值。带 nonce 的入口 HTML 需按请求渲染。
+- **请求 ID**：每个进入 HTTP 处理器的请求生成 UUIDv7 请求 ID，写入响应头 `X-Request-Id` 并带进日志。
 
 ## 体验原则
 
