@@ -85,7 +85,7 @@ func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selec
 	instance, err := datadir.Acquire(ctx, dataDir, profile, version)
 	if err != nil {
 		if existing, ok := errors.AsType[*datadir.InstanceRunningError](err); gui && ok &&
-			existing.Info.Profile == profile && !existing.CallerElevated && !existing.Info.Elevated {
+			existing.Info.Profile == profile && existing.CallerElevated == existing.Info.Elevated {
 			if activateErr := activateDesktop(ctx, dataDir, existing.Info.PID); activateErr != nil {
 				return errors.Join(err, activateErr)
 			}

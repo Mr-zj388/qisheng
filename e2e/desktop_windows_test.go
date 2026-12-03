@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"debug/pe"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -61,15 +62,11 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
 	dataDir := testpath.TempDir(t)
-	var token windows.Token
-	if windows.GetCurrentProcessToken().IsElevated() {
-		token = ordinaryTestToken(t)
-		defer func() { _ = token.Close() }()
-	}
+	elevated := windows.GetCurrentProcessToken().IsElevated()
 	configure := func(cmd *exec.Cmd) {
-		// 提权测试进程为使用本机套接字的子进程提供普通权限令牌。
+		// 全部子进程默认继承测试进程的提权状态。
 		cmd.Env = append(cmd.Environ(), "QISHENG_DATA_DIR="+dataDir, "QISHENG_PROFILE=headless")
-		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), CreationFlags: windows.CREATE_NO_WINDOW}
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	}
 	first, stop := consoleCommand(ctx, t, *desktopProbe)
 	configure(first)
@@ -85,8 +82,8 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	for {
 		info, err := datadir.ReadInstance(dataDir)
 		if err == nil && info.HTTPPort != 0 {
-			if info.Profile != "desktop" || info.PID != uint32(first.Process.Pid) {
-				t.Fatalf("桌面版默认组合或实例 PID 不符：%+v", info)
+			if info.Profile != "desktop" || info.PID != uint32(first.Process.Pid) || info.Elevated != elevated {
+				t.Fatalf("桌面版默认组合、实例 PID 或提权状态不符：%+v", info)
 			}
 			origin = fmt.Sprintf("http://127.0.0.1:%d", info.HTTPPort)
 			status, _, err := request(ctx, client, http.MethodGet, origin+"/readyz")
@@ -114,6 +111,27 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 		!strings.Contains(string(output), "\n  system\t运行中\n") ||
 		!strings.Contains(string(output), "\n  desktop\t运行中\n") {
 		t.Fatalf("status 应通过本机套接字报告桌面组合及已启动的插件：%v，输出 %q", err, output)
+	}
+	if elevated {
+		t.Run("普通权限子进程不能驱动管理员实例", func(t *testing.T) {
+			token := ordinaryTestToken(t)
+			defer func() { _ = token.Close() }()
+			for _, cmd := range []*exec.Cmd{
+				exec.CommandContext(ctx, *consolePath, "status"),
+				exec.CommandContext(ctx, *desktopProbe),
+			} {
+				configure(cmd)
+				cmd.SysProcAttr.Token = syscall.Token(token)
+				output, err := cmd.CombinedOutput()
+				skipRestrictedProcessInitFailure(t, err, string(output))
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) || exit.ExitCode() != 1 ||
+					!strings.Contains(string(output), "已有实例以管理员身份运行，请以管理员身份重新运行") ||
+					strings.Contains(string(output), "请先运行 qisheng serve") {
+					t.Errorf("%s 应拒绝跨权限操作并说明如何重试：%v，输出 %q", cmd.Args, err, output)
+				}
+			}
+		})
 	}
 
 	// 即使持有有效登录会话，TCP 客户端也不能激活桌面窗口。

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -52,15 +53,19 @@ func (l *localListener) Accept() (net.Conn, error) {
 	}
 }
 
-// DialContext 连接同一用户以普通权限启动的实例。
+// DialContext 连接同一用户且提权状态一致的实例。
 func DialContext(ctx context.Context, dataDir string) (net.Conn, error) {
 	path, dir, identity, err := openRun(dataDir, false)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = windows.CloseHandle(dir) }()
-	if identity.elevated {
-		return nil, fmt.Errorf("请使用普通权限连接本机套接字")
+	info, err := readInstanceInRunDir(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	if hint := info.elevationHint(identity.elevated); hint != "" {
+		return nil, fmt.Errorf("%s: %w", hint, os.ErrPermission)
 	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
 	if err != nil {
@@ -73,9 +78,6 @@ func DialContext(ctx context.Context, dataDir string) (net.Conn, error) {
 }
 
 func checkPeer(conn *net.UnixConn, identity processIdentity) error {
-	if identity.elevated {
-		return os.ErrPermission
-	}
 	raw, err := conn.SyscallConn()
 	if err != nil {
 		return err
@@ -108,8 +110,8 @@ func checkPeer(conn *net.UnixConn, identity processIdentity) error {
 	if err != nil {
 		return err
 	}
-	if peer.elevated || !peer.sid.Equals(identity.sid) {
-		return fmt.Errorf("本机套接字只允许同一用户以普通权限连接: %w", os.ErrPermission)
+	if !identity.matches(peer) {
+		return fmt.Errorf("本机套接字要求两端属于同一用户且提权状态一致: %w", os.ErrPermission)
 	}
 	return nil
 }

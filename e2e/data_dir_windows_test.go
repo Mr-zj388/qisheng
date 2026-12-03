@@ -183,19 +183,15 @@ func TestConsoleLocalSocket(t *testing.T) {
 		assertLocalSocketHTTP(t, ctx, dataDir, os.Getenv(socketClientTCPURL))
 		return
 	}
-	if !elevated {
+	t.Run("同权限链路", func(t *testing.T) {
 		dataDir := testpath.TempDir(t)
 		_, _, url := startDataConsoleBinary(t, ctx, dataDir, *probePath)
 		assertLocalSocketHTTP(t, ctx, dataDir, url)
+	})
+	if !elevated {
 		return
 	}
 
-	// 即使 CI 无法启动普通权限进程，也要用真实套接字确认提权端点会被拒绝。
-	t.Run("提权端点被拒绝", func(t *testing.T) {
-		dataDir := testpath.TempDir(t)
-		startDataConsole(t, ctx, dataDir)
-		assertElevatedSocketRejected(t, ctx, dataDir)
-	})
 	t.Run("普通权限链路", func(t *testing.T) {
 		token := ordinaryTestToken(t)
 		defer func() { _ = token.Close() }()
@@ -208,14 +204,18 @@ func TestConsoleLocalSocket(t *testing.T) {
 		defer tcp.CloseIdleConnections()
 		url, err := waitForConsoleReady(t, ctx, process, tcp)
 		if err != nil {
-			var exit *exec.ExitError
-			if errors.As(err, &exit) && uint32(exit.ExitCode()) == uint32(windows.STATUS_DLL_INIT_FAILED) &&
-				readConsoleLog(t, process.logPath) == "" {
-				t.Skipf("受限令牌无法初始化控制台程序：%v", err)
-			}
+			skipRestrictedProcessInitFailure(t, err, readConsoleLog(t, process.logPath))
 			t.Fatal(err)
 		}
 		assertServeRejected(t, ctx, dataDir, fmt.Sprintf("PID %d", cmd.Process.Pid), "以管理员身份启动", "以普通权限运行")
+		conn, err := datadir.DialContext(ctx, dataDir)
+		if err == nil {
+			_ = conn.Close()
+			t.Fatal("提权客户端连接了普通权限实例")
+		}
+		if !errors.Is(err, os.ErrPermission) || !strings.Contains(err.Error(), "已有实例以普通权限运行，请以普通权限重新运行") {
+			t.Fatalf("提权客户端应收到普通权限提示：%v", err)
+		}
 		assertElevatedSocketRejected(t, ctx, dataDir)
 
 		exe, err := os.Executable()
@@ -227,6 +227,7 @@ func TestConsoleLocalSocket(t *testing.T) {
 		child.Env = append(child.Environ(), socketClientDataDir+"="+dataDir, socketClientTCPURL+"="+url)
 		child.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), CreationFlags: windows.CREATE_NO_WINDOW}
 		if output, err := child.CombinedOutput(); err != nil {
+			skipRestrictedProcessInitFailure(t, err, string(output))
 			var exit *exec.ExitError
 			if errors.As(err, &exit) {
 				t.Fatalf("普通权限套接字客户端退出，退出码 0x%08X，输出 %q", uint32(exit.ExitCode()), output)
@@ -371,7 +372,7 @@ func assertLocalSocketLogin(t *testing.T, ctx context.Context, dataDir, origin s
 
 func assertElevatedSocketRejected(t *testing.T, ctx context.Context, dataDir string) {
 	t.Helper()
-	// 直接连接套接字，验证监听端主动拒绝提权连接。
+	// 绕过客户端的实例记录检查，验证普通权限的监听端主动拒绝提权连接。
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(dataDir, "run", "qisheng.sock"))
 	if err != nil {
 		t.Fatalf("发起原始套接字连接失败：%v", err)
@@ -390,6 +391,14 @@ func assertElevatedSocketRejected(t *testing.T, ctx context.Context, dataDir str
 	var timeout net.Error
 	if errors.As(err, &timeout) && timeout.Timeout() {
 		t.Fatalf("监听端未及时关闭提权连接：%v", err)
+	}
+}
+
+func skipRestrictedProcessInitFailure(t *testing.T, err error, output string) {
+	t.Helper()
+	var exit *exec.ExitError
+	if output == "" && errors.As(err, &exit) && uint32(exit.ExitCode()) == uint32(windows.STATUS_DLL_INIT_FAILED) {
+		t.Skipf("受限令牌无法初始化子进程：%v", err)
 	}
 }
 

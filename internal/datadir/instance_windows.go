@@ -39,10 +39,20 @@ type InstanceRunningError struct {
 
 func (e *InstanceRunningError) Error() string {
 	message := fmt.Sprintf("数据目录已由 PID %d 的实例使用，正在运行的组合为 %q", e.Info.PID, e.Info.Profile)
-	if e.CallerElevated && !e.Info.Elevated {
-		message += "。当前以管理员身份启动，已有实例以普通权限运行，请用普通权限操作已有实例"
+	if hint := e.Info.elevationHint(e.CallerElevated); hint != "" {
+		message += "。" + hint
 	}
 	return message
+}
+
+func (i InstanceInfo) elevationHint(callerElevated bool) string {
+	if callerElevated == i.Elevated {
+		return ""
+	}
+	if i.Elevated {
+		return "当前以普通权限启动，已有实例以管理员身份运行，请以管理员身份重新运行"
+	}
+	return "当前以管理员身份启动，已有实例以普通权限运行，请以普通权限重新运行"
 }
 
 // Instance 持有运行目录句柄和排他锁，直到内核完成关停。
@@ -167,7 +177,12 @@ func ReadInstance(dataDir string) (info InstanceInfo, err error) {
 		return info, err
 	}
 	defer func() { err = errors.Join(err, windows.CloseHandle(dir)) }()
-	file, err := openLockFile(filepath.Dir(path), windows.GENERIC_READ, windows.OPEN_EXISTING)
+	return readInstanceInRunDir(filepath.Dir(path))
+}
+
+// 调用方持有已校验的运行目录句柄。
+func readInstanceInRunDir(runDir string) (info InstanceInfo, err error) {
+	file, err := openLockFile(runDir, windows.GENERIC_READ, windows.OPEN_EXISTING)
 	if err != nil {
 		return info, err
 	}
@@ -235,6 +250,10 @@ func processStartTime(process windows.Handle) (time.Time, error) {
 type processIdentity struct {
 	sid      *windows.SID
 	elevated bool
+}
+
+func (i processIdentity) matches(peer processIdentity) bool {
+	return i.elevated == peer.elevated && i.sid.Equals(peer.sid)
 }
 
 func tokenIdentity(token windows.Token) (processIdentity, error) {
