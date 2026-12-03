@@ -10,6 +10,7 @@ option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
 service PluginService {
   rpc ListPlugins(ListPluginsRequest) returns (ListPluginsResponse);
   rpc WatchPluginStates(WatchPluginStatesRequest) returns (stream WatchPluginStatesResponse);
+  rpc GetReadiness(GetReadinessRequest) returns (GetReadinessResponse);
 }
 
 enum PluginState {
@@ -61,4 +62,11 @@ message WatchPluginStatesRequest {
 
 message WatchPluginStatesResponse {
   PluginStateChange change = 1;
+}
+
+message GetReadinessRequest {}
+
+message GetReadinessResponse {
+  // 当前组合的关键插件全部处于运行中时为 true。
+  bool ready = 1;
 }

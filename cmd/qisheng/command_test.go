@@ -11,6 +11,7 @@ import (
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/plugins/server"
+	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
 )
 
@@ -19,7 +20,7 @@ const stopKernelTestDataDir = "QISHENG_TEST_STOP_KERNEL_DATA_DIR"
 // 测试子进程走真实 serve 命令和 server 插件，由测试插件发起内核 RPC。
 func TestServeExitsAfterStopKernel(t *testing.T) {
 	if dataDir := os.Getenv(stopKernelTestDataDir); dataDir != "" {
-		cmd := newRootCommand(stopKernelPlugin{Plugin: server.New(version)})
+		cmd := newRootCommand(profiles.Load, stopKernelPlugin{Plugin: server.New(version)})
 		cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", dataDir})
 		if err := cmd.Execute(); err != nil {
 			t.Fatal(err)
@@ -53,7 +54,6 @@ func (p stopKernelPlugin) Manifest() *kernelv1.Manifest {
 	manifest := p.Plugin.Manifest()
 	manifest.Dependencies = append(manifest.Dependencies,
 		&kernelv1.ServiceDependency{ServiceName: kernelv1.KernelService_ServiceDesc.ServiceName},
-		&kernelv1.ServiceDependency{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
 	)
 	return manifest
 }

@@ -39,7 +39,7 @@ go tool '-modfile=tools/go.mod' task check
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
 - `task build VERSION=v0.1.0` 为 `bin/qisheng.exe` 注入指定版本，省略 `VERSION` 时使用 `0.0.0-dev`。插件清单使用相同的版本。
 - `task e2e` 构建并启动控制台版，在临时数据目录中运行，经 HTTP 和命令行验证行为。测试使用 `e2e` 构建标签，由 `task e2e` 运行。
-- `serve` 默认加载内置的 `headless` 组合。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
+- `serve` 默认加载内置的 `headless` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
 ## 命名
 

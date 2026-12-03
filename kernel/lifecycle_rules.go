@@ -3,7 +3,6 @@ package kernel
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -13,7 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func (k *lifecycle) prepare(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin) (func() error, error) {
+func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, criticalIDs []string) (func() error, error) {
 	byID := make(map[string]*pluginInstance, len(plugins))
 	providers := map[string][]string{
 		kernelv1.KernelService_ServiceDesc.ServiceName: {kernelID},
@@ -25,7 +24,7 @@ func (k *lifecycle) prepare(ctx context.Context, logger *slog.Logger, plugins []
 		if _, exists := byID[id]; exists {
 			return nil, fmt.Errorf("插件 ID %q 重复", id)
 		}
-		p, err := newPluginInstance(ctx, logger, k.services, plugin, manifest)
+		p, err := newPluginInstance(plugin, manifest)
 		if err != nil {
 			return nil, fmt.Errorf("插件 %q 的清单无效: %w", id, err)
 		}
@@ -38,6 +37,13 @@ func (k *lifecycle) prepare(ctx context.Context, logger *slog.Logger, plugins []
 			}
 			providers[name] = append(providers[name], id)
 		}
+	}
+	for _, id := range criticalIDs {
+		p := byID[id]
+		if p == nil {
+			return nil, fmt.Errorf("关键插件 %q 不在当前组合中", id)
+		}
+		p.critical = true
 	}
 	for _, ids := range providers {
 		slices.Sort(ids)
@@ -58,10 +64,10 @@ func (k *lifecycle) prepare(ctx context.Context, logger *slog.Logger, plugins []
 		return nil, err
 	}
 	k.stopOrder = order
-	return k.registerKernelServices(ctx, logger)
+	return k.registerKernelServices(ctx)
 }
 
-func newPluginInstance(ctx context.Context, logger *slog.Logger, services *serviceRegistry, plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginInstance, error) {
+func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginInstance, error) {
 	if err := validatePluginID(manifest.GetId()); err != nil {
 		return nil, err
 	}
@@ -72,13 +78,11 @@ func newPluginInstance(ctx context.Context, logger *slog.Logger, services *servi
 	if timeout == 0 {
 		timeout = defaultStartupTimeout
 	}
-	instanceCtx, cancel := context.WithCancel(ctx)
-	host, err := newPluginHost(instanceCtx, logger, services, manifest)
+	declarations, err := validateServiceDeclarations(manifest)
 	if err != nil {
-		cancel()
 		return nil, err
 	}
-	return &pluginInstance{plugin: plugin, manifest: manifest, host: host, cancel: cancel, timeout: timeout}, nil
+	return &pluginInstance{plugin: plugin, manifest: manifest, declarations: declarations, timeout: timeout}, nil
 }
 
 // 普通服务的依赖决定卸载顺序。扩展点没有固定的提供方依赖。
@@ -89,7 +93,7 @@ func dependencyStopOrder(plugins []*pluginInstance, byID map[string]*pluginInsta
 	visited := make(map[string]bool, len(plugins))
 	var visit func(*pluginInstance) error
 	visit = func(p *pluginInstance) error {
-		id := p.host.id
+		id := p.manifest.GetId()
 		if start, ok := active[id]; ok {
 			return fmt.Errorf("服务依赖成环: %s%s", strings.Join(path[start:], ""), id)
 		}

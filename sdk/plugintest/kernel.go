@@ -13,6 +13,8 @@ import (
 type Options struct {
 	// Logger 留空时丢弃日志。需要检查日志的测试可传入自己的处理器。
 	Logger *slog.Logger
+	// CriticalPluginIDs 将指定测试插件标为关键。
+	CriticalPluginIDs []string
 }
 
 // Start 等待必需依赖已就绪的测试插件完成加载并登记自动卸载。
@@ -23,7 +25,7 @@ func Start(t testing.TB, options Options, plugins ...sdk.Plugin) error {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	stop, err := kernel.Start(t.Context(), logger, plugins)
+	stop, err := kernel.Start(t.Context(), logger, plugins, options.CriticalPluginIDs...)
 	if err != nil {
 		return err
 	}

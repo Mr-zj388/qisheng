@@ -3,7 +3,6 @@ package kernel
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"slices"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
@@ -17,17 +16,13 @@ type kernelServices struct {
 	lifecycle *lifecycle
 }
 
-func (k *lifecycle) registerKernelServices(ctx context.Context, logger *slog.Logger) (func() error, error) {
-	manifest := &kernelv1.Manifest{Id: kernelID, Provides: []*kernelv1.ServiceProvision{
-		{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
-		{ServiceName: kernelv1.KernelService_ServiceDesc.ServiceName},
-	}}
-	ctx, cancel := context.WithCancel(ctx)
-	host, err := newPluginHost(ctx, logger, k.services, manifest)
-	if err != nil {
-		cancel()
-		return nil, fmt.Errorf("创建内核服务宿主: %w", err)
+func (k *lifecycle) registerKernelServices(ctx context.Context) (func() error, error) {
+	provides := map[string]bool{
+		kernelv1.PluginService_ServiceDesc.ServiceName: false,
+		kernelv1.KernelService_ServiceDesc.ServiceName: false,
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	host := k.newPluginHost(ctx, kernelID, serviceDeclarations{provides: provides})
 	handler := &kernelServices{lifecycle: k}
 	kernelv1.RegisterPluginServiceServer(host, handler)
 	kernelv1.RegisterKernelServiceServer(host, handler)
@@ -40,6 +35,18 @@ func (k *lifecycle) registerKernelServices(ctx context.Context, logger *slog.Log
 		cancel()
 		return host.stop()
 	}, nil
+}
+
+func (s *kernelServices) GetReadiness(context.Context, *kernelv1.GetReadinessRequest) (*kernelv1.GetReadinessResponse, error) {
+	k := s.lifecycle
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, p := range k.plugins {
+		if p.critical && p.state != kernelv1.PluginState_PLUGIN_STATE_RUNNING {
+			return &kernelv1.GetReadinessResponse{}, nil
+		}
+	}
+	return &kernelv1.GetReadinessResponse{Ready: true}, nil
 }
 
 func (s *kernelServices) StopKernel(ctx context.Context, _ *kernelv1.StopKernelRequest) (*kernelv1.StopKernelResponse, error) {

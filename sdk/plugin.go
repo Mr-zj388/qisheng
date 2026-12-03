@@ -14,6 +14,7 @@ type Plugin interface {
 	Manifest() *kernelv1.Manifest
 	// Start 返回 nil 表示启动成功。ctx 在启动超时或实例卸载时取消。
 	// 插件应响应取消并尽快返回，内核随后执行已登记的清理。
+	// 重启时会用新的上下文和宿主再次调用 Start。
 	Start(ctx context.Context, host Host) error
 }
 
@@ -32,7 +33,7 @@ type Host interface {
 	// Logger 返回带插件 ID 的日志器，可在后台任务中使用。
 	Logger() *slog.Logger
 	// Go 由 Start 顺序调用，启动使用实例上下文的任务并登记等待。
-	// 任务应在实例上下文取消后退出，正常退出时返回 nil。
+	// panic 或返回错误会使插件失败。任务应在实例上下文取消后尽快退出。
 	Go(task func(context.Context) error)
 	// Defer 由 Start 顺序调用。实例上下文取消后，清理与等待按登记的逆序执行。
 	Defer(cleanup func() error)

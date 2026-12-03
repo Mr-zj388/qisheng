@@ -223,7 +223,7 @@ func TestServiceRegistrationMatchesManifest(t *testing.T) {
 				}
 				return nil
 			}}
-			err := plugintest.Start(t, plugintest.Options{}, plugin)
+			err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"provider"}}, plugin)
 			if err == nil || !strings.Contains(err.Error(), tc.want) ||
 				!strings.Contains(err.Error(), probeService) || !strings.Contains(err.Error(), "provider") || !cleaned {
 				t.Fatalf("应报告插件和服务并清理实例，实际错误 %v，已清理 %v", err, cleaned)

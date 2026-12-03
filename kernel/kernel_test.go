@@ -116,7 +116,7 @@ func TestRunStopsPluginsAndCleanupsInReverseOrder(t *testing.T) {
 	})
 }
 
-func TestRunRollsBackAfterStartError(t *testing.T) {
+func TestRunRollsBackAfterCriticalStartError(t *testing.T) {
 	startErr := errors.New("启动失败")
 	cleanupErr := errors.New("清理失败")
 	var cleaned []string
@@ -142,8 +142,9 @@ func TestRunRollsBackAfterStartError(t *testing.T) {
 		}},
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	err := kernel.Run(t.Context(), logger, plugins)
-	if !errors.Is(err, startErr) || !errors.Is(err, cleanupErr) {
+	err := kernel.Run(t.Context(), logger, plugins, "second")
+	var critical *kernel.CriticalPluginStartError
+	if !errors.As(err, &critical) || critical.PluginID != "second" || !errors.Is(err, startErr) || !errors.Is(err, cleanupErr) {
 		t.Errorf("应返回启动和清理错误，实际为 %v", err)
 	}
 	if !slices.Equal(cleaned, []string{"second", "first"}) {

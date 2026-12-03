@@ -8,6 +8,18 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
+// CriticalPluginStartError 表示关键插件启动失败，入口可据此展示原始原因。
+type CriticalPluginStartError struct {
+	PluginID string
+	Err      error
+}
+
+func (e *CriticalPluginStartError) Error() string {
+	return fmt.Sprintf("关键插件 %s 启动失败: %v", e.PluginID, e.Err)
+}
+
+func (e *CriticalPluginStartError) Unwrap() error { return e.Err }
+
 var internalError = errs.New("INTERNAL_ERROR", http.StatusInternalServerError, codes.Internal, "内部错误")
 
 func undeclaredDependency(name string) *errs.Error {
