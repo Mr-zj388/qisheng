@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package common.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/common/v1;commonv1";
+
+// LoginToken 携带浏览器和登录服务之间兑换一次性登录令牌所用的凭据。
+message LoginToken {
+  string token = 1;
+}

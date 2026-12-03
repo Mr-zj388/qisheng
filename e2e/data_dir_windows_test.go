@@ -5,11 +5,13 @@ package e2e
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,7 +185,7 @@ func TestConsoleLocalSocket(t *testing.T) {
 	}
 	if !elevated {
 		dataDir := testpath.TempDir(t)
-		_, _, url := startDataConsole(t, ctx, dataDir)
+		_, _, url := startDataConsoleBinary(t, ctx, dataDir, *probePath)
 		assertLocalSocketHTTP(t, ctx, dataDir, url)
 		return
 	}
@@ -198,7 +200,7 @@ func TestConsoleLocalSocket(t *testing.T) {
 		token := ordinaryTestToken(t)
 		defer func() { _ = token.Close() }()
 		dataDir := testpath.TempDir(t)
-		cmd, stop := consoleCommand(ctx, t, *consolePath, "serve", "--profile", "headless", "--data-dir", dataDir)
+		cmd, stop := consoleCommand(ctx, t, *probePath, "serve", "--profile", "headless", "--data-dir", dataDir)
 		// 套接字测试靠进程取消收尾，无需在受限令牌下新建独立控制台。
 		cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), CreationFlags: windows.CREATE_NO_WINDOW}
 		process := launchConsole(t, cmd, stop)
@@ -278,6 +280,59 @@ func assertLocalSocketHTTP(t *testing.T, ctx context.Context, dataDir, url strin
 	if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("套接字请求应到达路由的方法检查：HTTP %d，错误 %v", res.StatusCode, err)
 	}
+
+	assertLocalSocketLogin(t, ctx, dataDir, url, local, tcp)
+}
+
+func assertLocalSocketLogin(t *testing.T, ctx context.Context, dataDir, origin string, local, tcp *http.Client) {
+	t.Helper()
+	const requesterPath = "/api/server/requester-probe"
+	assertRequester := func(client *http.Client, address, want string) {
+		t.Helper()
+		code, data, err := request(ctx, client, http.MethodGet, address+requesterPath)
+		var response struct {
+			Data struct{ Kind, Client string }
+		}
+		if err != nil || code != http.StatusOK || json.Unmarshal(data, &response) != nil ||
+			response.Data.Kind != "REQUESTER_KIND_USER" || response.Data.Client != want {
+			t.Fatalf("请求者应为用户和 %s，实际 HTTP %d %s (%v)", want, code, data, err)
+		}
+	}
+	assertRequester(local, "http://qisheng", "CLIENT_KIND_CLI")
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://qisheng"+requesterPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer unsupported")
+	response, err := local.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil || response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("带访问令牌的套接字请求不能视为用户本人，返回 HTTP %d (%v)", response.StatusCode, err)
+	}
+
+	cmd := exec.CommandContext(ctx, *probePath, "open", "--data-dir", dataDir)
+	cmd.Env = append(cmd.Environ(), "QISHENG_E2E_CAPTURE_BROWSER_URL=1")
+	output, err := cmd.Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			t.Fatalf("open 子进程失败：%v，%s", err, exit.Stderr)
+		}
+		t.Fatal(err)
+	}
+	target, err := url.Parse(strings.TrimSpace(string(output)))
+	if err != nil || target.Scheme+"://"+target.Host != origin || target.Path != "/" || target.RawQuery != "" {
+		t.Fatal("open 应交给浏览器同一实例的首页地址")
+	}
+	values, err := url.ParseQuery(target.Fragment)
+	if err != nil || values.Get("login") == "" || len(values) != 1 {
+		t.Fatal("open 应在 URL 片段中传递登录令牌")
+	}
+	exchangeLoginToken(t, ctx, tcp, origin, values.Get("login"))
+	assertRequester(tcp, origin, "CLIENT_KIND_BROWSER")
 }
 
 func assertElevatedSocketRejected(t *testing.T, ctx context.Context, dataDir string) {
@@ -327,7 +382,12 @@ func ordinaryTestToken(t *testing.T) windows.Token {
 
 func startDataConsole(t *testing.T, ctx context.Context, dataDir string) (*exec.Cmd, *consoleProcess, string) {
 	t.Helper()
-	cmd, stop := consoleCommand(ctx, t, *consolePath, "serve", "--profile", "headless", "--data-dir", dataDir)
+	return startDataConsoleBinary(t, ctx, dataDir, *consolePath)
+}
+
+func startDataConsoleBinary(t *testing.T, ctx context.Context, dataDir, binary string) (*exec.Cmd, *consoleProcess, string) {
+	t.Helper()
+	cmd, stop := consoleCommand(ctx, t, binary, "serve", "--profile", "headless", "--data-dir", dataDir)
 	process := launchConsole(t, cmd, stop)
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
 	defer client.CloseIdleConnections()

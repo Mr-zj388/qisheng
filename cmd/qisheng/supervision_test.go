@@ -17,7 +17,6 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
-	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
 )
@@ -34,17 +33,20 @@ func TestConsoleSupervision(t *testing.T) {
 		load := profiles.Load
 		if !critical {
 			load = func(string) ([]profiles.Plugin, error) {
-				return []profiles.Plugin{{ID: "server", Critical: true}, {ID: "probe", Critical: mode != "optional"}}, nil
+				return []profiles.Plugin{
+					{ID: "storage", Critical: true}, {ID: "auth", Critical: true},
+					{ID: "server", Critical: true}, {ID: "probe", Critical: mode != "optional"},
+				}, nil
 			}
 		}
 		root := newRootCommand(load, func(dataDir string, instance *datadir.Instance) []sdk.Plugin {
+			plugins := builtinPlugins(dataDir, instance)
 			if !critical {
-				return []sdk.Plugin{server.New(version, instance), startupProbe{
+				return append(plugins, startupProbe{
 					manifest: &kernelv1.Manifest{Id: "probe", DisplayName: "测试探针"},
 					gated:    mode == "gated",
-				}}
+				})
 			}
-			plugins := builtinPlugins(dataDir, instance)
 			for i, plugin := range plugins {
 				manifest := plugin.Manifest()
 				if manifest.GetId() == criticalID {
@@ -57,7 +59,7 @@ func TestConsoleSupervision(t *testing.T) {
 		os.Exit(runConsole(root))
 	}
 
-	for _, id := range []string{"server", "storage", "shell"} {
+	for _, id := range []string{"server", "storage", "auth", "shell"} {
 		t.Run("关键插件 "+id+" 失败", func(t *testing.T) {
 			cmd, cancel := supervisionCommand(t, "critical-"+id)
 			defer cancel()

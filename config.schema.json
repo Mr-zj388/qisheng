@@ -71,6 +71,26 @@
                 "type": "object",
                 "properties": {
                   "config": {
+                    "$ref": "#/$defs/auth"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "登录",
+                    "const": "auth"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
                     "$ref": "#/$defs/shell"
                   },
                   "critical": {
@@ -94,6 +114,9 @@
         {
           "type": "object",
           "properties": {
+            "auth": {
+              "$ref": "#/$defs/auth"
+            },
             "secrets": {
               "$ref": "#/$defs/secrets"
             },
@@ -115,6 +138,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "由 task gen 生成。",
   "$defs": {
+    "auth": {
+      "type": "object",
+      "additionalProperties": false
+    },
     "secrets": {
       "type": "object",
       "additionalProperties": false

@@ -36,7 +36,7 @@ func TestConsoleCommands(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{name: "帮助", want: []string{"qisheng [command]", "serve", "version"}},
+		{name: "帮助", want: []string{"qisheng [command]", "serve", "open", "version"}},
 		{name: "版本", args: []string{"version"}, want: []string{*consoleVersion}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -81,6 +81,7 @@ func TestConsoleServe(t *testing.T) {
 
 func TestConsoleServesPluginRoute(t *testing.T) {
 	testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, url string) {
+		loginWithProbe(t, ctx, client, url)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+"/api/server/route-probe?message=hello%2Bworld", nil)
 		if err != nil {
 			t.Fatal(err)

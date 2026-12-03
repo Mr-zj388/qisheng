@@ -15,12 +15,20 @@ import (
 type routeHandler struct {
 	host    sdk.Host
 	plugins kernelv1.PluginServiceClient
+	login   loginHandler
 }
 
 func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	logger := h.host.Logger()
-	manifest, err := routeManifest(r.Context(), h.plugins, r.URL.EscapedPath())
+	path := r.URL.EscapedPath()
+	manifest, err := routeManifest(r.Context(), h.plugins, path)
 	if err != nil {
+		writeError(logger, w, r, err)
+		return
+	}
+	r, err = h.login.authenticate(w, r, isPublicPath(manifest, path))
+	if err != nil {
+		// 认证失败时 authenticate 不替换原请求。
 		writeError(logger, w, r, err)
 		return
 	}
@@ -45,7 +53,11 @@ func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // IsPublicPath 查询插件清单声明的免登录路径。path 取 URL.EscapedPath()。
 func IsPublicPath(ctx context.Context, plugins kernelv1.PluginServiceClient, path string) (bool, error) {
 	manifest, err := routeManifest(ctx, plugins, path)
-	return slices.Contains(manifest.GetHttp().GetPublicPaths(), path), err
+	return isPublicPath(manifest, path), err
+}
+
+func isPublicPath(manifest *kernelv1.Manifest, path string) bool {
+	return slices.Contains(manifest.GetHttp().GetPublicPaths(), path)
 }
 
 func routeManifest(ctx context.Context, plugins kernelv1.PluginServiceClient, path string) (*kernelv1.Manifest, error) {

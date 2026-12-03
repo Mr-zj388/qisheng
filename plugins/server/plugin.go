@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"time"
 
+	authv1 "github.com/Mr-zj388/qisheng/gen/go/auth/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/internal/datadir"
@@ -27,6 +28,7 @@ const (
 
 type plugin struct {
 	version  string
+	dataDir  string
 	instance *datadir.Instance
 }
 
@@ -50,8 +52,8 @@ var configSchema = func() *structpb.Struct {
 }()
 
 // New 创建本机 HTTP 服务插件。
-func New(version string, instance *datadir.Instance) sdk.Plugin {
-	return &plugin{version: version, instance: instance}
+func New(version, dataDir string, instance *datadir.Instance) sdk.Plugin {
+	return &plugin{version: version, dataDir: dataDir, instance: instance}
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
@@ -61,8 +63,10 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		DisplayName:  "HTTP 服务",
 		Description:  "提供本机 HTTP 接口",
 		ConfigSchema: proto.CloneOf(configSchema),
+		Permissions:  &kernelv1.Permissions{SetRequester: true},
 		Dependencies: []*kernelv1.ServiceDependency{
 			{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
+			{ServiceName: authv1.LoginSessionService_ServiceDesc.ServiceName},
 			{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName, Optional: true},
 		},
 	}
@@ -82,6 +86,10 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 		return fmt.Errorf("获取插件清单服务: %w", err)
 	}
 	plugins := kernelv1.NewPluginServiceClient(conn)
+	sessionConn, err := host.Dependency(authv1.LoginSessionService_ServiceDesc.ServiceName)
+	if err != nil {
+		return fmt.Errorf("获取登录会话服务: %w", err)
+	}
 	listener, err := listen(ctx, "tcp4", listenAddress)
 	if err != nil {
 		return fmt.Errorf("监听本机 HTTP 端口: %w", err)
@@ -116,7 +124,16 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	}
 	mux.HandleFunc("/healthz", probeMethodNotAllowed)
 	mux.HandleFunc("/readyz", probeMethodNotAllowed)
-	mux.Handle("/", routeHandler{host: host, plugins: plugins})
+	login := loginHandler{
+		host: host, sessions: authv1.NewLoginSessionServiceClient(sessionConn),
+		cookieName: loginCookieName(p.dataDir), origin: "http://" + listener.Addr().String(),
+	}
+	mux.HandleFunc("POST /login", login.exchangeLoginToken)
+	mux.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Allow", "POST")
+		writeError(host.Logger(), w, r, methodNotAllowed)
+	})
+	mux.Handle("/", routeHandler{host: host, plugins: plugins, login: login})
 	server := newHTTPServer(host.Logger(), listener, mux)
 	server.ReadHeaderTimeout = time.Duration(cfg.ReadHeaderTimeoutMS) * time.Millisecond
 	for _, l := range listeners {

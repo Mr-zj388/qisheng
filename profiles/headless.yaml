@@ -6,6 +6,8 @@ plugins:
       readHeaderTimeoutMs: 5000
   - id: storage
     critical: true
+  - id: auth
+    critical: true
   - id: secrets
   - id: shell
     critical: true

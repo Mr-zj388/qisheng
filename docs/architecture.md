@@ -46,7 +46,7 @@ flowchart LR
 - **组合**（profile）决定加载哪些插件：`desktop`（默认，带窗口和托盘）和 `headless`（无界面，只提供接口，用于自动化和测试）。组合是 `profiles/` 下的配置文件，显式列出要加载的插件和各插件的配置。
 - 同一份代码构建两个可执行文件：控制台版 `qisheng.exe`（命令行子命令、`headless` 组合、`mcp`）和桌面版 `qishengw.exe`（`desktop` 组合，GUI 子系统）（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
 - 主进程之外的进程都由插件托管：llama-server 由 `llamacpp` 插件按需启动、空闲退出；进程外插件由内核经 go-plugin 启动；MinerU 由 `mineru` 插件按需启动。
-- 每个数据目录只运行一个内核：启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令（`qisheng mcp`、`qisheng eval` 等）经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例，没有实例时先在后台启动（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
+- 每个数据目录只运行一个内核，启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例。`qisheng open` 在没有实例时提示如何启动并退出。后续的 `qisheng mcp` 可在后台启动默认组合（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
 - `internal/datadir` 为程序入口提供统一的数据目录解析、实例锁和实例记录读取。入口在启动内核前持锁，`server` 持续运行 TCP 与通过对端校验的 AF_UNIX 监听，两者共用 HTTP 路由和中间件。命令行客户端通过 `internal/datadir.DialContext` 建立本机连接。入口用 `internal/applog` 组装文件与控制台日志，再将同一个日志器传给内核。
 
 ## 目录与分层
@@ -136,7 +136,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 |---|---|---|
 | 存储（storage） | 在 `headless` 组合中与 `server` 同为关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。备份协调在 M8 实现 | `storage.v1.StorageService.GetPaths` |
 | HTTP 服务（server） | 监听 127.0.0.1 的随机端口，并在 `<数据目录>/run/qisheng.sock` 为本机命令行提供同一套接口（ADR-0014）；按清单建路由表，把 `/api/<插件>/` 和 `/plugins/<插件>/` 经 HTTP 隧道转发到对应插件（ADR-0016、ADR-0017）；Host 白名单、跨站请求拦截（`http.CrossOriginProtection`）、鉴权并设定请求者（ADR-0019）、统一错误响应、访问日志、`/healthz` 与 `/readyz`（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；统一下发 CSP，只放行本机来源（[ADR-0009](adr/0009-egress-by-destination.md)） | 扩展点 `server.v1.RouteProvider`（HTTP 隧道） |
-| 登录鉴权（auth） | 单用户登录与登录会话（Cookie）；为桌面窗口和本机命令行签发一次性登录令牌（30 秒内有效，只能用一次）；访问令牌（M6，带权限范围：可调用的工具、可检索的知识库）；密码登录在开放其他设备访问时再做 | `auth.v1.LoginSessionService`、`auth.v1.LoginTokenService`；M6 增加访问令牌的服务 |
+| 登录鉴权（auth） | `headless` 关键插件。签发 30 秒内可用一次的登录令牌并记下客户端，在 SQLite 中原子消费令牌并创建登录会话。两种凭据均按 SHA-256 哈希标识，会话按最近活动时间在 30 天后失效。访问令牌在 M6 实现，密码登录在开放其他设备访问时实现 | `auth.v1.LoginTokenService` 签发、`auth.v1.LoginSessionService` 兑换与校验；经本机套接字提供 `POST /api/auth/login-token` |
 | 密钥（secrets） | 由 `headless` 作为非关键插件加载，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 核对 `permissions.secret_names`。列表只返回已保存且仍获声明的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`；扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发 | `notifications.v1.NotificationService`；扩展点 `notifications.v1.Channel` |
@@ -290,7 +290,7 @@ SDK 在插件的数据库里管理两张表：`outbox`（事务性发件箱，�
 
 ## 未实现
 
-已实现控制台版 `serve`、`version`、帮助、`headless` 组合、健康与就绪探针、按依赖并行启动与逆序卸载、插件失败隔离和退避重启、内核状态查询与关停服务、进程内服务注册与调用、调用方身份、请求者的设定与传递、插件配置的声明与校验、统一 RPC 错误、插件测试工具和 Go 工程检查。`server` 已通过清单与双向流隧道转发插件 API 和静态文件，并提供统一 HTTP 错误、请求 ID 和访问日志。TCP 入口校验 Host 和跨源写请求。TCP 与 AF_UNIX 的应用响应统一下发安全响应头，CSP nonce 经隧道传给路由提供方。其余能力按[开发计划](roadmap.md)的里程碑推进：
+已实现控制台版 `serve`、`open`、`version`、帮助、`headless` 组合、健康与就绪探针、按依赖并行启动与逆序卸载、插件失败隔离和退避重启、内核状态查询与关停服务、进程内服务注册与调用、调用方身份、请求者的设定与传递、插件配置的声明与校验、统一 RPC 错误、插件测试工具和 Go 工程检查。`server` 已通过清单与双向流隧道转发插件 API 和静态文件，并提供统一 HTTP 错误、请求 ID 和访问日志。TCP 入口校验 Host、跨源写请求及登录会话。TCP 与 AF_UNIX 的应用响应统一下发安全响应头，CSP nonce 经隧道传给路由提供方。其余能力按[开发计划](roadmap.md)的里程碑推进：
 
 - M0 工程骨架与插件内核的其余能力
 - M1 首个功能：日常会话

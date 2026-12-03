@@ -25,6 +25,7 @@ var cspNonceSource = regexp.MustCompile(`^'nonce-[A-Za-z0-9+/_-]{22,}={0,2}'$`)
 
 func TestConsoleGuardsLocalHTTP(t *testing.T) {
 	testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, baseURL string) {
+		loginWithProbe(t, ctx, client, baseURL)
 		host := strings.TrimPrefix(baseURL, "http://")
 		_, port, err := net.SplitHostPort(host)
 		if err != nil {

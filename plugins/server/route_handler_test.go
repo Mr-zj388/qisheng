@@ -19,6 +19,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	authv1 "github.com/Mr-zj388/qisheng/gen/go/auth/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -44,7 +46,10 @@ func (p testPlugin) Start(ctx context.Context, host sdk.Host) error { return p.s
 func routeProbe(handler http.Handler) testPlugin {
 	return testPlugin{
 		manifest: &kernelv1.Manifest{
-			Id: "routeprobe", Http: &kernelv1.HTTPManifest{Enabled: true, PublicPaths: []string{probeAPI + "/public", "/api/other/public"}},
+			Id: "routeprobe", Http: &kernelv1.HTTPManifest{Enabled: true, PublicPaths: []string{
+				probeAPI + "/public", "/api/other/public", probeAPI + "/", probeAPI + "/a%2Fb",
+				probeAPI + "/stream", probeAPI + "/early", probeAPI + "/multipart", probeAPI + "/long-response",
+			}},
 			Provides: []*kernelv1.ServiceProvision{{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
 		},
 		start: func(_ context.Context, host sdk.Host) error {
@@ -81,8 +86,32 @@ func (l *serverLog) Write(data []byte) (int, error) {
 func startServer(t *testing.T, logs *serverLog, plugins ...sdk.Plugin) {
 	t.Helper()
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, append([]sdk.Plugin{New("test", nil)}, plugins...)...); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, append([]sdk.Plugin{New("test", "", nil), sessionProbe()}, plugins...)...); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type testLoginSessions struct {
+	authv1.UnimplementedLoginSessionServiceServer
+}
+
+func (testLoginSessions) ValidateLoginSession(context.Context, *authv1.ValidateLoginSessionRequest) (*authv1.ValidateLoginSessionResponse, error) {
+	return &authv1.ValidateLoginSessionResponse{Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP}, nil
+}
+
+func (testLoginSessions) ExchangeLoginToken(context.Context, *authv1.ExchangeLoginTokenRequest) (*authv1.ExchangeLoginTokenResponse, error) {
+	return &authv1.ExchangeLoginTokenResponse{SessionToken: "test", Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP}, nil
+}
+
+func sessionProbe() testPlugin {
+	return testPlugin{
+		manifest: &kernelv1.Manifest{Id: "testauth", Provides: []*kernelv1.ServiceProvision{
+			{ServiceName: authv1.LoginSessionService_ServiceDesc.ServiceName},
+		}},
+		start: func(_ context.Context, host sdk.Host) error {
+			authv1.RegisterLoginSessionServiceServer(host, testLoginSessions{})
+			return nil
+		},
 	}
 }
 
@@ -574,7 +603,7 @@ func TestHTTPRouteRecoversAfterProviderRestart(t *testing.T) {
 			}
 			return nil
 		}
-		if err := plugintest.Start(t, plugintest.Options{}, serverUnderTest, probe); err != nil {
+		if err := plugintest.Start(t, plugintest.Options{}, serverUnderTest, sessionProbe(), probe); err != nil {
 			t.Fatal(err)
 		}
 
@@ -665,10 +694,20 @@ func TestHTTPRouteServesStaticFilesAndQueriesPublicPaths(t *testing.T) {
 	if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || body != "export {};\n" {
 		t.Fatalf("插件前端包响应不符：%d %q", res.StatusCode, body)
 	}
-	res, err = client.Get(base + probeAPI + "/public")
-	assertHTTPError(t, res, err, http.StatusNotFound, "NOT_FOUND", "")
-	res, err = client.Get(base + "/settings")
-	assertHTTPError(t, res, err, http.StatusNotFound, "NOT_FOUND", "")
+	res, err = client.Post(base+"/login", "application/json", strings.NewReader(`{"token":"test"}`))
+	if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || len(res.Cookies()) != 1 {
+		t.Fatalf("测试登录失败：%d %s", res.StatusCode, body)
+	}
+	session := res.Cookies()[0]
+	for _, path := range []string{probeAPI + "/public", "/settings"} {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.AddCookie(session)
+		res, err := client.Do(req)
+		assertHTTPError(t, res, err, http.StatusNotFound, "NOT_FOUND", "")
+	}
 	for path, want := range map[string]bool{asset: true, asset + "/child": false, "/api/other/public": false, probeAPI + "/public": false} {
 		got, err := IsPublicPath(t.Context(), manifests, path)
 		if err != nil || got != want {

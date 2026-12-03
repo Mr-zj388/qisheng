@@ -26,6 +26,9 @@ func Resolve(flagValue string) (string, error) {
 
 const socketPathLimit = 108
 
+// HTTPOriginHeader 把本机套接字响应与同一实例的浏览器地址关联起来。
+const HTTPOriginHeader = "X-Qisheng-Http-Origin"
+
 func socketPath(dataDir string) (string, error) {
 	path := filepath.Join(dataDir, "run", "qisheng.sock")
 	if len(path)+1 > socketPathLimit {

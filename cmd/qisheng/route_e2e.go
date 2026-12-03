@@ -4,20 +4,45 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"os"
+	"sync/atomic"
+	"time"
 
+	authv1 "github.com/Mr-zj388/qisheng/gen/go/auth/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/internal/datadir"
+	"github.com/Mr-zj388/qisheng/plugins/auth"
 	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
+var authClockOffset atomic.Int64
+
+const (
+	issueProbePath  = "/api/server/e2e-login-token"
+	expireProbePath = "/api/server/e2e-expire-login-tokens"
+)
+
 func init() {
-	newServer = func(version string, instance *datadir.Instance) sdk.Plugin {
-		return routeProbe{Plugin: server.New(version, instance)}
+	newServer = func(version, dataDir string, instance *datadir.Instance) sdk.Plugin {
+		return routeProbe{Plugin: server.New(version, dataDir, instance)}
+	}
+	newAuth = func(version string, now func() time.Time) sdk.Plugin {
+		return auth.New(version, func() time.Time {
+			return now().Add(time.Duration(authClockOffset.Load()))
+		})
+	}
+	if os.Getenv("QISHENG_E2E_CAPTURE_BROWSER_URL") == "1" {
+		openBrowser = func(target string) error {
+			_, err := fmt.Fprintln(os.Stdout, target)
+			return err
+		}
 	}
 }
 
@@ -26,13 +51,41 @@ type routeProbe struct{ sdk.Plugin }
 
 func (p routeProbe) Manifest() *kernelv1.Manifest {
 	manifest := p.Plugin.Manifest()
-	manifest.Http = &kernelv1.HTTPManifest{Enabled: true}
+	manifest.Http = &kernelv1.HTTPManifest{Enabled: true, PublicPaths: []string{issueProbePath, expireProbePath}}
 	manifest.Provides = append(manifest.Provides, &kernelv1.ServiceProvision{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName})
+	manifest.Dependencies = append(manifest.Dependencies, &kernelv1.ServiceDependency{ServiceName: authv1.LoginTokenService_ServiceDesc.ServiceName})
 	return manifest
 }
 
 func (p routeProbe) Start(ctx context.Context, host sdk.Host) error {
+	conn, err := host.Dependency(authv1.LoginTokenService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	issuer := authv1.NewLoginTokenServiceClient(conn)
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+issueProbePath, func(w http.ResponseWriter, r *http.Request) {
+		token, err := issuer.IssueLoginToken(r.Context(), &authv1.IssueLoginTokenRequest{Client: commonv1.ClientKind_CLIENT_KIND_BROWSER})
+		if err != nil {
+			_ = httpx.WriteError(w, r, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		if err := httpx.WriteJSON(w, http.StatusOK, token); err != nil {
+			host.Logger().DebugContext(r.Context(), "写入测试令牌失败", "error", err)
+		}
+	})
+	mux.HandleFunc("POST "+expireProbePath, func(w http.ResponseWriter, r *http.Request) {
+		authClockOffset.Add(int64(30 * time.Second))
+		if err := httpx.WriteJSON(w, http.StatusOK, nil); err != nil {
+			host.Logger().DebugContext(r.Context(), "写入测试时钟响应失败", "error", err)
+		}
+	})
+	mux.HandleFunc("GET /api/server/requester-probe", func(w http.ResponseWriter, r *http.Request) {
+		if err := httpx.WriteJSON(w, http.StatusOK, sdk.Requester(r.Context())); err != nil {
+			host.Logger().DebugContext(r.Context(), "写入请求者响应失败", "error", err)
+		}
+	})
 	mux.HandleFunc("GET /api/server/route-probe", func(w http.ResponseWriter, r *http.Request) {
 		if err := httpx.WriteJSON(w, http.StatusOK, wrapperspb.String(r.URL.Query().Get("message"))); err != nil {
 			host.Logger().DebugContext(r.Context(), "写入探针响应失败", "error", err)
