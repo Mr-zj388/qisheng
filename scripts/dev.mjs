@@ -1,11 +1,14 @@
 import { spawn } from "node:child_process";
+import { realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const [binary, dataDir] = process.argv.slice(2);
+// Windows 的 TEMP 可能含 8.3 短路径，Vite 的严格文件检查会拒绝这类路径。
+const root = await realpath(fileURLToPath(new URL("..", import.meta.url)));
 const requireFromShell = createRequire(
-  new URL("../plugins/shell/web/package.json", import.meta.url),
+  resolve(root, "plugins/shell/web/package.json"),
 );
 const { createServer } = await import(
   pathToFileURL(requireFromShell.resolve("vite")).href
@@ -23,9 +26,7 @@ process.on("SIGINT", stop);
 
 try {
   const vite = await createServer({
-    configFile: fileURLToPath(
-      new URL("../plugins/shell/web/vite.dev.config.ts", import.meta.url),
-    ),
+    configFile: resolve(root, "plugins/shell/web/vite.dev.config.ts"),
   });
   try {
     await vite.listen();
