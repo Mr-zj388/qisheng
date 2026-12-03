@@ -50,7 +50,8 @@ func TestConsoleGuardsLocalHTTP(t *testing.T) {
 			status                                                 int
 		}{
 			{name: "健康检查", path: "/healthz", status: http.StatusOK},
-			{name: "就绪路径当前的响应", path: "/readyz", status: http.StatusNotFound, errorCode: "NOT_FOUND"},
+			{name: "就绪检查", path: "/readyz", status: http.StatusOK},
+			{name: "未知路由", path: "/unknown", status: http.StatusNotFound, errorCode: "NOT_FOUND"},
 			{name: "健康检查拒绝不支持的方法", method: http.MethodPost, path: "/healthz", status: http.StatusMethodNotAllowed, errorCode: "METHOD_NOT_ALLOWED"},
 			{name: "localhost", host: "localhost:" + port, status: http.StatusBadRequest, errorCode: "INVALID_HOST"},
 			{name: "伪造域名", host: "example.test:" + port, status: http.StatusBadRequest, errorCode: "INVALID_HOST"},
