@@ -93,7 +93,7 @@ func TestConsoleServe(t *testing.T) {
 
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
 	t.Cleanup(client.CloseIdleConnections)
-	url := waitForHealth(t, ctx, exited, client, logFile.Name())
+	url := waitForConsoleReady(t, ctx, exited, client, logFile.Name())
 	if info, err := os.Stat(dataDir); err != nil || !info.IsDir() {
 		t.Errorf("指定的数据目录未初始化：%v", err)
 	}
@@ -102,7 +102,7 @@ func TestConsoleServe(t *testing.T) {
 		path   string
 		status int
 	}{
-		{http.MethodGet, "/readyz", http.StatusNotFound},
+		{http.MethodPost, "/readyz", http.StatusMethodNotAllowed},
 		{http.MethodPost, "/healthz", http.StatusMethodNotAllowed},
 	} {
 		status, _, err := request(ctx, client, probe.method, url+probe.path)
@@ -138,7 +138,7 @@ func TestConsoleRejectsInvalidProfile(t *testing.T) {
 	}
 }
 
-func waitForHealth(t *testing.T, ctx context.Context, exited <-chan struct{}, client *http.Client, logPath string) string {
+func waitForConsoleReady(t *testing.T, ctx context.Context, exited <-chan struct{}, client *http.Client, logPath string) string {
 	t.Helper()
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
@@ -147,20 +147,26 @@ func waitForHealth(t *testing.T, ctx context.Context, exited <-chan struct{}, cl
 		match := addressLine.FindStringSubmatch(readConsoleLog(t, logPath))
 		if len(match) > 0 {
 			url := "http://" + match[1]
-			status, body, err := request(ctx, client, http.MethodGet, url+"/healthz")
-			if err == nil && status == http.StatusOK {
-				if len(body) != 0 {
-					t.Fatalf("健康检查返回了额外内容：%q", body)
+			for _, path := range []string{"/healthz", "/readyz"} {
+				status, body, err := request(ctx, client, http.MethodGet, url+path)
+				if err != nil || status != http.StatusOK {
+					lastErr = fmt.Errorf("%s 返回 HTTP 状态 %d，错误 %v", path, status, err)
+					break
 				}
+				if len(body) != 0 {
+					t.Fatalf("%s 返回了额外内容：%q", path, body)
+				}
+				lastErr = nil
+			}
+			if lastErr == nil {
 				return url
 			}
-			lastErr = fmt.Errorf("HTTP 状态 %d，错误 %v", status, err)
 		}
 		select {
 		case <-exited:
-			t.Fatal("控制台版在健康检查通过前退出")
+			t.Fatal("控制台版在就绪前退出")
 		case <-ctx.Done():
-			t.Fatalf("等待健康检查超时，最后一次请求结果为 %v", lastErr)
+			t.Fatalf("等待控制台版就绪超时，最后一次请求结果为 %v", lastErr)
 		case <-ticker.C:
 		}
 	}

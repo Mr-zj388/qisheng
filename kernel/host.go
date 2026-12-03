@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
@@ -16,6 +17,7 @@ type pluginHost struct {
 	logger          *slog.Logger
 	cleanups        []func() error
 	canSetRequester bool
+	fail            context.CancelCauseFunc
 
 	services     *serviceRegistry
 	channel      *inprocgrpc.Channel
@@ -42,8 +44,17 @@ func (h *pluginHost) Go(task func(context.Context) error) {
 	})
 	go func() {
 		defer close(done)
-		if err := task(h.ctx); err != nil {
-			h.logger.Error("插件后台任务失败", "error", err)
+		var err error
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				err = fmt.Errorf("受管 goroutine panic: %v", recovered)
+			}
+			if err != nil && h.ctx.Err() == nil {
+				h.fail(err)
+			}
+		}()
+		if taskErr := task(h.ctx); taskErr != nil {
+			err = fmt.Errorf("受管 goroutine 返回错误: %w", taskErr)
 		}
 	}()
 }

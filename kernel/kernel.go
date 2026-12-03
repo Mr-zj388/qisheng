@@ -25,8 +25,10 @@ var errShutdownTimeout = errors.New("插件卸载超时")
 
 type lifecycle struct {
 	services  *serviceRegistry
+	logger    *slog.Logger
 	plugins   []*pluginInstance
 	stopOrder []*pluginInstance
+	events    chan attemptEvent
 	cancel    context.CancelCauseFunc
 	started   chan error
 	closed    chan struct{}
@@ -40,19 +42,22 @@ type lifecycle struct {
 type pluginInstance struct {
 	plugin       sdk.Plugin
 	manifest     *kernelv1.Manifest
-	host         *pluginHost
-	cancel       context.CancelFunc
+	declarations serviceDeclarations
 	timeout      time.Duration
+	critical     bool
 	dependencies []*kernelv1.PluginDependency
 	state        kernelv1.PluginState
 	history      []*kernelv1.PluginStateChange
-	startDone    chan struct{}
-	stopDone     <-chan error
+	attempt      *pluginAttempt
+	startReason  string
+	failures     []time.Time
+	backoff      time.Duration
 }
 
-// Run 运行选定的插件，直到收到关停请求、上下文取消或启动出错。
-func Run(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin) error {
-	k, err := launch(ctx, logger, plugins)
+// Run 运行选定的插件，直到收到关停请求、上下文取消或关键插件启动失败。
+// criticalIDs 指定当前组合中的关键插件。
+func Run(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criticalIDs ...string) error {
+	k, err := launch(ctx, logger, plugins, criticalIDs)
 	if err != nil {
 		return err
 	}
@@ -60,10 +65,10 @@ func Run(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin) error {
 	return k.err
 }
 
-// Start 等待可启动的插件完成加载，返回可重复调用的关停函数。
+// Start 等待当前可启动的插件结束加载，返回可重复调用的关停函数。
 // 上下文取消或收到 StopKernel 也会触发关停。
-func Start(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin) (func() error, error) {
-	k, err := launch(ctx, logger, plugins)
+func Start(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criticalIDs ...string) (func() error, error) {
+	k, err := launch(ctx, logger, plugins, criticalIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -78,42 +83,34 @@ func Start(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin) (func
 	}, nil
 }
 
-func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin) (*lifecycle, error) {
+func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, criticalIDs []string) (*lifecycle, error) {
 	k := &lifecycle{
 		services: &serviceRegistry{providers: make(map[string]map[string]serviceProvider)},
+		logger:   logger,
+		events:   make(chan attemptEvent),
 		started:  make(chan error, 1),
 		closed:   make(chan struct{}),
 		changed:  make(chan struct{}),
 	}
 	ctx, k.cancel = context.WithCancelCause(ctx)
-	serviceHost, err := k.prepare(context.WithoutCancel(ctx), logger, plugins)
+	serviceHost, err := k.prepare(context.WithoutCancel(ctx), plugins, criticalIDs)
 	if err != nil {
 		k.cancel(err)
-		for _, p := range k.plugins {
-			p.cancel()
-		}
 		return nil, err
 	}
 	go func() {
 		defer close(k.closed)
-		defer k.cancel(context.Canceled)
-		startErr := k.load(ctx)
-		k.started <- startErr
-		if startErr == nil {
-			<-ctx.Done()
-		}
+		startErr := k.run(ctx)
+		k.cancel(startErr)
 		cause := context.Cause(ctx)
 		reason := "内核正在关停"
 		switch {
-		case cause == errStopKernel:
-			reason = cause.Error()
 		case startErr != nil:
 			reason = startErr.Error()
+		case cause == errStopKernel:
+			reason = cause.Error()
 		}
-		stopErr := k.stop(reason)
-		if err := serviceHost(); err != nil {
-			stopErr = errors.Join(stopErr, err)
-		}
+		stopErr := errors.Join(k.stop(reason), serviceHost())
 		if cause == errStopKernel && stopErr != nil {
 			logger.Error("关停内核时清理失败", "error", stopErr)
 			stopErr = nil
@@ -123,57 +120,77 @@ func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin) (*li
 	return k, nil
 }
 
-type startupResult struct {
-	plugin   *pluginInstance
-	err      error
-	timedOut bool
+func (k *lifecycle) run(ctx context.Context) (err error) {
+	started := k.started
+	defer func() {
+		if started != nil {
+			started <- err
+		}
+	}()
+	for ctx.Err() == nil {
+		loading := false
+		for _, p := range k.plugins {
+			canStart := p.state == kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES ||
+				(p.state == kernelv1.PluginState_PLUGIN_STATE_FAILED && p.startReason != "")
+			if canStart && p.attempt == nil && k.dependenciesReady(p) {
+				k.start(ctx, p)
+			}
+			loading = loading || p.state == kernelv1.PluginState_PLUGIN_STATE_LOADING
+		}
+		if started != nil && !loading {
+			started <- nil
+			started = nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case event := <-k.events:
+			if err := k.handleEvent(ctx, event); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
-func (k *lifecycle) load(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	results := make(chan startupResult)
-	var startErr error
-	loading := 0
-	for {
-		for _, p := range k.plugins {
-			if ctx.Err() != nil {
-				break
-			}
-			if p.state != kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES || !k.dependenciesReady(p) {
-				continue
-			}
-			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_LOADING, "必需依赖已就绪")
-			p.startDone = make(chan struct{})
-			loading++
-			go func() { results <- p.start(ctx) }()
-		}
-		if loading == 0 {
-			return startErr
-		}
-		result := <-results
-		loading--
-		p := result.plugin
-		if ctx.Err() != nil {
-			continue
-		}
-		if result.err == nil {
-			result.err = p.host.publish()
-		}
-		if result.err == nil {
-			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, "插件已启动")
-			p.host.logger.Info("插件已启动")
-			continue
-		}
-		k.transition(p, kernelv1.PluginState_PLUGIN_STATE_FAILED, result.err.Error())
-		if result.timedOut {
-			p.host.logger.Error("插件启动超时", "timeout", p.timeout)
-			p.beginStop()
-			continue
-		}
-		startErr = fmt.Errorf("启动插件 %s: %w", p.host.id, result.err)
-		cancel()
+func (k *lifecycle) handleEvent(ctx context.Context, event attemptEvent) error {
+	p, a := event.plugin, event.attempt
+	if p.attempt != a || ctx.Err() != nil {
+		return nil
 	}
+	switch event.kind {
+	case attemptStarted:
+		if p.state != kernelv1.PluginState_PLUGIN_STATE_LOADING {
+			return nil
+		}
+		err := event.err
+		if err == nil {
+			err = context.Cause(a.failure)
+		}
+		if err == nil {
+			err = a.host.publish()
+		}
+		if err == nil {
+			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, "插件已启动")
+			a.host.logger.Info("插件已启动")
+			return nil
+		}
+		if p.critical {
+			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_FAILED, err.Error())
+			return &CriticalPluginStartError{PluginID: p.manifest.GetId(), Err: err}
+		}
+		k.fail(ctx, p, err)
+	case attemptFailed:
+		if p.state == kernelv1.PluginState_PLUGIN_STATE_RUNNING {
+			k.fail(ctx, p, event.err)
+		}
+	case attemptStopped:
+		p.attempt = nil
+		if p.state == kernelv1.PluginState_PLUGIN_STATE_FAILED && p.startReason != "" && !k.dependenciesReady(p) {
+			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, "退避结束，等待必需依赖恢复")
+		}
+	}
+	return nil
 }
 
 func (k *lifecycle) dependenciesReady(p *pluginInstance) bool {
@@ -187,45 +204,23 @@ func (k *lifecycle) dependenciesReady(p *pluginInstance) bool {
 	return true
 }
 
-func (p *pluginInstance) start(ctx context.Context) startupResult {
-	startCtx, cancel := context.WithTimeout(ctx, p.timeout)
-	defer cancel()
-	result := make(chan error, 1)
-	go func() {
-		defer close(p.startDone)
-		result <- p.plugin.Start(p.host.ctx, p.host)
-	}()
-	var err error
-	select {
-	case err = <-result:
-	case <-startCtx.Done():
-	}
-	if errors.Is(startCtx.Err(), context.DeadlineExceeded) {
-		return startupResult{plugin: p, err: fmt.Errorf("插件启动超时（%s）", p.timeout), timedOut: true}
-	}
-	return startupResult{plugin: p, err: err}
-}
-
 func (k *lifecycle) stop(reason string) error {
 	var stopErr error
 	for _, p := range k.stopOrder {
 		failed := p.state == kernelv1.PluginState_PLUGIN_STATE_FAILED
 		unloadReason := reason
-		if p.startDone != nil {
-			if !failed {
+		if a := p.attempt; a != nil {
+			if !failed && p.state != kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES {
 				k.transition(p, kernelv1.PluginState_PLUGIN_STATE_UNLOADING, reason)
 			}
-			if p.stopDone == nil {
-				p.beginStop()
-			}
-			if err := <-p.stopDone; err != nil {
+			a.beginStop()
+			<-a.stopDone
+			if err := a.stopErr; err != nil {
 				unloadReason = err.Error()
 				if err != errShutdownTimeout {
-					stopErr = errors.Join(stopErr, fmt.Errorf("清理插件 %s: %w", p.host.id, err))
+					stopErr = errors.Join(stopErr, fmt.Errorf("清理插件 %s: %w", a.host.id, err))
 				}
 			}
-		} else {
-			p.cancel()
 		}
 		if !failed {
 			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_UNLOADED, unloadReason)
@@ -234,36 +229,12 @@ func (k *lifecycle) stop(reason string) error {
 	return stopErr
 }
 
-func (p *pluginInstance) beginStop() {
-	p.host.services.remove(p.host)
-	p.cancel()
-	done := make(chan error, 1)
-	p.stopDone = done
-	timer := time.NewTimer(shutdownTimeout)
-	go func() {
-		defer timer.Stop()
-		cleaned := make(chan error, 1)
-		go func() {
-			// 超时的 Start 可能还在退出，等它交还资源后再按逆序清理。
-			<-p.startDone
-			cleaned <- p.host.stop()
-		}()
-		select {
-		case err := <-cleaned:
-			done <- err
-		case <-timer.C:
-			p.host.logger.Warn("插件卸载超时，继续关停", "timeout", shutdownTimeout)
-			done <- errShutdownTimeout
-		}
-	}()
-}
-
 func (k *lifecycle) transition(p *pluginInstance, state kernelv1.PluginState, reason string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	change := &kernelv1.PluginStateChange{
 		Sequence:  uint64(len(k.changes)) + 1,
-		PluginId:  p.host.id,
+		PluginId:  p.manifest.GetId(),
 		State:     state,
 		ChangedAt: timestamppb.Now(),
 		Reason:    reason,

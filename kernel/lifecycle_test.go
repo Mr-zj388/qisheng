@@ -190,9 +190,13 @@ func TestStartupTimeoutLeavesOtherPluginsRunning(t *testing.T) {
 		releaseLateStart := sync.OnceFunc(func() { close(allowLateStart) })
 		defer releaseLateStart()
 		defaultTimeout := probeProvider()
+		attempts := 0
 		defaultTimeout.start = func(_ context.Context, host sdk.Host) error {
-			// 模拟超过时限才完成的初始化，尝试登记服务并返回成功。
-			<-allowLateStart
+			attempts++
+			if attempts == 1 {
+				// 模拟超过时限才完成的初始化，尝试登记服务并返回成功。
+				<-allowLateStart
+			}
 			testv1.RegisterProbeServiceServer(host, probe{})
 			return nil
 		}
@@ -200,7 +204,7 @@ func TestStartupTimeoutLeavesOtherPluginsRunning(t *testing.T) {
 			<-ctx.Done()
 			return ctx.Err()
 		}}
-		dependent := testPlugin{id: "dependent", dependencies: []string{probeService}, start: unexpectedStart}
+		dependent := testPlugin{id: "dependent", dependencies: []string{probeService}, start: func(context.Context, sdk.Host) error { return nil }}
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		done := runTestKernel(ctx, dependent, pluginObserver(&client), defaultTimeout, maxTimeout)
@@ -240,10 +244,16 @@ func TestStartupTimeoutLeavesOtherPluginsRunning(t *testing.T) {
 					t.Fatalf("应记录 %s 的超时和原因 %v", timeout, history[2])
 				}
 			}
-			if check.first == failed {
-				releaseLateStart()
-			}
 		}
+		releaseLateStart()
+		synctest.Wait()
+		list, err := client.ListPlugins(ctx, &kernelv1.ListPluginsRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertPluginState(t, list, "dependent", running)
+		first := assertPluginState(t, list, "provider", running)
+		assertHistory(t, first.GetStateChanges(), waiting, loading, failed, loading, running)
 		cancel()
 		if err := <-done; err != nil {
 			t.Fatalf("启动超时应隔离在单个插件：%v", err)

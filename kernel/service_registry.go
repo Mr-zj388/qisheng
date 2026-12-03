@@ -3,7 +3,6 @@ package kernel
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"maps"
 	"regexp"
 	"slices"
@@ -43,36 +42,49 @@ func validatePluginID(id string) error {
 	return nil
 }
 
-func newPluginHost(ctx context.Context, logger *slog.Logger, services *serviceRegistry, manifest *kernelv1.Manifest) (*pluginHost, error) {
-	id := manifest.GetId()
+type serviceDeclarations struct {
+	provides        map[string]bool
+	dependencies    map[string]struct{}
+	canSetRequester bool
+}
+
+func (k *lifecycle) newPluginHost(ctx context.Context, id string, declarations serviceDeclarations) *pluginHost {
 	h := &pluginHost{
-		id: id, ctx: ctx, logger: logger.With("plugin_id", id), services: services,
-		canSetRequester: manifest.GetPermissions().GetSetRequester(),
-		provides:        make(map[string]bool, len(manifest.GetProvides())),
-		dependencies:    make(map[string]struct{}, len(manifest.GetDependencies())),
+		id: id, ctx: ctx, logger: k.logger.With("plugin_id", id), services: k.services,
+		canSetRequester: declarations.canSetRequester,
+		provides:        maps.Clone(declarations.provides), dependencies: declarations.dependencies,
 	}
+	h.channel = h.newChannel()
+	return h
+}
+
+func validateServiceDeclarations(manifest *kernelv1.Manifest) (serviceDeclarations, error) {
+	provides := make(map[string]bool, len(manifest.GetProvides()))
+	dependencies := make(map[string]struct{}, len(manifest.GetDependencies()))
 	for _, provision := range manifest.GetProvides() {
 		name := provision.GetServiceName()
 		if serviceDescriptor(name) == nil {
-			return nil, fmt.Errorf("提供的服务 %q 没有对应的 Protobuf 服务契约", name)
+			return serviceDeclarations{}, fmt.Errorf("提供的服务 %q 没有对应的 Protobuf 服务契约", name)
 		}
-		if _, exists := h.provides[name]; exists {
-			return nil, fmt.Errorf("重复声明提供服务 %q", name)
+		if _, exists := provides[name]; exists {
+			return serviceDeclarations{}, fmt.Errorf("重复声明提供服务 %q", name)
 		}
-		h.provides[name] = false
+		provides[name] = false
 	}
 	for _, dependency := range manifest.GetDependencies() {
 		name := dependency.GetServiceName()
 		if !protoreflect.FullName(name).IsValid() {
-			return nil, fmt.Errorf("依赖的服务名 %q 无效", name)
+			return serviceDeclarations{}, fmt.Errorf("依赖的服务名 %q 无效", name)
 		}
-		if _, exists := h.dependencies[name]; exists {
-			return nil, fmt.Errorf("重复声明依赖服务 %q", name)
+		if _, exists := dependencies[name]; exists {
+			return serviceDeclarations{}, fmt.Errorf("重复声明依赖服务 %q", name)
 		}
-		h.dependencies[name] = struct{}{}
+		dependencies[name] = struct{}{}
 	}
-	h.channel = h.newChannel()
-	return h, nil
+	return serviceDeclarations{
+		provides: provides, dependencies: dependencies,
+		canSetRequester: manifest.GetPermissions().GetSetRequester(),
+	}, nil
 }
 
 func serviceDescriptor(name string) protoreflect.ServiceDescriptor {

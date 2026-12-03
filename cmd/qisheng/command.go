@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newRootCommand(builtins ...sdk.Plugin) *cobra.Command {
+func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins ...sdk.Plugin) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "qisheng",
 		Short:         "奇胜个人工作台",
@@ -23,7 +23,7 @@ func newRootCommand(builtins ...sdk.Plugin) *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.AddCommand(newServeCommand(builtins), &cobra.Command{
+	root.AddCommand(newServeCommand(loadProfile, builtins), &cobra.Command{
 		Use:   "version",
 		Short: "显示版本号",
 		Args:  cobra.NoArgs,
@@ -35,7 +35,7 @@ func newRootCommand(builtins ...sdk.Plugin) *cobra.Command {
 	return root
 }
 
-func newServeCommand(builtins []sdk.Plugin) *cobra.Command {
+func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins []sdk.Plugin) *cobra.Command {
 	var profileName, dataDir string
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -44,7 +44,14 @@ func newServeCommand(builtins []sdk.Plugin) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
 			defer stop()
-			return serve(ctx, slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)), profileName, dataDir, builtins)
+			selection, err := loadProfile(profileName)
+			if err != nil {
+				return err
+			}
+			if err := serve(ctx, slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)), dataDir, selection, builtins); err != nil {
+				return fmt.Errorf("运行组合 %q: %w", profileName, err)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&profileName, "profile", cmp.Or(os.Getenv("QISHENG_PROFILE"), "headless"), "要加载的组合")
@@ -52,22 +59,22 @@ func newServeCommand(builtins []sdk.Plugin) *cobra.Command {
 	return cmd
 }
 
-func serve(ctx context.Context, logger *slog.Logger, profileName, dataDir string, builtins []sdk.Plugin) error {
-	ids, err := profiles.Load(profileName)
-	if err != nil {
-		return err
-	}
+func serve(ctx context.Context, logger *slog.Logger, dataDir string, selection []profiles.Plugin, builtins []sdk.Plugin) error {
 	registered := make(map[string]sdk.Plugin, len(builtins))
 	for _, plugin := range builtins {
 		registered[plugin.Manifest().GetId()] = plugin
 	}
-	plugins := make([]sdk.Plugin, 0, len(ids))
-	for _, id := range ids {
-		plugin, ok := registered[id]
+	plugins := make([]sdk.Plugin, 0, len(selection))
+	var criticalIDs []string
+	for _, entry := range selection {
+		plugin, ok := registered[entry.ID]
 		if !ok {
-			return fmt.Errorf("组合 %q 引用了未登记的插件 %q", profileName, id)
+			return fmt.Errorf("引用了未登记的插件 %q", entry.ID)
 		}
 		plugins = append(plugins, plugin)
+		if entry.Critical {
+			criticalIDs = append(criticalIDs, entry.ID)
+		}
 	}
 	if dataDir == "" {
 		localAppData := os.Getenv("LOCALAPPDATA")
@@ -79,5 +86,5 @@ func serve(ctx context.Context, logger *slog.Logger, profileName, dataDir string
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return fmt.Errorf("创建数据目录 %q: %w", dataDir, err)
 	}
-	return kernel.Run(ctx, logger, plugins)
+	return kernel.Run(ctx, logger, plugins, criticalIDs...)
 }

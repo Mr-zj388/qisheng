@@ -34,10 +34,18 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Version:     p.version,
 		DisplayName: "HTTP 服务",
 		Description: "提供本机 HTTP 接口",
+		Dependencies: []*kernelv1.ServiceDependency{
+			{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
+		},
 	}
 }
 
 func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	conn, err := host.Dependency(kernelv1.PluginService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	plugins := kernelv1.NewPluginServiceClient(conn)
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", listenAddress)
 	if err != nil {
 		return fmt.Errorf("监听本机 HTTP 端口: %w", err)
@@ -45,6 +53,14 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ready, err := plugins.GetReadiness(r.Context(), &kernelv1.GetReadinessRequest{})
+		if err != nil || !ready.GetReady() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 	})
 	server := &http.Server{

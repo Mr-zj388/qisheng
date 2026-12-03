@@ -22,6 +22,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	PluginService_ListPlugins_FullMethodName       = "/kernel.v1.PluginService/ListPlugins"
 	PluginService_WatchPluginStates_FullMethodName = "/kernel.v1.PluginService/WatchPluginStates"
+	PluginService_GetReadiness_FullMethodName      = "/kernel.v1.PluginService/GetReadiness"
 )
 
 // PluginServiceClient is the client API for PluginService service.
@@ -30,6 +31,7 @@ const (
 type PluginServiceClient interface {
 	ListPlugins(ctx context.Context, in *ListPluginsRequest, opts ...grpc.CallOption) (*ListPluginsResponse, error)
 	WatchPluginStates(ctx context.Context, in *WatchPluginStatesRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchPluginStatesResponse], error)
+	GetReadiness(ctx context.Context, in *GetReadinessRequest, opts ...grpc.CallOption) (*GetReadinessResponse, error)
 }
 
 type pluginServiceClient struct {
@@ -69,12 +71,23 @@ func (c *pluginServiceClient) WatchPluginStates(ctx context.Context, in *WatchPl
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type PluginService_WatchPluginStatesClient = grpc.ServerStreamingClient[WatchPluginStatesResponse]
 
+func (c *pluginServiceClient) GetReadiness(ctx context.Context, in *GetReadinessRequest, opts ...grpc.CallOption) (*GetReadinessResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetReadinessResponse)
+	err := c.cc.Invoke(ctx, PluginService_GetReadiness_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // PluginServiceServer is the server API for PluginService service.
 // All implementations must embed UnimplementedPluginServiceServer
 // for forward compatibility.
 type PluginServiceServer interface {
 	ListPlugins(context.Context, *ListPluginsRequest) (*ListPluginsResponse, error)
 	WatchPluginStates(*WatchPluginStatesRequest, grpc.ServerStreamingServer[WatchPluginStatesResponse]) error
+	GetReadiness(context.Context, *GetReadinessRequest) (*GetReadinessResponse, error)
 	mustEmbedUnimplementedPluginServiceServer()
 }
 
@@ -90,6 +103,9 @@ func (UnimplementedPluginServiceServer) ListPlugins(context.Context, *ListPlugin
 }
 func (UnimplementedPluginServiceServer) WatchPluginStates(*WatchPluginStatesRequest, grpc.ServerStreamingServer[WatchPluginStatesResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchPluginStates not implemented")
+}
+func (UnimplementedPluginServiceServer) GetReadiness(context.Context, *GetReadinessRequest) (*GetReadinessResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetReadiness not implemented")
 }
 func (UnimplementedPluginServiceServer) mustEmbedUnimplementedPluginServiceServer() {}
 func (UnimplementedPluginServiceServer) testEmbeddedByValue()                       {}
@@ -141,6 +157,24 @@ func _PluginService_WatchPluginStates_Handler(srv interface{}, stream grpc.Serve
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type PluginService_WatchPluginStatesServer = grpc.ServerStreamingServer[WatchPluginStatesResponse]
 
+func _PluginService_GetReadiness_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetReadinessRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServiceServer).GetReadiness(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: PluginService_GetReadiness_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServiceServer).GetReadiness(ctx, req.(*GetReadinessRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // PluginService_ServiceDesc is the grpc.ServiceDesc for PluginService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -151,6 +185,10 @@ var PluginService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListPlugins",
 			Handler:    _PluginService_ListPlugins_Handler,
+		},
+		{
+			MethodName: "GetReadiness",
+			Handler:    _PluginService_GetReadiness_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
