@@ -28,29 +28,41 @@ const (
 // 子进程复用控制台入口。探针插件和测试组合只存在于测试二进制。
 func TestConsoleSupervision(t *testing.T) {
 	if mode := os.Getenv(supervisionTestMode); mode != "" {
-		load := func(string) ([]profiles.Plugin, error) {
-			return []profiles.Plugin{{ID: "server", Critical: true}, {ID: "probe", Critical: mode != "optional"}}, nil
+		criticalID, critical := strings.CutPrefix(mode, "critical-")
+		load := profiles.Load
+		if !critical {
+			load = func(string) ([]profiles.Plugin, error) {
+				return []profiles.Plugin{{ID: "server", Critical: true}, {ID: "probe", Critical: mode != "optional"}}, nil
+			}
 		}
-		builtins := []sdk.Plugin{server.New(version), startupProbe{id: "probe", gated: mode == "gated"}}
-		if mode == "critical" {
-			load = profiles.Load
-			builtins = []sdk.Plugin{startupProbe{id: "server"}}
-		}
-		root := newRootCommand(load, builtins...)
+		root := newRootCommand(load, func(dataDir string) []sdk.Plugin {
+			if !critical {
+				return []sdk.Plugin{server.New(version), startupProbe{id: "probe", gated: mode == "gated"}}
+			}
+			plugins := builtinPlugins(dataDir)
+			for i, plugin := range plugins {
+				if plugin.Manifest().GetId() == criticalID {
+					plugins[i] = startupProbe{id: criticalID}
+				}
+			}
+			return plugins
+		})
 		root.SetArgs(flag.Args())
 		os.Exit(runConsole(root))
 	}
 
-	t.Run("关键插件失败", func(t *testing.T) {
-		cmd, cancel := supervisionCommand(t, "critical")
-		defer cancel()
-		_, err := cmd.Output()
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != 1 ||
-			!strings.Contains(string(exit.Stderr), "关键插件 server 启动失败: "+testStartupFailure) {
-			t.Fatalf("应在标准错误说明关键插件的失败原因并以状态码 1 退出，实际为 %v", err)
-		}
-	})
+	for _, id := range []string{"server", "storage"} {
+		t.Run("关键插件 "+id+" 失败", func(t *testing.T) {
+			cmd, cancel := supervisionCommand(t, "critical-"+id)
+			defer cancel()
+			_, err := cmd.Output()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 ||
+				!strings.Contains(string(exit.Stderr), "关键插件 "+id+" 启动失败: "+testStartupFailure) {
+				t.Fatalf("应在标准错误说明关键插件的失败原因并以状态码 1 退出，实际为 %v", err)
+			}
+		})
+	}
 	t.Run("非关键插件失败后仍可服务", func(t *testing.T) {
 		testConsoleReadiness(t, "optional")
 	})

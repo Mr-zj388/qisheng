@@ -129,7 +129,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 | 插件 | 职责 | 公开入口 |
 |---|---|---|
-| 存储（storage） | 按调用方身份为每个插件分配并创建独立的 SQLite 数据库路径和文件目录，插件拿不到其他插件的路径；数据库由 SDK 在插件所在的进程中打开（WAL，一个写连接加读连接池）并执行迁移（ADR-0005）；备份时经各插件暂停写入，对全部数据库和文件目录一起做快照 | `storage.v1.StorageService` |
+| 存储（storage） | 在 `headless` 组合中与 `server` 同为关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。备份协调在 M8 实现 | `storage.v1.StorageService.GetPaths` |
 | HTTP 服务（server） | 监听 127.0.0.1 的随机端口，并在 `<数据目录>/run/qisheng.sock` 为本机命令行提供同一套接口（ADR-0014）；按清单建路由表，把 `/api/<插件>/` 和 `/plugins/<插件>/` 经 HTTP 隧道转发到对应插件（ADR-0016、ADR-0017）；Host 白名单、跨站请求拦截（`http.CrossOriginProtection`）、鉴权并设定请求者（ADR-0019）、统一错误响应、访问日志、`/healthz` 与 `/readyz`（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；统一下发 CSP，只放行本机来源（[ADR-0009](adr/0009-egress-by-destination.md)） | 扩展点 `server.v1.RouteProvider`（HTTP 隧道） |
 | 登录鉴权（auth） | 单用户登录与登录会话（Cookie）；为桌面窗口和本机命令行签发一次性登录令牌（30 秒内有效，只能用一次）；访问令牌（M6，带权限范围：可调用的工具、可检索的知识库）；密码登录在开放其他设备访问时再做 | `auth.v1.LoginSessionService`、`auth.v1.LoginTokenService`；M6 增加访问令牌的服务 |
 | 密钥（secrets） | 用 Windows DPAPI 加密保存 API Key 等密钥，以“插件 ID + 密钥名”为附加熵，密文挪给别的插件也解不开；每个插件只能读写自己命名空间中、清单里声明过的密钥，列表只返回名字（接口层把关，不防以用户身份运行的程序，见 ADR-0010、ADR-0020） | `secrets.v1.SecretService` |
@@ -238,6 +238,8 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 已知缺口：插件内的分层方向（入口层 → 管理层 → 执行层与数据访问层）都在同一个 Go 包里，编译器和 depguard 都检查不到，依靠代码评审。
 
 ## 数据归属
+
+使用数据库的插件在清单中声明对 `storage.v1.StorageService` 的必需依赖，用 `//go:embed migrations` 嵌入脚本，并在 `Start` 中调用 `sqlite.Open(ctx, host, migrations)`（包路径为 `sdk/sqlite`）。成功后用 `db.Read` 查询，用 `db.Write` 写入或执行读写事务。SDK 使用一个写连接和最多四个只读连接，启用 WAL，每个连接启用外键约束并设置 5 秒的 `busy_timeout`。SDK 通过 `host.Defer` 登记关闭，启动时直接返回 `Open` 的错误即可报告失败的迁移。
 
 | 存储 | 归属 | 其他插件的访问方式 |
 |---|---|---|

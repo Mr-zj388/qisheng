@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins ...sdk.Plugin) *cobra.Command {
+func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string) []sdk.Plugin) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "qisheng",
 		Short:         "奇胜个人工作台",
@@ -35,7 +35,7 @@ func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtin
 	return root
 }
 
-func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins []sdk.Plugin) *cobra.Command {
+func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builtins func(string) []sdk.Plugin) *cobra.Command {
 	var profileName, dataDir string
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -59,9 +59,17 @@ func newServeCommand(loadProfile func(string) ([]profiles.Plugin, error), builti
 	return cmd
 }
 
-func serve(ctx context.Context, logger *slog.Logger, dataDir string, selection []profiles.Plugin, builtins []sdk.Plugin) error {
-	registered := make(map[string]sdk.Plugin, len(builtins))
-	for _, plugin := range builtins {
+func serve(ctx context.Context, logger *slog.Logger, dataDir string, selection []profiles.Plugin, builtins func(string) []sdk.Plugin) error {
+	if dataDir == "" {
+		localAppData := os.Getenv("LOCALAPPDATA")
+		if localAppData == "" {
+			return fmt.Errorf("缺少 LOCALAPPDATA，无法确定默认数据目录，请使用 --data-dir")
+		}
+		dataDir = filepath.Join(localAppData, "Qisheng")
+	}
+	available := builtins(dataDir)
+	registered := make(map[string]sdk.Plugin, len(available))
+	for _, plugin := range available {
 		registered[plugin.Manifest().GetId()] = plugin
 	}
 	plugins := make([]sdk.Plugin, 0, len(selection))
@@ -75,13 +83,6 @@ func serve(ctx context.Context, logger *slog.Logger, dataDir string, selection [
 		if entry.Critical {
 			criticalIDs = append(criticalIDs, entry.ID)
 		}
-	}
-	if dataDir == "" {
-		localAppData := os.Getenv("LOCALAPPDATA")
-		if localAppData == "" {
-			return fmt.Errorf("缺少 LOCALAPPDATA，无法确定默认数据目录，请使用 --data-dir")
-		}
-		dataDir = filepath.Join(localAppData, "Qisheng")
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return fmt.Errorf("创建数据目录 %q: %w", dataDir, err)

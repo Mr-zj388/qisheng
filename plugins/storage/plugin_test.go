@@ -1,0 +1,66 @@
+package storage_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
+	"github.com/Mr-zj388/qisheng/plugins/storage"
+	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"google.golang.org/grpc/metadata"
+)
+
+type consumer struct {
+	id    string
+	start func(context.Context, sdk.Host) error
+}
+
+func (p consumer) Manifest() *kernelv1.Manifest {
+	return &kernelv1.Manifest{
+		Id: p.id,
+		Dependencies: []*kernelv1.ServiceDependency{
+			{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
+		},
+	}
+}
+
+func (p consumer) Start(ctx context.Context, host sdk.Host) error { return p.start(ctx, host) }
+
+func TestStoragePathsFollowCaller(t *testing.T) {
+	dataDir := t.TempDir()
+	ids := []string{"notes", "todos"}
+	paths := make([]*storagev1.GetPathsResponse, len(ids))
+	plugins := []sdk.Plugin{storage.New("test", dataDir)}
+	for i, id := range ids {
+		plugins = append(plugins, consumer{id: id, start: func(ctx context.Context, host sdk.Host) error {
+			conn, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+			if err != nil {
+				return err
+			}
+			// 请求元数据尝试冒用另一个实际在运行的调用方身份。
+			other := ids[1-i]
+			ctx = metadata.AppendToOutgoingContext(ctx, "caller-id", other, "caller_id", other, "x-plugin-id", other)
+			paths[i], err = storagev1.NewStorageServiceClient(conn).GetPaths(ctx, &storagev1.GetPathsRequest{})
+			return err
+		}})
+	}
+	if err := plugintest.Start(t, plugintest.Options{}, plugins...); err != nil {
+		t.Fatal(err)
+	}
+	for i, id := range ids {
+		dir := filepath.Join(dataDir, "plugins", id)
+		if got, want := paths[i].GetDatabasePath(), filepath.Join(dir, id+".db"); got != want {
+			t.Errorf("插件 %s 的数据库路径为 %q，期望 %q", id, got, want)
+		}
+		if got, want := paths[i].GetFilesDir(), filepath.Join(dir, "files"); got != want {
+			t.Errorf("插件 %s 的文件目录为 %q，期望 %q", id, got, want)
+		}
+		if info, err := os.Stat(paths[i].GetFilesDir()); err != nil || !info.IsDir() {
+			t.Errorf("插件 %s 的文件目录未创建，得到 %v，错误 %v", id, info, err)
+		}
+	}
+}
