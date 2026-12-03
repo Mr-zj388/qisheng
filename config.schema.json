@@ -26,6 +26,26 @@
                   "id"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/storage"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "存储",
+                    "const": "storage"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
               }
             ]
           },
@@ -36,6 +56,9 @@
           "properties": {
             "server": {
               "$ref": "#/$defs/server"
+            },
+            "storage": {
+              "$ref": "#/$defs/storage"
             }
           },
           "additionalProperties": false
@@ -57,6 +80,10 @@
         }
       },
       "$id": "urn:qisheng:config:server",
+      "additionalProperties": false
+    },
+    "storage": {
+      "type": "object",
       "additionalProperties": false
     }
   },
