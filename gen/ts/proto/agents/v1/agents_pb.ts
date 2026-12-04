@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file agents/v1/agents.proto.
  */
 export const file_agents_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChZhZ2VudHMvdjEvYWdlbnRzLnByb3RvEglhZ2VudHMudjEiOAoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJIhgKFkdldERlZmF1bHRBZ2VudFJlcXVlc3QiOgoXR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC5hZ2VudHMudjEuQWdlbnQixwEKEUFkdmFuY2VSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIfCgVhZ2VudBgCIAEoCzIQLmFnZW50cy52MS5BZ2VudBIiCgVtb2RlbBgDIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgEIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhYKDnRoaW5raW5nX2xldmVsGAUgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAYgASgFIjgKEkFkdmFuY2VSdW5SZXNwb25zZRIiCgVldmVudBgBIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudCKiAQoVQ29tcGFjdENvbnRleHRSZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIiCgVtb2RlbBgCIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgDIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEikKCmxhc3RfdXNhZ2UYBCABKAsyFS5jb21tb24udjEuVG9rZW5Vc2FnZSI8ChZDb21wYWN0Q29udGV4dFJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50Mo4CCgxBZ2VudFNlcnZpY2USWAoPR2V0RGVmYXVsdEFnZW50EiEuYWdlbnRzLnYxLkdldERlZmF1bHRBZ2VudFJlcXVlc3QaIi5hZ2VudHMudjEuR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USSwoKQWR2YW5jZVJ1bhIcLmFnZW50cy52MS5BZHZhbmNlUnVuUmVxdWVzdBodLmFnZW50cy52MS5BZHZhbmNlUnVuUmVzcG9uc2UwARJXCg5Db21wYWN0Q29udGV4dBIgLmFnZW50cy52MS5Db21wYWN0Q29udGV4dFJlcXVlc3QaIS5hZ2VudHMudjEuQ29tcGFjdENvbnRleHRSZXNwb25zZTABQjdaNWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vYWdlbnRzL3YxO2FnZW50c3YxYgZwcm90bzM", [file_common_v1_conversation_item, file_common_v1_run_event]);
+  fileDesc("ChZhZ2VudHMvdjEvYWdlbnRzLnByb3RvEglhZ2VudHMudjEiOAoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJIhgKFkdldERlZmF1bHRBZ2VudFJlcXVlc3QiOgoXR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC5hZ2VudHMudjEuQWdlbnQiSQoZVXBkYXRlRGVmYXVsdEFnZW50UmVxdWVzdBIaCg1zeXN0ZW1fcHJvbXB0GAEgASgJSACIAQFCEAoOX3N5c3RlbV9wcm9tcHQixwEKEUFkdmFuY2VSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIfCgVhZ2VudBgCIAEoCzIQLmFnZW50cy52MS5BZ2VudBIiCgVtb2RlbBgDIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgEIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhYKDnRoaW5raW5nX2xldmVsGAUgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAYgASgFIjgKEkFkdmFuY2VSdW5SZXNwb25zZRIiCgVldmVudBgBIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudCKiAQoVQ29tcGFjdENvbnRleHRSZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIiCgVtb2RlbBgCIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgDIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEikKCmxhc3RfdXNhZ2UYBCABKAsyFS5jb21tb24udjEuVG9rZW5Vc2FnZSI8ChZDb21wYWN0Q29udGV4dFJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50Mo4CCgxBZ2VudFNlcnZpY2USWAoPR2V0RGVmYXVsdEFnZW50EiEuYWdlbnRzLnYxLkdldERlZmF1bHRBZ2VudFJlcXVlc3QaIi5hZ2VudHMudjEuR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USSwoKQWR2YW5jZVJ1bhIcLmFnZW50cy52MS5BZHZhbmNlUnVuUmVxdWVzdBodLmFnZW50cy52MS5BZHZhbmNlUnVuUmVzcG9uc2UwARJXCg5Db21wYWN0Q29udGV4dBIgLmFnZW50cy52MS5Db21wYWN0Q29udGV4dFJlcXVlc3QaIS5hZ2VudHMudjEuQ29tcGFjdENvbnRleHRSZXNwb25zZTABQjdaNWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vYWdlbnRzL3YxO2FnZW50c3YxYgZwcm90bzM", [file_common_v1_conversation_item, file_common_v1_run_event]);
 
 /**
  * @generated from message agents.v1.Agent
@@ -110,6 +110,37 @@ export const GetDefaultAgentResponseSchema: GenMessage<GetDefaultAgentResponse, 
   messageDesc(file_agents_v1_agents, 2);
 
 /**
+ * 更新默认智能体的 HTTP 请求。空字符串清除系统提示词。
+ *
+ * @generated from message agents.v1.UpdateDefaultAgentRequest
+ */
+export type UpdateDefaultAgentRequest = Message<"agents.v1.UpdateDefaultAgentRequest"> & {
+  /**
+   * @generated from field: optional string system_prompt = 1;
+   */
+  systemPrompt?: string | undefined;
+};
+
+/**
+ * 更新默认智能体的 HTTP 请求。空字符串清除系统提示词。
+ *
+ * @generated from message agents.v1.UpdateDefaultAgentRequest
+ */
+export type UpdateDefaultAgentRequestJson = {
+  /**
+   * @generated from field: optional string system_prompt = 1;
+   */
+  systemPrompt?: string;
+};
+
+/**
+ * Describes the message agents.v1.UpdateDefaultAgentRequest.
+ * Use `create(UpdateDefaultAgentRequestSchema)` to create a new message.
+ */
+export const UpdateDefaultAgentRequestSchema: GenMessage<UpdateDefaultAgentRequest, {jsonType: UpdateDefaultAgentRequestJson}> = /*@__PURE__*/
+  messageDesc(file_agents_v1_agents, 3);
+
+/**
  * @generated from message agents.v1.AdvanceRunRequest
  */
 export type AdvanceRunRequest = Message<"agents.v1.AdvanceRunRequest"> & {
@@ -184,7 +215,7 @@ export type AdvanceRunRequestJson = {
  * Use `create(AdvanceRunRequestSchema)` to create a new message.
  */
 export const AdvanceRunRequestSchema: GenMessage<AdvanceRunRequest, {jsonType: AdvanceRunRequestJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 3);
+  messageDesc(file_agents_v1_agents, 4);
 
 /**
  * @generated from message agents.v1.AdvanceRunResponse
@@ -211,7 +242,7 @@ export type AdvanceRunResponseJson = {
  * Use `create(AdvanceRunResponseSchema)` to create a new message.
  */
 export const AdvanceRunResponseSchema: GenMessage<AdvanceRunResponse, {jsonType: AdvanceRunResponseJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 4);
+  messageDesc(file_agents_v1_agents, 5);
 
 /**
  * @generated from message agents.v1.CompactContextRequest
@@ -268,7 +299,7 @@ export type CompactContextRequestJson = {
  * Use `create(CompactContextRequestSchema)` to create a new message.
  */
 export const CompactContextRequestSchema: GenMessage<CompactContextRequest, {jsonType: CompactContextRequestJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 5);
+  messageDesc(file_agents_v1_agents, 6);
 
 /**
  * @generated from message agents.v1.CompactContextResponse
@@ -295,7 +326,7 @@ export type CompactContextResponseJson = {
  * Use `create(CompactContextResponseSchema)` to create a new message.
  */
 export const CompactContextResponseSchema: GenMessage<CompactContextResponse, {jsonType: CompactContextResponseJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 6);
+  messageDesc(file_agents_v1_agents, 7);
 
 /**
  * @generated from service agents.v1.AgentService

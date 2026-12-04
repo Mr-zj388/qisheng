@@ -92,6 +92,7 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
           "plugins/shell/web",
           "plugins/system/web",
           "plugins/egress/web",
+          "plugins/agents/web",
           "plugins/conversations/web",
           "web",
           "gen/ts",
@@ -105,7 +106,7 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
         // 按锁文件从现有缓存离线建立依赖链接，使 workspace 包也指向临时目录。
         const { stdout: store } = await run("corepack pnpm store path");
         await run(
-          "corepack pnpm --filter @qisheng/plugin-shell... --filter @qisheng/plugin-system... --filter @qisheng/plugin-egress... --filter @qisheng/plugin-conversations... install --offline --frozen-lockfile --frozen-store --ignore-scripts",
+          "corepack pnpm --filter @qisheng/plugin-shell... --filter @qisheng/plugin-system... --filter @qisheng/plugin-egress... --filter @qisheng/plugin-agents... --filter @qisheng/plugin-conversations... install --offline --frozen-lockfile --frozen-store --ignore-scripts",
           {
             cwd: dir,
             env: {
@@ -253,6 +254,11 @@ test("通过奇胜登录后加载插件页面并热更新外壳、插件页和�
     200,
   );
   await page.getByRole("link", { name: "设置", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "智能体" })
+      .getByRole("textbox", { name: "系统提示词" }),
+  ).toBeVisible();
   const network = page.getByRole("region", { name: "网络" });
   await expect(
     network.getByRole("combobox", { name: "代理模式" }),

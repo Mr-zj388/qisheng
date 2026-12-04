@@ -291,7 +291,7 @@ func (a conversationRequests) releaseGate(upstream, gate string) {
 	}
 }
 
-func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID string, count int, want ...string) {
+func (a conversationRequests) waitForModelMessages(upstream string, count int) []string {
 	a.t.Helper()
 	var requests []struct {
 		Messages []struct{ Role, Content string }
@@ -303,8 +303,15 @@ func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID
 		if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil {
 			a.t.Fatalf("读取假模型请求快照：HTTP %d，%v", status, err)
 		}
-		if len(requests) >= count {
-			break
+		if len(requests) > count {
+			a.t.Fatalf("假模型已收到 %d 次请求，期望 %d 次", len(requests), count)
+		}
+		if len(requests) == count {
+			var sent []string
+			for _, message := range requests[count-1].Messages {
+				sent = append(sent, message.Role+":"+message.Content)
+			}
+			return sent
 		}
 		select {
 		case <-tick.C:
@@ -312,19 +319,14 @@ func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID
 			a.t.Fatal("假模型尚未收到请求")
 		}
 	}
+}
 
-	path := conversationLogPath(a.t, dataDir, id)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		a.t.Fatal(err)
-	}
+func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID string, count int, want ...string) {
+	a.t.Helper()
+	sent := a.waitForModelMessages(upstream, count)
 	var logged []string
 	var prompt string
-	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
-		var event conversationsv1.ConversationEvent
-		if err := protojson.Unmarshal([]byte(line), &event); err != nil {
-			a.t.Fatalf("模型收到请求时日志仍不可读：%v", err)
-		}
+	for _, event := range readConversationJournal(a.t, dataDir, id) {
 		switch {
 		case event.GetRunId() == runID && event.GetRun().GetRunStarted() != nil:
 			prompt = event.GetRun().GetRunStarted().GetSystemPrompt()
@@ -334,10 +336,6 @@ func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID
 			logged = append(logged, "assistant:"+event.GetRun().GetItemCompleted().GetMessage().GetContent()[0].GetText().GetText())
 		}
 	}
-	var sent []string
-	for _, message := range requests[count-1].Messages {
-		sent = append(sent, message.Role+":"+message.Content)
-	}
 	if prompt == "" || !slices.Equal(logged, want) || !slices.Equal(sent, append([]string{"system:" + prompt}, logged...)) {
 		a.t.Fatalf("发给模型的上下文与当时的会话日志不一致：发送 %v，已落盘 %v，系统提示 %q", sent, logged, prompt)
 	}
@@ -346,6 +344,23 @@ func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID
 	if detail.GetActiveRunId() != runID || detail.GetLastRun() != nil {
 		a.t.Fatalf("上游仍在首块闸门等待时应已返回运行 ID：%v", &detail)
 	}
+}
+
+func readConversationJournal(t *testing.T, dataDir, id string) []*conversationsv1.ConversationEvent {
+	t.Helper()
+	data, err := os.ReadFile(conversationLogPath(t, dataDir, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records []*conversationsv1.ConversationEvent
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		event := &conversationsv1.ConversationEvent{}
+		if err := protojson.Unmarshal([]byte(line), event); err != nil {
+			t.Fatalf("模型收到请求时日志仍不可读：%v", err)
+		}
+		records = append(records, event)
+	}
+	return records
 }
 
 type conversationRequests struct {
