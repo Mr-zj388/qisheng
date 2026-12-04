@@ -73,6 +73,57 @@ func TestConversationWaitsForRetryAfter(t *testing.T) {
 	})
 }
 
+func TestConversationUsesTheBoundProvidersRetryPolicy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		upstream := &reliabilityProvider{respond: func(attempt int32, stream modelsv1.Provider_ChatServer) error {
+			if attempt == 1 {
+				return sendModelResult(stream, &commonv1.RunError{Code: "MODEL_SERVER_ERROR", Retryable: true})
+			}
+			return sendModelResult(stream, nil)
+		}}
+		api := startReliabilityPlugins(t, upstream)
+		bound := api.register(t, `"maxAttemptsBeforeOutput":0`)
+		var created conversationsv1.CreateConversationResponse
+		api.json(t, http.MethodPost, conversationsAPI, "", http.StatusCreated, &created)
+		metadata := created.GetConversation().GetMetadata()
+		if !proto.Equal(metadata.GetInitialModel(), bound) {
+			t.Fatalf("会话未绑定最初的默认模型：%v", metadata)
+		}
+		path := conversationsAPI + "/" + metadata.GetId()
+		replacement := api.register(t, `"maxAttemptsBeforeOutput":0`)
+		defaultBody := fmt.Sprintf(`{"ref":{"providerId":%q,"modelId":%q}}`, replacement.GetProviderId(), replacement.GetModelId())
+		api.json(t, http.MethodPut, "/api/models/default", defaultBody, http.StatusOK, nil)
+
+		providerPath := modelProvidersAPI + "/" + bound.GetProviderId()
+		const fields = `"name":"可靠性假模型","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":"http://model.test"`
+		api.json(t, http.MethodPut, providerPath, `{`+fields+`,"retryPolicy":{"maxAttemptsBeforeOutput":1,"maxAttemptsAfterOutput":0}}`, http.StatusOK, nil)
+		api.json(t, http.MethodPut, providerPath, `{`+fields+`}`, http.StatusOK, nil)
+		var detail modelsv1.ProviderSettings
+		api.json(t, http.MethodGet, providerPath, "", http.StatusOK, &detail)
+		policy := detail.GetProvider().GetRetryPolicy()
+		if policy.GetMaxAttemptsBeforeOutput() != 1 || policy == nil || policy.MaxAttemptsAfterOutput == nil || policy.GetMaxAttemptsAfterOutput() != 0 {
+			t.Fatalf("详情未返回保存的重试上限：%v", policy)
+		}
+
+		api.json(t, http.MethodPost, path+"/ask", `{"text":"按绑定服务重试"}`, http.StatusAccepted, nil)
+		synctest.Wait()
+		retry := api.get(t, path).GetActiveRetry()
+		if retry.GetAttempt() != 1 || retry.GetMaxAttempts() != 1 || upstream.requests.Load() != 1 {
+			t.Fatalf("运行未使用绑定服务的重试上限：%v", retry)
+		}
+		time.Sleep(time.Duration(retry.GetDelayMs()) * time.Millisecond)
+		synctest.Wait()
+		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED || upstream.requests.Load() != 2 {
+			t.Fatalf("重试后应成功结束，实际请求 %d 次，终态 %v", upstream.requests.Load(), got)
+		}
+		api.json(t, http.MethodPut, providerPath, `{`+fields+`,"retryPolicy":{}}`, http.StatusOK, nil)
+		api.json(t, http.MethodGet, providerPath, "", http.StatusOK, &detail)
+		if detail.GetProvider().GetRetryPolicy() != nil {
+			t.Fatalf("空策略应恢复默认上限：%v", detail.GetProvider().GetRetryPolicy())
+		}
+	})
+}
+
 func TestConversationRetryLimitsAndStop(t *testing.T) {
 	for _, example := range []struct {
 		name, policy string

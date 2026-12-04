@@ -35,6 +35,19 @@ test("从 DeepSeek 预设添加服务并按保存后的能力显示思考档位"
   await expect(editService.getByLabel("API Key", { exact: true })).toHaveValue(
     "",
   );
+  await editService.getByText("高级设置", { exact: true }).click();
+  const retriesBeforeOutput = editService.getByLabel("输出前最多重试次数");
+  const retriesAfterOutput = editService.getByLabel("输出后最多重试次数");
+  await expect(retriesBeforeOutput).toHaveValue("");
+  await expect(retriesAfterOutput).toHaveValue("");
+  await retriesBeforeOutput.fill("0");
+  await retriesAfterOutput.fill("3");
+  await editService.getByRole("button", { name: "保存服务" }).click();
+  await expect(editService).toBeHidden();
+  await provider.getByRole("button", { name: "编辑服务" }).click();
+  await editService.getByText("高级设置", { exact: true }).click();
+  await expect(retriesBeforeOutput).toHaveValue("0");
+  await expect(retriesAfterOutput).toHaveValue("3");
   await editService.getByRole("button", { name: "取消" }).click();
   const flash = provider.getByLabel("DeepSeek Flash", { exact: true });
   const chooseDefault = flash.getByRole("button", { name: "设为默认" });
