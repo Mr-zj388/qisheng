@@ -46,7 +46,7 @@ func TestConsoleConversationTracer(t *testing.T) {
 	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
 		loginWithProbe(t, ctx, client, origin)
 		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
-		api.waitReady(modelProvidersAPI, http.StatusMethodNotAllowed)
+		api.waitReady(modelProvidersAPI, http.StatusOK)
 		api.waitReady(conversationsAPI, http.StatusOK)
 		api.waitForAdapter()
 
@@ -272,7 +272,7 @@ func TestConversationRunDeadline(t *testing.T) {
 
 func (a conversationRequests) registerModel(upstream string) {
 	a.t.Helper()
-	a.waitReady(modelProvidersAPI, http.StatusMethodNotAllowed)
+	a.waitReady(modelProvidersAPI, http.StatusOK)
 	a.waitReady(conversationsAPI, http.StatusOK)
 	a.waitForAdapter()
 	payload := fmt.Sprintf(`{"name":"假模型","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":%q,"apiKey":%q}`, upstream, conversationKey)

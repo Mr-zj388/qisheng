@@ -4,6 +4,7 @@ package egresshttp
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -23,6 +24,9 @@ type Transport struct {
 	*http.Transport
 }
 
+// ErrProxyUnavailable 表示代理的首跳拨号失败。
+var ErrProxyUnavailable = errors.New("无法连接出网代理")
+
 // NewTransport 创建固定使用指定代理的传输。nil 代理表示直连。
 func NewTransport(proxy *url.URL) *Transport {
 	return newTransport(proxy, connectTimeout)
@@ -39,6 +43,9 @@ func newTransport(proxy *url.URL, timeout time.Duration) *Transport {
 			deadline, _ := ctx.Deadline()
 			conn, err := dialer.DialContext(ctx, network, address)
 			if err != nil {
+				if proxy != nil {
+					return nil, errors.Join(ErrProxyUnavailable, err)
+				}
 				return nil, err
 			}
 			if err := conn.SetDeadline(deadline); err != nil {

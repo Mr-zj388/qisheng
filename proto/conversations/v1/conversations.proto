@@ -34,6 +34,7 @@ message ConversationMetadata {
   ConversationType type = 2;
   optional string project_id = 3;
   optional string project_directory = 4;
+  common.v1.ModelRef initial_model = 5;
 }
 
 message Conversation {
@@ -49,6 +50,7 @@ message Question {
   QuestionType type = 1;
   common.v1.ConversationItem item = 2;
   common.v1.Requester requester = 3;
+  string thinking_level = 4;
 }
 
 message TitleSet {
@@ -103,15 +105,22 @@ message GetConversationResponse {
   int64 last_sequence = 5;
   // 继续指令在会话中显示为标记。
   repeated string continuation_item_ids = 6;
+  repeated string thinking_levels = 7;
+  string model_name = 8;
 }
 
 message AskRequest {
   string text = 1;
+  string thinking_level = 2;
 }
 
 message AskResponse {
   string run_id = 1;
   string events_url = 2;
+}
+
+message ContinueRequest {
+  string thinking_level = 1;
 }
 
 message ContinueResponse {

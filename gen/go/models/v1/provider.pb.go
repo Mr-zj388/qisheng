@@ -212,6 +212,7 @@ func (x *ListRemoteModelsRequest) GetProvider() *ProviderCredentials {
 type ListRemoteModelsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Models        []*Model               `protobuf:"bytes,1,rep,name=models,proto3" json:"models,omitempty"`
+	Error         *v1.RunError           `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -249,6 +250,13 @@ func (*ListRemoteModelsResponse) Descriptor() ([]byte, []int) {
 func (x *ListRemoteModelsResponse) GetModels() []*Model {
 	if x != nil {
 		return x.Models
+	}
+	return nil
+}
+
+func (x *ListRemoteModelsResponse) GetError() *v1.RunError {
+	if x != nil {
+		return x.Error
 	}
 	return nil
 }
@@ -466,9 +474,10 @@ const file_models_v1_provider_proto_rawDesc = "" +
 	"\x06config\x18\x01 \x01(\v2\x19.models.v1.ProviderConfigR\x06config\x12\x17\n" +
 	"\aapi_key\x18\x02 \x01(\tR\x06apiKey\"U\n" +
 	"\x17ListRemoteModelsRequest\x12:\n" +
-	"\bprovider\x18\x01 \x01(\v2\x1e.models.v1.ProviderCredentialsR\bprovider\"D\n" +
+	"\bprovider\x18\x01 \x01(\v2\x1e.models.v1.ProviderCredentialsR\bprovider\"o\n" +
 	"\x18ListRemoteModelsResponse\x12(\n" +
-	"\x06models\x18\x01 \x03(\v2\x10.models.v1.ModelR\x06models\"\xa5\x01\n" +
+	"\x06models\x18\x01 \x03(\v2\x10.models.v1.ModelR\x06models\x12)\n" +
+	"\x05error\x18\x02 \x01(\v2\x13.common.v1.RunErrorR\x05error\"\xa5\x01\n" +
 	"\x13ProviderChatRequest\x12:\n" +
 	"\bprovider\x18\x01 \x01(\v2\x1e.models.v1.ProviderCredentialsR\bprovider\x12&\n" +
 	"\x05model\x18\x02 \x01(\v2\x10.models.v1.ModelR\x05model\x12*\n" +
@@ -513,9 +522,9 @@ var file_models_v1_provider_proto_goTypes = []any{
 	(*structpb.Struct)(nil),          // 10: google.protobuf.Struct
 	(*ProviderConfig)(nil),           // 11: models.v1.ProviderConfig
 	(*Model)(nil),                    // 12: models.v1.Model
-	(*ChatRequest)(nil),              // 13: models.v1.ChatRequest
-	(*v1.RunEvent)(nil),              // 14: common.v1.RunEvent
-	(*v1.RunError)(nil),              // 15: common.v1.RunError
+	(*v1.RunError)(nil),              // 13: common.v1.RunError
+	(*ChatRequest)(nil),              // 14: models.v1.ChatRequest
+	(*v1.RunEvent)(nil),              // 15: common.v1.RunEvent
 }
 var file_models_v1_provider_proto_depIdxs = []int32{
 	9,  // 0: models.v1.DescribeResponse.protocols:type_name -> models.v1.ModelProtocol
@@ -523,25 +532,26 @@ var file_models_v1_provider_proto_depIdxs = []int32{
 	11, // 2: models.v1.ProviderCredentials.config:type_name -> models.v1.ProviderConfig
 	2,  // 3: models.v1.ListRemoteModelsRequest.provider:type_name -> models.v1.ProviderCredentials
 	12, // 4: models.v1.ListRemoteModelsResponse.models:type_name -> models.v1.Model
-	2,  // 5: models.v1.ProviderChatRequest.provider:type_name -> models.v1.ProviderCredentials
-	12, // 6: models.v1.ProviderChatRequest.model:type_name -> models.v1.Model
-	13, // 7: models.v1.ProviderChatRequest.chat:type_name -> models.v1.ChatRequest
-	14, // 8: models.v1.ProviderChatResponse.event:type_name -> common.v1.RunEvent
-	2,  // 9: models.v1.TestConnectionRequest.provider:type_name -> models.v1.ProviderCredentials
-	15, // 10: models.v1.TestConnectionResponse.error:type_name -> common.v1.RunError
-	0,  // 11: models.v1.Provider.Describe:input_type -> models.v1.DescribeRequest
-	3,  // 12: models.v1.Provider.ListRemoteModels:input_type -> models.v1.ListRemoteModelsRequest
-	5,  // 13: models.v1.Provider.Chat:input_type -> models.v1.ProviderChatRequest
-	7,  // 14: models.v1.Provider.TestConnection:input_type -> models.v1.TestConnectionRequest
-	1,  // 15: models.v1.Provider.Describe:output_type -> models.v1.DescribeResponse
-	4,  // 16: models.v1.Provider.ListRemoteModels:output_type -> models.v1.ListRemoteModelsResponse
-	6,  // 17: models.v1.Provider.Chat:output_type -> models.v1.ProviderChatResponse
-	8,  // 18: models.v1.Provider.TestConnection:output_type -> models.v1.TestConnectionResponse
-	15, // [15:19] is the sub-list for method output_type
-	11, // [11:15] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	13, // 5: models.v1.ListRemoteModelsResponse.error:type_name -> common.v1.RunError
+	2,  // 6: models.v1.ProviderChatRequest.provider:type_name -> models.v1.ProviderCredentials
+	12, // 7: models.v1.ProviderChatRequest.model:type_name -> models.v1.Model
+	14, // 8: models.v1.ProviderChatRequest.chat:type_name -> models.v1.ChatRequest
+	15, // 9: models.v1.ProviderChatResponse.event:type_name -> common.v1.RunEvent
+	2,  // 10: models.v1.TestConnectionRequest.provider:type_name -> models.v1.ProviderCredentials
+	13, // 11: models.v1.TestConnectionResponse.error:type_name -> common.v1.RunError
+	0,  // 12: models.v1.Provider.Describe:input_type -> models.v1.DescribeRequest
+	3,  // 13: models.v1.Provider.ListRemoteModels:input_type -> models.v1.ListRemoteModelsRequest
+	5,  // 14: models.v1.Provider.Chat:input_type -> models.v1.ProviderChatRequest
+	7,  // 15: models.v1.Provider.TestConnection:input_type -> models.v1.TestConnectionRequest
+	1,  // 16: models.v1.Provider.Describe:output_type -> models.v1.DescribeResponse
+	4,  // 17: models.v1.Provider.ListRemoteModels:output_type -> models.v1.ListRemoteModelsResponse
+	6,  // 18: models.v1.Provider.Chat:output_type -> models.v1.ProviderChatResponse
+	8,  // 19: models.v1.Provider.TestConnection:output_type -> models.v1.TestConnectionResponse
+	16, // [16:20] is the sub-list for method output_type
+	12, // [12:16] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_models_v1_provider_proto_init() }

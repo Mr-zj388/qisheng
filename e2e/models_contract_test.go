@@ -1,0 +1,168 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
+	"github.com/Mr-zj388/qisheng/plugins/models"
+	"github.com/Mr-zj388/qisheng/plugins/secrets"
+	"github.com/Mr-zj388/qisheng/plugins/storage"
+	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/httpx"
+	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+type settingsProbe struct {
+	host sdk.Host
+}
+
+func (p *settingsProbe) Manifest() *kernelv1.Manifest {
+	return &kernelv1.Manifest{Id: "server", Permissions: &kernelv1.Permissions{SetRequester: true}, Dependencies: []*kernelv1.ServiceDependency{
+		{ServiceName: modelsv1.ModelService_ServiceDesc.ServiceName},
+		{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName, Optional: true},
+	}}
+}
+
+func (p *settingsProbe) Start(_ context.Context, host sdk.Host) error {
+	p.host = host
+	return nil
+}
+
+type providerProbe struct {
+	modelsv1.UnimplementedProviderServer
+	calls chan *modelsv1.ProviderChatRequest
+}
+
+func (*providerProbe) Manifest() *kernelv1.Manifest {
+	return &kernelv1.Manifest{Id: "testmodeladapter", Provides: []*kernelv1.ServiceProvision{
+		{ServiceName: modelsv1.Provider_ServiceDesc.ServiceName},
+	}}
+}
+
+func (p *providerProbe) Start(_ context.Context, host sdk.Host) error {
+	modelsv1.RegisterProviderServer(host, p)
+	return nil
+}
+
+func (*providerProbe) Describe(context.Context, *modelsv1.DescribeRequest) (*modelsv1.DescribeResponse, error) {
+	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS}}, nil
+}
+
+func (p *providerProbe) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
+	p.calls <- request
+	return stream.Send(&modelsv1.ProviderChatResponse{Event: &commonv1.RunEvent{Event: &commonv1.RunEvent_RunFinished{
+		RunFinished: &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_COMPLETED},
+	}}})
+}
+
+func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
+	caller := &settingsProbe{}
+	adapter := &providerProbe{calls: make(chan *modelsv1.ProviderChatRequest, 2)}
+	if err := plugintest.Start(t, plugintest.Options{}, storage.New("test", t.TempDir()), secrets.New("test"), adapter, models.New("test"), caller); err != nil {
+		t.Fatal(err)
+	}
+	routes, err := caller.host.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
+	if err != nil || len(routes) != 1 {
+		t.Fatalf("取得模型设置 HTTP 入口：%v，%v", routes, err)
+	}
+	ctx := caller.host.WithRequester(t.Context(), &commonv1.Requester{
+		Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: commonv1.ClientKind_CLIENT_KIND_BROWSER,
+	})
+	httpHandler := httpx.RouteHandler(serverv1.NewRouteProviderClient(routes[0].Conn), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	httpCall := func(method, target, body string, want int) json.RawMessage {
+		t.Helper()
+		request := httptest.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
+		output := httptest.NewRecorder()
+		httpHandler.ServeHTTP(output, request)
+		if output.Code != want || strings.Contains(output.Body.String(), "test-provider-secret") {
+			t.Fatalf("%s %s 得到 HTTP %d 或泄露密钥：%s", method, target, output.Code, output.Body)
+		}
+		var envelope struct{ Data json.RawMessage }
+		if err := json.Unmarshal(output.Body.Bytes(), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		return envelope.Data
+	}
+	const collection = "/api/models/providers"
+	var added modelsv1.CreateProviderResponse
+	data := httpCall(http.MethodPost, collection, `{
+		"preset":"deepseek","apiKey":"test-provider-secret","headers":{"X-Route":"configured"},
+		"compatibility":{"supportsUsageInStreaming":false}
+	}`, http.StatusCreated)
+	if err := protojson.Unmarshal(data, &added); err != nil {
+		t.Fatal(err)
+	}
+	ref := added.GetModel().GetRef()
+	item := collection + "/" + ref.GetProviderId() + "/models/" + ref.GetModelId()
+	httpCall(http.MethodPut, item, `{
+		"name":"能力已调整","isEnabled":true,"capabilityOverrides":{"maxOutputTokens":256,"supportsImageInput":false,"supportsTools":false,"thinking":{}},
+		"compatibility":{"maxTokensField":"max_completion_tokens","supportsDeveloperRole":true}
+	}`, http.StatusOK)
+
+	conn, err := caller.host.Dependency(modelsv1.ModelService_ServiceDesc.ServiceName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := modelsv1.NewModelServiceClient(conn)
+	chat := func(request *modelsv1.ChatRequest) *commonv1.RunFinished {
+		t.Helper()
+		request.Model = ref
+		stream, err := client.Chat(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response, err := stream.Recv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response.GetEvent().GetRunFinished()
+	}
+	if result := chat(&modelsv1.ChatRequest{}); result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+		t.Fatalf("有效请求失败：%v", result)
+	}
+	got := <-adapter.calls
+	provider := got.GetProvider().GetConfig()
+	compat := got.GetModel().GetCompatibility().GetFields()
+	if got.GetProvider().GetApiKey() != "test-provider-secret" || provider.GetHeaders()["X-Route"] != "configured" ||
+		provider.GetCompatibility().GetFields()["maxTokensField"].GetStringValue() != "max_tokens" ||
+		compat["maxTokensField"].GetStringValue() != "max_completion_tokens" || !compat["supportsDeveloperRole"].GetBoolValue() ||
+		compat["supportsUsageInStreaming"] == nil || compat["supportsUsageInStreaming"].GetBoolValue() ||
+		compat["thinkingFormat"].GetStringValue() != "deepseek" || got.GetChat().GetMaxOutputTokens() != 256 {
+		t.Fatalf("提供方收到的兼容配置或输出上限不正确：%v，%v", provider, got.GetModel())
+	}
+
+	picture := &commonv1.ConversationItem{Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+		Role:    commonv1.MessageRole_MESSAGE_ROLE_USER,
+		Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: "image"}}}},
+	}}}
+	tool := &commonv1.ConversationItem{Content: &commonv1.ConversationItem_ToolCall{ToolCall: &commonv1.ToolCallItem{Name: "tool"}}}
+	for _, request := range []*modelsv1.ChatRequest{
+		{ThinkingLevel: "high"},
+		{MaxOutputTokens: 257},
+		{MaxOutputTokens: -1},
+		{Items: []*commonv1.ConversationItem{picture}},
+		{Items: []*commonv1.ConversationItem{tool}},
+	} {
+		if result := chat(request); result.GetError().GetCode() != "MODEL_INVALID_REQUEST" {
+			t.Fatalf("模型能力校验接受了无效请求：%v，%v", request, result)
+		}
+	}
+	select {
+	case request := <-adapter.calls:
+		t.Fatalf("无效请求到达提供方：%v", request.GetChat())
+	default:
+	}
+}

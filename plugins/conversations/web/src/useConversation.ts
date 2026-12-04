@@ -31,6 +31,8 @@ interface ConversationView {
   runId: string;
   lastRunStatus: RunStatus;
   error: string;
+  thinkingLevels: string[];
+  modelName: string;
 }
 
 function toMessage(
@@ -61,6 +63,8 @@ function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
     runId: snapshot.activeRunId,
     lastRunStatus: snapshot.lastRun?.status ?? RunStatus.UNSPECIFIED,
     error: snapshot.lastRun?.error?.message ?? "",
+    thinkingLevels: snapshot.thinkingLevels,
+    modelName: snapshot.modelName,
   };
 }
 
@@ -125,9 +129,9 @@ function applyEvent(
 }
 
 type ConversationAction =
-  | { kind: "ask"; text: string }
+  | { kind: "ask"; text: string; thinkingLevel: string }
   | { kind: "stop"; runId: string }
-  | { kind: "continue" };
+  | { kind: "continue"; thinkingLevel: string };
 
 export function useConversation(id: string) {
   const client = useQueryClient();
@@ -138,7 +142,10 @@ export function useConversation(id: string) {
     mutationFn: async (action: ConversationAction) => {
       switch (action.kind) {
         case "ask":
-          await api.ask(id, action.text);
+          await api.ask(id, {
+            text: action.text,
+            thinkingLevel: action.thinkingLevel,
+          });
           break;
         case "stop": {
           await api.stopRun(id, action.runId);
@@ -153,7 +160,7 @@ export function useConversation(id: string) {
           break;
         }
         case "continue":
-          await api.continueRun(id);
+          await api.continueRun(id, { thinkingLevel: action.thinkingLevel });
           break;
       }
     },

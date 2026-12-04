@@ -4,7 +4,7 @@
 
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { ConversationItem, ConversationItemJson } from "../../common/v1/conversation_item_pb.js";
+import type { ConversationItem, ConversationItemJson, ModelRef, ModelRefJson } from "../../common/v1/conversation_item_pb.js";
 import { file_common_v1_conversation_item } from "../../common/v1/conversation_item_pb.js";
 import type { Requester, RequesterJson } from "../../common/v1/requester_pb.js";
 import { file_common_v1_requester } from "../../common/v1/requester_pb.js";
@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file conversations/v1/conversations.proto.
  */
 export const file_conversations_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiRjb252ZXJzYXRpb25zL3YxL2NvbnZlcnNhdGlvbnMucHJvdG8SEGNvbnZlcnNhdGlvbnMudjEisgEKFENvbnZlcnNhdGlvbk1ldGFkYXRhEgoKAmlkGAEgASgJEjAKBHR5cGUYAiABKA4yIi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvblR5cGUSFwoKcHJvamVjdF9pZBgDIAEoCUgAiAEBEh4KEXByb2plY3RfZGlyZWN0b3J5GAQgASgJSAGIAQFCDQoLX3Byb2plY3RfaWRCFAoSX3Byb2plY3RfZGlyZWN0b3J5IrEBCgxDb252ZXJzYXRpb24SOAoIbWV0YWRhdGEYASABKAsyJi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbk1ldGFkYXRhEg0KBXRpdGxlGAIgASgJEhIKCmNyZWF0ZWRfYXQYAyABKAkSEgoKdXBkYXRlZF9hdBgEIAEoCRIcChRicmFuY2hfbGVhZl9ldmVudF9pZBgFIAEoCRISCgpkZWxldGVkX2F0GAYgASgJIowBCghRdWVzdGlvbhIsCgR0eXBlGAEgASgOMh4uY29udmVyc2F0aW9ucy52MS5RdWVzdGlvblR5cGUSKQoEaXRlbRgCIAEoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEicKCXJlcXVlc3RlchgDIAEoCzIULmNvbW1vbi52MS5SZXF1ZXN0ZXIiSAoIVGl0bGVTZXQSDQoFdGl0bGUYASABKAkSLQoGc291cmNlGAIgASgOMh0uY29udmVyc2F0aW9ucy52MS5UaXRsZVNvdXJjZSI+ChNTeXN0ZW1Qcm9tcHRDaGFuZ2VkEhAKCGFnZW50X2lkGAEgASgJEhUKDXN5c3RlbV9wcm9tcHQYAiABKAkiOAoPQXBwcm92YWxEZWNpZGVkEhMKC2FwcHJvdmFsX2lkGAEgASgJEhAKCGFwcHJvdmVkGAIgASgIItIDChFDb252ZXJzYXRpb25FdmVudBIPCgd2ZXJzaW9uGAEgASgFEgoKAmF0GAIgASgJEhAKCHNlcXVlbmNlGAMgASgDEgoKAmlkGAQgASgJEhEKCXBhcmVudF9pZBgFIAEoCRIMCgR0eXBlGAYgASgJEg4KBnJ1bl9pZBgHIAEoCRI6CghtZXRhZGF0YRgIIAEoCzImLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uTWV0YWRhdGFIABIuCghxdWVzdGlvbhgJIAEoCzIaLmNvbnZlcnNhdGlvbnMudjEuUXVlc3Rpb25IABIiCgNydW4YCiABKAsyEy5jb21tb24udjEuUnVuRXZlbnRIABIvCgl0aXRsZV9zZXQYCyABKAsyGi5jb252ZXJzYXRpb25zLnYxLlRpdGxlU2V0SAASRgoVc3lzdGVtX3Byb21wdF9jaGFuZ2VkGAwgASgLMiUuY29udmVyc2F0aW9ucy52MS5TeXN0ZW1Qcm9tcHRDaGFuZ2VkSAASPQoQYXBwcm92YWxfZGVjaWRlZBgNIAEoCzIhLmNvbnZlcnNhdGlvbnMudjEuQXBwcm92YWxEZWNpZGVkSABCCQoHY29udGVudCJfChlMaXN0Q29udmVyc2F0aW9uc1Jlc3BvbnNlEi0KBWl0ZW1zGAEgAygLMh4uY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb24SEwoLbmV4dF9jdXJzb3IYAiABKAkiUgoaQ3JlYXRlQ29udmVyc2F0aW9uUmVzcG9uc2USNAoMY29udmVyc2F0aW9uGAEgASgLMh4uY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb24i8gEKF0dldENvbnZlcnNhdGlvblJlc3BvbnNlEjQKDGNvbnZlcnNhdGlvbhgBIAEoCzIeLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uEioKBWl0ZW1zGAIgAygLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SFQoNYWN0aXZlX3J1bl9pZBgDIAEoCRIoCghsYXN0X3J1bhgEIAEoCzIWLmNvbW1vbi52MS5SdW5GaW5pc2hlZBIVCg1sYXN0X3NlcXVlbmNlGAUgASgDEh0KFWNvbnRpbnVhdGlvbl9pdGVtX2lkcxgGIAMoCSIaCgpBc2tSZXF1ZXN0EgwKBHRleHQYASABKAkiMQoLQXNrUmVzcG9uc2USDgoGcnVuX2lkGAEgASgJEhIKCmV2ZW50c191cmwYAiABKAkiNgoQQ29udGludWVSZXNwb25zZRIOCgZydW5faWQYASABKAkSEgoKZXZlbnRzX3VybBgCIAEoCSq7AQoQQ29udmVyc2F0aW9uVHlwZRIhCh1DT05WRVJTQVRJT05fVFlQRV9VTlNQRUNJRklFRBAAEh0KGUNPTlZFUlNBVElPTl9UWVBFX0dFTkVSQUwQARIdChlDT05WRVJTQVRJT05fVFlQRV9QUk9KRUNUEAISJAogQ09OVkVSU0FUSU9OX1RZUEVfS05PV0xFREdFX0JBU0UQAxIgChxDT05WRVJTQVRJT05fVFlQRV9BVVRPTUFUSU9OEAQqewoMUXVlc3Rpb25UeXBlEh0KGVFVRVNUSU9OX1RZUEVfVU5TUEVDSUZJRUQQABIYChRRVUVTVElPTl9UWVBFX05PUk1BTBABEhoKFlFVRVNUSU9OX1RZUEVfQ09OVElOVUUQAhIWChJRVUVTVElPTl9UWVBFX0VESVQQAypeCgtUaXRsZVNvdXJjZRIcChhUSVRMRV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZUSVRMRV9TT1VSQ0VfQVVUT01BVElDEAESFQoRVElUTEVfU09VUkNFX1VTRVIQAkJFWkNnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2NvbnZlcnNhdGlvbnMvdjE7Y29udmVyc2F0aW9uc3YxYgZwcm90bzM", [file_common_v1_conversation_item, file_common_v1_requester, file_common_v1_run_event]);
+  fileDesc("CiRjb252ZXJzYXRpb25zL3YxL2NvbnZlcnNhdGlvbnMucHJvdG8SEGNvbnZlcnNhdGlvbnMudjEi3gEKFENvbnZlcnNhdGlvbk1ldGFkYXRhEgoKAmlkGAEgASgJEjAKBHR5cGUYAiABKA4yIi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvblR5cGUSFwoKcHJvamVjdF9pZBgDIAEoCUgAiAEBEh4KEXByb2plY3RfZGlyZWN0b3J5GAQgASgJSAGIAQESKgoNaW5pdGlhbF9tb2RlbBgFIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZkINCgtfcHJvamVjdF9pZEIUChJfcHJvamVjdF9kaXJlY3RvcnkisQEKDENvbnZlcnNhdGlvbhI4CghtZXRhZGF0YRgBIAEoCzImLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uTWV0YWRhdGESDQoFdGl0bGUYAiABKAkSEgoKY3JlYXRlZF9hdBgDIAEoCRISCgp1cGRhdGVkX2F0GAQgASgJEhwKFGJyYW5jaF9sZWFmX2V2ZW50X2lkGAUgASgJEhIKCmRlbGV0ZWRfYXQYBiABKAkipAEKCFF1ZXN0aW9uEiwKBHR5cGUYASABKA4yHi5jb252ZXJzYXRpb25zLnYxLlF1ZXN0aW9uVHlwZRIpCgRpdGVtGAIgASgLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SJwoJcmVxdWVzdGVyGAMgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlchIWCg50aGlua2luZ19sZXZlbBgEIAEoCSJICghUaXRsZVNldBINCgV0aXRsZRgBIAEoCRItCgZzb3VyY2UYAiABKA4yHS5jb252ZXJzYXRpb25zLnYxLlRpdGxlU291cmNlIj4KE1N5c3RlbVByb21wdENoYW5nZWQSEAoIYWdlbnRfaWQYASABKAkSFQoNc3lzdGVtX3Byb21wdBgCIAEoCSI4Cg9BcHByb3ZhbERlY2lkZWQSEwoLYXBwcm92YWxfaWQYASABKAkSEAoIYXBwcm92ZWQYAiABKAgi0gMKEUNvbnZlcnNhdGlvbkV2ZW50Eg8KB3ZlcnNpb24YASABKAUSCgoCYXQYAiABKAkSEAoIc2VxdWVuY2UYAyABKAMSCgoCaWQYBCABKAkSEQoJcGFyZW50X2lkGAUgASgJEgwKBHR5cGUYBiABKAkSDgoGcnVuX2lkGAcgASgJEjoKCG1ldGFkYXRhGAggASgLMiYuY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb25NZXRhZGF0YUgAEi4KCHF1ZXN0aW9uGAkgASgLMhouY29udmVyc2F0aW9ucy52MS5RdWVzdGlvbkgAEiIKA3J1bhgKIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudEgAEi8KCXRpdGxlX3NldBgLIAEoCzIaLmNvbnZlcnNhdGlvbnMudjEuVGl0bGVTZXRIABJGChVzeXN0ZW1fcHJvbXB0X2NoYW5nZWQYDCABKAsyJS5jb252ZXJzYXRpb25zLnYxLlN5c3RlbVByb21wdENoYW5nZWRIABI9ChBhcHByb3ZhbF9kZWNpZGVkGA0gASgLMiEuY29udmVyc2F0aW9ucy52MS5BcHByb3ZhbERlY2lkZWRIAEIJCgdjb250ZW50Il8KGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USLQoFaXRlbXMYASADKAsyHi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbhITCgtuZXh0X2N1cnNvchgCIAEoCSJSChpDcmVhdGVDb252ZXJzYXRpb25SZXNwb25zZRI0Cgxjb252ZXJzYXRpb24YASABKAsyHi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbiKfAgoXR2V0Q29udmVyc2F0aW9uUmVzcG9uc2USNAoMY29udmVyc2F0aW9uGAEgASgLMh4uY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb24SKgoFaXRlbXMYAiADKAsyGy5jb21tb24udjEuQ29udmVyc2F0aW9uSXRlbRIVCg1hY3RpdmVfcnVuX2lkGAMgASgJEigKCGxhc3RfcnVuGAQgASgLMhYuY29tbW9uLnYxLlJ1bkZpbmlzaGVkEhUKDWxhc3Rfc2VxdWVuY2UYBSABKAMSHQoVY29udGludWF0aW9uX2l0ZW1faWRzGAYgAygJEhcKD3RoaW5raW5nX2xldmVscxgHIAMoCRISCgptb2RlbF9uYW1lGAggASgJIjIKCkFza1JlcXVlc3QSDAoEdGV4dBgBIAEoCRIWCg50aGlua2luZ19sZXZlbBgCIAEoCSIxCgtBc2tSZXNwb25zZRIOCgZydW5faWQYASABKAkSEgoKZXZlbnRzX3VybBgCIAEoCSIpCg9Db250aW51ZVJlcXVlc3QSFgoOdGhpbmtpbmdfbGV2ZWwYASABKAkiNgoQQ29udGludWVSZXNwb25zZRIOCgZydW5faWQYASABKAkSEgoKZXZlbnRzX3VybBgCIAEoCSq7AQoQQ29udmVyc2F0aW9uVHlwZRIhCh1DT05WRVJTQVRJT05fVFlQRV9VTlNQRUNJRklFRBAAEh0KGUNPTlZFUlNBVElPTl9UWVBFX0dFTkVSQUwQARIdChlDT05WRVJTQVRJT05fVFlQRV9QUk9KRUNUEAISJAogQ09OVkVSU0FUSU9OX1RZUEVfS05PV0xFREdFX0JBU0UQAxIgChxDT05WRVJTQVRJT05fVFlQRV9BVVRPTUFUSU9OEAQqewoMUXVlc3Rpb25UeXBlEh0KGVFVRVNUSU9OX1RZUEVfVU5TUEVDSUZJRUQQABIYChRRVUVTVElPTl9UWVBFX05PUk1BTBABEhoKFlFVRVNUSU9OX1RZUEVfQ09OVElOVUUQAhIWChJRVUVTVElPTl9UWVBFX0VESVQQAypeCgtUaXRsZVNvdXJjZRIcChhUSVRMRV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZUSVRMRV9TT1VSQ0VfQVVUT01BVElDEAESFQoRVElUTEVfU09VUkNFX1VTRVIQAkJFWkNnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2NvbnZlcnNhdGlvbnMvdjE7Y29udmVyc2F0aW9uc3YxYgZwcm90bzM", [file_common_v1_conversation_item, file_common_v1_requester, file_common_v1_run_event]);
 
 /**
  * @generated from message conversations.v1.ConversationMetadata
@@ -41,6 +41,11 @@ export type ConversationMetadata = Message<"conversations.v1.ConversationMetadat
    * @generated from field: optional string project_directory = 4;
    */
   projectDirectory?: string | undefined;
+
+  /**
+   * @generated from field: common.v1.ModelRef initial_model = 5;
+   */
+  initialModel?: ModelRef | undefined;
 };
 
 /**
@@ -66,6 +71,11 @@ export type ConversationMetadataJson = {
    * @generated from field: optional string project_directory = 4;
    */
   projectDirectory?: string;
+
+  /**
+   * @generated from field: common.v1.ModelRef initial_model = 5;
+   */
+  initialModel?: ModelRefJson;
 };
 
 /**
@@ -170,6 +180,11 @@ export type Question = Message<"conversations.v1.Question"> & {
    * @generated from field: common.v1.Requester requester = 3;
    */
   requester?: Requester | undefined;
+
+  /**
+   * @generated from field: string thinking_level = 4;
+   */
+  thinkingLevel: string;
 };
 
 /**
@@ -190,6 +205,11 @@ export type QuestionJson = {
    * @generated from field: common.v1.Requester requester = 3;
    */
   requester?: RequesterJson;
+
+  /**
+   * @generated from field: string thinking_level = 4;
+   */
+  thinkingLevel?: string;
 };
 
 /**
@@ -573,6 +593,16 @@ export type GetConversationResponse = Message<"conversations.v1.GetConversationR
    * @generated from field: repeated string continuation_item_ids = 6;
    */
   continuationItemIds: string[];
+
+  /**
+   * @generated from field: repeated string thinking_levels = 7;
+   */
+  thinkingLevels: string[];
+
+  /**
+   * @generated from field: string model_name = 8;
+   */
+  modelName: string;
 };
 
 /**
@@ -610,6 +640,16 @@ export type GetConversationResponseJson = {
    * @generated from field: repeated string continuation_item_ids = 6;
    */
   continuationItemIds?: string[];
+
+  /**
+   * @generated from field: repeated string thinking_levels = 7;
+   */
+  thinkingLevels?: string[];
+
+  /**
+   * @generated from field: string model_name = 8;
+   */
+  modelName?: string;
 };
 
 /**
@@ -627,6 +667,11 @@ export type AskRequest = Message<"conversations.v1.AskRequest"> & {
    * @generated from field: string text = 1;
    */
   text: string;
+
+  /**
+   * @generated from field: string thinking_level = 2;
+   */
+  thinkingLevel: string;
 };
 
 /**
@@ -637,6 +682,11 @@ export type AskRequestJson = {
    * @generated from field: string text = 1;
    */
   text?: string;
+
+  /**
+   * @generated from field: string thinking_level = 2;
+   */
+  thinkingLevel?: string;
 };
 
 /**
@@ -684,6 +734,33 @@ export const AskResponseSchema: GenMessage<AskResponse, {jsonType: AskResponseJs
   messageDesc(file_conversations_v1_conversations, 11);
 
 /**
+ * @generated from message conversations.v1.ContinueRequest
+ */
+export type ContinueRequest = Message<"conversations.v1.ContinueRequest"> & {
+  /**
+   * @generated from field: string thinking_level = 1;
+   */
+  thinkingLevel: string;
+};
+
+/**
+ * @generated from message conversations.v1.ContinueRequest
+ */
+export type ContinueRequestJson = {
+  /**
+   * @generated from field: string thinking_level = 1;
+   */
+  thinkingLevel?: string;
+};
+
+/**
+ * Describes the message conversations.v1.ContinueRequest.
+ * Use `create(ContinueRequestSchema)` to create a new message.
+ */
+export const ContinueRequestSchema: GenMessage<ContinueRequest, {jsonType: ContinueRequestJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 12);
+
+/**
  * @generated from message conversations.v1.ContinueResponse
  */
 export type ContinueResponse = Message<"conversations.v1.ContinueResponse"> & {
@@ -718,7 +795,7 @@ export type ContinueResponseJson = {
  * Use `create(ContinueResponseSchema)` to create a new message.
  */
 export const ContinueResponseSchema: GenMessage<ContinueResponse, {jsonType: ContinueResponseJson}> = /*@__PURE__*/
-  messageDesc(file_conversations_v1_conversations, 12);
+  messageDesc(file_conversations_v1_conversations, 13);
 
 /**
  * @generated from enum conversations.v1.ConversationType

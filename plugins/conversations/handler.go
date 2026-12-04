@@ -71,7 +71,7 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 			w.Header().Set("Allow", "GET, HEAD")
 			return errMethodNotAllowed
 		}
-		result, err := h.service.getConversation(current)
+		result, err := h.service.getConversation(r.Context(), current)
 		return writeData(w, http.StatusOK, result, err)
 	case action == "ask":
 		if r.Method != http.MethodPost {
@@ -85,7 +85,7 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 		if strings.TrimSpace(request.GetText()) == "" {
 			return errInvalidQuestion
 		}
-		runID, err := h.service.ask(r.Context(), current, conversationsv1.QuestionType_QUESTION_TYPE_NORMAL, request.GetText())
+		runID, err := h.service.ask(r.Context(), current, conversationsv1.QuestionType_QUESTION_TYPE_NORMAL, request.GetText(), request.GetThinkingLevel())
 		return writeData(w, http.StatusAccepted, &conversationsv1.AskResponse{
 			RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
 		}, err)
@@ -94,7 +94,13 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 			w.Header().Set("Allow", "POST")
 			return errMethodNotAllowed
 		}
-		runID, err := h.service.ask(r.Context(), current, conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE, "")
+		var request conversationsv1.ContinueRequest
+		if r.Body != http.NoBody {
+			if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxQuestionRequestBytes), &request); err != nil {
+				return errInvalidJSON
+			}
+		}
+		runID, err := h.service.ask(r.Context(), current, conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE, "", request.GetThinkingLevel())
 		return writeData(w, http.StatusAccepted, &conversationsv1.ContinueResponse{
 			RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
 		}, err)

@@ -18,6 +18,7 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"github.com/google/uuid"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -46,6 +47,7 @@ type session struct {
 	mu              sync.Mutex
 	path            string
 	state           *conversationsv1.Conversation
+	model           *commonv1.ModelRef
 	sequence        int64
 	activeRun       *activeRun
 	lastRun         *commonv1.RunFinished
@@ -125,9 +127,13 @@ func (s *service) createConversation(ctx context.Context) (*conversationsv1.Conv
 	if err != nil {
 		return nil, fmt.Errorf("生成会话 ID: %w", err)
 	}
+	model, err := s.conversationModel(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
 	metadata := &conversationsv1.ConversationMetadata{
 		Id: id.String(), Type: conversationsv1.ConversationType_CONVERSATION_TYPE_GENERAL,
-		ProjectId: new(""), ProjectDirectory: new(""),
+		ProjectId: new(""), ProjectDirectory: new(""), InitialModel: model.GetRef(),
 	}
 	dir := filepath.Join(s.root, time.Now().UTC().Format("2006/01/02"))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -175,9 +181,9 @@ func (s *service) readSession(current *session, visit func(*conversationsv1.Conv
 	}, visit)
 }
 
-func (s *service) getConversation(current *session) (*conversationsv1.GetConversationResponse, error) {
+func (s *service) getConversation(ctx context.Context, current *session) (*conversationsv1.GetConversationResponse, error) {
 	current.mu.Lock()
-	defer current.mu.Unlock()
+	ref := current.model
 	result := &conversationsv1.GetConversationResponse{
 		Conversation: proto.CloneOf(current.state), LastSequence: current.sequence, LastRun: current.lastRun,
 	}
@@ -198,10 +204,21 @@ func (s *service) getConversation(current *session) (*conversationsv1.GetConvers
 			result.Items = append(result.Items, item)
 		}
 	})
-	return result, err
+	current.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	model, err := s.conversationModel(ctx, ref)
+	if err != nil {
+		s.logger.WarnContext(ctx, "读取会话模型能力失败", "status", status.Code(err))
+		return result, nil
+	}
+	result.ThinkingLevels = model.GetCapabilities().GetThinkingLevels()
+	result.ModelName = model.GetName()
+	return result, nil
 }
 
-func (s *service) ask(ctx context.Context, current *session, kind conversationsv1.QuestionType, text string) (string, error) {
+func (s *service) ask(ctx context.Context, current *session, kind conversationsv1.QuestionType, text, thinkingLevel string) (string, error) {
 	current.mu.Lock()
 	defer current.mu.Unlock()
 	if current.activeRun != nil {
@@ -225,7 +242,7 @@ func (s *service) ask(ctx context.Context, current *session, kind conversationsv
 		return "", fmt.Errorf("生成提问条目 ID: %w", err)
 	}
 	question := &conversationsv1.Question{
-		Type: kind, Requester: sdk.Requester(ctx), Item: userMessage(itemID.String(), text),
+		Type: kind, Requester: sdk.Requester(ctx), Item: userMessage(itemID.String(), text), ThinkingLevel: thinkingLevel,
 	}
 	if err := s.append(current, &conversationsv1.ConversationEvent{
 		Type: "question", RunId: runID.String(), Content: &conversationsv1.ConversationEvent_Question{Question: question},
@@ -235,7 +252,7 @@ func (s *service) ask(ctx context.Context, current *session, kind conversationsv
 	// 保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
 	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.runTimeout)
 	stop := context.AfterFunc(s.ctx, cancel)
-	run := &activeRun{id: runID.String(), cancel: cancel, done: make(chan struct{})}
+	run := &activeRun{id: runID.String(), cancel: cancel, done: make(chan struct{}), model: current.model, thinkingLevel: thinkingLevel}
 	current.activeRun = run
 	s.runs.Go(func() {
 		run.err = s.run(runCtx, current, run)
@@ -314,6 +331,7 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 	if metadata := record.GetMetadata(); metadata != nil {
 		c.state.Metadata = metadata
 		c.state.CreatedAt = record.GetAt()
+		c.model = metadata.GetInitialModel()
 	}
 	if record.GetTitleSet() != nil {
 		c.state.Title = record.GetTitleSet().GetTitle()
@@ -324,6 +342,9 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 		c.lastRun = nil
 		status = commonv1.RunStatus_RUN_STATUS_QUEUED
 	case record.GetRun().GetRunStarted() != nil:
+		if c.model == nil {
+			c.model = record.GetRun().GetRunStarted().GetModel()
+		}
 		status = commonv1.RunStatus_RUN_STATUS_RUNNING
 	case record.GetRun().GetRunFinished() != nil:
 		c.lastRun = record.GetRun().GetRunFinished()

@@ -11,6 +11,9 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 )
 
+// ErrProxyUnavailable 表示无法连接到出网策略指定的代理。
+var ErrProxyUnavailable = egresshttp.ErrProxyUnavailable
+
 // NewClient 需要清单声明 egress.v1.EgressService，客户端随插件实例关闭空闲连接。
 // 每次请求重新解析路由，建连最多 30 秒。请求和响应流的额外时限由调用方通过上下文设置。
 func NewClient(host sdk.Host) (*http.Client, error) {

@@ -108,7 +108,7 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
         const response = await page.request.get("/api/models/providers");
         return response.status();
       })
-      .toBe(405);
+      .toBe(200);
     const registration = await page.request.post("/api/models/providers", {
       data: {
         name: "浏览器假模型",

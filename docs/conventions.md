@@ -89,6 +89,13 @@ go tool '-modfile=tools/go.mod' task dev
 - “网络”通过 `GET`、`PUT /api/egress/settings` 读写设置，通过 `POST /api/egress/settings/test` 用已保存的策略探测首跳。接口只接受 `server` 转发的用户请求。设置读接口只返回密码是否存在，测试的代理地址去掉凭据。写入时省略密码保留原值，空字符串清除。正向代理返回网关错误且无法确定响应来源时，显示代理已响应、目标连通性未确认。
 - 设置读接口的 `systemProxy` 提供当前用户的只读 PAC 地址和按 HTTP、HTTPS 区分的系统手动代理地址。展示时省略地址中的用户名和密码，以及 PAC 地址的查询参数和片段。无法读取系统配置时省略 `systemProxy`，插件日志只记录错误码。
 
+### 模型服务设置
+
+- `GET /api/models/presets` 读取内置预设。`GET`、`POST /api/models/providers` 分页读取或登记服务，服务详情用 `GET`、`PUT`、`DELETE /api/models/providers/{id}`。写入时省略 API Key 保留原值，空字符串清除。读接口仅返回 `hasApiKey`。附加请求头用于非认证字段。
+- `POST /api/models/providers/{id}/remote-models` 拉取模型并补齐目录能力，`POST /api/models/providers/{id}/models` 批量登记模型。服务详情包含已登记模型。单个模型经 `GET`、`PUT`、`DELETE /api/models/providers/{id}/models/{modelId}` 读写，模型 ID 整体按一个路径段转义。
+- `POST /api/models/providers/{id}/test-connection` 使用已保存的设置探测连接。响应中的 `error` 表示诊断失败。Chat Completions 通常读取 `/models`，OpenRouter 的公开列表不检查密钥，连接探测改用其 `/key`。自建服务如果开放匿名模型列表，测试成功只验证列表可达。
+- `GET`、`PUT /api/models/default` 读取或设置新会话的默认模型。首次登记可用模型、删除或停用默认模型后，按服务 ID、模型顺序与模型 ID 选取第一个启用的模型。新会话把创建时的选择写入日志，之后每次请求按该模型的当前能力校验。
+
 ## 命名
 
 业务名词以 [CONTEXT.md](../CONTEXT.md) 为准，一个概念全项目只用一个英文名词；新名词先写进 CONTEXT.md 再使用。

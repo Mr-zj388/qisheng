@@ -38,6 +38,7 @@ message ListRemoteModelsRequest {
 
 message ListRemoteModelsResponse {
   repeated Model models = 1;
+  common.v1.RunError error = 2;
 }
 
 message ProviderChatRequest {

@@ -26,6 +26,7 @@ test("打开工作台，保存深色设置，跟随系统主题实时变化", as
     "主题",
     "智能体",
     "网络",
+    "模型服务",
   ]);
   const theme = page.getByRole("radiogroup", { name: "主题" });
   await expect(theme.getByRole("radio", { name: "跟随系统" })).toBeChecked();
