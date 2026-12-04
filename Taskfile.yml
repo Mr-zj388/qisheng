@@ -90,7 +90,8 @@ tasks:
       - go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
       - go build -tags=e2e -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw-e2e.exe ./cmd/qisheng
       - go build -tags=e2e,dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev-e2e.exe ./cmd/qisheng
-      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qishengw-bin=../bin/qishengw.exe -qishengw-e2e-bin=../bin/qishengw-e2e.exe -qisheng-version={{.VERSION}}
+      - go build -o bin/fakemodel-e2e.exe ./cmd/fakemodel-e2e
+      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qishengw-bin=../bin/qishengw.exe -qishengw-e2e-bin=../bin/qishengw-e2e.exe -qisheng-version={{.VERSION}} -fakemodel-bin=../bin/fakemodel-e2e.exe
       - "{{.PNPM}} exec playwright test"
 
   check:

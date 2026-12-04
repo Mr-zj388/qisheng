@@ -1,0 +1,44 @@
+// Package fakemodel 按剧本回放模型服务响应，供测试使用。
+package fakemodel
+
+import "encoding/json"
+
+type Script struct {
+	Models    []string   `json:"models"`
+	Responses []Response `json:"responses"`
+}
+
+type Response struct {
+	Chunks       []Chunk `json:"chunks,omitempty"`
+	Usage        *Usage  `json:"usage,omitempty"`
+	FinishReason string  `json:"finishReason,omitempty"`
+	DelayMS      int64   `json:"delayMs,omitempty"`
+	Fault        *Fault  `json:"fault,omitempty"`
+}
+
+type Chunk struct {
+	Text      string                     `json:"text,omitempty"`
+	Reasoning string                     `json:"reasoning,omitempty"`
+	Fields    map[string]json.RawMessage `json:"fields,omitempty"`
+}
+
+type Usage struct {
+	InputTokens  int `json:"inputTokens"`
+	OutputTokens int `json:"outputTokens"`
+}
+
+type FaultKind string
+
+const (
+	FaultHTTP            FaultKind = "http"
+	FaultContextOverflow FaultKind = "contextOverflow"
+	FaultDisconnect      FaultKind = "disconnect"
+	FaultIdle            FaultKind = "idle"
+)
+
+type Fault struct {
+	Kind        FaultKind `json:"kind"`
+	Status      int       `json:"status,omitempty"`
+	RetryAfter  string    `json:"retryAfter,omitempty"`
+	AfterChunks int       `json:"afterChunks,omitempty"`
+}
