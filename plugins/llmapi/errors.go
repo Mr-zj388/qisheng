@@ -56,14 +56,14 @@ func transportFailure(ctx context.Context, err error, hasOutput bool) *commonv1.
 	return modelFailure(commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR, hasOutput)
 }
 
-func classifyResponse(response *http.Response, bodyReader io.Reader) *commonv1.RunFinished {
+func classifyResponse(response *http.Response) *commonv1.RunFinished {
 	var body struct {
 		Error upstreamError `json:"error"`
 	}
 	// 只识别结构化原因，避免在日志或界面回显上游正文。
-	_ = json.NewDecoder(io.LimitReader(bodyReader, 64<<10)).Decode(&body)
+	_ = json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&body)
 	finished := modelFailure(classifyUpstream(response.StatusCode, body.Error), false)
-	if finished.GetError().GetCode() == commonv1.ModelErrorCode_MODEL_RATE_LIMITED.String() {
+	if finished.GetError().GetRetryable() {
 		finished.Error.RetryAfterMs = retryAfter(response.Header.Get("Retry-After"), time.Now())
 	}
 	return finished

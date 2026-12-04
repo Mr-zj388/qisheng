@@ -54,6 +54,9 @@ function applyEvent(
 ): ConversationView {
   const run =
     record.content.case === "run" ? record.content.value.event : undefined;
+  if (record.type === "run_storage_failed" && run?.case === "error") {
+    return { ...view, runId: "", error: run.value.message };
+  }
   if (run?.case === "itemDelta") {
     if (record.runId !== view.runId) return view;
     const { itemId, text } = run.value;

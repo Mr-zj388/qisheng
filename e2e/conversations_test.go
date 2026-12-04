@@ -6,13 +6,16 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,10 +25,12 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	systemv1 "github.com/Mr-zj388/qisheng/gen/go/system/v1"
+	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	_ "modernc.org/sqlite"
 )
 
 const (
@@ -40,8 +45,8 @@ func TestConsoleConversationTracer(t *testing.T) {
 	if err := os.WriteFile(script, []byte(`{
 		"models": ["e2e-model"],
 		"responses": [
-			{"chunks":[{"text":"先到"},{"text":"后到"}],"delayMs":800,"finishReason":"stop","usage":{"inputTokens":17,"outputTokens":2}},
-			{"chunks":[{"text":"仍在"},{"text":"生成"}],"delayMs":800,"finishReason":"stop"},
+			{"chunks":[{"text":"先到","beforeGate":"first-request"},{"text":"后到","beforeGate":"first-tail"}],"finishReason":"stop","usage":{"inputTokens":17,"outputTokens":2}},
+			{"chunks":[{"text":"仍在","beforeGate":"second-request"},{"text":"生成","beforeGate":"second-tail"}],"finishReason":"stop"},
 			{"fault":{"kind":"http","status":401}}
 		]
 	}`), 0o600); err != nil {
@@ -79,16 +84,18 @@ func TestConsoleConversationTracer(t *testing.T) {
 		stream := api.subscribe(conversationPath)
 		defer stream.close()
 		first := api.ask(conversationPath, "第一问")
+		api.assertUpstreamContext(upstream, dataDir, id, first, 1, "user:第一问")
+		api.releaseGate(upstream, "first-request")
 		stream.until("run_started")
 		stream.until("item_started")
 		firstDelta := stream.until("item_delta")
-		at := time.Now()
 		if firstDelta.GetRunId() != first || firstDelta.GetRun().GetItemDelta().GetText() != "先到" {
 			t.Fatalf("首个增量不符：%v", firstDelta)
 		}
+		api.releaseGate(upstream, "first-tail")
 		secondDelta := stream.until("item_delta")
-		if secondDelta.GetRun().GetItemDelta().GetText() != "后到" || time.Since(at) < 200*time.Millisecond {
-			t.Fatalf("流式数据没有分块到达：%v，间隔 %v", secondDelta, time.Since(at))
+		if secondDelta.GetRun().GetItemDelta().GetText() != "后到" {
+			t.Fatalf("第二个增量不符：%v", secondDelta)
 		}
 		stream.until("item_completed")
 		finished := stream.until("run_finished").GetRun().GetRunFinished()
@@ -98,11 +105,14 @@ func TestConsoleConversationTracer(t *testing.T) {
 		checkConversationJournal(t, dataDir, id)
 
 		second := api.ask(conversationPath, "第二问")
+		api.assertUpstreamContext(upstream, dataDir, id, second, 2, "user:第一问", "assistant:先到后到", "user:第二问")
+		api.releaseGate(upstream, "second-request")
 		if delta := stream.until("item_delta"); delta.GetRunId() != second || delta.GetRun().GetItemDelta().GetText() != "仍在" {
 			t.Fatalf("第二次运行未开始输出：%v", delta)
 		}
 		api.json(http.MethodPost, conversationPath+"/ask", `{"text":"并发提问"}`, http.StatusConflict, nil)
 		stream.close()
+		api.releaseGate(upstream, "second-tail")
 		api.waitForAnswer(conversationPath, "仍在生成")
 
 		authStream := api.subscribe(conversationPath)
@@ -139,6 +149,203 @@ func TestConsoleConversationTracer(t *testing.T) {
 			t.Errorf("重启后没有保留运行失败原因：%v", detail.GetLastRun())
 		}
 	})
+}
+
+func TestConversationAskLatencyWithBusyIndex(t *testing.T) {
+	const samples = 5
+	script := filepath.Join(t.TempDir(), "latency.json")
+	responses := append([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "预热"}}}},
+		slices.Repeat([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "完成", BeforeGate: "measured"}}}}, samples)...)
+	data, err := json.Marshal(fakemodel.Script{Models: []string{"e2e-model"}, Responses: responses})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(script, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	upstream := startFakeModel(t, script)
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.registerModel(upstream)
+		warm := api.create()
+		api.ask(warm, "预热")
+		api.waitForAnswer(warm, "预热")
+
+		paths := make([]string, samples)
+		for i := range paths {
+			paths[i] = api.create()
+		}
+		// 只用数据库锁注入写入竞争。耗时和结果都从公开 HTTP 接口观察。
+		db, err := sql.Open("sqlite", filepath.Join(dataDir, "plugins", "conversations", "conversations.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		conn, err := db.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		if _, err := conn.ExecContext(ctx, "PRAGMA busy_timeout = 5000"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+			t.Fatal(err)
+		}
+		durations := make([]time.Duration, 0, samples)
+		for _, path := range paths {
+			start := time.Now()
+			api.ask(path, "索引写锁期间提问")
+			durations = append(durations, time.Since(start))
+		}
+		if _, err := conn.ExecContext(ctx, "ROLLBACK"); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(durations)
+		median := durations[len(durations)/2]
+		t.Logf("索引锁竞争下预热后的提问耗时：%v，中位数 %v", durations, median)
+		if median >= 100*time.Millisecond {
+			t.Fatalf("提问耗时中位数为 %v，要求低于 100 毫秒", median)
+		}
+		api.releaseGate(upstream, "measured")
+		for _, path := range paths {
+			api.waitForAnswer(path, "完成")
+		}
+	})
+}
+
+func TestConversationRunDeadline(t *testing.T) {
+	fake, err := fakemodel.New(fakemodel.Script{
+		Models:    []string{"e2e-model"},
+		Responses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "不能到达", BeforeGate: "held"}}}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstreamCanceled := make(chan error, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() { upstreamCanceled <- r.Context().Err() }()
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), []byte("plugins:\n  conversations:\n    runTimeoutMs: 2000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.registerModel(upstream.URL)
+		path := api.create()
+		stream := api.subscribe(path)
+		defer stream.close()
+		runID := api.ask(path, "等待超过运行期限")
+		event := stream.until("run_finished")
+		finish := event.GetRun().GetRunFinished()
+		if event.GetRunId() != runID || finish.GetStatus() != commonv1.RunStatus_RUN_STATUS_FAILED ||
+			finish.GetError().GetCode() != "CONVERSATION_RUN_TIMEOUT" {
+			t.Fatalf("没有收到运行超时终态：%v", event)
+		}
+		select {
+		case err := <-upstreamCanceled:
+			if err != context.Canceled {
+				t.Fatalf("上游请求没有被取消：%v", err)
+			}
+		case <-ctx.Done():
+			t.Fatal("没有观察到上游请求被取消")
+		}
+		var detail conversationsv1.GetConversationResponse
+		api.json(http.MethodGet, path, "", http.StatusOK, &detail)
+		if detail.GetActiveRunId() != "" || !proto.Equal(detail.GetLastRun(), finish) {
+			t.Fatalf("超时终态没有写入日志：%v", &detail)
+		}
+	})
+}
+
+func (a conversationRequests) registerModel(upstream string) {
+	a.t.Helper()
+	a.waitReady(modelProvidersAPI, http.StatusMethodNotAllowed)
+	a.waitReady(conversationsAPI, http.StatusOK)
+	a.waitForAdapter()
+	payload := fmt.Sprintf(`{"name":"假模型","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":%q,"apiKey":%q}`, upstream, conversationKey)
+	a.json(http.MethodPost, modelProvidersAPI, payload, http.StatusCreated, nil)
+}
+
+func (a conversationRequests) create() string {
+	a.t.Helper()
+	var created conversationsv1.CreateConversationResponse
+	a.json(http.MethodPost, conversationsAPI, "", http.StatusCreated, &created)
+	return conversationsAPI + "/" + created.GetConversation().GetMetadata().GetId()
+}
+
+func (a conversationRequests) releaseGate(upstream, gate string) {
+	a.t.Helper()
+	status, body, err := request(a.ctx, a.client, http.MethodPost, upstream+"/__fakemodel/gates/"+gate+"/release")
+	if err != nil || status != http.StatusNoContent {
+		a.t.Fatalf("放行闸门 %q：HTTP %d %s，%v", gate, status, body, err)
+	}
+}
+
+func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID string, count int, want ...string) {
+	a.t.Helper()
+	var requests []struct {
+		Messages []struct{ Role, Content string }
+	}
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		status, body, err := request(a.ctx, a.client, http.MethodGet, upstream+"/__fakemodel/requests")
+		if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil {
+			a.t.Fatalf("读取假模型请求快照：HTTP %d，%v", status, err)
+		}
+		if len(requests) >= count {
+			break
+		}
+		select {
+		case <-tick.C:
+		case <-a.ctx.Done():
+			a.t.Fatal("假模型尚未收到请求")
+		}
+	}
+
+	path := conversationLogPath(a.t, dataDir, id)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	var logged []string
+	var prompt string
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		var event conversationsv1.ConversationEvent
+		if err := protojson.Unmarshal([]byte(line), &event); err != nil {
+			a.t.Fatalf("模型收到请求时日志仍不可读：%v", err)
+		}
+		switch {
+		case event.GetRunId() == runID && event.GetRun().GetRunStarted() != nil:
+			prompt = event.GetRun().GetRunStarted().GetSystemPrompt()
+		case event.GetQuestion() != nil:
+			logged = append(logged, "user:"+event.GetQuestion().GetItem().GetMessage().GetContent()[0].GetText().GetText())
+		case event.GetRun().GetItemCompleted() != nil:
+			logged = append(logged, "assistant:"+event.GetRun().GetItemCompleted().GetMessage().GetContent()[0].GetText().GetText())
+		}
+	}
+	var sent []string
+	for _, message := range requests[count-1].Messages {
+		sent = append(sent, message.Role+":"+message.Content)
+	}
+	if prompt == "" || !slices.Equal(logged, want) || !slices.Equal(sent, append([]string{"system:" + prompt}, logged...)) {
+		a.t.Fatalf("发给模型的上下文与当时的会话日志不一致：发送 %v，已落盘 %v，系统提示 %q", sent, logged, prompt)
+	}
+	var detail conversationsv1.GetConversationResponse
+	a.json(http.MethodGet, conversationsAPI+"/"+id, "", http.StatusOK, &detail)
+	if detail.GetActiveRunId() != runID || detail.GetLastRun() != nil {
+		a.t.Fatalf("上游仍在首块闸门等待时应已返回运行 ID：%v", &detail)
+	}
 }
 
 type conversationRequests struct {
@@ -231,12 +438,9 @@ func (a conversationRequests) waitForAdapter() {
 func (a conversationRequests) ask(path, text string) string {
 	a.t.Helper()
 	var result conversationsv1.AskResponse
-	start := time.Now()
 	a.json(http.MethodPost, path+"/ask", fmt.Sprintf(`{"text":%q}`, text), http.StatusAccepted, &result)
-	elapsed := time.Since(start)
-	if id, err := uuid.Parse(result.GetRunId()); err != nil || id.Version() != 7 ||
-		result.GetEventsUrl() != path+"/events" || elapsed >= 100*time.Millisecond {
-		a.t.Fatalf("提问必须在 100 毫秒内返回有效运行 ID，耗时 %v，结果 %v", elapsed, &result)
+	if id, err := uuid.Parse(result.GetRunId()); err != nil || id.Version() != 7 || result.GetEventsUrl() != path+"/events" {
+		a.t.Fatalf("提问未返回有效运行 ID 和事件地址：%v", &result)
 	}
 	return result.GetRunId()
 }
@@ -330,14 +534,19 @@ func (s *conversationStream) until(eventType string) *conversationsv1.Conversati
 	}
 }
 
-func checkConversationJournal(t *testing.T, dataDir, id string) {
+func conversationLogPath(t *testing.T, dataDir, id string) string {
 	t.Helper()
 	root := filepath.Join(dataDir, "plugins", "conversations", "files", "sessions")
 	paths, err := filepath.Glob(filepath.Join(root, "*", "*", "*", id+".jsonl"))
 	if err != nil || len(paths) != 1 {
 		t.Fatalf("会话日志路径不符：%v %v", paths, err)
 	}
-	data, err := os.ReadFile(paths[0])
+	return paths[0]
+}
+
+func checkConversationJournal(t *testing.T, dataDir, id string) {
+	t.Helper()
+	data, err := os.ReadFile(conversationLogPath(t, dataDir, id))
 	if err != nil {
 		t.Fatal(err)
 	}

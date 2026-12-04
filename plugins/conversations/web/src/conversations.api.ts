@@ -77,6 +77,7 @@ export function subscribeConversation(
     "item_delta",
     "item_completed",
     "run_finished",
+    "run_storage_failed",
   ]) {
     source.addEventListener(name, receive);
   }

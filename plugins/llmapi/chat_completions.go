@@ -42,19 +42,6 @@ type chatChunk struct {
 	Error *upstreamError `json:"error"`
 }
 
-type idleReader struct {
-	reader io.Reader
-	timer  *time.Timer
-}
-
-func (r idleReader) Read(p []byte) (int, error) {
-	n, err := r.reader.Read(p)
-	if n > 0 {
-		r.timer.Reset(modelIdleTimeout)
-	}
-	return n, err
-}
-
 func (h *handler) chatCompletions(ctx context.Context, request *modelsv1.ProviderChatRequest, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
 	provider, chat := request.GetProvider(), request.GetChat()
 	if provider.GetConfig().GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS {
@@ -119,17 +106,16 @@ func (h *handler) chatCompletions(ctx context.Context, request *modelsv1.Provide
 		return transportFailure(requestCtx, err, false), nil
 	}
 	defer func() { _ = response.Body.Close() }()
-	stream := idleReader{response.Body, timer}
 	if response.StatusCode != http.StatusOK {
-		return classifyResponse(response, stream), nil
+		return classifyResponse(response), nil
 	}
 	if mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type")); err != nil || mediaType != "text/event-stream" {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR, false), nil
 	}
-	return readChatStream(requestCtx, stream, chat.GetModel(), send)
+	return readChatStream(requestCtx, response.Body, chat.GetModel(), timer, send)
 }
 
-func readChatStream(ctx context.Context, body io.Reader, model *commonv1.ModelRef, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
+func readChatStream(ctx context.Context, body io.Reader, model *commonv1.ModelRef, timer *time.Timer, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 4096), maxSSEEventBytes)
 	var frame, answer strings.Builder
@@ -157,6 +143,8 @@ func readChatStream(ctx context.Context, body io.Reader, model *commonv1.ModelRe
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 			break
 		}
+		// 心跳注释和零散字节都不算模型数据。
+		timer.Reset(modelIdleTimeout)
 		if chunk.Error != nil {
 			return modelFailure(classifyUpstream(0, *chunk.Error), answer.Len() > 0), nil
 		}

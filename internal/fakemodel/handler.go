@@ -21,10 +21,16 @@ type Request struct {
 type Server struct {
 	script Script
 	wait   func(context.Context, time.Duration) error
+	gates  map[string]*gate
 
 	mu       sync.Mutex
 	requests []Request
 	next     int
+}
+
+type gate struct {
+	open    chan struct{}
+	release sync.Once
 }
 
 // New 校验并保存剧本快照。wait 为 nil 时使用真实时钟，自定义等待应响应上下文取消。
@@ -45,7 +51,25 @@ func New(script Script, wait func(context.Context, time.Duration) error) (*Serve
 			}
 		}
 	}
-	return &Server{script: snapshot, wait: wait}, nil
+	gates := make(map[string]*gate)
+	for _, response := range snapshot.Responses {
+		for _, chunk := range response.Chunks {
+			if name := chunk.BeforeGate; name != "" && gates[name] == nil {
+				gates[name] = &gate{open: make(chan struct{})}
+			}
+		}
+	}
+	return &Server{script: snapshot, wait: wait, gates: gates}, nil
+}
+
+// ReleaseGate 放行同名闸门的全部等待者。已放行的闸门保持开启，未知名称返回 false。
+func (s *Server) ReleaseGate(name string) bool {
+	g := s.gates[name]
+	if g == nil {
+		return false
+	}
+	g.release.Do(func() { close(g.open) })
+	return true
 }
 
 // Requests 返回已收到的请求快照。Path 是包括查询串的请求目标。

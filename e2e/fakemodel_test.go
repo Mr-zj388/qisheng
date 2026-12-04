@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"io"
 	"net"
@@ -68,7 +69,7 @@ func startFakeModel(t *testing.T, script string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd, stop := consoleCommand(ctx, t, binary, "--script", script)
+	cmd, stop := consoleCommand(ctx, t, binary, "--script", script, "--control")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -84,11 +85,36 @@ func startFakeModel(t *testing.T, script string) string {
 			t.Logf("假模型进程退出结果为 %v，标准错误为 %s", err, stderr.String())
 		}
 	})
-	output := bufio.NewScanner(stdout)
-	if !output.Scan() {
-		t.Fatalf("未从标准输出读到监听地址：%v", output.Err())
+	type firstLine struct {
+		address string
+		err     error
 	}
-	address := output.Text()
+	line := make(chan firstLine, 1)
+	go func() {
+		output := bufio.NewScanner(stdout)
+		if output.Scan() {
+			line <- firstLine{address: output.Text()}
+			return
+		}
+		err := output.Err()
+		if err == nil {
+			err = errors.New("标准输出提前关闭")
+		}
+		line <- firstLine{err: err}
+	}()
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	var address string
+	select {
+	case result := <-line:
+		if result.err != nil {
+			t.Fatalf("未从标准输出读到假模型监听地址：%v", result.err)
+		}
+		address = result.address
+	case <-timer.C:
+		stop()
+		t.Fatal("假模型未在 5 秒内公布监听地址")
+	}
 	host, port, err := net.SplitHostPort(address)
 	if err != nil || host != "127.0.0.1" {
 		t.Fatalf("假模型监听地址为 %q：%v", address, err)

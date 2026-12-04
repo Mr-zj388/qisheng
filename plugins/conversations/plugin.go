@@ -4,7 +4,9 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"math"
 	"path/filepath"
+	"time"
 
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
@@ -15,6 +17,9 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/frontend"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/google/jsonschema-go/jsonschema"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 //go:embed migrations
@@ -25,6 +30,26 @@ var site embed.FS
 
 type plugin struct{ version string }
 
+const defaultRunTimeout = 30 * time.Minute
+
+type config struct {
+	RunTimeoutMS int32 `json:"runTimeoutMs,omitempty" jsonschema:"单次运行的最长时间（毫秒），省略时为 1800000"`
+}
+
+var configSchema = func() *structpb.Struct {
+	schema, err := jsonschema.For[config](nil)
+	if err != nil {
+		panic(err)
+	}
+	schema.Properties["runTimeoutMs"].Minimum = new(float64(1))
+	schema.Properties["runTimeoutMs"].Maximum = new(float64(math.MaxInt32))
+	result, err := sdk.ConfigSchema(schema)
+	if err != nil {
+		panic(err)
+	}
+	return result
+}()
+
 // New 创建日常会话和页面插件。
 func New(version string) sdk.Plugin { return &plugin{version} }
 
@@ -32,7 +57,8 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 	const id = "conversations"
 	return &kernelv1.Manifest{
 		Id: id, Version: p.version, DisplayName: "会话", Description: "记录会话并在后台推进运行",
-		Http: &kernelv1.HTTPManifest{Enabled: true},
+		Http:         &kernelv1.HTTPManifest{Enabled: true},
+		ConfigSchema: proto.CloneOf(configSchema),
 		Web: &kernelv1.WebManifest{
 			Entry: frontend.Entry(id, site),
 			Pages: []*kernelv1.WebPage{
@@ -51,6 +77,14 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 }
 
 func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	var settings config
+	if err := host.Config(&settings); err != nil {
+		return fmt.Errorf("读取会话配置: %w", err)
+	}
+	runTimeout := defaultRunTimeout
+	if settings.RunTimeoutMS != 0 {
+		runTimeout = time.Duration(settings.RunTimeoutMS) * time.Millisecond
+	}
 	storage, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
 	if err != nil {
 		return fmt.Errorf("取得会话存储服务: %w", err)
@@ -72,14 +106,14 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		return fmt.Errorf("打开会话索引: %w", err)
 	}
 	s := &service{
-		ctx: ctx, root: filepath.Join(paths.GetFilesDir(), "sessions"), db: db, logger: host.Logger(),
+		ctx: ctx, runTimeout: runTimeout, root: filepath.Join(paths.GetFilesDir(), "sessions"), db: db, logger: host.Logger(),
 		agents: agentsv1.NewAgentServiceClient(agents), models: modelsv1.NewModelServiceClient(models),
 		sessions: make(map[string]*session),
 	}
 	if err := s.loadSessions(ctx); err != nil {
 		return err
 	}
-	host.Defer(func() error { s.runs.Wait(); return nil })
+	host.Defer(s.stop)
 	httpx.RegisterRouteProvider(host, &handler{service: s})
 	return nil
 }

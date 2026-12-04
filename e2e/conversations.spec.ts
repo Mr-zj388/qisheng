@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { readdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect } from "@playwright/test";
 import { test } from "./console.fixture";
@@ -16,18 +16,27 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
       models: ["browser-model"],
       responses: [
         {
-          chunks: [{ text: "第一块文字" }, { text: "，第二块文字" }],
-          delayMs: 1800,
+          chunks: [
+            { text: "第一块文字" },
+            { text: "，第二块文字", beforeGate: "browser-tail" },
+          ],
           finishReason: "stop",
         },
         { fault: { kind: "http", status: 401 } },
+        {
+          chunks: [
+            { text: "即将保存的回答" },
+            { text: "。", beforeGate: "storage-tail" },
+          ],
+          finishReason: "stop",
+        },
       ],
     }),
     "utf8",
   );
   const process = spawn(
     resolve("bin/fakemodel-e2e.exe"),
-    ["--script", script],
+    ["--script", script, "--control"],
     {
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
@@ -88,6 +97,14 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
     await send.click();
     const answer = page.getByLabel("回答内容");
     await expect(answer).toHaveText("第一块文字");
+    const release = async (name: string) => {
+      const response = await fetch(
+        "http://" + address.trim() + "/__fakemodel/gates/" + name + "/release",
+        { method: "POST" },
+      );
+      expect(response.status).toBe(204);
+    };
+    await release("browser-tail");
     await expect(answer).toHaveText("第一块文字，第二块文字");
     await expect(page.getByText("正在生成回答…")).toBeHidden();
 
@@ -97,6 +114,29 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
       "模型服务拒绝了 API Key",
     );
     await expect(page.getByRole("alert")).toContainText("请检查模型服务的配置");
+
+    await test.step("已受理运行写入失败时退出等待并提示存储问题", async () => {
+      await input.fill("验证保存失败");
+      await send.click();
+      await expect(answer.last()).toHaveText("即将保存的回答");
+      const id = new URL(page.url()).pathname.split("/").at(-1);
+      const root = join(
+        instance.dataDir,
+        "plugins",
+        "conversations",
+        "files",
+        "sessions",
+      );
+      const file = (await readdir(root, { recursive: true })).find((name) =>
+        name.endsWith(id + ".jsonl"),
+      );
+      if (!file) throw new Error("找不到当前会话的日志文件");
+      const path = join(root, file);
+      await rename(path, path + ".held");
+      await release("storage-tail");
+      await expect(page.getByRole("alert")).toContainText("无法保存会话");
+      await expect(page.getByText("正在生成回答…")).toBeHidden();
+    });
   } finally {
     process.kill();
     await exited;

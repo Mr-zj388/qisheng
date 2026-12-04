@@ -116,6 +116,7 @@ func TestModelChatReasons(t *testing.T) {
 		{"模型不存在", fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: 404}, commonv1.ModelErrorCode_MODEL_NOT_FOUND, false, 0, false},
 		{"限流", fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: 429, RetryAfter: "4"}, commonv1.ModelErrorCode_MODEL_RATE_LIMITED, true, 4000, false},
 		{"服务错误", fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: 502}, commonv1.ModelErrorCode_MODEL_SERVER_ERROR, true, 0, false},
+		{"服务暂不可用", fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: 503, RetryAfter: "7"}, commonv1.ModelErrorCode_MODEL_SERVER_ERROR, true, 7000, false},
 		{"超出上下文", fakemodel.Fault{Kind: fakemodel.FaultContextOverflow}, commonv1.ModelErrorCode_MODEL_CONTEXT_OVERFLOW, false, 0, false},
 		{"输出后断流", fakemodel.Fault{Kind: fakemodel.FaultDisconnect, AfterChunks: 1}, commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR, true, 0, true},
 	}

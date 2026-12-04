@@ -357,6 +357,15 @@
     },
     "conversations": {
       "type": "object",
+      "properties": {
+        "runTimeoutMs": {
+          "type": "integer",
+          "description": "单次运行的最长时间（毫秒），省略时为 1800000",
+          "minimum": 1,
+          "maximum": 2147483647
+        }
+      },
+      "$id": "urn:qisheng:config:conversations",
       "additionalProperties": false
     },
     "desktop": {

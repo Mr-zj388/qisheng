@@ -31,27 +31,31 @@ const (
 )
 
 type service struct {
-	ctx    context.Context
-	root   string
-	db     *sqlite.DB
-	logger *slog.Logger
-	agents agentsv1.AgentServiceClient
-	models modelsv1.ModelServiceClient
+	ctx        context.Context
+	runTimeout time.Duration
+	root       string
+	db         *sqlite.DB
+	logger     *slog.Logger
+	agents     agentsv1.AgentServiceClient
+	models     modelsv1.ModelServiceClient
 
-	mu       sync.RWMutex
-	sessions map[string]*session
-	runs     sync.WaitGroup
+	mu          sync.RWMutex
+	sessions    map[string]*session
+	runs        sync.WaitGroup
+	indexWrites sync.WaitGroup
 }
 
 type session struct {
-	mu           sync.Mutex
-	path         string
-	state        *conversationsv1.Conversation
-	sequence     int64
-	activeRunID  string
-	writeErr     error
-	pendingIndex map[string]commonv1.RunStatus
-	subscribers  map[chan sessionEvent]struct{}
+	mu              sync.Mutex
+	path            string
+	state           *conversationsv1.Conversation
+	sequence        int64
+	activeRunID     string
+	writeFailed     bool
+	pendingIndex    map[string]commonv1.RunStatus
+	indexedSequence int64
+	indexing        bool
+	subscribers     map[chan sessionEvent]struct{}
 }
 
 type sessionEvent struct {
@@ -96,6 +100,7 @@ func (s *service) loadSessions(ctx context.Context) error {
 			}
 		}
 		current.pendingIndex = nil
+		current.indexedSequence = current.sequence
 		s.sessions[id] = current
 		return nil
 	})
@@ -118,15 +123,23 @@ func (s *service) createConversation(ctx context.Context) (*conversationsv1.Conv
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.append(s.ctx, current, &conversationsv1.ConversationEvent{
+	if err := s.append(current, &conversationsv1.ConversationEvent{
 		Type: "metadata", Content: &conversationsv1.ConversationEvent_Metadata{Metadata: metadata},
 	}, true); err != nil {
 		return nil, err
 	}
+	// 创建接口返回前让新会话在列表可见。后续日志更新交给索引任务。
+	if err := updateIndex(s.ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
+		s.logger.ErrorContext(ctx, "新会话已写入日志，索引更新失败", "conversation_id", id.String(), "error", err)
+	} else {
+		current.indexedSequence = current.sequence
+		current.pendingIndex = nil
+	}
+	result := proto.CloneOf(current.state)
+	s.mu.Lock()
 	s.sessions[id.String()] = current
-	return proto.CloneOf(current.state), nil
+	s.mu.Unlock()
+	return result, nil
 }
 
 func (s *service) findSession(id string) (*session, error) {
@@ -194,14 +207,14 @@ func (s *service) ask(ctx context.Context, current *session, text string) (strin
 			}},
 		},
 	}
-	if err := s.append(s.ctx, current, &conversationsv1.ConversationEvent{
+	if err := s.append(current, &conversationsv1.ConversationEvent{
 		Type: "question", RunId: runID.String(), Content: &conversationsv1.ConversationEvent_Question{Question: question},
 	}, false); err != nil {
 		return "", err
 	}
 	current.activeRunID = runID.String()
-	// 保留请求者与追踪信息，运行只随插件实例取消。
-	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	// 保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
+	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.runTimeout)
 	stop := context.AfterFunc(s.ctx, cancel)
 	s.runs.Go(func() {
 		defer cancel()
@@ -232,7 +245,7 @@ func (s *service) run(ctx context.Context, current *session, runID string) error
 	}}}
 	startRecord := runRecord("run_started", start)
 	current.mu.Lock()
-	err := s.append(s.ctx, current, startRecord, false)
+	err := s.append(current, startRecord, false)
 	if err == nil && preparationErr == nil {
 		preparationErr = s.readSession(current, func(record *conversationsv1.ConversationEvent) {
 			if item := record.GetQuestion().GetItem(); item != nil {
@@ -298,7 +311,7 @@ func (s *service) advanceRun(ctx context.Context, current *session, request *age
 
 func (s *service) finishWithPartial(ctx context.Context, current *session, runID string, item *commonv1.ConversationItem,
 	text string, finished *commonv1.RunFinished, cause error) error {
-	if item != nil && text != "" && ctx.Err() == nil {
+	if item != nil && text != "" && s.ctx.Err() == nil {
 		item.Status = commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE
 		item.IncompleteReason = commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR
 		item.GetMessage().Content = []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: text}}}}
@@ -311,8 +324,11 @@ func (s *service) finishWithPartial(ctx context.Context, current *session, runID
 }
 
 func (s *service) finishRun(ctx context.Context, current *session, runID string, finished *commonv1.RunFinished, cause error) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		cause = errRunTimeout
 	}
 	if cause != nil {
 		failure := &commonv1.RunError{Code: "INTERNAL_ERROR", Message: "生成回答时发生错误，请稍后再试"}
@@ -326,12 +342,12 @@ func (s *service) finishRun(ctx context.Context, current *session, runID string,
 	current.mu.Lock()
 	defer current.mu.Unlock()
 	if failure := finished.GetError(); failure != nil {
-		if err := s.append(s.ctx, current, runRecord("error", &commonv1.RunEvent{RunId: runID,
+		if err := s.append(current, runRecord("error", &commonv1.RunEvent{RunId: runID,
 			Event: &commonv1.RunEvent_Error{Error: failure}}), false); err != nil {
 			return err
 		}
 	}
-	err := s.append(s.ctx, current, runRecord("run_finished", &commonv1.RunEvent{RunId: runID,
+	err := s.append(current, runRecord("run_finished", &commonv1.RunEvent{RunId: runID,
 		Event: &commonv1.RunEvent_RunFinished{RunFinished: finished}}), false)
 	current.activeRunID = ""
 	return err
@@ -346,12 +362,12 @@ func runRecord(kind string, event *commonv1.RunEvent) *conversationsv1.Conversat
 func (s *service) appendRunEvent(current *session, kind string, event *commonv1.RunEvent) error {
 	current.mu.Lock()
 	defer current.mu.Unlock()
-	return s.append(s.ctx, current, runRecord(kind, event), false)
+	return s.append(current, runRecord(kind, event), false)
 }
 
-func (s *service) append(ctx context.Context, current *session, record *conversationsv1.ConversationEvent, create bool) error {
-	if current.writeErr != nil {
-		return current.writeErr
+func (s *service) append(current *session, record *conversationsv1.ConversationEvent, create bool) error {
+	if current.writeFailed {
+		return errStorage
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -363,14 +379,26 @@ func (s *service) append(ctx context.Context, current *session, record *conversa
 	record.Id = id.String()
 	record.ParentId = current.state.GetBranchLeafEventId()
 	if err := appendRecord(current.path, record, create); err != nil {
-		current.writeErr = err
+		current.writeFailed = true
+		if current.activeRunID != "" {
+			// 追加失败的记录没有持久序号。只通知订阅者该运行无法保存。
+			current.broadcast(sessionEvent{record: runRecord("run_storage_failed", &commonv1.RunEvent{
+				RunId: current.activeRunID, Event: &commonv1.RunEvent_Error{Error: &commonv1.RunError{
+					Code: errStorage.Code, Message: errStorage.Message,
+				}},
+			})})
+		}
 		return err
 	}
 	current.apply(record)
-	if err := updateIndex(ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
-		s.logger.ErrorContext(ctx, "会话已写入日志，索引更新失败", "conversation_id", current.state.GetMetadata().GetId(), "error", err)
-	} else {
-		current.pendingIndex = nil
+	if !create && !current.indexing {
+		current.indexing = true
+		conversationID := current.state.GetMetadata().GetId()
+		s.indexWrites.Go(func() {
+			if err := s.flushIndex(current); err != nil {
+				s.logger.Error("会话已写入日志，索引更新失败", "conversation_id", conversationID, "error", err)
+			}
+		})
 	}
 	current.broadcast(sessionEvent{id: strconv.FormatInt(record.GetSequence(), 10), record: record})
 	return nil
