@@ -19,9 +19,13 @@ import (
 
 const activatePath = "/api/desktop/activate"
 
+const webView2InstallHelp = "请从微软官网下载并安装 WebView2 Evergreen Runtime，然后重新启动奇胜。\n" +
+	"https://developer.microsoft.com/en-us/microsoft-edge/webview2/"
+
 type plugin struct {
-	version string
-	dataDir string
+	version         string
+	dataDir         string
+	webView2Version func() (string, error)
 }
 
 type windowOptions struct {
@@ -35,7 +39,7 @@ type windowOptions struct {
 
 // New 创建桌面窗口与托盘插件。
 func New(version, dataDir string) sdk.Plugin {
-	return &plugin{version: version, dataDir: dataDir}
+	return &plugin{version: version, dataDir: dataDir, webView2Version: detectWebView2Version}
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
@@ -56,6 +60,14 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 }
 
 func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	version, err := p.webView2Version()
+	if err != nil {
+		return fmt.Errorf("无法检测 WebView2 Runtime（%w）。\n%s", err, webView2InstallHelp)
+	}
+	if version == "" {
+		return fmt.Errorf("未找到 WebView2 Runtime。\n%s", webView2InstallHelp)
+	}
+
 	httpConn, err := host.Dependency(serverv1.HTTPService_ServiceDesc.ServiceName)
 	if err != nil {
 		return err

@@ -29,4 +29,6 @@ status: accepted
 - `server` 根据监听器的网络类型启用 Host 和跨源检查。AF_UNIX 沿用同一套 HTTP 路由与响应头，连接权限由套接字监听器负责（ADR-0014）。
 - Windows 构建固定使用 Wails v3.1.0 和 `CGO_ENABLED=0`。桌面插件锁定自己的 OS 线程并初始化 COM STA，以运行 WebView2 和 Windows 消息循环。收到内核取消信号时先销毁窗口，再调用 Wails 的 `Quit`，让 `Run` 返回给插件。Wails 的应用对象在进程内只能运行一次，因此桌面组合对 `desktop` 启用 `stopOnRuntimeFailure`。窗口循环意外退出或必需依赖故障导致桌面需要卸载时，内核直接按依赖逆序关停，入口在清理完成后用消息框显示故障并以非零状态退出。
 - Wails 在 Windows 上依赖 WebView2，Windows 11 已自带。WebView2 的用户数据放在 `<数据目录>/webview2/`。首次关窗缩到托盘时，每次进程运行期间提示一次。
+- `desktop.Start` 在创建 Wails 应用前调用 go-webview2 的 `GetAvailableCoreWebView2BrowserVersionString`。这是微软推荐的版本查询，Go 实现与 Wails v3.1.0 内置加载器使用相同的安装路径和 DLL 探测逻辑。查不到版本或查询失败时，内核按依赖逆序停止插件，入口清空实例记录，再用原生消息框提示安装 WebView2 Evergreen Runtime。安装包检测留到 M8。[微软 WebView2 部署文档](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution#detect-if-a-webview2-runtime-is-already-installed)
+- 版本查询确认加载器能找到对应架构的运行时 DLL。后续创建窗口、加载 DLL 或初始化控制器仍可能遇到 Wails 的致命错误。v3.1.0 的 `ErrorHandler` 在退出前收到通知，回调返回后 Wails 仍直接调用 `os.Exit(1)`，这些路径仍会绕过内核清理。Wails 内部用于控制器恢复的 `EmbedWithError` 尚未接入首次建窗。[Wails v3.1.0 的窗口实现](https://github.com/wailsapp/wails/blob/v3.1.0/v3/pkg/application/webview_window_windows.go)
 - 如果 Wails 以后在 Windows 上支持流式响应，可以重新评估进程内的方案。
