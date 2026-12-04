@@ -28,6 +28,7 @@ M1 开工前，我们照 DSH 确定了协议的组织方式。每个模型服务
 - `supportsUsageInStreaming` 控制是否发送 `stream_options.include_usage`，上游主动返回的统计照常读取。`supportsFinishReason` 决定收到 `[DONE]` 时是否允许推断缺省结束原因。上游在有效 `finish_reason` 后正常关闭也可确认结束。两种标记都缺失时，完整 SSE 帧之后的普通 EOF 也按断流处理。
 - 思考和回答分别使用公共条目。回放时，思考与同一轮的助手消息重新组装，`requiresThinkingAsText` 按 pi-ai 的实现放入前置纯文本内容块。OpenRouter 的 `reasoning_details` 以及 Gemini 兼容接口的 `extra_content` 保存在对应条目的 `ProviderData` 中。流式推理详情按 pi-ai 的规则合并同一索引的相邻文本或摘要分片，密文和签名作为不透明数据回放。
 - `requiresReasoningContentOnAssistantMessages` 单独控制历史的 `reasoning_content`，与当前可选思考档位无关。OpenRouter 只有明文思考且上游字段为 `reasoning_content` 时，以 `reasoning` 回传。Chat Completions 的思考档位没有预算字段，模板配置拒绝 `thinking.budget` 变量。
+- Chat Completions 的思考回放须与同一次尝试的助手正文或工具调用配对。停止后的继续请求可使用已保存的半截正文及配对数据。Responses 的密文推理要求配对的可见正文已由上游确认结束。
 - 内置厂商目录给已知厂商预设以下默认值：地址、协议、模型及其能力（上下文长度、输出上限、看图、工具调用、思考档位），以及兼容开关。目录随版本发布，不在运行时联网更新。添加服务时选择预设即可自动填写。
 - 目录之外的服务由用户填写协议、地址和模型。模型列表可以经协议自带的列表接口拉取：Chat Completions 和 Responses 用 `GET {baseURL}/models`，Anthropic Messages 用 `GET /v1/models`，Gemini 用 `GET {baseURL}/models`。用户可以逐项覆盖模型能力；目录里没有的模型使用保守的默认值，并提示用户确认。
 - 保留 Chat Completions 是对 Codex 的有意偏离：Codex 只剩 Responses，而国内服务大多以 Chat Completions 提供兼容接口，DeepSeek、Kimi、智谱等还提供 Anthropic Messages 兼容接口。

@@ -24,6 +24,11 @@ func appendContext(items []*commonv1.ConversationItem, record *conversationsv1.C
 		if item.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR {
 			return append(items, item)
 		}
+	case record.GetRun().GetRetryScheduled() != nil:
+		// 已结束的思考也可能缺少同次尝试的回答，不能配给下一次尝试。
+		for len(items) > 0 && items[len(items)-1].GetThinking() != nil {
+			items = items[:len(items)-1]
+		}
 	case record.GetRun().GetRunFinished() != nil:
 		// 终态紧跟未完成条目。没有输出时，仍让模型知道上一轮为何结束。
 		switch record.GetRun().GetRunFinished().GetStatus() {

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
@@ -244,6 +245,28 @@ func TestModelsResponsesReplayAndCompatibility(t *testing.T) {
 			}
 		}
 	}
+
+	newGateway, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Text: "改址后追问"}}},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := httptest.NewServer(newGateway)
+	defer next.Close()
+	configure(http.MethodPut, providerPath, fmt.Sprintf(
+		`{"name":"改址后的服务","baseUrl":%q,"protocol":"MODEL_PROTOCOL_RESPONSES"}`, next.URL), http.StatusOK)
+	chat(ref, history, "")
+	redirected := newGateway.Requests()
+	var payload struct {
+		Model string
+		Input []inputItem
+	}
+	if len(redirected) != 1 || redirected[0].Path != "/responses" || json.Unmarshal(redirected[0].Body, &payload) != nil ||
+		payload.Model != ref.GetModelId() || len(payload.Input) != 3 || payload.Input[1].Role != "assistant" ||
+		payload.Input[1].Content != "你好" || strings.Contains(string(redirected[0].Body), "encrypted_content\":") {
+		t.Fatalf("同一服务改址后未正确过滤 Responses 专有数据或保留普通历史：%v", payload)
+	}
 }
 
 func TestConsoleOpenAIResponsesPreset(t *testing.T) {
@@ -414,6 +437,76 @@ data: {"type":"response.output_text.delta","item_id":"msg_first","delta":"未完
 		if item := items[len(items)-1].GetMessage(); item.GetRole() != commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT ||
 			len(item.GetContent()) != 1 || item.GetContent()[0].GetText().GetText() != "断流后仍能回答" {
 			t.Fatalf("断流后未收到下一轮回答：%v", item)
+		}
+	})
+}
+
+func TestConsoleResponsesReplayBelongsToSuccessfulAttempt(t *testing.T) {
+	const paired = "paired-new-reasoning"
+	fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Reasoning: "重试思考"}, {Text: "重试回答"}}, EncryptedReasoningContent: paired},
+		{Chunks: []fakemodel.Chunk{{Text: "下一轮回答"}}},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attempts atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			w.Header().Set("Content-Type", "text/event-stream")
+			// 首次尝试已结束推理条目，尚未结束助手正文。
+			_, _ = io.WriteString(w, `data: {"type":"response.output_item.added","item":{"type":"reasoning","id":"rs_abandoned"}}
+
+data: {"type":"response.output_item.done","item":{"type":"reasoning","id":"rs_abandoned","summary":[{"type":"summary_text","text":"失败尝试的思考"}],"encrypted_content":"abandoned-reasoning"}}
+
+data: {"type":"response.output_item.added","item":{"type":"message","id":"msg_abandoned"}}
+
+data: {"type":"response.output_text.delta","item_id":"msg_abandoned","delta":"未完成正文"}
+
+`)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(modelProvidersAPI, http.StatusOK)
+		api.waitReady(conversationsAPI, http.StatusOK)
+		api.waitForAdapter()
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":"openai","baseUrl":%q}`, upstream.URL), http.StatusCreated, nil)
+		conversation := api.create()
+		stream := api.subscribe(conversation)
+		defer stream.close()
+		api.ask(conversation, "首轮")
+		retry := stream.until("retry_scheduled").GetRun().GetRetryScheduled()
+		if retry.GetAttempt() != 1 || retry.GetError().GetCode() != "MODEL_TRANSPORT_ERROR" {
+			t.Fatalf("未观测到断流触发重试：%v", retry)
+		}
+		if finish := stream.until("run_finished").GetRun().GetRunFinished(); finish.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("重试未完成：%v", finish)
+		}
+		api.ask(conversation, "第二轮")
+		if next := stream.until("run_finished").GetRun().GetRunFinished(); next.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("后续会话未完成：%v", next)
+		}
+		requests := fake.Requests()
+		if len(requests) != 2 {
+			t.Fatalf("需观察到重试和后续请求：%d", len(requests))
+		}
+		var payload struct {
+			Input []struct {
+				Role, Content    string
+				EncryptedContent string `json:"encrypted_content"`
+			}
+		}
+		if err := json.Unmarshal(requests[1].Body, &payload); err != nil {
+			t.Fatal(err)
+		}
+		if len(payload.Input) != 4 || payload.Input[1].EncryptedContent != paired ||
+			payload.Input[2].Role != "assistant" || payload.Input[2].Content != "重试回答" {
+			t.Fatalf("后续请求应仅回放与重试回答配对的推理：%s", requests[1].Body)
 		}
 	})
 }

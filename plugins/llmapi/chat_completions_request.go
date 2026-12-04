@@ -294,6 +294,9 @@ func (assistant *chatAssistant) add(item *commonv1.ConversationItem, model *comm
 
 func (assistant *chatAssistant) appendTo(messages []map[string]any, compat chatCompatibility) []map[string]any {
 	answer := strings.Join(assistant.text, "")
+	if strings.TrimSpace(answer) == "" && len(assistant.tools) == 0 {
+		return messages
+	}
 	message := map[string]any{"role": "assistant", "content": nil}
 	if answer != "" {
 		message["content"] = answer
@@ -309,9 +312,6 @@ func (assistant *chatAssistant) appendTo(messages []map[string]any, compat chatC
 			parts = append(parts, map[string]string{"type": "text", "text": answer})
 		}
 		message["content"] = parts
-	}
-	if answer == "" && !asText && len(assistant.tools) == 0 {
-		return messages
 	}
 	replay := assistant.replay
 	switch {

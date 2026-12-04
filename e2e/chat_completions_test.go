@@ -146,6 +146,26 @@ func TestChatCompletionsNeedsStreamEndMarker(t *testing.T) {
 	}
 }
 
+func TestChatCompletionsOmitsThinkingWithoutAnAnswer(t *testing.T) {
+	fixture := newChatContract(t, []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Reasoning: "只有思考"}}, FinishReason: "length"},
+		{Chunks: []fakemodel.Chunk{{Text: "下一轮回答"}}, FinishReason: "stop"},
+	})
+	ref := fixture.register(t, "deepseek", `{"requiresThinkingAsText":true}`)
+	question := chatContractMessage(commonv1.MessageRole_MESSAGE_ROLE_USER, "首轮提问")
+	request := &modelsv1.ChatRequest{Model: ref, MaxOutputTokens: 128, Items: []*commonv1.ConversationItem{question}}
+	_, finish, output, _ := fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_LENGTH || len(output) != 1 || output[0].GetThinking().GetText() != "只有思考" {
+		t.Fatalf("未复现只有思考的输出：%v，%v", finish, output)
+	}
+	request.Items = append(request.Items, output[0], chatContractMessage(commonv1.MessageRole_MESSAGE_ROLE_USER, "第二轮提问"))
+	_, finish, _, _ = fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
+		t.Fatalf("第二轮请求失败：%v", finish)
+	}
+	fixture.assertRequest(t, 1, `{"model":"deepseek-flash","messages":[{"role":"user","content":"首轮提问"},{"role":"user","content":"第二轮提问"}],"stream":true,"stream_options":{"include_usage":true},"max_tokens":128}`)
+}
+
 func TestChatCompletionsPresetThinkingReplay(t *testing.T) {
 	for _, example := range []struct {
 		name, preset, field, maxTokens string
