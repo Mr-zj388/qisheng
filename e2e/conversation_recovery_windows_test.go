@@ -97,6 +97,10 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 			assertConversationEnded(api, dataDir, readOnly, readOnlyRunID, "写在只读日志的回答",
 				commonv1.RunStatus_RUN_STATUS_INTERRUPTED, commonv1.IncompleteReason_INCOMPLETE_REASON_PROCESS_INTERRUPTED)
 			api.waitForAdapter()
+			const settingsPath = "/api/agents/default"
+			const prompt = "请直接从上一段的末尾接着写。"
+			api.waitReady(settingsPath, http.StatusOK)
+			api.json(http.MethodPut, settingsPath, fmt.Sprintf(`{"systemPrompt":%q}`, prompt), http.StatusOK, nil)
 			stream := api.subscribe(path)
 			defer stream.close()
 			continued := api.continueRun(path)
@@ -104,8 +108,29 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 			if question.GetType() != conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
 				t.Fatalf("续写没有记录为继续提问：%v", question)
 			}
-			api.assertUpstreamContext(upstream, path, continued, 3,
+			records := api.assertUpstreamContext(upstream, path, continued, 3,
 				"user:请在重启后继续", "assistant:检查点里的半截回答", interruptedContext, "user:从中断处接着写")
+			var change, start *conversationsv1.ConversationEvent
+			for _, record := range records {
+				if record.GetRunId() != continued {
+					continue
+				}
+				if record.GetSystemPromptChanged() != nil {
+					if change != nil {
+						t.Fatal("继续运行重复记录了系统提示变化")
+					}
+					change = record
+				}
+				if record.GetRun().GetRunStarted() != nil {
+					start = record
+				}
+			}
+			started := start.GetRun().GetRunStarted()
+			if change.GetSystemPromptChanged().GetSystemPrompt() != prompt || started.GetSystemPrompt() != prompt ||
+				change.GetSystemPromptChanged().GetAgentId() != started.GetAgentId() ||
+				change.GetSequence()+1 != start.GetSequence() || change.GetId() != start.GetParentId() {
+				t.Fatalf("继续请求进入假模型时，系统提示变化和运行开始快照不符：%v，%v", change, start)
+			}
 			api.releaseGate(upstream, "recovered-first")
 			api.waitForAnswer(path, "继续生成的回答")
 		})

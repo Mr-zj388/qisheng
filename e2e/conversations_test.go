@@ -342,7 +342,7 @@ func (a conversationRequests) waitForModelRequest(upstream string, count int) ([
 	}
 }
 
-func (a conversationRequests) assertUpstreamContext(upstream, path, runID string, count int, want ...string) {
+func (a conversationRequests) assertUpstreamContext(upstream, path, runID string, count int, want ...string) []*conversationsv1.ConversationEvent {
 	a.t.Helper()
 	sent, records := a.waitForModelRequest(upstream, count)
 	var logged []string
@@ -367,6 +367,7 @@ func (a conversationRequests) assertUpstreamContext(upstream, path, runID string
 	if detail.GetActiveRunId() != runID || detail.GetLastRun() != nil {
 		a.t.Fatalf("上游仍在首块闸门等待时应已返回运行 ID：%v", &detail)
 	}
+	return records
 }
 
 type conversationRequests struct {
