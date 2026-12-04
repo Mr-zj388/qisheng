@@ -17,14 +17,22 @@ func writeChatFault(w http.ResponseWriter, fault Fault) {
 		w.Header().Set("Retry-After", fault.RetryAfter)
 	}
 	var failure chatError
-	if fault.Kind == FaultContextOverflow {
+	switch fault.Kind {
+	case FaultContextOverflow:
 		failure = chatError{
 			status: http.StatusBadRequest, kind: "invalid_request_error", code: "context_length_exceeded", param: "messages",
 			message: "This model's maximum context length is 4096 tokens. However, your messages resulted in 5000 tokens. Please reduce the length of the messages.",
 		}
-	} else {
+	case FaultQuotaExceeded:
+		failure = chatError{
+			status: http.StatusTooManyRequests, kind: "insufficient_quota", code: "insufficient_quota",
+			message: "You exceeded your current quota, please check your plan and billing details.",
+		}
+	default:
 		failure = chatError{status: fault.Status, kind: "invalid_request_error"}
 		switch fault.Status {
+		case http.StatusBadRequest:
+			failure.message, failure.code = "Invalid request.", "invalid_request"
 		case http.StatusUnauthorized:
 			failure.message, failure.code = "Incorrect API key provided.", "invalid_api_key"
 		case http.StatusForbidden:

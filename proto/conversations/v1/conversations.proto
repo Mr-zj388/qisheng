@@ -69,7 +69,7 @@ message ApprovalDecided {
 }
 
 // ConversationEvent 是 JSONL 和会话 SSE 的外层结构。
-// 条目开始和增量只经 SSE 发送，序号沿用所属运行开始事件。
+// 条目开始和增量只经 SSE 发送，序号沿用最近的持久事件。
 message ConversationEvent {
   int32 version = 1;
   string at = 2;
@@ -107,6 +107,7 @@ message GetConversationResponse {
   repeated string continuation_item_ids = 6;
   repeated string thinking_levels = 7;
   string model_name = 8;
+  common.v1.RetryScheduled active_retry = 9;
 }
 
 message AskRequest {

@@ -190,6 +190,7 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 	}
 	if current.activeRun != nil {
 		result.ActiveRunId = current.activeRun.id
+		result.ActiveRetry = current.activeRun.retry
 	}
 	err := s.readSession(current, func(record *conversationsv1.ConversationEvent) {
 		switch {
@@ -370,11 +371,11 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 	c.pendingIndex[record.GetRunId()] = status
 }
 
-func (c *session) broadcastTransient(start *conversationsv1.ConversationEvent, chunk int64, kind string, event *commonv1.RunEvent) {
+func (c *session) broadcastTransient(chunk int64, kind string, event *commonv1.RunEvent) {
 	record := runRecord(kind, event)
-	record.Version, record.At, record.Sequence = logVersion, time.Now().UTC().Format(logTimeFormat), start.GetSequence()
-	record.ParentId = start.GetId()
-	id := strconv.FormatInt(start.GetSequence(), 10) + "." + strconv.FormatInt(chunk, 10)
+	record.Version, record.At, record.Sequence = logVersion, time.Now().UTC().Format(logTimeFormat), c.sequence
+	record.ParentId = c.state.GetBranchLeafEventId()
+	id := strconv.FormatInt(c.sequence, 10) + "." + strconv.FormatInt(chunk, 10)
 	c.broadcast(sessionEvent{id: id, record: record})
 }
 

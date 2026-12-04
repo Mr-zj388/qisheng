@@ -564,7 +564,7 @@ func (x *ApprovalDecided) GetApproved() bool {
 }
 
 // ConversationEvent 是 JSONL 和会话 SSE 的外层结构。
-// 条目开始和增量只经 SSE 发送，序号沿用所属运行开始事件。
+// 条目开始和增量只经 SSE 发送，序号沿用最近的持久事件。
 type ConversationEvent struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Version  int32                  `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
@@ -871,9 +871,10 @@ type GetConversationResponse struct {
 	LastRun      *v1.RunFinished        `protobuf:"bytes,4,opt,name=last_run,json=lastRun,proto3" json:"last_run,omitempty"`
 	LastSequence int64                  `protobuf:"varint,5,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
 	// 继续指令在会话中显示为标记。
-	ContinuationItemIds []string `protobuf:"bytes,6,rep,name=continuation_item_ids,json=continuationItemIds,proto3" json:"continuation_item_ids,omitempty"`
-	ThinkingLevels      []string `protobuf:"bytes,7,rep,name=thinking_levels,json=thinkingLevels,proto3" json:"thinking_levels,omitempty"`
-	ModelName           string   `protobuf:"bytes,8,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
+	ContinuationItemIds []string           `protobuf:"bytes,6,rep,name=continuation_item_ids,json=continuationItemIds,proto3" json:"continuation_item_ids,omitempty"`
+	ThinkingLevels      []string           `protobuf:"bytes,7,rep,name=thinking_levels,json=thinkingLevels,proto3" json:"thinking_levels,omitempty"`
+	ModelName           string             `protobuf:"bytes,8,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
+	ActiveRetry         *v1.RetryScheduled `protobuf:"bytes,9,opt,name=active_retry,json=activeRetry,proto3" json:"active_retry,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -962,6 +963,13 @@ func (x *GetConversationResponse) GetModelName() string {
 		return x.ModelName
 	}
 	return ""
+}
+
+func (x *GetConversationResponse) GetActiveRetry() *v1.RetryScheduled {
+	if x != nil {
+		return x.ActiveRetry
+	}
+	return nil
 }
 
 type AskRequest struct {
@@ -1224,7 +1232,7 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
 	"nextCursor\"`\n" +
 	"\x1aCreateConversationResponse\x12B\n" +
-	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\"\x88\x03\n" +
+	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\"\xc6\x03\n" +
 	"\x17GetConversationResponse\x12B\n" +
 	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12\"\n" +
@@ -1234,7 +1242,8 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x15continuation_item_ids\x18\x06 \x03(\tR\x13continuationItemIds\x12'\n" +
 	"\x0fthinking_levels\x18\a \x03(\tR\x0ethinkingLevels\x12\x1d\n" +
 	"\n" +
-	"model_name\x18\b \x01(\tR\tmodelName\"G\n" +
+	"model_name\x18\b \x01(\tR\tmodelName\x12<\n" +
+	"\factive_retry\x18\t \x01(\v2\x19.common.v1.RetryScheduledR\vactiveRetry\"G\n" +
 	"\n" +
 	"AskRequest\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12%\n" +
@@ -1302,6 +1311,7 @@ var file_conversations_v1_conversations_proto_goTypes = []any{
 	(*v1.Requester)(nil),               // 19: common.v1.Requester
 	(*v1.RunEvent)(nil),                // 20: common.v1.RunEvent
 	(*v1.RunFinished)(nil),             // 21: common.v1.RunFinished
+	(*v1.RetryScheduled)(nil),          // 22: common.v1.RetryScheduled
 }
 var file_conversations_v1_conversations_proto_depIdxs = []int32{
 	0,  // 0: conversations.v1.ConversationMetadata.type:type_name -> conversations.v1.ConversationType
@@ -1322,11 +1332,12 @@ var file_conversations_v1_conversations_proto_depIdxs = []int32{
 	4,  // 15: conversations.v1.GetConversationResponse.conversation:type_name -> conversations.v1.Conversation
 	18, // 16: conversations.v1.GetConversationResponse.items:type_name -> common.v1.ConversationItem
 	21, // 17: conversations.v1.GetConversationResponse.last_run:type_name -> common.v1.RunFinished
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	22, // 18: conversations.v1.GetConversationResponse.active_retry:type_name -> common.v1.RetryScheduled
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_conversations_v1_conversations_proto_init() }

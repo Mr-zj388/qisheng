@@ -134,6 +134,10 @@ func readChatStream(ctx context.Context, body io.Reader, model *commonv1.ModelRe
 		}
 		data := strings.TrimSuffix(frame.String(), "\n")
 		frame.Reset()
+		// Stop 失败表示本轮计时已到期。即使回调尚未取消请求，也不接受迟到的数据。
+		if !timer.Stop() {
+			return modelFailure(commonv1.ModelErrorCode_MODEL_TIMEOUT, answer.Len() > 0), nil
+		}
 		if data == "[DONE]" {
 			return completeChat(itemID, model, answer.String(), finish, usage, send)
 		}

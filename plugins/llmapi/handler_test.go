@@ -4,12 +4,14 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"google.golang.org/grpc"
 )
 
@@ -82,10 +84,49 @@ func TestChatIdleDeadlineUsesDataEvents(t *testing.T) {
 					t.Fatal(err)
 				}
 				if elapsed := time.Since(start); elapsed != example.wantTimeout ||
-					stream.finished.GetError().GetCode() != "MODEL_TIMEOUT" {
+					stream.finished.GetError().GetCode() != "MODEL_TIMEOUT" || !stream.finished.GetError().GetRetryable() {
 					t.Fatalf("等待时长为 %v，期望 %v，终态 %v", elapsed, example.wantTimeout, stream.finished)
 				}
 			})
 		})
+	}
+}
+
+func TestChatClassifiesRetryAfterAndQuota(t *testing.T) {
+	const status429 = http.StatusTooManyRequests
+	upstream, err := fakemodel.New(fakemodel.Script{Models: []string{"demo"}, Responses: []fakemodel.Response{
+		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: status429, RetryAfter: "3"}},
+		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultQuotaExceeded}},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := &handler{client: &http.Client{Transport: testTransport(func(request *http.Request) (*http.Response, error) {
+		recorder := httptest.NewRecorder()
+		upstream.ServeHTTP(recorder, request)
+		return recorder.Result(), nil
+	})}}
+	request := &modelsv1.ProviderChatRequest{
+		Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{
+			BaseUrl: "http://model.test", Protocol: modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS,
+		}},
+		Chat: &modelsv1.ChatRequest{Model: &commonv1.ModelRef{ModelId: "demo"}},
+	}
+	for _, example := range []struct {
+		code      string
+		retryable bool
+		delayMS   int64
+	}{
+		{"MODEL_RATE_LIMITED", true, 3000},
+		{"MODEL_QUOTA_EXCEEDED", false, 0},
+	} {
+		stream := &testProviderStream{ctx: t.Context()}
+		if err := target.Chat(request, stream); err != nil {
+			t.Fatal(err)
+		}
+		failure := stream.finished.GetError()
+		if failure.GetCode() != example.code || failure.GetRetryable() != example.retryable || failure.GetRetryAfterMs() != example.delayMS {
+			t.Fatalf("收到 %v，期望 %+v", failure, example)
+		}
 	}
 }

@@ -29,6 +29,10 @@ func normalizeProvider(config *modelsv1.ProviderConfig) error {
 	if config.GetName() == "" || config.GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS {
 		return errInvalidProvider
 	}
+	policy := config.GetRetryPolicy()
+	if before, after := policy.GetMaxAttemptsBeforeOutput(), policy.GetMaxAttemptsAfterOutput(); before < 0 || before > 4 || after < 0 || after > 5 {
+		return errInvalidRetryPolicy
+	}
 	config.BaseUrl = strings.TrimRight(base.String(), "/")
 	headers := make(map[string]string, len(config.GetHeaders()))
 	for name, value := range config.GetHeaders() {

@@ -175,7 +175,9 @@ function ConversationPanel({ id }: { id: string }) {
         )}
         {pending && (
           <Typography.Text type="secondary" role="status">
-            正在生成回答…
+            {view?.retry
+              ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
+              : "正在生成回答…"}
           </Typography.Text>
         )}
         {!view && (

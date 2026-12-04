@@ -24,9 +24,11 @@ var (
 	errInvalidCompatibility = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "兼容开关名称或取值无效")
 	errProviderNotFound     = errs.New("NOT_FOUND", http.StatusNotFound, codes.NotFound, "模型服务不存在")
 	errInvalidKey           = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "API Key 含有无效字符")
+	errInvalidRetryPolicy   = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "输出前重试次数须为 0 至 4，输出后须为 0 至 5")
 	errModelRequired        = errs.New(commonv1.ModelErrorCode_MODEL_NOT_FOUND.String(), http.StatusNotFound, codes.NotFound, "请先登记一个模型服务")
-	errModelNotFound        = errs.New(commonv1.ModelErrorCode_MODEL_NOT_FOUND.String(), http.StatusNotFound, codes.NotFound, "所选模型不存在")
+	errModelNotFound        = errs.New(commonv1.ModelErrorCode_MODEL_NOT_FOUND.String(), http.StatusNotFound, codes.NotFound, "所选模型不存在，请检查模型服务中的模型 ID")
 
-	errInvalidChat         = errs.New(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST.String(), http.StatusUnprocessableEntity, codes.InvalidArgument, "请求了模型不支持的能力或输出长度")
+	errInvalidChat         = errs.New(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST.String(), http.StatusUnprocessableEntity, codes.InvalidArgument, "请求了模型不支持的能力或输出长度，请检查模型选项")
 	errProviderUnavailable = errs.New(commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR.String(), http.StatusServiceUnavailable, codes.Unavailable, "模型协议的提供方暂不可用")
+	errCircuitOpen         = errs.New(commonv1.ModelErrorCode_MODEL_CIRCUIT_OPEN.String(), http.StatusServiceUnavailable, codes.Unavailable, "模型服务连续失败，后台请求暂缓，请稍后再试")
 )

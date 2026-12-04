@@ -57,7 +57,8 @@ Chat Completions 将每个 `chunks` 条目编码为一个 SSE 数据块并立即
 | `delayMs` | 相邻内容块之间等待指定毫秒数，首块立即发送。 |
 | `fault.kind: "disconnect"` | 发送 `afterChunks` 个内容块后中止 HTTP 响应。 |
 | `fault.kind: "idle"` | 发送 `afterChunks` 个内容块后停止输出，保持连接直到客户端断开。 |
-| `fault.kind: "http"` | 返回 `status` 指定的 401、403、404、429 或任一 5xx。`retryAfter` 接受秒数和 HTTP 日期，429 默认 `"1"`。 |
+| `fault.kind: "http"` | 返回 `status` 指定的 400、401、403、404、429 或任一 5xx。`retryAfter` 接受秒数和 HTTP 日期，429 默认 `"1"`。 |
 | `fault.kind: "contextOverflow"` | 返回 HTTP 400 和 Chat Completions 的 `context_length_exceeded` 错误。 |
+| `fault.kind: "quotaExceeded"` | 返回 HTTP 429，并以 `insufficient_quota` 作为错误类型和原因码。 |
 
 `afterChunks` 默认为 0，此时只发出流的响应头。断流与空闲故障跳过结束原因、用量和 `[DONE]`。

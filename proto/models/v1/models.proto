@@ -39,8 +39,9 @@ message ModelCapabilities {
 }
 
 message RetryPolicy {
-  int32 max_attempts_before_output = 1;
-  int32 max_attempts_after_output = 2;
+  // 次数不含首次请求。省略使用默认值，显式为零时禁用该类重试。
+  optional int32 max_attempts_before_output = 1;
+  optional int32 max_attempts_after_output = 2;
 }
 
 message ProviderConfig {
@@ -86,12 +87,14 @@ message GetModelRequest {
 
 message GetModelResponse {
   Model model = 1;
+  RetryPolicy retry_policy = 2;
 }
 
 message GetDefaultModelRequest {}
 
 message GetDefaultModelResponse {
   Model model = 1;
+  RetryPolicy retry_policy = 2;
 }
 
 message ChatRequest {
@@ -117,6 +120,7 @@ message CreateProviderRequest {
   string preset = 6;
   map<string, string> headers = 7;
   google.protobuf.Struct compatibility = 8;
+  RetryPolicy retry_policy = 9;
 }
 
 message CreateProviderResponse {
@@ -132,6 +136,15 @@ message ProviderSettings {
   repeated Model models = 3;
   // 每次保存服务设置后递增，包括只替换 API Key 的保存。
   int64 revision = 4;
+  CircuitState circuit_state = 5;
+}
+
+enum CircuitState {
+  CIRCUIT_STATE_UNSPECIFIED = 0;
+  CIRCUIT_STATE_CLOSED = 1;
+  CIRCUIT_STATE_OPEN = 2;
+  CIRCUIT_STATE_PROBE_READY = 3;
+  CIRCUIT_STATE_PROBING = 4;
 }
 
 message ListProvidersResponse {
@@ -147,6 +160,8 @@ message UpdateProviderRequest {
   optional string api_key = 4;
   map<string, string> headers = 5;
   google.protobuf.Struct compatibility = 6;
+  // 省略时保留当前策略。传入空对象时两项均恢复默认值。
+  RetryPolicy retry_policy = 7;
 }
 
 message CreateModelsRequest {

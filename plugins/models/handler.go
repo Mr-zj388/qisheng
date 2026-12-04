@@ -6,7 +6,10 @@ import (
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -20,7 +23,11 @@ func (h *handler) GetDefaultModel(ctx context.Context, _ *modelsv1.GetDefaultMod
 	if err != nil {
 		return nil, err
 	}
-	return &modelsv1.GetDefaultModelResponse{Model: model}, nil
+	policy, err := readProviderRetryPolicy(ctx, h.service.db.Read, model.GetRef().GetProviderId())
+	if err != nil {
+		return nil, err
+	}
+	return &modelsv1.GetDefaultModelResponse{Model: model, RetryPolicy: policy}, nil
 }
 
 func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelRequest) (*modelsv1.GetModelResponse, error) {
@@ -28,54 +35,102 @@ func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelReques
 	if err != nil {
 		return nil, err
 	}
-	return &modelsv1.GetModelResponse{Model: model}, nil
+	policy, err := readProviderRetryPolicy(ctx, h.service.db.Read, model.GetRef().GetProviderId())
+	if err != nil {
+		return nil, err
+	}
+	return &modelsv1.GetModelResponse{Model: model, RetryPolicy: policy}, nil
 }
 
 func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {
-	upstream, err := h.service.chat(stream.Context(), request)
+	ctx := stream.Context()
+	input, err := h.service.prepareChat(ctx, request)
 	if err != nil {
-		return sendChatError(stream, err, false)
+		return sendChatError(stream, err)
 	}
+	finish, err := h.service.circuit.begin(input.GetProvider().GetConfig().GetId(),
+		sdk.Requester(ctx).GetKind() == commonv1.RequesterKind_REQUESTER_KIND_SYSTEM)
+	if err != nil {
+		return sendChatError(stream, err)
+	}
+	upstream, err := h.service.openChat(ctx, input)
+	var event *commonv1.RunEvent
+	if err != nil {
+		event, err = chatError(err, false)
+	} else {
+		event, err = streamChat(upstream, stream)
+	}
+	if ctx.Err() != nil {
+		finish(chatAbandoned)
+		return ctx.Err()
+	}
+	if err != nil {
+		finish(chatAbandoned)
+		return err
+	}
+	switch {
+	case event.GetRunFinished().GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED:
+		finish(chatSucceeded)
+	case event.GetRunFinished().GetError().GetRetryable():
+		finish(chatRetryableFailure)
+	default:
+		finish(chatPermanentFailure)
+	}
+	return stream.Send(&modelsv1.ChatResponse{Event: event})
+}
+
+func streamChat(upstream modelsv1.Provider_ChatClient, stream modelsv1.ModelService_ChatServer) (*commonv1.RunEvent, error) {
 	hasOutput := false
 	for {
 		response, err := upstream.Recv()
 		if err != nil {
-			if err == io.EOF {
+			if err == io.EOF || status.Code(err) == codes.Unavailable {
 				err = errProviderUnavailable
 			}
-			return sendChatError(stream, err, hasOutput)
+			return chatError(err, hasOutput)
 		}
 		event := response.GetEvent()
 		if event.GetEvent() == nil {
-			return sendChatError(stream, errProviderUnavailable, hasOutput)
-		}
-		hasOutput = hasOutput || event.GetItemDelta() != nil
-		if err := stream.Send(&modelsv1.ChatResponse{Event: event}); err != nil {
-			return err
+			return chatError(errProviderUnavailable, hasOutput)
 		}
 		if event.GetRunFinished() != nil {
-			return nil
+			if failure := event.GetRunFinished().GetError(); failure != nil {
+				failure.HasOutput = failure.GetHasOutput() || hasOutput
+			}
+			return event, nil
+		}
+		hasOutput = hasOutput || event.GetItemDelta() != nil || event.GetItemCompleted() != nil
+		if err := stream.Send(&modelsv1.ChatResponse{Event: event}); err != nil {
+			return nil, err
 		}
 	}
 }
 
-func sendChatError(stream modelsv1.ModelService_ChatServer, err error, hasOutput bool) error {
-	if stream.Context().Err() != nil {
-		return stream.Context().Err()
+func sendChatError(stream modelsv1.ModelService_ChatServer, err error) error {
+	if ctxErr := stream.Context().Err(); ctxErr != nil {
+		return ctxErr
 	}
+	event, err := chatError(err, false)
+	if err != nil {
+		return err
+	}
+	return stream.Send(&modelsv1.ChatResponse{Event: event})
+}
+
+func chatError(err error, hasOutput bool) (*commonv1.RunEvent, error) {
 	appErr, ok := errs.FromGRPC(err)
 	if !ok {
-		return err
+		return nil, err
 	}
 	if _, ok := commonv1.ModelErrorCode_value[appErr.Code]; !ok {
-		return err
+		return nil, err
 	}
 	failure := &commonv1.RunError{
 		Code: appErr.Code, Message: appErr.Message, HasOutput: hasOutput, Retryable: appErr.Code == errProviderUnavailable.Code,
 	}
-	return stream.Send(&modelsv1.ChatResponse{Event: &commonv1.RunEvent{Event: &commonv1.RunEvent_RunFinished{
+	return &commonv1.RunEvent{Event: &commonv1.RunEvent_RunFinished{
 		RunFinished: &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_FAILED, Error: failure},
-	}}})
+	}}, nil
 }
 
 func filterItems(request *modelsv1.ChatRequest) []*commonv1.ConversationItem {

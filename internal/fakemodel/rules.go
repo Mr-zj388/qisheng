@@ -68,7 +68,7 @@ func assertFault(fault *Fault, chunkCount int) error {
 			if fault.RetryAfter == "" {
 				fault.RetryAfter = "1"
 			}
-		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+		case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		default:
 			if fault.Status < 500 || fault.Status > 599 {
 				return fmt.Errorf("不支持 HTTP 状态 %d", fault.Status)
@@ -80,7 +80,7 @@ func assertFault(fault *Fault, chunkCount int) error {
 				return fmt.Errorf("retryAfter 必须是秒数或 HTTP 日期")
 			}
 		}
-	case FaultContextOverflow:
+	case FaultContextOverflow, FaultQuotaExceeded:
 	case FaultDisconnect, FaultIdle:
 		if fault.AfterChunks < 0 || fault.AfterChunks > chunkCount {
 			return fmt.Errorf("afterChunks 必须在 0 到 %d 之间", chunkCount)

@@ -95,6 +95,7 @@ message RetryScheduled {
   int32 attempt = 1;
   int64 delay_ms = 2;
   RunError error = 3;
+  int32 max_attempts = 4;
 }
 
 message ApprovalRequested {
