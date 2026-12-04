@@ -2,12 +2,15 @@
 
 package egress
 
-import "net/url"
+import (
+	"context"
+	"net/url"
+)
 
 func readSystemProxyConfig() (SystemProxyConfig, error) {
 	return SystemProxyConfig{}, nil
 }
 
-func resolveAutomaticProxy(*url.URL, string) (*url.URL, error) {
+func resolveAutomaticProxy(context.Context, *url.URL, string) (*url.URL, error) {
 	return nil, errNoSystemProxy
 }

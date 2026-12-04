@@ -59,7 +59,12 @@ func windowsProxyBypass(list string, target *url.URL) bool {
 			}
 			continue
 		}
-		entry = strings.TrimPrefix(strings.TrimPrefix(entry, "http://"), "https://")
+		if scheme, rest, found := strings.Cut(entry, "://"); found {
+			if scheme != target.Scheme {
+				continue
+			}
+			entry = rest
+		}
 		pattern, entryPort := splitException(entry)
 		if entryPort != "" {
 			number, err := strconv.ParseUint(entryPort, 10, 16)

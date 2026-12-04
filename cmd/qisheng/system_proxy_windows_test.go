@@ -1,14 +1,19 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -41,32 +46,32 @@ func TestEgressSystemPAC(t *testing.T) {
 		}`, strings.TrimPrefix(proxy.URL, "http://"))
 	}))
 	defer pac.Close()
-	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", func() (egress.SystemProxyConfig, error) {
+	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{ReadConfig: func() (egress.SystemProxyConfig, error) {
 		return egress.SystemProxyConfig{
 			AutoDetect: true, PACURL: pac.URL + "/proxy.pac", Proxy: "manual-proxy.test:8080", Bypass: "pac-proxy.test",
 		}, nil
-	}, time.Now))
+	}}))
 
 	assertEgressRoute(t, p.route, "http://pac-proxy.test/probe", proxy.URL)
 	assertEgressRoute(t, p.route, "http://pac-direct.test/probe", "")
 	assertEgressBody(t, t.Context(), p.client, "http://pac-proxy.test/probe", "来自 PAC 的代理")
 
-	p = startEgressWith(t, egress.NewWithSystemProxy("0.0.0", func() (egress.SystemProxyConfig, error) {
+	p = startEgressWith(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{ReadConfig: func() (egress.SystemProxyConfig, error) {
 		return egress.SystemProxyConfig{PACURL: pac.URL + "/missing.pac", Proxy: "manual-proxy.test:8080"}, nil
-	}, time.Now))
+	}}))
 	assertEgressRoute(t, p.route, "http://pac-proxy.test/probe", "http://manual-proxy.test:8080")
 }
 
 func TestEgressSystemManualProxy(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://env-proxy.test:8080")
 	t.Setenv("NO_PROXY", "")
-	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", func() (egress.SystemProxyConfig, error) {
+	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{ReadConfig: func() (egress.SystemProxyConfig, error) {
 		return egress.SystemProxyConfig{
 			PACURL: "https://user:example-password@config.test/proxy.pac?secret=example-token#private",
 			Proxy:  "http=plain.test:8080; HTTPS=https://user:example-password@secure.test:8443",
 			Bypass: "<LOCAL>;*.corp.test, exact.test  https://port.test:443 [2001:db8::1]:8080",
 		}, nil
-	}, time.Now))
+	}}))
 	request := httptest.NewRequestWithContext(p.server.userContext(t.Context()), http.MethodGet, "/api/egress/settings", nil)
 	response := httptest.NewRecorder()
 	egressSettingsHandler(t, p.server.host).ServeHTTP(response, request)
@@ -89,12 +94,12 @@ func TestEgressSystemManualProxy(t *testing.T) {
 	}
 
 	// 单独注入手动配置，避免测试读取网络设置后还去请求示例 PAC 地址。
-	p = startEgressWith(t, egress.NewWithSystemProxy("0.0.0", func() (egress.SystemProxyConfig, error) {
+	p = startEgressWith(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{ReadConfig: func() (egress.SystemProxyConfig, error) {
 		return egress.SystemProxyConfig{
 			Proxy:  "http=plain.test:8080; HTTPS=https://secure.test:8443",
 			Bypass: "<LOCAL>;*.corp.test, exact.test  https://port.test:443 [2001:db8::1]:8080",
 		}, nil
-	}, time.Now))
+	}}))
 	for _, tc := range []struct{ target, proxy string }{
 		{"https://Intranet", ""},
 		{"https://intranet.", "https://secure.test:8443"},
@@ -105,11 +110,107 @@ func TestEgressSystemManualProxy(t *testing.T) {
 		{"http://sub.exact.test", "http://plain.test:8080"},
 		{"https://port.test", ""},
 		{"http://port.test", "http://plain.test:8080"},
+		{"http://port.test:443", "http://plain.test:8080"},
 		{"http://[2001:db8::1]:8080", ""},
 		{"http://[2001:db8::1]:8081", "http://plain.test:8080"},
 	} {
 		assertEgressRoute(t, p.route, tc.target, tc.proxy)
 	}
+}
+
+func TestEgressSystemProxyConfigReadFailure(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	t.Run("读取设置", func(t *testing.T) {
+		p := startEgressWithLogger(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{ReadConfig: func() (egress.SystemProxyConfig, error) {
+			return egress.SystemProxyConfig{}, fmt.Errorf("https://sensitive-pac.test/proxy.pac; http://sensitive-proxy.test:8080: %w", syscall.Errno(5))
+		}}), logger)
+		request := httptest.NewRequestWithContext(p.server.userContext(t.Context()), http.MethodGet, "/api/egress/settings", nil)
+		response := httptest.NewRecorder()
+		egressSettingsHandler(t, p.server.host).ServeHTTP(response, request)
+		if response.Code != http.StatusOK || strings.Contains(response.Body.String(), `"systemProxy"`) {
+			t.Fatalf("读取系统配置失败时应保留其他设置并省略 systemProxy，HTTP %d", response.Code)
+		}
+		if strings.Contains(response.Body.String(), "sensitive-") {
+			t.Fatal("响应不得包含原始代理地址")
+		}
+	})
+	if strings.Contains(logs.String(), "sensitive-") {
+		t.Fatal("日志不得包含原始代理地址")
+	}
+	if !strings.Contains(logs.String(), "读取系统代理配置失败") || !strings.Contains(logs.String(), "error_code=WIN32_5") {
+		t.Fatal("插件日志缺少系统配置读取失败的 Win32 错误码")
+	}
+}
+
+func TestEgressSystemProxyTimeout(t *testing.T) {
+	const target = "http://blocked.test/"
+	const fallback = "http://env-proxy.test:8080"
+	t.Setenv("HTTP_PROXY", fallback)
+	t.Setenv("ALL_PROXY", "")
+	t.Setenv("NO_PROXY", "")
+	synctest.Test(t, func(t *testing.T) {
+		started := make(chan struct{})
+		var attempts atomic.Int32
+		p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{
+			ReadConfig: func() (egress.SystemProxyConfig, error) {
+				return egress.SystemProxyConfig{PACURL: "http://config.test/proxy.pac", AutoDetect: true, Proxy: "manual.test:8080"}, nil
+			},
+			ResolveAutomatic: func(ctx context.Context, target *url.URL, pacURL string) (*url.URL, error) {
+				if pacURL == "" {
+					t.Error("PAC 耗尽预算后仍开始了 WPAD")
+				}
+				if target.Hostname() == "blocked.test" && attempts.Add(1) == 1 {
+					close(started)
+					<-ctx.Done()
+					return nil, ctx.Err()
+				}
+				return &url.URL{Scheme: "http", Host: "proxy.test:8080"}, nil
+			},
+		}))
+		type result struct {
+			proxy string
+			err   error
+		}
+		results := make(chan result, 2)
+		lookup := func(address string) {
+			route, err := p.route.ResolveRoute(t.Context(), &egressv1.ResolveRouteRequest{Url: address})
+			results <- result{route.GetProxyUrl(), err}
+		}
+		start := time.Now()
+		go lookup(target)
+		<-started
+		go lookup(target + "other-path")
+		assertEgressRoute(t, p.route, "http://independent.test/", "http://proxy.test:8080")
+		if time.Since(start) >= 5*time.Second {
+			t.Fatal("其他来源必须在慢请求超时前返回")
+		}
+		time.Sleep(5*time.Second - time.Nanosecond)
+		synctest.Wait()
+		if len(results) != 0 {
+			t.Fatal("同一来源的并发请求应共同等待解析截止时间")
+		}
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		for range 2 {
+			select {
+			case got := <-results:
+				if got.err != nil || got.proxy != fallback {
+					t.Fatalf("截止时间后应回退环境代理，实际为 %+v", got)
+				}
+			default:
+				t.Fatal("解析截止时尚未返回回退路由")
+			}
+		}
+		t.Setenv("HTTP_PROXY", "")
+		time.Sleep(5*time.Second - time.Nanosecond)
+		assertEgressRoute(t, p.route, target, "")
+		time.Sleep(time.Nanosecond)
+		assertEgressRoute(t, p.route, target, "http://proxy.test:8080")
+		if attempts.Load() != 2 {
+			t.Fatalf("相同来源只需一次在途解析和一次重试，实际解析 %d 次", attempts.Load())
+		}
+	})
 }
 
 func TestEgressSystemProxyCache(t *testing.T) {
@@ -120,13 +221,13 @@ func TestEgressSystemProxyCache(t *testing.T) {
 	var elapsed atomic.Int64
 	var resolutions atomic.Int32
 	start := time.Now()
-	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", func() (egress.SystemProxyConfig, error) {
+	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{ReadConfig: func() (egress.SystemProxyConfig, error) {
 		attempt := resolutions.Add(1)
 		if attempt == 5 {
 			return egress.SystemProxyConfig{}, errors.New("测试系统代理读取失败")
 		}
 		return egress.SystemProxyConfig{Proxy: fmt.Sprintf("proxy-%d.test:8080", attempt)}, nil
-	}, func() time.Time { return start.Add(time.Duration(elapsed.Load()) * time.Second) }))
+	}, Now: func() time.Time { return start.Add(time.Duration(elapsed.Load()) * time.Second) }}))
 
 	assertEgressRoute(t, p.route, target, "http://proxy-1.test:8080")
 	elapsed.Store(59)
@@ -147,22 +248,22 @@ func TestEgressSystemProxyCache(t *testing.T) {
 func TestEgressSystemProxyConcurrentRequests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		const target = "http://concurrent.test/"
-		started := make(chan int32, 4)
+		started := make(chan int32, 2)
 		release := make(chan struct{})
 		defer close(release)
 		var resolutions atomic.Int32
-		p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", func() (egress.SystemProxyConfig, error) {
+		p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{ReadConfig: func() (egress.SystemProxyConfig, error) {
 			attempt := resolutions.Add(1)
 			started <- attempt
 			<-release
 			return egress.SystemProxyConfig{Proxy: fmt.Sprintf("proxy-%d.test:8080", attempt)}, nil
-		}, time.Now))
+		}}))
 		type result struct {
 			proxy string
 			err   error
 		}
-		results := make(chan result, 3)
-		for _, address := range []string{target, target + "other-path", "http://another.test/"} {
+		results := make(chan result, 2)
+		for _, address := range []string{target, target + "other-path"} {
 			go func() {
 				route, err := p.route.ResolveRoute(t.Context(), &egressv1.ResolveRouteRequest{Url: address})
 				results <- result{route.GetProxyUrl(), err}
@@ -177,19 +278,17 @@ func TestEgressSystemProxyConcurrentRequests(t *testing.T) {
 		}
 		// 保存必须在 WinHTTP 返回前完成，并使在途解析的旧结果失效。
 		p.save(t, "PROXY_MODE_SYSTEM", "", "bypass.test", "")
-		for range 3 {
+		for range 2 {
 			release <- struct{}{}
 		}
-		seen := make(map[string]int)
-		for range 3 {
+		for range 2 {
 			got := <-results
-			if got.err != nil {
-				t.Fatal(got.err)
+			if got.err != nil || got.proxy != "http://proxy-2.test:8080" {
+				t.Fatalf("保存后同一来源应共享新解析，实际路由 %+v", got)
 			}
-			seen[got.proxy]++
 		}
-		if resolutions.Load() != 3 || len(seen) != 2 || seen["http://proxy-2.test:8080"]+seen["http://proxy-3.test:8080"] != 3 {
-			t.Fatalf("保存后每个来源应共享一次新解析，实际路由 %v，解析 %d 次", seen, resolutions.Load())
+		if resolutions.Load() != 2 {
+			t.Fatalf("保存前后同一来源各解析一次，实际解析 %d 次", resolutions.Load())
 		}
 	})
 }

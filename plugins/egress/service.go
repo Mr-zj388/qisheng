@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"sync"
@@ -23,6 +24,7 @@ type service struct {
 	secrets         secretsv1.SecretServiceClient
 	system          cachedSystemProxy
 	readSystemProxy func() (SystemProxyConfig, error)
+	logger          *slog.Logger
 	// 设置和密钥分属两个插件，路由只读取一次完整的设置变更结果。
 	mu sync.RWMutex
 }
@@ -77,6 +79,8 @@ func (s *service) getSettings(ctx context.Context) (*egressv1.GetSettingsRespons
 	}
 	if config, err := s.readSystemProxy(); err == nil {
 		response.SystemProxy = systemProxySettings(config)
+	} else {
+		s.logger.WarnContext(ctx, "读取系统代理配置失败", "error_code", systemProxyErrorCode(err, "SYSTEM_PROXY_CONFIG_READ_FAILED"))
 	}
 	return response, nil
 }

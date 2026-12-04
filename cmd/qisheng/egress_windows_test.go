@@ -83,8 +83,13 @@ func startEgress(t *testing.T) *egressConsumer {
 
 func startEgressWith(t *testing.T, network sdk.Plugin) *egressConsumer {
 	t.Helper()
+	return startEgressWithLogger(t, network, nil)
+}
+
+func startEgressWithLogger(t *testing.T, network sdk.Plugin, logger *slog.Logger) *egressConsumer {
+	t.Helper()
 	consumer := &egressConsumer{server: &egressTestServer{}}
-	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"networkprobe", "server"}},
+	if err := plugintest.Start(t, plugintest.Options{Logger: logger, CriticalPluginIDs: []string{"networkprobe", "server"}},
 		storage.New("0.0.0", t.TempDir()), secrets.New("0.0.0"), network, consumer, consumer.server,
 	); err != nil {
 		t.Fatal(err)
@@ -187,9 +192,9 @@ func TestEgressExceptionRouting(t *testing.T) {
 }
 
 func TestEgressSystemEnvironment(t *testing.T) {
-	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", func() (egress.SystemProxyConfig, error) {
-		return egress.SystemProxyConfig{}, nil
-	}, time.Now))
+	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", egress.SystemProxyOptions{
+		ReadConfig: func() (egress.SystemProxyConfig, error) { return egress.SystemProxyConfig{}, nil },
+	}))
 	t.Setenv("HTTP_PROXY", "http://http-proxy.test:8080")
 	t.Setenv("HTTPS_PROXY", "https://https-proxy.test:8443")
 	t.Setenv("ALL_PROXY", "socks5://fallback.test:1080")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"net/url"
 	"time"
 
 	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
@@ -29,20 +30,35 @@ const assetPrefix = "/plugins/egress/"
 const passwordName = "proxy/password"
 
 type plugin struct {
-	version    string
-	readConfig func() (SystemProxyConfig, error)
-	now        func() time.Time
+	version string
+	proxy   SystemProxyOptions
+}
+
+// SystemProxyOptions 可替换系统配置读取、自动代理解析和缓存时钟。
+// 自动代理解析必须在上下文取消时结束。读取和解析可能由不同来源并发调用。
+type SystemProxyOptions struct {
+	ReadConfig       func() (SystemProxyConfig, error)
+	ResolveAutomatic func(context.Context, *url.URL, string) (*url.URL, error)
+	Now              func() time.Time
 }
 
 // New 创建提供全局出网策略与网络设置的插件。
 func New(version string) sdk.Plugin {
-	return NewWithSystemProxy(version, readSystemProxyConfig, time.Now)
+	return NewWithSystemProxy(version, SystemProxyOptions{})
 }
 
-// NewWithSystemProxy 创建使用指定系统配置读取器和缓存时钟的出网插件。
-// 读取器可能由并发请求调用，必须返回当前用户代理设置的独立快照。
-func NewWithSystemProxy(version string, readConfig func() (SystemProxyConfig, error), now func() time.Time) sdk.Plugin {
-	return &plugin{version: version, readConfig: readConfig, now: now}
+// NewWithSystemProxy 创建使用指定系统代理来源的出网插件，省略的选项使用系统默认值。
+func NewWithSystemProxy(version string, options SystemProxyOptions) sdk.Plugin {
+	if options.ReadConfig == nil {
+		options.ReadConfig = readSystemProxyConfig
+	}
+	if options.ResolveAutomatic == nil {
+		options.ResolveAutomatic = resolveAutomaticProxy
+	}
+	if options.Now == nil {
+		options.Now = time.Now
+	}
+	return &plugin{version: version, proxy: options}
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
@@ -81,10 +97,16 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	}
 	logger := host.Logger()
 	s := &service{
-		db: db, secrets: secretsv1.NewSecretServiceClient(conn), readSystemProxy: p.readConfig,
+		db:              db,
+		secrets:         secretsv1.NewSecretServiceClient(conn),
+		readSystemProxy: p.proxy.ReadConfig,
+		logger:          logger,
 		system: cachedSystemProxy{
-			source: platformProxy{readConfig: p.readConfig},
-			now:    p.now, logger: logger, results: make(map[proxyOrigin]systemProxyResult),
+			source:  platformProxy{readConfig: p.proxy.ReadConfig, automatic: p.proxy.ResolveAutomatic},
+			now:     p.proxy.Now,
+			logger:  logger,
+			results: make(map[proxyOrigin]systemProxyResult),
+			pending: make(map[proxyOrigin]chan struct{}),
 		},
 	}
 	h := &handler{service: s, logger: logger}
