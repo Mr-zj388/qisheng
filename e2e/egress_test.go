@@ -1,0 +1,164 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Mr-zj388/qisheng/internal/testpath"
+)
+
+const networkSettings = "/api/egress/settings"
+
+func TestConsoleEgressSettingsAndPassword(t *testing.T) {
+	const password = "egress-e2e-password-6e9da"
+	const target = `{"url":"http://egress.test/"}`
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		want := &http.Request{Header: http.Header{}}
+		want.SetBasicAuth("proxy-user", password)
+		if r.URL.Host != "egress.test" || r.Header.Get("Proxy-Authorization") != want.Header.Get("Authorization") {
+			w.WriteHeader(http.StatusProxyAuthRequired)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer proxy.Close()
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	for _, restart := range []bool{false, true} {
+		testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, url string) {
+			req := networkRequests{t: t, ctx: ctx, client: client, url: url, forbidden: password}
+			req.check(http.MethodGet, networkSettings, "", http.StatusUnauthorized)
+			loginWithProbe(t, ctx, client, url)
+			req.waitForEgress()
+			if !restart {
+				if got := req.check(http.MethodGet, networkSettings, "", http.StatusOK); got["mode"] != "PROXY_MODE_SYSTEM" {
+					t.Fatalf("默认设置：%v", got)
+				}
+				for _, payload := range []string{
+					`{"mode":"PROXY_MODE_MANUAL"}`,
+					`{"mode":"PROXY_MODE_MANUAL","proxyAddress":"ftp://localhost:21"}`,
+					`{"mode":"PROXY_MODE_MANUAL","proxyAddress":"http://localhost:65536"}`,
+					fmt.Sprintf(`{"mode":"PROXY_MODE_MANUAL","proxyAddress":"http://user:%s@localhost:8080"}`, password),
+					fmt.Sprintf(`{"mode":"PROXY_MODE_DIRECT","proxyPassword":"%s"}`, password),
+				} {
+					req.check(http.MethodPut, networkSettings, payload, http.StatusUnprocessableEntity)
+				}
+				req.check(http.MethodPost, networkSettings+"/test", `{"url":"file:///data"}`, http.StatusUnprocessableEntity)
+				req.check(http.MethodPost, networkSettings+"/test",
+					fmt.Sprintf(`{"url":"http://user:%s@localhost/"}`, password), http.StatusUnprocessableEntity)
+				payload := fmt.Sprintf(`{"mode":"PROXY_MODE_MANUAL","proxyAddress":%q,"proxyUsername":"proxy-user","proxyPassword":%q,"exceptions":"bypass.test"}`, proxy.URL, password)
+				req.check(http.MethodPut, networkSettings, payload, http.StatusOK)
+			}
+			settings := req.check(http.MethodGet, networkSettings, "", http.StatusOK)
+			if settings["mode"] != "PROXY_MODE_MANUAL" || settings["proxyAddress"] != proxy.URL ||
+				settings["proxyUsername"] != "proxy-user" || settings["hasProxyPassword"] != true ||
+				settings["exceptions"] != "bypass.test" || settings["proxyPassword"] != nil {
+				t.Fatalf("读取已保存的网络设置：%v", settings)
+			}
+			probed := req.check(http.MethodPost, networkSettings+"/test", target, http.StatusOK)
+			if probed["proxyAddress"] != proxy.URL || probed["reachable"] != true || probed["statusCode"] != float64(http.StatusNoContent) {
+				t.Fatalf("网络诊断应使用已保存的密码访问测试代理：%v", probed)
+			}
+		})
+	}
+
+	// 检查应用关停后的持久化产物，避免只检查 HTTP 响应而漏掉磁盘或日志泄漏。
+	err := filepath.WalkDir(dataDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if bytes.Contains(data, []byte(password)) {
+			t.Errorf("代理密码明文进入了应用文件：%s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+type networkRequests struct {
+	t         *testing.T
+	ctx       context.Context
+	client    *http.Client
+	url       string
+	forbidden string
+}
+
+func (n networkRequests) waitForEgress() {
+	n.t.Helper()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		status, _ := n.send(http.MethodGet, networkSettings, "")
+		switch status {
+		case http.StatusOK:
+			return
+		case http.StatusServiceUnavailable:
+		default:
+			n.t.Fatalf("网络设置接口返回 HTTP %d", status)
+		}
+		select {
+		case <-ticker.C:
+		case <-n.ctx.Done():
+			n.t.Fatal("等待出网插件就绪超时")
+		}
+	}
+}
+
+func (n networkRequests) check(method, path, payload string, expected int) map[string]any {
+	n.t.Helper()
+	status, raw := n.send(method, path, payload)
+	if status != expected {
+		n.t.Fatalf("%s %s 返回 HTTP %d，期望 %d：%s", method, path, status, expected, raw)
+	}
+	var response struct {
+		Code int
+		Data map[string]any
+	}
+	if err := json.Unmarshal(raw, &response); err != nil || response.Code != status {
+		n.t.Fatalf("网络设置接口响应格式不正确：%s，%v", raw, err)
+	}
+	return response.Data
+}
+
+func (n networkRequests) send(method, path, payload string) (int, []byte) {
+	n.t.Helper()
+	request, err := http.NewRequestWithContext(n.ctx, method, n.url+path, strings.NewReader(payload))
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	if payload != "" {
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", n.url)
+	}
+	response, err := n.client.Do(request)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	data, err := io.ReadAll(response.Body)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte(n.forbidden)) {
+		n.t.Fatal("网络设置接口响应中包含代理密码")
+	}
+	return response.StatusCode, data
+}

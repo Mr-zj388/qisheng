@@ -15,7 +15,7 @@ const modulePath = "github.com/Mr-zj388/qisheng"
 
 var analyzer = &analysis.Analyzer{
 	Name:             "archlint",
-	Doc:              "检查奇胜的 Go 包依赖规则",
+	Doc:              "检查奇胜的 Go 包依赖与插件出网规则",
 	Run:              run,
 	RunDespiteErrors: true,
 }
@@ -54,6 +54,9 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	pluginID, _, _ := strings.Cut(subpath, "/")
 	for _, file := range pass.Files {
+		if layer == "plugins" {
+			checkEgress(pass, file)
+		}
 		for _, spec := range file.Imports {
 			imported, err := strconv.Unquote(spec.Path.Value)
 			if err != nil {
@@ -103,7 +106,7 @@ func violatedRule(layer, pluginID, imported string) string {
 
 func isFrameworkPlugin(id string) bool {
 	switch id {
-	case "storage", "server", "auth", "secrets", "scheduler", "notifications", "shell", "system", "desktop":
+	case "storage", "server", "auth", "secrets", "egress", "scheduler", "notifications", "shell", "system", "desktop":
 		return true
 	default:
 		return false

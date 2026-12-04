@@ -114,7 +114,8 @@ func assertDevelopmentGuards(t *testing.T, ctx context.Context, client *http.Cli
 			assertGuardResponse(t, res, tc.status, tc.code, assertSecurityHeaders(t, res.Header), false)
 		})
 	}
-	for _, path := range []string{"/", viteClient, "/plugins/system/dev/index.js"} {
+	for _, path := range []string{"/", viteClient, "/plugins/system/dev/index.js", "/plugins/egress/dev/index.js",
+		"/plugins/shell/dev/plugins/egress/web/src/index.ts"} {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+path, nil)
 		if err != nil {
 			t.Fatal(err)

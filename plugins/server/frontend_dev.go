@@ -39,6 +39,7 @@ func newDevelopmentFrontend(logger *slog.Logger) (developmentFrontend, error) {
 		lifetime: lifetime,
 		cancel:   cancel,
 		proxy: &httputil.ReverseProxy{
+			//egress:exempt Vite 转发固定连接到本机开发服务器。
 			Transport: &http.Transport{},
 			Rewrite: func(req *httputil.ProxyRequest) {
 				req.SetURL(upstream)
@@ -77,8 +78,14 @@ func (f developmentFrontend) wrap(login loginHandler, next http.Handler) http.Ha
 	logger := login.host.Logger()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, devAsset := strings.CutPrefix(r.URL.Path, devweb.Base)
-		systemEntry := r.URL.Path == devweb.SystemEntry
-		if !devAsset && !systemEntry {
+		var pluginSource string
+		switch r.URL.Path {
+		case devweb.SystemEntry:
+			pluginSource = devweb.SystemSources
+		case devweb.EgressEntry:
+			pluginSource = devweb.EgressSources
+		}
+		if !devAsset && pluginSource == "" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -92,11 +99,13 @@ func (f developmentFrontend) wrap(login loginHandler, next http.Handler) http.Ha
 			writeError(logger, w, r, methodNotAllowed)
 			return
 		}
-		if r.URL.RawPath != "" || (!hmr && !systemEntry && !isDevelopmentAsset(path)) {
+		if r.URL.RawPath != "" || (!hmr && pluginSource == "" && !isDevelopmentAsset(path)) {
 			writeError(logger, w, r, routeNotFound)
 			return
 		}
-		r, err := login.authenticate(w, r, !systemEntry && !strings.HasPrefix(r.URL.Path, devweb.SystemSources), false)
+		protected := pluginSource != "" || strings.HasPrefix(r.URL.Path, devweb.SystemSources) ||
+			strings.HasPrefix(r.URL.Path, devweb.EgressSources)
+		r, err := login.authenticate(w, r, !protected, false)
 		if err != nil {
 			writeError(logger, w, r, err)
 			return
@@ -107,9 +116,9 @@ func (f developmentFrontend) wrap(login loginHandler, next http.Handler) http.Ha
 		stop := context.AfterFunc(f.lifetime, cancel)
 		defer stop()
 		r = r.Clone(ctx)
-		if systemEntry {
+		if pluginSource != "" {
 			// 清单入口沿用本插件的 JavaScript 路径，Vite 从 TypeScript 源码提供响应。
-			r.URL.Path = devweb.SystemSources + "index.ts"
+			r.URL.Path = pluginSource + "index.ts"
 		}
 		f.proxy.ServeHTTP(w, r)
 	})
@@ -121,7 +130,7 @@ func isDevelopmentAsset(path string) bool {
 	}
 	for _, prefix := range []string{
 		"@vite/", "@id/", "node_modules/", "gen/ts/", "web/packages/ui-sdk/",
-		"plugins/shell/web/src/", "plugins/system/web/src/",
+		"plugins/shell/web/src/", "plugins/system/web/src/", "plugins/egress/web/src/",
 	} {
 		if strings.HasPrefix(path, prefix) {
 			return true

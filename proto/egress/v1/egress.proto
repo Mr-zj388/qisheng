@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package egress.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/egress/v1;egressv1";
+
+// EgressService 供声明依赖的插件解析出网路由。
+service EgressService {
+  rpc ResolveRoute(ResolveRouteRequest) returns (ResolveRouteResponse);
+}
+
+message ResolveRouteRequest {
+  string url = 1;
+}
+
+message ResolveRouteResponse {
+  // 空字符串表示直连。代理 URL 可含认证信息，仅供传输层使用，不得展示或记日志。
+  string proxy_url = 1;
+}
+
+enum ProxyMode {
+  PROXY_MODE_UNSPECIFIED = 0;
+  PROXY_MODE_SYSTEM = 1;
+  PROXY_MODE_MANUAL = 2;
+  PROXY_MODE_DIRECT = 3;
+}
+
+message GetSettingsResponse {
+  ProxyMode mode = 1;
+  string proxy_address = 2;
+  string proxy_username = 3;
+  bool has_proxy_password = 4;
+  string exceptions = 5;
+}
+
+message UpdateSettingsRequest {
+  ProxyMode mode = 1;
+  string proxy_address = 2;
+  string proxy_username = 3;
+  // 省略时保留已有密码，空字符串清除密码。
+  optional string proxy_password = 4;
+  string exceptions = 5;
+}
+
+message TestConnectionRequest {
+  string url = 1;
+}
+
+message TestConnectionResponse {
+  // 空字符串表示直连，代理地址不含认证信息。
+  string proxy_address = 1;
+  bool reachable = 2;
+  // 收到 HTTP 响应时给出状态，不跟随重定向。
+  int32 status_code = 3;
+  // 正向代理返回网关错误，且响应无法说明错误来自何处。
+  bool proxy_response_unconfirmed = 4;
+}

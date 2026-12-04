@@ -90,6 +90,7 @@ test("进入设置页才加载插件，按清单渲染分区并隔离渲染失�
   await page.getByRole("link", { name: "设置", exact: true }).click();
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
     "主题",
+    "网络",
     "测试常规设置",
     "测试故障设置",
     "测试缺失导出",

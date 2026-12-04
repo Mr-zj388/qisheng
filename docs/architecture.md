@@ -84,7 +84,7 @@ qisheng/
 - 内核、框架层插件和 `sdk/` 属于框架层，`@qisheng/ui-sdk` 提供公共界面组件。业务插件各自构成业务模块，通用纯函数可以放在工具层 `pkg/`。
 - **插件内的调用方向**：入口层 → 管理层 → 执行层与数据访问层。没有编排职责（权限、事务、多步流程）的简单操作，入口层可以直接调用执行层或数据访问层。执行层不读取时间、随机数和配置，由管理层取得后作为参数传入。
 - **前端包内部**同样分层：页面组件、`use<Entities>` Hook（管理层）、`<module>.rules.ts`（执行层）、`<module>.api.ts`（数据访问层）。
-- 前端工程是仓库根目录的 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`。`shell` 和 `system` 的 Vite 产物各自生成到 `site/dist` 并嵌入所属插件。外壳还包含未构建提示页。`task dev` 从 Go 来源转发 Vite 资源和热更新连接，开发模式的 CSP 例外见[开发规范](conventions.md#前端开发)。
+- 前端工程是仓库根目录的 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`。`shell`、`system` 和 `egress` 的 Vite 产物各自生成到 `site/dist` 并嵌入所属插件。外壳还包含未构建提示页。`task dev` 从 Go 来源转发 Vite 资源和热更新连接，开发模式的 CSP 例外见[开发规范](conventions.md#前端开发)。
 - 文件命名见 [docs/conventions.md](conventions.md)。
 
 ## 内核
@@ -144,13 +144,18 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 系统（system） | `headless` 和 `desktop` 组合中的非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
 | 桌面（desktop） | 只在 `desktop` 组合中作为关键插件加载。在本插件的 goroutine 中运行 Wails 窗口和托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘。托盘的“退出”调用 `kernel.v1.KernelService.StopKernel`。WebView2 用户数据放在 `<数据目录>/webview2/` | `POST /api/desktop/activate` 经本机套接字激活已有窗口 |
 
+### M1 框架层插件
+
+| 插件 | 职责 | 公开入口 |
+|---|---|---|
+| 出网（egress） | 两个组合中的非关键插件。默认跟随系统，支持手动 HTTP、HTTPS、SOCKS5 代理和直连。回环地址与全局例外列表优先直连。当前系统来源读取环境变量，WinHTTP 在 #51 接入。普通设置存于本插件数据库，代理密码经 `secrets` 保存在 `proxy/password` | `egress.v1.EgressService.ResolveRoute`；`sdk/egress.NewClient`；“网络”设置分区（[ADR-0023](adr/0023-egress-follows-system-proxy.md)） |
+
 ### 后续框架层插件
 
 | 插件 | 职责 | 计划中的公开入口 |
 |---|---|---|
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`，扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发，桌面插件将提供桌面通知渠道 | `notifications.v1.NotificationService`，扩展点 `notifications.v1.Channel` |
-| 出网（egress） | M1 实现。保存出网设置：跟随系统代理（经 WinHTTP 解析 PAC、WPAD 和手动代理）、手动代理或直连，以及一张全局例外列表。按目的地返回直连或代理，SDK 的出网客户端据此发出请求。需要出网的插件声明依赖它，archlint 禁止插件直接使用默认 HTTP 客户端（[ADR-0023](adr/0023-egress-follows-system-proxy.md)） | `egress.v1.EgressService`；设置分区 |
 
 以下业务插件随对应里程碑实现。
 
@@ -264,7 +269,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 框架层插件不依赖业务插件的契约。它们可以导入框架层插件的契约，以及公共和内核契约（`gen/go/common/v1`、`gen/go/kernel/v1`）。业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
 - 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
 - 前端插件包可以导入 `@qisheng/ui-sdk` 的公开入口、自己插件和公共的生成类型（`@qisheng/proto/<插件>/v1`、`@qisheng/proto/common/v1`）、自己的前端文件以及约定的前端框架依赖。跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
-- `tools/archlint` 是自写的 `go/analysis` 检查器，从目录结构推导规则，框架层名单包含已实现的七个插件和计划中的 `scheduler`、`notifications`。`task lint` 用工具模块构建检查器，从仓库根目录分别按 `e2e`、`e2e,dev` 构建标签检查 `./...`，与 golangci-lint 一致。出现导入环时仍会分析可解析的导入声明。`task test` 运行检查器的诊断测试。
+- `tools/archlint` 是自写的 `go/analysis` 检查器，从目录结构推导规则，框架层名单包含已实现的八个插件和计划中的 `scheduler`、`notifications`。`task lint` 用工具模块构建检查器，从仓库根目录分别按 `e2e`、`e2e,dev` 构建标签检查 `./...`，与 golangci-lint 一致。出现导入环时仍会分析可解析的导入声明。`task test` 运行检查器的诊断测试。
 - 插件内的分层方向（入口层 → 管理层 → 执行层与数据访问层）由代码评审检查，这些文件属于同一个 Go 包。
 
 ## 数据归属

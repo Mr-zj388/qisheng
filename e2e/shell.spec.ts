@@ -22,22 +22,26 @@ test("打开工作台，保存深色设置，跟随系统主题实时变化", as
 
   await page.getByRole("link", { name: "设置" }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["主题"]);
-  await expect(page.getByRole("radio", { name: "跟随系统" })).toBeChecked();
-  await page.getByText("深色", { exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "主题",
+    "网络",
+  ]);
+  const theme = page.getByRole("radiogroup", { name: "主题" });
+  await expect(theme.getByRole("radio", { name: "跟随系统" })).toBeChecked();
+  await theme.getByText("深色", { exact: true }).click();
   await expect(main).toHaveCSS("color-scheme", "dark");
 
   await page.evaluate(() => localStorage.setItem("qisheng.theme", "light"));
   await page.reload();
-  await expect(page.getByRole("radio", { name: "深色" })).toBeChecked();
+  await expect(theme.getByRole("radio", { name: "深色" })).toBeChecked();
   await expect(main).toHaveCSS("color-scheme", "dark");
 
-  await page.getByText("跟随系统", { exact: true }).click();
+  await theme.getByText("跟随系统", { exact: true }).click();
   await expect(main).toHaveCSS("color-scheme", "light");
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(main).toHaveCSS("color-scheme", "dark");
-  await page.getByText("浅色", { exact: true }).click();
-  await expect(page.getByRole("radio", { name: "浅色" })).toBeChecked();
+  await theme.getByText("浅色", { exact: true }).click();
+  await expect(theme.getByRole("radio", { name: "浅色" })).toBeChecked();
   await expect(main).toHaveCSS("color-scheme", "light");
 });
 
