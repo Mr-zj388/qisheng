@@ -625,6 +625,7 @@ type RetryScheduled struct {
 	Attempt       int32                  `protobuf:"varint,1,opt,name=attempt,proto3" json:"attempt,omitempty"`
 	DelayMs       int64                  `protobuf:"varint,2,opt,name=delay_ms,json=delayMs,proto3" json:"delay_ms,omitempty"`
 	Error         *RunError              `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	MaxAttempts   int32                  `protobuf:"varint,4,opt,name=max_attempts,json=maxAttempts,proto3" json:"max_attempts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -678,6 +679,13 @@ func (x *RetryScheduled) GetError() *RunError {
 		return x.Error
 	}
 	return nil
+}
+
+func (x *RetryScheduled) GetMaxAttempts() int32 {
+	if x != nil {
+		return x.MaxAttempts
+	}
+	return 0
 }
 
 type ApprovalRequested struct {
@@ -1002,11 +1010,12 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\bthinking\x18\x03 \x01(\tR\bthinking\x120\n" +
 	"\x14tool_arguments_delta\x18\x04 \x01(\tR\x12toolArgumentsDelta\"*\n" +
 	"\x0fItemInvalidated\x12\x17\n" +
-	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"p\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"\x93\x01\n" +
 	"\x0eRetryScheduled\x12\x18\n" +
 	"\aattempt\x18\x01 \x01(\x05R\aattempt\x12\x19\n" +
 	"\bdelay_ms\x18\x02 \x01(\x03R\adelayMs\x12)\n" +
-	"\x05error\x18\x03 \x01(\v2\x13.common.v1.RunErrorR\x05error\"M\n" +
+	"\x05error\x18\x03 \x01(\v2\x13.common.v1.RunErrorR\x05error\x12!\n" +
+	"\fmax_attempts\x18\x04 \x01(\x05R\vmaxAttempts\"M\n" +
 	"\x11ApprovalRequested\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x17\n" +

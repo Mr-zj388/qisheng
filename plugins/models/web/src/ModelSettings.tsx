@@ -1,6 +1,7 @@
-import type {
-  Model,
-  ProviderSettings,
+import {
+  CircuitState,
+  type Model,
+  type ProviderSettings,
 } from "@qisheng/proto/models/v1/models_pb";
 import type { ModelRef } from "@qisheng/proto/common/v1/conversation_item_pb";
 import {
@@ -27,6 +28,13 @@ import * as api from "./models.api";
 
 const providerKey = ["models", "providers"];
 const defaultKey = ["models", "default"];
+const circuitLabels: Record<CircuitState, string> = {
+  [CircuitState.UNSPECIFIED]: "状态未知",
+  [CircuitState.CLOSED]: "未熔断",
+  [CircuitState.OPEN]: "已熔断 · 后台请求暂停",
+  [CircuitState.PROBE_READY]: "等待试探请求",
+  [CircuitState.PROBING]: "正在试探",
+};
 
 type Editor =
   | {
@@ -45,6 +53,7 @@ export function ModelSettings() {
     initialPageParam: "",
     queryFn: ({ pageParam, signal }) => api.listProviders(pageParam, signal),
     getNextPageParam: (last) => last.nextCursor || undefined,
+    refetchInterval: 5000,
   });
   const presets = useQuery({
     queryKey: ["models", "presets"],
@@ -196,6 +205,15 @@ function ProviderCard({
         <Flex gap="small" wrap>
           <Tag>Chat Completions</Tag>
           <Tag>{settings.models.length} 个模型</Tag>
+          <Tag
+            color={
+              settings.circuitState === CircuitState.CLOSED
+                ? "success"
+                : "warning"
+            }
+          >
+            {circuitLabels[settings.circuitState]}
+          </Tag>
           <Tag color={settings.hasApiKey ? "success" : "default"}>
             {settings.hasApiKey ? "API Key 已设置" : "API Key 未设置"}
           </Tag>

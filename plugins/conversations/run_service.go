@@ -22,7 +22,8 @@ type activeRun struct {
 	cancel        context.CancelFunc
 	stopping      bool // 由会话锁保护，与运行终态的写入互斥。
 	done          chan struct{}
-	err           error // 关闭 done 后读取。
+	err           error                    // 关闭 done 后读取。
+	retry         *commonv1.RetryScheduled // 由会话锁保护，下一次尝试开始输出时清除。
 }
 
 func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
@@ -47,9 +48,14 @@ func (s *service) stopRun(ctx context.Context, current *session, runID string) e
 func (s *service) run(ctx context.Context, current *session, run *activeRun) error {
 	ref := run.model
 	var preparationErr error
+	var policy *modelsv1.RetryPolicy
 	if ref == nil {
 		model, err := s.models.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
 		ref, preparationErr = model.GetModel().GetRef(), err
+		policy = model.GetRetryPolicy()
+	} else {
+		model, err := s.models.GetModel(ctx, &modelsv1.GetModelRequest{Ref: ref})
+		policy, preparationErr = model.GetRetryPolicy(), err
 	}
 	var agent *agentsv1.GetDefaultAgentResponse
 	if preparationErr == nil {
@@ -72,15 +78,6 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	if err == nil {
 		err = s.append(current, startRecord, false)
 	}
-	if err == nil && preparationErr == nil {
-		if start.GetRunStarted().GetAgentId() != "" {
-			// 使用已落盘事件推导出的系统提示词。
-			request.Agent.SystemPrompt = *current.systemPrompt
-		}
-		preparationErr = s.readSession(current, func(record *conversationsv1.ConversationEvent) {
-			request.Items = appendContext(request.Items, record)
-		})
-	}
 	current.mu.Unlock()
 	if err != nil {
 		return err
@@ -88,16 +85,21 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	if preparationErr != nil {
 		return s.finishRun(ctx, current, run, nil, nil, preparationErr)
 	}
-	return s.advanceRun(ctx, current, run, request, startRecord)
+	return s.runWithRetries(ctx, current, run, request, policy)
 }
 
-func (s *service) advanceRun(ctx context.Context, current *session, run *activeRun,
-	request *agentsv1.AdvanceRunRequest, start *conversationsv1.ConversationEvent) error {
+type attemptResult struct {
+	finished *commonv1.RunFinished
+	cause    error
+}
+
+func (s *service) advanceAttempt(ctx context.Context, current *session,
+	request *agentsv1.AdvanceRunRequest, output *runOutput) (attemptResult, error) {
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stream, err := s.agents.AdvanceRun(streamCtx, request)
 	if err != nil {
-		return s.finishRun(ctx, current, run, nil, nil, err)
+		return attemptResult{cause: err}, nil
 	}
 	type received struct {
 		event *commonv1.RunEvent
@@ -124,27 +126,23 @@ func (s *service) advanceRun(ctx context.Context, current *session, run *activeR
 		<-readerDone
 	}()
 
-	var output runOutput
-	checkpoints := s.startRunCheckpoints(ctx, current, run.id, &output)
+	// 先结束本次尝试的检查点提交，再由调用方作废条目或写入运行终态。
+	checkpoints := s.startRunCheckpoints(ctx, current, request.GetRunId(), output)
 	defer checkpoints.stop()
-	finish := func(finished *commonv1.RunFinished, cause error) error {
-		checkpoints.stop()
-		return s.finishRun(ctx, current, run, output.snapshots(), finished, cause)
-	}
 	for {
 		select {
 		case <-ctx.Done():
-			return finish(nil, ctx.Err())
+			return attemptResult{cause: ctx.Err()}, nil
 		case result := <-events:
 			if result.err != nil || result.event.GetRunFinished() != nil {
 				cause := result.err
 				if cause == io.EOF {
 					cause = errors.New("智能体未返回运行结束事件")
 				}
-				return finish(result.event.GetRunFinished(), cause)
+				return attemptResult{finished: result.event.GetRunFinished(), cause: cause}, nil
 			}
-			if err := s.applyRunEvent(ctx, current, start, &output, result.event); err != nil {
-				return err
+			if err := s.applyRunEvent(ctx, current, output, result.event); err != nil {
+				return attemptResult{}, err
 			}
 		}
 	}
@@ -161,7 +159,7 @@ type pendingItem struct {
 	text strings.Builder
 }
 
-func (s *service) applyRunEvent(ctx context.Context, current *session, start *conversationsv1.ConversationEvent,
+func (s *service) applyRunEvent(ctx context.Context, current *session,
 	output *runOutput, event *commonv1.RunEvent) error {
 	current.mu.Lock()
 	defer current.mu.Unlock()
@@ -170,9 +168,10 @@ func (s *service) applyRunEvent(ctx context.Context, current *session, start *co
 	}
 	switch {
 	case event.GetItemStarted() != nil:
+		current.activeRun.retry = nil
 		output.items = append(output.items, &pendingItem{item: proto.CloneOf(event.GetItemStarted())})
 		output.chunk++
-		current.broadcastTransient(start, output.chunk, "item_started", event)
+		current.broadcastTransient(output.chunk, "item_started", event)
 	case event.GetItemDelta() != nil:
 		delta := event.GetItemDelta()
 		for _, item := range output.items {
@@ -184,8 +183,9 @@ func (s *service) applyRunEvent(ctx context.Context, current *session, start *co
 			}
 		}
 		output.chunk++
-		current.broadcastTransient(start, output.chunk, "item_delta", event)
+		current.broadcastTransient(output.chunk, "item_delta", event)
 	case event.GetItemCompleted() != nil:
+		current.activeRun.retry = nil
 		if err := s.append(current, runRecord("item_completed", event), false); err != nil {
 			return err
 		}

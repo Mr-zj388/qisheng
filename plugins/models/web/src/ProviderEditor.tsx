@@ -9,6 +9,7 @@ import {
   Checkbox,
   Form,
   Input,
+  InputNumber,
   Modal,
   Select,
   Space,
@@ -26,6 +27,8 @@ type ProviderFields = {
   clearKey?: boolean;
   headers?: string;
   compatibility?: string;
+  maxAttemptsBeforeOutput?: number | null;
+  maxAttemptsAfterOutput?: number | null;
 };
 
 export function ProviderEditor({
@@ -64,6 +67,10 @@ export function ProviderEditor({
         baseUrl: values.baseUrl,
         headers,
         compatibility: parseObject(values.compatibility, "兼容开关"),
+        retryPolicy: {
+          maxAttemptsBeforeOutput: values.maxAttemptsBeforeOutput ?? undefined,
+          maxAttemptsAfterOutput: values.maxAttemptsAfterOutput ?? undefined,
+        },
       };
       if (provider) {
         await api.updateProvider(provider.id, {
@@ -110,6 +117,9 @@ export function ProviderEditor({
           compatibility:
             provider?.compatibility &&
             JSON.stringify(provider.compatibility, null, 2),
+          maxAttemptsBeforeOutput:
+            provider?.retryPolicy?.maxAttemptsBeforeOutput,
+          maxAttemptsAfterOutput: provider?.retryPolicy?.maxAttemptsAfterOutput,
         }}
         onFinish={() => save.mutate()}
       >
@@ -168,6 +178,36 @@ export function ProviderEditor({
         )}
         <details style={{ marginBottom: 16 }}>
           <summary>高级设置</summary>
+          <Form.Item
+            label="输出前最多重试次数"
+            name="maxAttemptsBeforeOutput"
+            extra="留空使用默认值 4，填 0 禁用。"
+            rules={[
+              {
+                type: "integer",
+                min: 0,
+                max: 4,
+                message: "请输入 0 至 4 的整数",
+              },
+            ]}
+          >
+            <InputNumber min={0} max={4} precision={0} />
+          </Form.Item>
+          <Form.Item
+            label="输出后最多重试次数"
+            name="maxAttemptsAfterOutput"
+            extra="留空使用默认值 5，填 0 禁用。"
+            rules={[
+              {
+                type: "integer",
+                min: 0,
+                max: 5,
+                message: "请输入 0 至 5 的整数",
+              },
+            ]}
+          >
+            <InputNumber min={0} max={5} precision={0} />
+          </Form.Item>
           <Form.Item
             label="附加请求头"
             name="headers"

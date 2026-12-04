@@ -9,7 +9,10 @@ import {
   MessageRole,
   type ConversationItem,
 } from "@qisheng/proto/common/v1/conversation_item_pb";
-import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
+import {
+  RunStatus,
+  type RetryScheduled,
+} from "@qisheng/proto/common/v1/run_event_pb";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@qisheng/ui-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -34,6 +37,7 @@ interface ConversationView {
   error: string;
   thinkingLevels: string[];
   modelName: string;
+  retry?: RetryScheduled;
 }
 
 function toMessage(
@@ -66,6 +70,7 @@ function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
     error: snapshot.lastRun?.error?.message ?? "",
     thinkingLevels: snapshot.thinkingLevels,
     modelName: snapshot.modelName,
+    retry: snapshot.activeRetry,
   };
 }
 
@@ -76,14 +81,19 @@ function applyEvent(
   const run =
     record.content.case === "run" ? record.content.value.event : undefined;
   if (record.type === "run_storage_failed" && run?.case === "error") {
-    return { ...view, runId: "", error: run.value.message };
+    return { ...view, runId: "", retry: undefined, error: run.value.message };
+  }
+  if (run?.case === "itemStarted" || run?.case === "itemDelta") {
+    if (record.runId !== view.runId || record.sequence < view.sequence)
+      return view;
+    if (run.case === "itemStarted") return { ...view, retry: undefined };
   }
   if (run?.case === "itemDelta") {
-    if (record.runId !== view.runId) return view;
     const { itemId, text } = run.value;
     const current = view.messages.find((item) => item.id === itemId);
     return {
       ...view,
+      retry: undefined,
       messages: current
         ? view.messages.map((item) =>
             item === current ? { ...item, text: item.text + text } : item,
@@ -91,14 +101,18 @@ function applyEvent(
         : [...view.messages, { id: itemId, user: false, text }],
     };
   }
-  if (run?.case === "itemStarted" || record.sequence <= view.sequence)
-    return view;
+  if (record.sequence <= view.sequence) return view;
   const next = { ...view, sequence: record.sequence };
   if (record.content.case === "question" || run?.case === "runStarted") {
     next.runId = record.runId;
     next.lastRunStatus = RunStatus.UNSPECIFIED;
     next.error = "";
+    next.retry = undefined;
   }
+  if (run?.case === "itemInvalidated") {
+    next.messages = view.messages.filter(({ id }) => id !== run.value.itemId);
+  }
+  if (run?.case === "retryScheduled") next.retry = run.value;
   const item =
     record.content.case === "question"
       ? record.content.value.item
@@ -123,6 +137,7 @@ function applyEvent(
   }
   if (run?.case === "runFinished") {
     next.runId = "";
+    next.retry = undefined;
     next.lastRunStatus = run.value.status;
     next.error = run.value.error?.message ?? "";
   }

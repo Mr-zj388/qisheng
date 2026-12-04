@@ -69,11 +69,11 @@ func (h *handler) dispatch(w http.ResponseWriter, r *http.Request) (proto.Messag
 	case "default":
 		switch method {
 		case http.MethodGet:
-			model, err := readDefaultModel(ctx, h.service.db.Read)
+			response, err := h.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
 			if errors.Is(err, errModelRequired) {
-				err = nil
+				return &modelsv1.GetDefaultModelResponse{}, http.StatusOK, nil
 			}
-			return &modelsv1.GetDefaultModelResponse{Model: model}, http.StatusOK, err
+			return response, http.StatusOK, err
 		case http.MethodPut:
 			var request modelsv1.SetDefaultModelRequest
 			if err := decodeRequest(w, r, &request); err != nil {
@@ -177,8 +177,8 @@ func (h *handler) modelResource(w http.ResponseWriter, r *http.Request, method s
 	ctx := r.Context()
 	switch method {
 	case http.MethodGet:
-		model, err := readModel(ctx, h.service.db.Read, ref)
-		return &modelsv1.GetModelResponse{Model: model}, http.StatusOK, err
+		response, err := h.GetModel(ctx, &modelsv1.GetModelRequest{Ref: ref})
+		return response, http.StatusOK, err
 	case http.MethodPut:
 		var request modelsv1.UpdateModelRequest
 		if err := decodeRequest(w, r, &request); err != nil {

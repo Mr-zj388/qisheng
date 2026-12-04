@@ -21,9 +21,10 @@ type service struct {
 	host    sdk.Host
 	// 一次读取得到同一版服务配置与密钥，锁在发出网络请求前释放。
 	credentialsMu sync.RWMutex
+	circuit       circuits
 }
 
-func (s *service) chat(ctx context.Context, request *modelsv1.ChatRequest) (modelsv1.Provider_ChatClient, error) {
+func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest) (*modelsv1.ProviderChatRequest, error) {
 	s.credentialsMu.RLock()
 	model, err := readModel(ctx, s.db.Read, request.GetModel())
 	if err == nil && !model.GetIsEnabled() {
@@ -62,18 +63,22 @@ func (s *service) chat(ctx context.Context, request *modelsv1.ChatRequest) (mode
 			}
 		}
 	}
-	adapter, err := s.resolveProvider(ctx, provider.GetConfig().GetProtocol())
-	if err != nil {
-		return nil, err
-	}
 	model.Compatibility = resolveCompatibility(provider.GetConfig().GetCompatibility(), model.GetCompatibility())
-	return adapter.Chat(ctx, &modelsv1.ProviderChatRequest{
+	return &modelsv1.ProviderChatRequest{
 		Provider: provider, Model: model,
 		Chat: &modelsv1.ChatRequest{
 			Model: model.GetRef(), Items: items, SystemPrompt: request.GetSystemPrompt(),
 			ThinkingLevel: request.GetThinkingLevel(), MaxOutputTokens: outputLimit, Purpose: request.GetPurpose(),
 		},
-	})
+	}, nil
+}
+
+func (s *service) openChat(ctx context.Context, input *modelsv1.ProviderChatRequest) (modelsv1.Provider_ChatClient, error) {
+	adapter, err := s.resolveProvider(ctx, input.GetProvider().GetConfig().GetProtocol())
+	if err != nil {
+		return nil, err
+	}
+	return adapter.Chat(ctx, input)
 }
 
 func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.ProviderCredentials, error) {

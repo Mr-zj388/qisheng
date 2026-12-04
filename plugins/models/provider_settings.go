@@ -23,6 +23,7 @@ func (s *service) createProvider(ctx context.Context, request *modelsv1.CreatePr
 	config := &modelsv1.ProviderConfig{
 		Id: id.String(), Name: request.GetName(), Protocol: request.GetProtocol(), BaseUrl: request.GetBaseUrl(),
 		Preset: request.GetPreset(), Headers: request.GetHeaders(), Compatibility: request.GetCompatibility(),
+		RetryPolicy: request.GetRetryPolicy(),
 	}
 	preset := presets[config.GetPreset()]
 	if config.GetPreset() != "" && preset == nil {
@@ -79,6 +80,7 @@ func (s *service) updateProvider(ctx context.Context, id string, request *models
 	config := &modelsv1.ProviderConfig{
 		Id: id, Name: request.GetName(), BaseUrl: request.GetBaseUrl(), Protocol: request.GetProtocol(),
 		Headers: request.GetHeaders(), Compatibility: request.GetCompatibility(),
+		RetryPolicy: request.GetRetryPolicy(),
 	}
 	if err := normalizeProvider(config); err != nil {
 		return err
@@ -97,6 +99,9 @@ func (s *service) updateProvider(ctx context.Context, id string, request *models
 			return nil, err
 		}
 		config.Preset = old.GetPreset()
+		if config.RetryPolicy == nil {
+			config.RetryPolicy = old.GetRetryPolicy()
+		}
 		return key, storeProvider(ctx, tx, config, false)
 	})
 }
@@ -222,6 +227,7 @@ func (s *service) providerSettings(ctx context.Context, id string, cursor string
 		}
 		result.Items = append(result.Items, &modelsv1.ProviderSettings{
 			Provider: provider, Models: models, HasApiKey: names[secretName(provider.GetId())], Revision: revision,
+			CircuitState: s.circuit.state(provider.GetId()),
 		})
 	}
 	return result, nil

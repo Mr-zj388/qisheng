@@ -104,6 +104,8 @@ export function subscribeConversation(
     "item_started",
     "item_delta",
     "item_completed",
+    "item_invalidated",
+    "retry_scheduled",
     "run_finished",
     "run_storage_failed",
   ]) {

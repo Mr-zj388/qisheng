@@ -13,7 +13,8 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-const providerColumns = "id, name, protocol, base_url, preset, headers, compatibility"
+const providerRetryColumns = "max_attempts_before_output, max_attempts_after_output"
+const providerColumns = "id, name, protocol, base_url, preset, headers, compatibility, " + providerRetryColumns
 const modelColumns = "provider_id, model_id, name, base_capabilities, capability_overrides, compatibility, is_enabled, sort_order, needs_confirmation"
 
 type scanner interface{ Scan(...any) error }
@@ -27,8 +28,9 @@ func scanProvider(row scanner) (*modelsv1.ProviderConfig, error) {
 	provider := &modelsv1.ProviderConfig{}
 	var headers string
 	var compatibility []byte
+	var policy modelsv1.RetryPolicy
 	if err := row.Scan(&provider.Id, &provider.Name, &provider.Protocol, &provider.BaseUrl,
-		&provider.Preset, &headers, &compatibility); err != nil {
+		&provider.Preset, &headers, &compatibility, &policy.MaxAttemptsBeforeOutput, &policy.MaxAttemptsAfterOutput); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal([]byte(headers), &provider.Headers); err != nil {
@@ -40,7 +42,26 @@ func scanProvider(row scanner) (*modelsv1.ProviderConfig, error) {
 			return nil, fmt.Errorf("解析已保存的服务兼容开关: %w", err)
 		}
 	}
+	if policy.MaxAttemptsBeforeOutput != nil || policy.MaxAttemptsAfterOutput != nil {
+		provider.RetryPolicy = &policy
+	}
 	return provider, nil
+}
+
+func readProviderRetryPolicy(ctx context.Context, q queries, id string) (*modelsv1.RetryPolicy, error) {
+	var policy modelsv1.RetryPolicy
+	err := q.QueryRowContext(ctx, "SELECT "+providerRetryColumns+" FROM providers WHERE id = ?", id).
+		Scan(&policy.MaxAttemptsBeforeOutput, &policy.MaxAttemptsAfterOutput)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errModelNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("读取模型服务重试策略: %w", err)
+	}
+	if policy.MaxAttemptsBeforeOutput == nil && policy.MaxAttemptsAfterOutput == nil {
+		return nil, nil
+	}
+	return &policy, nil
 }
 
 func readProvider(ctx context.Context, q queries, id string) (*modelsv1.ProviderConfig, error) {
@@ -77,12 +98,18 @@ func storeProvider(ctx context.Context, tx *sql.Tx, provider *modelsv1.ProviderC
 	if err != nil {
 		return err
 	}
-	query := "UPDATE providers SET name = ?, protocol = ?, base_url = ?, preset = ?, headers = ?, compatibility = ?, revision = revision + 1 WHERE id = ?"
+	policy := provider.GetRetryPolicy()
+	if policy == nil {
+		policy = &modelsv1.RetryPolicy{}
+	}
+	query := `UPDATE providers SET name = ?, protocol = ?, base_url = ?, preset = ?, headers = ?, compatibility = ?,
+		max_attempts_before_output = ?, max_attempts_after_output = ?, revision = revision + 1 WHERE id = ?`
 	if create {
-		query = "INSERT INTO providers (name, protocol, base_url, preset, headers, compatibility, id) VALUES (?, ?, ?, ?, ?, ?, ?)"
+		query = `INSERT INTO providers (name, protocol, base_url, preset, headers, compatibility,
+			max_attempts_before_output, max_attempts_after_output, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	}
 	_, err = tx.ExecContext(ctx, query, provider.GetName(), provider.GetProtocol(), provider.GetBaseUrl(),
-		provider.GetPreset(), string(headers), compatibility, provider.GetId())
+		provider.GetPreset(), string(headers), compatibility, policy.MaxAttemptsBeforeOutput, policy.MaxAttemptsAfterOutput, provider.GetId())
 	return err
 }
 

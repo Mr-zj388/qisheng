@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-import { readdir, rename, writeFile } from "node:fs/promises";
+import { readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect } from "@playwright/test";
 import { test } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
-test("首页进入会话页，新建会话后逐块显示回答，并提示 API Key 错误", async ({
+test("日常会话支持流式回答、停止、继续、重连和模型错误提示", async ({
   page,
   instance,
 }) => {
@@ -51,6 +51,30 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
           chunks: [{ text: "从原处续写的回答", beforeGate: "continue-first" }],
           finishReason: "stop",
         },
+        {
+          chunks: [
+            { text: "第一次作废的内容" },
+            { text: "第一处断流", beforeGate: "disconnect-first" },
+          ],
+          fault: { kind: "disconnect", afterChunks: 2 },
+        },
+        {
+          chunks: [
+            { text: "第二次作废的内容", beforeGate: "retry-first" },
+            { text: "第二处断流", beforeGate: "disconnect-second" },
+          ],
+          fault: { kind: "disconnect", afterChunks: 2 },
+        },
+        {
+          chunks: [{ text: "重连后的完整回答", beforeGate: "retry-second" }],
+          finishReason: "stop",
+        },
+        { fault: { kind: "quotaExceeded" } },
+        { fault: { kind: "http", status: 404 } },
+        { fault: { kind: "http", status: 400 } },
+        ...Array.from({ length: 5 }, () => ({
+          fault: { kind: "http", status: 500 },
+        })),
         {
           chunks: [
             { text: "断开实时连接前收到的内容" },
@@ -116,6 +140,7 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
         apiKey: "browser-fake-key",
         protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
         baseUrl: "http://" + address.trim(),
+        retryPolicy: { maxAttemptsBeforeOutput: 0 },
       },
     });
     expect(registration.status()).toBe(201);
@@ -139,6 +164,28 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
       );
       expect(response.status).toBe(204);
     };
+    const requests = async (): Promise<unknown[]> => {
+      const response = await fetch(
+        "http://" + address.trim() + "/__fakemodel/requests",
+      );
+      expect(response.ok).toBeTruthy();
+      return response.json();
+    };
+    const journalPath = async () => {
+      const id = new URL(page.url()).pathname.split("/").at(-1);
+      const root = join(
+        instance.dataDir,
+        "plugins",
+        "conversations",
+        "files",
+        "sessions",
+      );
+      const file = (await readdir(root, { recursive: true })).find((name) =>
+        name.endsWith(id + ".jsonl"),
+      );
+      if (!file) throw new Error("找不到当前会话的日志文件");
+      return join(root, file);
+    };
     await release("browser-tail");
     await expect(answer).toHaveText("第一块文字，第二块文字");
     await expect(page.getByText("正在生成回答…")).toBeHidden();
@@ -149,6 +196,7 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
       "模型服务拒绝了 API Key",
     );
     await expect(page.getByRole("alert")).toContainText("请检查模型服务的配置");
+    expect(await requests()).toHaveLength(2);
 
     await test.step("停止后保留未完成回答，继续时在原回答下方续写", async () => {
       await input.fill("请写一段可以停止的回答");
@@ -176,6 +224,98 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
       await expect(history.getByText("继续", { exact: true })).toBeVisible();
       await expect(answer.last()).toHaveText("从原处续写的回答");
       await expect(history.getByText("从中断处接着写")).toHaveCount(0);
+    });
+
+    await test.step("断流两次时显示重连进度，并丢弃作废条目", async () => {
+      await input.fill("请在两次断流后重试");
+      await send.click();
+      await expect(answer.last()).toHaveText("第一次作废的内容");
+      await release("disconnect-first");
+      await expect(
+        page.getByRole("status").filter({ hasText: "重新连接 1/5" }),
+      ).toBeVisible();
+      await expect(answer).toHaveCount(3);
+      await release("retry-first");
+      await expect(answer.last()).toHaveText("第二次作废的内容");
+      await release("disconnect-second");
+      await expect(
+        page.getByRole("status").filter({ hasText: "重新连接 2/5" }),
+      ).toBeVisible();
+      await expect(answer).toHaveCount(3);
+      await page.reload();
+      await expect(
+        page.getByRole("status").filter({ hasText: "重新连接 2/5" }),
+      ).toBeVisible();
+      await release("retry-second");
+      await expect(answer).toHaveText([
+        "第一块文字，第二块文字",
+        "需要保留的半截回答",
+        "从原处续写的回答",
+        "重连后的完整回答",
+      ]);
+      await expect(
+        page.getByRole("button", { name: "停止", exact: true }),
+      ).toBeHidden();
+      const journal = await readFile(await journalPath(), "utf8");
+      expect(journal.match(/"type":"retry_scheduled"/g)).toHaveLength(2);
+      expect(journal.match(/"type":"item_invalidated"/g)).toHaveLength(2);
+      expect(journal).not.toContain("作废的内容");
+      const upstream = await requests();
+      expect(upstream).toHaveLength(7);
+      expect(upstream[5]).toEqual(upstream[4]);
+      expect(upstream[6]).toEqual(upstream[4]);
+    });
+
+    await test.step("额度用尽、模型不存在和请求无效均给出建议", async () => {
+      for (const [index, suggestion] of [
+        "请检查账户额度",
+        "请检查模型 ID",
+        "请检查模型配置",
+      ].entries()) {
+        await input.fill("验证模型错误 " + index);
+        await send.click();
+        await expect(page.getByRole("alert")).toContainText(suggestion);
+        expect(await requests()).toHaveLength(8 + index);
+      }
+    });
+
+    await test.step("模型服务设置显示该服务的熔断状态", async () => {
+      const settings = await page.context().newPage();
+      try {
+        await settings.goto("/settings");
+        await expect(
+          settings.getByText("模型服务状态", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          settings.getByText("浏览器假模型", { exact: true }),
+        ).toBeVisible();
+        await expect(
+          settings.getByText("未熔断", { exact: true }),
+        ).toBeVisible();
+        for (let attempt = 1; attempt <= 5; attempt++) {
+          await input.fill("验证第 " + attempt + " 次服务故障");
+          const finished = page.waitForResponse(
+            (response) =>
+              response.url().endsWith("/ask") &&
+              response.request().method() === "POST",
+          );
+          await send.click();
+          expect((await finished).status()).toBe(202);
+          await expect(page.getByRole("alert")).toContainText(
+            "模型服务暂时无法处理请求",
+          );
+          await expect
+            .poll(async () => (await requests()).length)
+            .toBe(10 + attempt);
+        }
+        await settings.bringToFront();
+        await settings.reload();
+        await expect(
+          settings.getByText("已熔断 · 后台请求暂停", { exact: true }),
+        ).toBeVisible();
+      } finally {
+        await settings.close();
+      }
     });
 
     await test.step("只断开 SSE 时仍能停止并读取已落盘的回答", async () => {
@@ -215,19 +355,7 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
       await input.fill("验证保存失败");
       await send.click();
       await expect(answer.last()).toHaveText("即将保存的回答");
-      const id = new URL(page.url()).pathname.split("/").at(-1);
-      const root = join(
-        instance.dataDir,
-        "plugins",
-        "conversations",
-        "files",
-        "sessions",
-      );
-      const file = (await readdir(root, { recursive: true })).find((name) =>
-        name.endsWith(id + ".jsonl"),
-      );
-      if (!file) throw new Error("找不到当前会话的日志文件");
-      const path = join(root, file);
+      const path = await journalPath();
       await rename(path, path + ".held");
       await release("storage-tail");
       await expect(page.getByRole("alert")).toContainText("无法保存会话");

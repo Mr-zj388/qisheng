@@ -40,6 +40,7 @@ type FaultKind string
 const (
 	FaultHTTP            FaultKind = "http"
 	FaultContextOverflow FaultKind = "contextOverflow"
+	FaultQuotaExceeded   FaultKind = "quotaExceeded"
 	FaultDisconnect      FaultKind = "disconnect"
 	FaultIdle            FaultKind = "idle"
 )

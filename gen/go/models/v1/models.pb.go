@@ -131,6 +131,61 @@ func (ChatPurpose) EnumDescriptor() ([]byte, []int) {
 	return file_models_v1_models_proto_rawDescGZIP(), []int{1}
 }
 
+type CircuitState int32
+
+const (
+	CircuitState_CIRCUIT_STATE_UNSPECIFIED CircuitState = 0
+	CircuitState_CIRCUIT_STATE_CLOSED      CircuitState = 1
+	CircuitState_CIRCUIT_STATE_OPEN        CircuitState = 2
+	CircuitState_CIRCUIT_STATE_PROBE_READY CircuitState = 3
+	CircuitState_CIRCUIT_STATE_PROBING     CircuitState = 4
+)
+
+// Enum value maps for CircuitState.
+var (
+	CircuitState_name = map[int32]string{
+		0: "CIRCUIT_STATE_UNSPECIFIED",
+		1: "CIRCUIT_STATE_CLOSED",
+		2: "CIRCUIT_STATE_OPEN",
+		3: "CIRCUIT_STATE_PROBE_READY",
+		4: "CIRCUIT_STATE_PROBING",
+	}
+	CircuitState_value = map[string]int32{
+		"CIRCUIT_STATE_UNSPECIFIED": 0,
+		"CIRCUIT_STATE_CLOSED":      1,
+		"CIRCUIT_STATE_OPEN":        2,
+		"CIRCUIT_STATE_PROBE_READY": 3,
+		"CIRCUIT_STATE_PROBING":     4,
+	}
+)
+
+func (x CircuitState) Enum() *CircuitState {
+	p := new(CircuitState)
+	*p = x
+	return p
+}
+
+func (x CircuitState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CircuitState) Descriptor() protoreflect.EnumDescriptor {
+	return file_models_v1_models_proto_enumTypes[2].Descriptor()
+}
+
+func (CircuitState) Type() protoreflect.EnumType {
+	return &file_models_v1_models_proto_enumTypes[2]
+}
+
+func (x CircuitState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CircuitState.Descriptor instead.
+func (CircuitState) EnumDescriptor() ([]byte, []int) {
+	return file_models_v1_models_proto_rawDescGZIP(), []int{2}
+}
+
 type ModelCapabilities struct {
 	state               protoimpl.MessageState `protogen:"open.v1"`
 	ContextWindowTokens int32                  `protobuf:"varint,1,opt,name=context_window_tokens,json=contextWindowTokens,proto3" json:"context_window_tokens,omitempty"`
@@ -208,9 +263,10 @@ func (x *ModelCapabilities) GetThinkingLevels() []string {
 }
 
 type RetryPolicy struct {
-	state                   protoimpl.MessageState `protogen:"open.v1"`
-	MaxAttemptsBeforeOutput int32                  `protobuf:"varint,1,opt,name=max_attempts_before_output,json=maxAttemptsBeforeOutput,proto3" json:"max_attempts_before_output,omitempty"`
-	MaxAttemptsAfterOutput  int32                  `protobuf:"varint,2,opt,name=max_attempts_after_output,json=maxAttemptsAfterOutput,proto3" json:"max_attempts_after_output,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 次数不含首次请求。省略使用默认值，显式为零时禁用该类重试。
+	MaxAttemptsBeforeOutput *int32 `protobuf:"varint,1,opt,name=max_attempts_before_output,json=maxAttemptsBeforeOutput,proto3,oneof" json:"max_attempts_before_output,omitempty"`
+	MaxAttemptsAfterOutput  *int32 `protobuf:"varint,2,opt,name=max_attempts_after_output,json=maxAttemptsAfterOutput,proto3,oneof" json:"max_attempts_after_output,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
 }
@@ -246,15 +302,15 @@ func (*RetryPolicy) Descriptor() ([]byte, []int) {
 }
 
 func (x *RetryPolicy) GetMaxAttemptsBeforeOutput() int32 {
-	if x != nil {
-		return x.MaxAttemptsBeforeOutput
+	if x != nil && x.MaxAttemptsBeforeOutput != nil {
+		return *x.MaxAttemptsBeforeOutput
 	}
 	return 0
 }
 
 func (x *RetryPolicy) GetMaxAttemptsAfterOutput() int32 {
-	if x != nil {
-		return x.MaxAttemptsAfterOutput
+	if x != nil && x.MaxAttemptsAfterOutput != nil {
+		return *x.MaxAttemptsAfterOutput
 	}
 	return 0
 }
@@ -643,6 +699,7 @@ func (x *GetModelRequest) GetRef() *v1.ModelRef {
 type GetModelResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Model         *Model                 `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	RetryPolicy   *RetryPolicy           `protobuf:"bytes,2,opt,name=retry_policy,json=retryPolicy,proto3" json:"retry_policy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -680,6 +737,13 @@ func (*GetModelResponse) Descriptor() ([]byte, []int) {
 func (x *GetModelResponse) GetModel() *Model {
 	if x != nil {
 		return x.Model
+	}
+	return nil
+}
+
+func (x *GetModelResponse) GetRetryPolicy() *RetryPolicy {
+	if x != nil {
+		return x.RetryPolicy
 	}
 	return nil
 }
@@ -723,6 +787,7 @@ func (*GetDefaultModelRequest) Descriptor() ([]byte, []int) {
 type GetDefaultModelResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Model         *Model                 `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	RetryPolicy   *RetryPolicy           `protobuf:"bytes,2,opt,name=retry_policy,json=retryPolicy,proto3" json:"retry_policy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -760,6 +825,13 @@ func (*GetDefaultModelResponse) Descriptor() ([]byte, []int) {
 func (x *GetDefaultModelResponse) GetModel() *Model {
 	if x != nil {
 		return x.Model
+	}
+	return nil
+}
+
+func (x *GetDefaultModelResponse) GetRetryPolicy() *RetryPolicy {
+	if x != nil {
+		return x.RetryPolicy
 	}
 	return nil
 }
@@ -903,6 +975,7 @@ type CreateProviderRequest struct {
 	Preset        string                 `protobuf:"bytes,6,opt,name=preset,proto3" json:"preset,omitempty"`
 	Headers       map[string]string      `protobuf:"bytes,7,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Compatibility *structpb.Struct       `protobuf:"bytes,8,opt,name=compatibility,proto3" json:"compatibility,omitempty"`
+	RetryPolicy   *RetryPolicy           `protobuf:"bytes,9,opt,name=retry_policy,json=retryPolicy,proto3" json:"retry_policy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -993,6 +1066,13 @@ func (x *CreateProviderRequest) GetCompatibility() *structpb.Struct {
 	return nil
 }
 
+func (x *CreateProviderRequest) GetRetryPolicy() *RetryPolicy {
+	if x != nil {
+		return x.RetryPolicy
+	}
+	return nil
+}
+
 type CreateProviderResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Provider      *ProviderConfig        `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
@@ -1067,7 +1147,8 @@ type ProviderSettings struct {
 	HasApiKey bool                   `protobuf:"varint,2,opt,name=has_api_key,json=hasApiKey,proto3" json:"has_api_key,omitempty"`
 	Models    []*Model               `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
 	// 每次保存服务设置后递增，包括只替换 API Key 的保存。
-	Revision      int64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	Revision      int64        `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	CircuitState  CircuitState `protobuf:"varint,5,opt,name=circuit_state,json=circuitState,proto3,enum=models.v1.CircuitState" json:"circuit_state,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1128,6 +1209,13 @@ func (x *ProviderSettings) GetRevision() int64 {
 		return x.Revision
 	}
 	return 0
+}
+
+func (x *ProviderSettings) GetCircuitState() CircuitState {
+	if x != nil {
+		return x.CircuitState
+	}
+	return CircuitState_CIRCUIT_STATE_UNSPECIFIED
 }
 
 type ListProvidersResponse struct {
@@ -1191,6 +1279,8 @@ type UpdateProviderRequest struct {
 	ApiKey        *string           `protobuf:"bytes,4,opt,name=api_key,json=apiKey,proto3,oneof" json:"api_key,omitempty"`
 	Headers       map[string]string `protobuf:"bytes,5,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Compatibility *structpb.Struct  `protobuf:"bytes,6,opt,name=compatibility,proto3" json:"compatibility,omitempty"`
+	// 省略时保留当前策略。传入空对象时两项均恢复默认值。
+	RetryPolicy   *RetryPolicy `protobuf:"bytes,7,opt,name=retry_policy,json=retryPolicy,proto3" json:"retry_policy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1263,6 +1353,13 @@ func (x *UpdateProviderRequest) GetHeaders() map[string]string {
 func (x *UpdateProviderRequest) GetCompatibility() *structpb.Struct {
 	if x != nil {
 		return x.Compatibility
+	}
+	return nil
+}
+
+func (x *UpdateProviderRequest) GetRetryPolicy() *RetryPolicy {
+	if x != nil {
+		return x.RetryPolicy
 	}
 	return nil
 }
@@ -1605,10 +1702,12 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\x11max_output_tokens\x18\x02 \x01(\x05R\x0fmaxOutputTokens\x120\n" +
 	"\x14supports_image_input\x18\x03 \x01(\bR\x12supportsImageInput\x12%\n" +
 	"\x0esupports_tools\x18\x04 \x01(\bR\rsupportsTools\x12'\n" +
-	"\x0fthinking_levels\x18\x05 \x03(\tR\x0ethinkingLevels\"\x85\x01\n" +
-	"\vRetryPolicy\x12;\n" +
-	"\x1amax_attempts_before_output\x18\x01 \x01(\x05R\x17maxAttemptsBeforeOutput\x129\n" +
-	"\x19max_attempts_after_output\x18\x02 \x01(\x05R\x16maxAttemptsAfterOutput\"\xc8\x03\n" +
+	"\x0fthinking_levels\x18\x05 \x03(\tR\x0ethinkingLevels\"\xcc\x01\n" +
+	"\vRetryPolicy\x12@\n" +
+	"\x1amax_attempts_before_output\x18\x01 \x01(\x05H\x00R\x17maxAttemptsBeforeOutput\x88\x01\x01\x12>\n" +
+	"\x19max_attempts_after_output\x18\x02 \x01(\x05H\x01R\x16maxAttemptsAfterOutput\x88\x01\x01B\x1d\n" +
+	"\x1b_max_attempts_before_outputB\x1c\n" +
+	"\x1a_max_attempts_after_output\"\xc8\x03\n" +
 	"\x0eProviderConfig\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x124\n" +
@@ -1647,12 +1746,14 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\x0eThinkingLevels\x12\x16\n" +
 	"\x06levels\x18\x01 \x03(\tR\x06levels\"8\n" +
 	"\x0fGetModelRequest\x12%\n" +
-	"\x03ref\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x03ref\":\n" +
+	"\x03ref\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x03ref\"u\n" +
 	"\x10GetModelResponse\x12&\n" +
-	"\x05model\x18\x01 \x01(\v2\x10.models.v1.ModelR\x05model\"\x18\n" +
-	"\x16GetDefaultModelRequest\"A\n" +
+	"\x05model\x18\x01 \x01(\v2\x10.models.v1.ModelR\x05model\x129\n" +
+	"\fretry_policy\x18\x02 \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\"\x18\n" +
+	"\x16GetDefaultModelRequest\"|\n" +
 	"\x17GetDefaultModelResponse\x12&\n" +
-	"\x05model\x18\x01 \x01(\v2\x10.models.v1.ModelR\x05model\"\x95\x02\n" +
+	"\x05model\x18\x01 \x01(\v2\x10.models.v1.ModelR\x05model\x129\n" +
+	"\fretry_policy\x18\x02 \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\"\x95\x02\n" +
 	"\vChatRequest\x12)\n" +
 	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12#\n" +
@@ -1661,7 +1762,7 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\x11max_output_tokens\x18\x05 \x01(\x05R\x0fmaxOutputTokens\x120\n" +
 	"\apurpose\x18\x06 \x01(\x0e2\x16.models.v1.ChatPurposeR\apurpose\"9\n" +
 	"\fChatResponse\x12)\n" +
-	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"\x8c\x03\n" +
+	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"\xc7\x03\n" +
 	"\x15CreateProviderRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\bprotocol\x18\x02 \x01(\x0e2\x18.models.v1.ModelProtocolR\bprotocol\x12\x19\n" +
@@ -1670,7 +1771,8 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\bmodel_id\x18\x05 \x01(\tR\amodelId\x12\x16\n" +
 	"\x06preset\x18\x06 \x01(\tR\x06preset\x12G\n" +
 	"\aheaders\x18\a \x03(\v2-.models.v1.CreateProviderRequest.HeadersEntryR\aheaders\x12=\n" +
-	"\rcompatibility\x18\b \x01(\v2\x17.google.protobuf.StructR\rcompatibility\x1a:\n" +
+	"\rcompatibility\x18\b \x01(\v2\x17.google.protobuf.StructR\rcompatibility\x129\n" +
+	"\fretry_policy\x18\t \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc1\x01\n" +
@@ -1678,23 +1780,25 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\v2\x19.models.v1.ProviderConfigR\bprovider\x12&\n" +
 	"\x05model\x18\x02 \x01(\v2\x10.models.v1.ModelR\x05model\x12\x1e\n" +
 	"\vhas_api_key\x18\x03 \x01(\bR\thasApiKey\x12(\n" +
-	"\x06models\x18\x04 \x03(\v2\x10.models.v1.ModelR\x06models\"\xaf\x01\n" +
+	"\x06models\x18\x04 \x03(\v2\x10.models.v1.ModelR\x06models\"\xed\x01\n" +
 	"\x10ProviderSettings\x125\n" +
 	"\bprovider\x18\x01 \x01(\v2\x19.models.v1.ProviderConfigR\bprovider\x12\x1e\n" +
 	"\vhas_api_key\x18\x02 \x01(\bR\thasApiKey\x12(\n" +
 	"\x06models\x18\x03 \x03(\v2\x10.models.v1.ModelR\x06models\x12\x1a\n" +
-	"\brevision\x18\x04 \x01(\x03R\brevision\"k\n" +
+	"\brevision\x18\x04 \x01(\x03R\brevision\x12<\n" +
+	"\rcircuit_state\x18\x05 \x01(\x0e2\x17.models.v1.CircuitStateR\fcircuitState\"k\n" +
 	"\x15ListProvidersResponse\x121\n" +
 	"\x05items\x18\x01 \x03(\v2\x1b.models.v1.ProviderSettingsR\x05items\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"\xea\x02\n" +
+	"nextCursor\"\xa5\x03\n" +
 	"\x15UpdateProviderRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x124\n" +
 	"\bprotocol\x18\x02 \x01(\x0e2\x18.models.v1.ModelProtocolR\bprotocol\x12\x19\n" +
 	"\bbase_url\x18\x03 \x01(\tR\abaseUrl\x12\x1c\n" +
 	"\aapi_key\x18\x04 \x01(\tH\x00R\x06apiKey\x88\x01\x01\x12G\n" +
 	"\aheaders\x18\x05 \x03(\v2-.models.v1.UpdateProviderRequest.HeadersEntryR\aheaders\x12=\n" +
-	"\rcompatibility\x18\x06 \x01(\v2\x17.google.protobuf.StructR\rcompatibility\x1a:\n" +
+	"\rcompatibility\x18\x06 \x01(\v2\x17.google.protobuf.StructR\rcompatibility\x129\n" +
+	"\fretry_policy\x18\a \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\n" +
@@ -1733,7 +1837,13 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\x18CHAT_PURPOSE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19CHAT_PURPOSE_CONVERSATION\x10\x01\x12\x16\n" +
 	"\x12CHAT_PURPOSE_TITLE\x10\x02\x12\x1b\n" +
-	"\x17CHAT_PURPOSE_COMPACTION\x10\x032\xe8\x01\n" +
+	"\x17CHAT_PURPOSE_COMPACTION\x10\x03*\x99\x01\n" +
+	"\fCircuitState\x12\x1d\n" +
+	"\x19CIRCUIT_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14CIRCUIT_STATE_CLOSED\x10\x01\x12\x16\n" +
+	"\x12CIRCUIT_STATE_OPEN\x10\x02\x12\x1d\n" +
+	"\x19CIRCUIT_STATE_PROBE_READY\x10\x03\x12\x19\n" +
+	"\x15CIRCUIT_STATE_PROBING\x10\x042\xe8\x01\n" +
 	"\fModelService\x12X\n" +
 	"\x0fGetDefaultModel\x12!.models.v1.GetDefaultModelRequest\x1a\".models.v1.GetDefaultModelResponse\x12C\n" +
 	"\bGetModel\x12\x1a.models.v1.GetModelRequest\x1a\x1b.models.v1.GetModelResponse\x129\n" +
@@ -1751,91 +1861,97 @@ func file_models_v1_models_proto_rawDescGZIP() []byte {
 	return file_models_v1_models_proto_rawDescData
 }
 
-var file_models_v1_models_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_models_v1_models_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_models_v1_models_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_models_v1_models_proto_goTypes = []any{
 	(ModelProtocol)(0),              // 0: models.v1.ModelProtocol
 	(ChatPurpose)(0),                // 1: models.v1.ChatPurpose
-	(*ModelCapabilities)(nil),       // 2: models.v1.ModelCapabilities
-	(*RetryPolicy)(nil),             // 3: models.v1.RetryPolicy
-	(*ProviderConfig)(nil),          // 4: models.v1.ProviderConfig
-	(*Model)(nil),                   // 5: models.v1.Model
-	(*CapabilityOverrides)(nil),     // 6: models.v1.CapabilityOverrides
-	(*ThinkingLevels)(nil),          // 7: models.v1.ThinkingLevels
-	(*GetModelRequest)(nil),         // 8: models.v1.GetModelRequest
-	(*GetModelResponse)(nil),        // 9: models.v1.GetModelResponse
-	(*GetDefaultModelRequest)(nil),  // 10: models.v1.GetDefaultModelRequest
-	(*GetDefaultModelResponse)(nil), // 11: models.v1.GetDefaultModelResponse
-	(*ChatRequest)(nil),             // 12: models.v1.ChatRequest
-	(*ChatResponse)(nil),            // 13: models.v1.ChatResponse
-	(*CreateProviderRequest)(nil),   // 14: models.v1.CreateProviderRequest
-	(*CreateProviderResponse)(nil),  // 15: models.v1.CreateProviderResponse
-	(*ProviderSettings)(nil),        // 16: models.v1.ProviderSettings
-	(*ListProvidersResponse)(nil),   // 17: models.v1.ListProvidersResponse
-	(*UpdateProviderRequest)(nil),   // 18: models.v1.UpdateProviderRequest
-	(*CreateModelsRequest)(nil),     // 19: models.v1.CreateModelsRequest
-	(*ListModelsResponse)(nil),      // 20: models.v1.ListModelsResponse
-	(*UpdateModelRequest)(nil),      // 21: models.v1.UpdateModelRequest
-	(*SetDefaultModelRequest)(nil),  // 22: models.v1.SetDefaultModelRequest
-	(*ProviderPreset)(nil),          // 23: models.v1.ProviderPreset
-	(*ListPresetsResponse)(nil),     // 24: models.v1.ListPresetsResponse
-	nil,                             // 25: models.v1.ProviderConfig.HeadersEntry
-	nil,                             // 26: models.v1.CreateProviderRequest.HeadersEntry
-	nil,                             // 27: models.v1.UpdateProviderRequest.HeadersEntry
-	(*structpb.Struct)(nil),         // 28: google.protobuf.Struct
-	(*v1.ModelRef)(nil),             // 29: common.v1.ModelRef
-	(*v1.ConversationItem)(nil),     // 30: common.v1.ConversationItem
-	(*v1.RunEvent)(nil),             // 31: common.v1.RunEvent
+	(CircuitState)(0),               // 2: models.v1.CircuitState
+	(*ModelCapabilities)(nil),       // 3: models.v1.ModelCapabilities
+	(*RetryPolicy)(nil),             // 4: models.v1.RetryPolicy
+	(*ProviderConfig)(nil),          // 5: models.v1.ProviderConfig
+	(*Model)(nil),                   // 6: models.v1.Model
+	(*CapabilityOverrides)(nil),     // 7: models.v1.CapabilityOverrides
+	(*ThinkingLevels)(nil),          // 8: models.v1.ThinkingLevels
+	(*GetModelRequest)(nil),         // 9: models.v1.GetModelRequest
+	(*GetModelResponse)(nil),        // 10: models.v1.GetModelResponse
+	(*GetDefaultModelRequest)(nil),  // 11: models.v1.GetDefaultModelRequest
+	(*GetDefaultModelResponse)(nil), // 12: models.v1.GetDefaultModelResponse
+	(*ChatRequest)(nil),             // 13: models.v1.ChatRequest
+	(*ChatResponse)(nil),            // 14: models.v1.ChatResponse
+	(*CreateProviderRequest)(nil),   // 15: models.v1.CreateProviderRequest
+	(*CreateProviderResponse)(nil),  // 16: models.v1.CreateProviderResponse
+	(*ProviderSettings)(nil),        // 17: models.v1.ProviderSettings
+	(*ListProvidersResponse)(nil),   // 18: models.v1.ListProvidersResponse
+	(*UpdateProviderRequest)(nil),   // 19: models.v1.UpdateProviderRequest
+	(*CreateModelsRequest)(nil),     // 20: models.v1.CreateModelsRequest
+	(*ListModelsResponse)(nil),      // 21: models.v1.ListModelsResponse
+	(*UpdateModelRequest)(nil),      // 22: models.v1.UpdateModelRequest
+	(*SetDefaultModelRequest)(nil),  // 23: models.v1.SetDefaultModelRequest
+	(*ProviderPreset)(nil),          // 24: models.v1.ProviderPreset
+	(*ListPresetsResponse)(nil),     // 25: models.v1.ListPresetsResponse
+	nil,                             // 26: models.v1.ProviderConfig.HeadersEntry
+	nil,                             // 27: models.v1.CreateProviderRequest.HeadersEntry
+	nil,                             // 28: models.v1.UpdateProviderRequest.HeadersEntry
+	(*structpb.Struct)(nil),         // 29: google.protobuf.Struct
+	(*v1.ModelRef)(nil),             // 30: common.v1.ModelRef
+	(*v1.ConversationItem)(nil),     // 31: common.v1.ConversationItem
+	(*v1.RunEvent)(nil),             // 32: common.v1.RunEvent
 }
 var file_models_v1_models_proto_depIdxs = []int32{
 	0,  // 0: models.v1.ProviderConfig.protocol:type_name -> models.v1.ModelProtocol
-	25, // 1: models.v1.ProviderConfig.headers:type_name -> models.v1.ProviderConfig.HeadersEntry
-	28, // 2: models.v1.ProviderConfig.compatibility:type_name -> google.protobuf.Struct
-	3,  // 3: models.v1.ProviderConfig.retry_policy:type_name -> models.v1.RetryPolicy
-	28, // 4: models.v1.ProviderConfig.options:type_name -> google.protobuf.Struct
-	29, // 5: models.v1.Model.ref:type_name -> common.v1.ModelRef
-	2,  // 6: models.v1.Model.capabilities:type_name -> models.v1.ModelCapabilities
-	28, // 7: models.v1.Model.compatibility:type_name -> google.protobuf.Struct
-	2,  // 8: models.v1.Model.base_capabilities:type_name -> models.v1.ModelCapabilities
-	6,  // 9: models.v1.Model.capability_overrides:type_name -> models.v1.CapabilityOverrides
-	7,  // 10: models.v1.CapabilityOverrides.thinking:type_name -> models.v1.ThinkingLevels
-	29, // 11: models.v1.GetModelRequest.ref:type_name -> common.v1.ModelRef
-	5,  // 12: models.v1.GetModelResponse.model:type_name -> models.v1.Model
-	5,  // 13: models.v1.GetDefaultModelResponse.model:type_name -> models.v1.Model
-	29, // 14: models.v1.ChatRequest.model:type_name -> common.v1.ModelRef
-	30, // 15: models.v1.ChatRequest.items:type_name -> common.v1.ConversationItem
-	1,  // 16: models.v1.ChatRequest.purpose:type_name -> models.v1.ChatPurpose
-	31, // 17: models.v1.ChatResponse.event:type_name -> common.v1.RunEvent
-	0,  // 18: models.v1.CreateProviderRequest.protocol:type_name -> models.v1.ModelProtocol
-	26, // 19: models.v1.CreateProviderRequest.headers:type_name -> models.v1.CreateProviderRequest.HeadersEntry
-	28, // 20: models.v1.CreateProviderRequest.compatibility:type_name -> google.protobuf.Struct
-	4,  // 21: models.v1.CreateProviderResponse.provider:type_name -> models.v1.ProviderConfig
-	5,  // 22: models.v1.CreateProviderResponse.model:type_name -> models.v1.Model
-	5,  // 23: models.v1.CreateProviderResponse.models:type_name -> models.v1.Model
-	4,  // 24: models.v1.ProviderSettings.provider:type_name -> models.v1.ProviderConfig
-	5,  // 25: models.v1.ProviderSettings.models:type_name -> models.v1.Model
-	16, // 26: models.v1.ListProvidersResponse.items:type_name -> models.v1.ProviderSettings
-	0,  // 27: models.v1.UpdateProviderRequest.protocol:type_name -> models.v1.ModelProtocol
-	27, // 28: models.v1.UpdateProviderRequest.headers:type_name -> models.v1.UpdateProviderRequest.HeadersEntry
-	28, // 29: models.v1.UpdateProviderRequest.compatibility:type_name -> google.protobuf.Struct
-	5,  // 30: models.v1.ListModelsResponse.items:type_name -> models.v1.Model
-	6,  // 31: models.v1.UpdateModelRequest.capability_overrides:type_name -> models.v1.CapabilityOverrides
-	28, // 32: models.v1.UpdateModelRequest.compatibility:type_name -> google.protobuf.Struct
-	29, // 33: models.v1.SetDefaultModelRequest.ref:type_name -> common.v1.ModelRef
-	4,  // 34: models.v1.ProviderPreset.provider:type_name -> models.v1.ProviderConfig
-	5,  // 35: models.v1.ProviderPreset.models:type_name -> models.v1.Model
-	23, // 36: models.v1.ListPresetsResponse.items:type_name -> models.v1.ProviderPreset
-	10, // 37: models.v1.ModelService.GetDefaultModel:input_type -> models.v1.GetDefaultModelRequest
-	8,  // 38: models.v1.ModelService.GetModel:input_type -> models.v1.GetModelRequest
-	12, // 39: models.v1.ModelService.Chat:input_type -> models.v1.ChatRequest
-	11, // 40: models.v1.ModelService.GetDefaultModel:output_type -> models.v1.GetDefaultModelResponse
-	9,  // 41: models.v1.ModelService.GetModel:output_type -> models.v1.GetModelResponse
-	13, // 42: models.v1.ModelService.Chat:output_type -> models.v1.ChatResponse
-	40, // [40:43] is the sub-list for method output_type
-	37, // [37:40] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	26, // 1: models.v1.ProviderConfig.headers:type_name -> models.v1.ProviderConfig.HeadersEntry
+	29, // 2: models.v1.ProviderConfig.compatibility:type_name -> google.protobuf.Struct
+	4,  // 3: models.v1.ProviderConfig.retry_policy:type_name -> models.v1.RetryPolicy
+	29, // 4: models.v1.ProviderConfig.options:type_name -> google.protobuf.Struct
+	30, // 5: models.v1.Model.ref:type_name -> common.v1.ModelRef
+	3,  // 6: models.v1.Model.capabilities:type_name -> models.v1.ModelCapabilities
+	29, // 7: models.v1.Model.compatibility:type_name -> google.protobuf.Struct
+	3,  // 8: models.v1.Model.base_capabilities:type_name -> models.v1.ModelCapabilities
+	7,  // 9: models.v1.Model.capability_overrides:type_name -> models.v1.CapabilityOverrides
+	8,  // 10: models.v1.CapabilityOverrides.thinking:type_name -> models.v1.ThinkingLevels
+	30, // 11: models.v1.GetModelRequest.ref:type_name -> common.v1.ModelRef
+	6,  // 12: models.v1.GetModelResponse.model:type_name -> models.v1.Model
+	4,  // 13: models.v1.GetModelResponse.retry_policy:type_name -> models.v1.RetryPolicy
+	6,  // 14: models.v1.GetDefaultModelResponse.model:type_name -> models.v1.Model
+	4,  // 15: models.v1.GetDefaultModelResponse.retry_policy:type_name -> models.v1.RetryPolicy
+	30, // 16: models.v1.ChatRequest.model:type_name -> common.v1.ModelRef
+	31, // 17: models.v1.ChatRequest.items:type_name -> common.v1.ConversationItem
+	1,  // 18: models.v1.ChatRequest.purpose:type_name -> models.v1.ChatPurpose
+	32, // 19: models.v1.ChatResponse.event:type_name -> common.v1.RunEvent
+	0,  // 20: models.v1.CreateProviderRequest.protocol:type_name -> models.v1.ModelProtocol
+	27, // 21: models.v1.CreateProviderRequest.headers:type_name -> models.v1.CreateProviderRequest.HeadersEntry
+	29, // 22: models.v1.CreateProviderRequest.compatibility:type_name -> google.protobuf.Struct
+	4,  // 23: models.v1.CreateProviderRequest.retry_policy:type_name -> models.v1.RetryPolicy
+	5,  // 24: models.v1.CreateProviderResponse.provider:type_name -> models.v1.ProviderConfig
+	6,  // 25: models.v1.CreateProviderResponse.model:type_name -> models.v1.Model
+	6,  // 26: models.v1.CreateProviderResponse.models:type_name -> models.v1.Model
+	5,  // 27: models.v1.ProviderSettings.provider:type_name -> models.v1.ProviderConfig
+	6,  // 28: models.v1.ProviderSettings.models:type_name -> models.v1.Model
+	2,  // 29: models.v1.ProviderSettings.circuit_state:type_name -> models.v1.CircuitState
+	17, // 30: models.v1.ListProvidersResponse.items:type_name -> models.v1.ProviderSettings
+	0,  // 31: models.v1.UpdateProviderRequest.protocol:type_name -> models.v1.ModelProtocol
+	28, // 32: models.v1.UpdateProviderRequest.headers:type_name -> models.v1.UpdateProviderRequest.HeadersEntry
+	29, // 33: models.v1.UpdateProviderRequest.compatibility:type_name -> google.protobuf.Struct
+	4,  // 34: models.v1.UpdateProviderRequest.retry_policy:type_name -> models.v1.RetryPolicy
+	6,  // 35: models.v1.ListModelsResponse.items:type_name -> models.v1.Model
+	7,  // 36: models.v1.UpdateModelRequest.capability_overrides:type_name -> models.v1.CapabilityOverrides
+	29, // 37: models.v1.UpdateModelRequest.compatibility:type_name -> google.protobuf.Struct
+	30, // 38: models.v1.SetDefaultModelRequest.ref:type_name -> common.v1.ModelRef
+	5,  // 39: models.v1.ProviderPreset.provider:type_name -> models.v1.ProviderConfig
+	6,  // 40: models.v1.ProviderPreset.models:type_name -> models.v1.Model
+	24, // 41: models.v1.ListPresetsResponse.items:type_name -> models.v1.ProviderPreset
+	11, // 42: models.v1.ModelService.GetDefaultModel:input_type -> models.v1.GetDefaultModelRequest
+	9,  // 43: models.v1.ModelService.GetModel:input_type -> models.v1.GetModelRequest
+	13, // 44: models.v1.ModelService.Chat:input_type -> models.v1.ChatRequest
+	12, // 45: models.v1.ModelService.GetDefaultModel:output_type -> models.v1.GetDefaultModelResponse
+	10, // 46: models.v1.ModelService.GetModel:output_type -> models.v1.GetModelResponse
+	14, // 47: models.v1.ModelService.Chat:output_type -> models.v1.ChatResponse
+	45, // [45:48] is the sub-list for method output_type
+	42, // [42:45] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_models_v1_models_proto_init() }
@@ -1843,6 +1959,7 @@ func file_models_v1_models_proto_init() {
 	if File_models_v1_models_proto != nil {
 		return
 	}
+	file_models_v1_models_proto_msgTypes[1].OneofWrappers = []any{}
 	file_models_v1_models_proto_msgTypes[4].OneofWrappers = []any{}
 	file_models_v1_models_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
@@ -1850,7 +1967,7 @@ func file_models_v1_models_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_models_v1_models_proto_rawDesc), len(file_models_v1_models_proto_rawDesc)),
-			NumEnums:      2,
+			NumEnums:      3,
 			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   1,

@@ -47,7 +47,7 @@ func (s *Server) listChatModels(w http.ResponseWriter) {
 
 func (s *Server) serveChatCompletion(w http.ResponseWriter, r *http.Request, model string, index int) {
 	response := s.script.Responses[index]
-	if fault := response.Fault; fault != nil && (fault.Kind == FaultHTTP || fault.Kind == FaultContextOverflow) {
+	if fault := response.Fault; fault != nil && (fault.Kind == FaultHTTP || fault.Kind == FaultContextOverflow || fault.Kind == FaultQuotaExceeded) {
 		writeChatFault(w, *fault)
 		return
 	}

@@ -92,6 +92,7 @@ go tool '-modfile=tools/go.mod' task dev
 ### 模型服务设置
 
 - `GET /api/models/presets` 读取内置预设。`GET`、`POST /api/models/providers` 分页读取或登记服务，服务详情用 `GET`、`PUT`、`DELETE /api/models/providers/{id}`。写入时省略 API Key 保留原值，空字符串清除。读接口仅返回 `hasApiKey`。附加请求头用于非认证字段。
+- 登记和编辑模型服务可传入 `retryPolicy.maxAttemptsBeforeOutput`（0–4）和 `retryPolicy.maxAttemptsAfterOutput`（0–5），次数不含首次请求。策略中省略某项时采用默认上限，零表示禁用该类重试。编辑时省略整个 `retryPolicy` 保留原策略，传入空对象则恢复两项默认值。服务列表和详情返回 `circuitState`。
 - `POST /api/models/providers/{id}/remote-models` 拉取模型并补齐目录能力，`POST /api/models/providers/{id}/models` 批量登记模型。服务详情包含已登记模型。单个模型经 `GET`、`PUT`、`DELETE /api/models/providers/{id}/models?modelId=...` 读写，模型 ID 作为查询参数编码。
 - `POST /api/models/providers/{id}/test-connection` 使用已保存的设置探测连接。响应中的 `error` 表示诊断失败，`revision` 对应探测时使用的服务配置版本。Chat Completions 通常读取 `/models`，OpenRouter 的公开列表不检查密钥，连接探测改用其 `/key`。自建服务如果开放匿名模型列表，测试成功只验证列表可达。
 - `GET`、`PUT /api/models/default` 读取或设置新会话的默认模型。首次登记可用模型、删除或停用默认模型后，按服务 ID、模型顺序与模型 ID 选取第一个启用的模型。新会话把创建时的选择写入日志，之后每次请求按该模型的当前能力校验。`ask` 和 `continue` 接受可选的 `thinkingLevel`，档位不受支持时返回 422，无提问入日志。`continue` 也接受空请求体，使用模型的默认思考设置。
@@ -162,6 +163,7 @@ go tool '-modfile=tools/go.mod' task dev
 - **数据格式**：时间为 RFC 3339 UTC，毫秒精度；ID 为 UUIDv7 字符串；语言为 BCP 47 标签，如 `zh-CN`。
 - **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
 - 日志写入失败时，已受理的会话运行可发送 `run_storage_failed`，携带 `CONVERSATION_STORAGE_FAILED`。通知不分配持久事件序号，页面据此退出等待并显示存储问题。
+- 会话重试使用持久事件 `item_invalidated` 和 `retry_scheduled`。后者记录重试序号、适用上限、等待毫秒数及失败原因。后续增量以最新持久事件的序号作为 SSE ID 的前缀。
 - **SSE 辅助**：用 `httpx.LastEventID(r)` 读取续传位置。先完成鉴权和参数校验，再调用 `httpx.NewSSEWriter(w, r)` 写出流响应头。用 `errors.Is(err, httpx.ErrSSEHead)` 识别已处理的 `HEAD` 请求并直接返回。取得写入器后立即登记 `defer stream.Close()`。`stream.WriteEvent(id, event, message)` 原样写入符合 SSE 单行要求的 ID 和事件类型，用 protojson 编码消息并逐条刷新。写入器设置 `Cache-Control: no-store`，每空闲 15 秒刷新一条注释心跳。处理器用 `stream.Context()` 等待事件，客户端断开时结束处理。流建立后遇到事件源或写入错误时，先显式调用 `stream.Close()` 等待心跳退出，再调用 `httpx.WriteError(w, r, err)` 让隧道中止响应，随后返回。心跳失败的原因可从 `context.Cause(stream.Context())` 取得。
 - **插件之间（gRPC）**：使用 gRPC 标准状态码。项目业务错误的 `google.rpc.ErrorInfo` 详情使用 `qisheng` 域，`reason` 保存业务错误码，`metadata.http_status` 保存 HTTP 状态。`errs.FromGRPC` 从详情还原业务错误，供调用方获取错误码和可展示消息，也供后续 `server` 转换统一响应体。
 - **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。
