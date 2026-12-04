@@ -29,6 +29,7 @@ type Chunk struct {
 	BeforeGate string                     `json:"beforeGate,omitempty"`
 	Text       string                     `json:"text,omitempty"`
 	Reasoning  string                     `json:"reasoning,omitempty"`
+	Signature  string                     `json:"signature,omitempty"`
 	Fields     map[string]json.RawMessage `json:"fields,omitempty"`
 }
 
@@ -47,6 +48,7 @@ const (
 	FaultQuotaExceeded   FaultKind = "quotaExceeded"
 	FaultDisconnect      FaultKind = "disconnect"
 	FaultIdle            FaultKind = "idle"
+	FaultOverloaded      FaultKind = "overloaded"
 )
 
 type Fault struct {

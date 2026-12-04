@@ -15,8 +15,9 @@ import (
 )
 
 type upstreamError struct {
-	Code string `json:"code"`
-	Type string `json:"type"`
+	Code    string `json:"code"`
+	Type    string `json:"type"`
+	Message string `json:"message"`
 }
 
 func modelFailure(code commonv1.ModelErrorCode, hasOutput bool) *commonv1.RunFinished {
@@ -56,13 +57,17 @@ func transportFailure(ctx context.Context, err error, hasOutput bool) *commonv1.
 	return modelFailure(commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR, hasOutput)
 }
 
-func classifyResponse(response *http.Response) *commonv1.RunFinished {
+func readUpstreamError(response *http.Response) upstreamError {
 	var body struct {
 		Error upstreamError `json:"error"`
 	}
 	// 只识别结构化原因，避免在日志或界面回显上游正文。
 	_ = json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&body)
-	finished := modelFailure(classifyUpstream(response.StatusCode, body.Error), false)
+	return body.Error
+}
+
+func classifyResponse(response *http.Response) *commonv1.RunFinished {
+	finished := modelFailure(classifyUpstream(response.StatusCode, readUpstreamError(response)), false)
 	if finished.GetError().GetRetryable() {
 		finished.Error.RetryAfterMs = retryAfter(response.Header.Get("Retry-After"), time.Now())
 	}

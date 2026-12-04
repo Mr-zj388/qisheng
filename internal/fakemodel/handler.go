@@ -92,7 +92,8 @@ func (s *Server) Requests() []Request {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	chat := (r.URL.Path == "/chat/completions" || r.URL.Path == "/responses") && r.Method == http.MethodPost
+	anthropic := r.URL.Path == "/v1/messages"
+	chat := (r.URL.Path == "/chat/completions" || r.URL.Path == "/responses" || anthropic) && r.Method == http.MethodPost
 	geminiModel, gemini := strings.CutPrefix(r.URL.Path, "/v1beta/models/")
 	geminiModel, stream := strings.CutSuffix(geminiModel, ":streamGenerateContent")
 	gemini = gemini && stream && r.Method == http.MethodPost
@@ -156,25 +157,42 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Allow", "GET, HEAD")
+	case "/v1/models":
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			s.listAnthropicModels(w)
+			return
+		}
+		w.Header().Set("Allow", "GET, HEAD")
 	case "/models":
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			s.listChatModels(w)
 			return
 		}
 		w.Header().Set("Allow", "GET, HEAD")
-	case "/chat/completions", "/responses":
+	case "/chat/completions", "/responses", "/v1/messages":
 		if chat {
 			if !record.IsChat {
+				if anthropic {
+					writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "请求体必须是含 model 的 JSON 对象")
+					return
+				}
 				writeChatError(w, chatError{status: http.StatusBadRequest, message: "请求体必须是含 model 的 JSON 对象", kind: "invalid_request_error", param: "model"})
 				return
 			}
 			if index == len(s.script.Responses) {
+				if anthropic {
+					writeAnthropicError(w, http.StatusInternalServerError, "api_error", "假模型剧本已用完")
+					return
+				}
 				writeChatError(w, chatError{status: http.StatusInternalServerError, message: "假模型剧本已用完", kind: "server_error", code: "script_exhausted"})
 				return
 			}
-			if r.URL.Path == "/responses" {
+			switch r.URL.Path {
+			case "/responses":
 				s.serveResponses(w, r, input.Model, index)
-			} else {
+			case "/v1/messages":
+				s.serveAnthropicMessages(w, r, input.Model, index)
+			default:
 				s.serveChatCompletion(w, r, input.Model, index)
 			}
 			return
