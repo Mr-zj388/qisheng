@@ -27,7 +27,8 @@ func normalizeProvider(config *modelsv1.ProviderConfig) error {
 		}
 	}
 	switch config.GetProtocol() {
-	case modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES:
+	case modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES,
+		modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES:
 	default:
 		return errInvalidProvider
 	}
@@ -139,7 +140,8 @@ func validateCompatibility(compatibility *structpb.Struct) error {
 	for key, value := range compatibility.GetFields() {
 		switch key {
 		case "supportsDeveloperRole", "supportsReasoningEffort", "supportsUsageInStreaming",
-			"supportsFinishReason", "requiresReasoningContentOnAssistantMessages", "requiresThinkingAsText", "supportsMaxOutputTokens":
+			"supportsFinishReason", "requiresReasoningContentOnAssistantMessages", "requiresThinkingAsText", "supportsMaxOutputTokens",
+			"forceAdaptiveThinking", "allowEmptySignature":
 			if _, ok := value.GetKind().(*structpb.Value_BoolValue); !ok {
 				return errInvalidCompatibility
 			}

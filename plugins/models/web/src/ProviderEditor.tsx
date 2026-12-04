@@ -30,6 +30,11 @@ export const modelProtocols = [
     label: "OpenAI Responses",
     json: "MODEL_PROTOCOL_RESPONSES",
   },
+  {
+    value: ModelProtocol.ANTHROPIC_MESSAGES,
+    label: "Anthropic Messages",
+    json: "MODEL_PROTOCOL_ANTHROPIC_MESSAGES",
+  },
 ] satisfies { value: ModelProtocol; label: string; json: ModelProtocolJson }[];
 
 type ProviderFields = {

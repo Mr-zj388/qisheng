@@ -73,7 +73,7 @@ func run(path string, control bool) error {
 			requests := make([]any, 0)
 			for _, request := range handler.Requests() {
 				if request.Method == http.MethodPost &&
-					(request.Path == "/chat/completions" || request.Path == "/responses") && json.Valid(request.Body) {
+					(request.Path == "/chat/completions" || request.Path == "/responses" || request.Path == "/v1/messages") && json.Valid(request.Body) {
 					body := json.RawMessage(request.Body)
 					if withSnapshot {
 						requests = append(requests, struct {

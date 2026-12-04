@@ -276,3 +276,39 @@ test("手动配置后勾选远端模型、核对能力并设为默认", async ({
     );
   }
 });
+
+test("选择 Anthropic Messages 预设并保存协议", async ({ page }) => {
+  const token = await issueLoginToken(page.request);
+  await page.goto(`/settings#login=${token}`);
+  const settings = page.getByRole("region", { name: "模型服务" });
+  await settings.getByRole("button", { name: "添加模型服务" }).click();
+  const editor = page.getByRole("dialog", { name: "添加模型服务" });
+  await editor.getByRole("combobox", { name: "厂商预设" }).click();
+  await page.getByText("Anthropic（Messages）", { exact: true }).click();
+  await expect(editor.getByLabel("服务地址")).toHaveValue(
+    "https://api.anthropic.com",
+  );
+  await expect(
+    editor.getByText("Anthropic Messages", { exact: true }),
+  ).toBeVisible();
+  await editor
+    .getByLabel("API Key", { exact: true })
+    .fill("playwright-anthropic-test-key");
+  await editor.getByRole("button", { name: "保存服务" }).click();
+  const provider = settings.getByLabel("Anthropic（Messages）", {
+    exact: true,
+  });
+  await expect(
+    provider.getByText("Anthropic Messages", { exact: true }),
+  ).toBeVisible();
+  await expect(provider.getByLabel("Claude Haiku 5.5")).toBeVisible();
+  await provider.getByRole("button", { name: "编辑服务" }).click();
+  const editService = page.getByRole("dialog", { name: "编辑模型服务" });
+  await expect(
+    editService.getByText("Anthropic Messages", { exact: true }),
+  ).toBeVisible();
+  await editService.getByRole("button", { name: "取消" }).click();
+  await provider.getByRole("button", { name: "删除服务" }).click();
+  await page.getByRole("button", { name: /^删\s*除$/ }).click();
+  await expect(provider).toBeHidden();
+});

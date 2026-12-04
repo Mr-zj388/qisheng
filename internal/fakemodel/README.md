@@ -82,3 +82,33 @@ Responses 正常结束时发送 `response.completed`。`finishReason` 设为 `le
 | `fault.kind: "quotaExceeded"` | 返回 HTTP 429，并以 `insufficient_quota` 作为错误类型和原因码。 |
 
 `afterChunks` 默认为 0，此时只发出流的响应头。断流与空闲故障跳过结束事件和用量。
+
+## Anthropic Messages
+
+将模型服务协议设为 Anthropic Messages，服务地址填假模型进程给出的来源地址。模型列表使用 `GET /v1/models`，流式对话使用 `POST /v1/messages`，与 Chat Completions 共用剧本进度和控制接口。
+
+```json
+{
+  "models": ["claude-haiku-5-5"],
+  "responses": [
+    {
+      "chunks": [
+        { "reasoning": "核对上下文" },
+        { "signature": "demo-" },
+        { "signature": "signature", "text": "你好" },
+        { "text": "，世界", "beforeGate": "answer-tail" }
+      ],
+      "usage": { "inputTokens": 10, "outputTokens": 4 },
+      "finishReason": "end_turn"
+    },
+    {
+      "chunks": [{ "text": "部分回答" }],
+      "fault": { "kind": "overloaded", "afterChunks": 1 }
+    }
+  ]
+}
+```
+
+`reasoning`、`signature` 和 `text` 按顺序编码成思考、签名和文本增量。相邻的同类增量共用一个内容块。用量的输入部分写在 `message_start`，输出部分写在 `message_delta`。正常流以 `message_stop` 结束。结束原因可以直接填 Messages 的值，也能使用通用的 `stop`、`length`、`content_filter` 和 `tool_calls`。
+
+`fault.kind: "overloaded"` 在发送指定数量的剧本块后发出 SSE `overloaded_error`，`{"kind":"http","status":529}` 在建立流前返回同一错误类型。其他通用故障照常可用。上下文超长用 HTTP 400 和 `prompt is too long` 模拟。断流、空闲及流内过载在发出 `message_start` 后按 `afterChunks` 执行。

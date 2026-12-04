@@ -27,7 +27,7 @@ func (s *Server) replay(ctx context.Context, response Response, write func(int, 
 		}
 		write(i, chunk)
 	}
-	if response.Fault == nil {
+	if response.Fault == nil || response.Fault.Kind == FaultOverloaded {
 		return nil
 	}
 	if response.Fault.Kind == FaultDisconnect {
