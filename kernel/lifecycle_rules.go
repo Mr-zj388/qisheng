@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	"google.golang.org/protobuf/proto"
 )
+
+var secretNamePrefixPattern = regexp.MustCompile(`^[a-z0-9/_-]+$`)
 
 func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options Options) (func() error, error) {
 	byID := make(map[string]*pluginInstance, len(plugins))
@@ -84,6 +87,9 @@ func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginI
 	if err := validateWebManifest(manifest.GetId(), manifest.GetWeb()); err != nil {
 		return nil, err
 	}
+	if err := validateSecretNamePrefixes(manifest.GetPermissions().GetSecretNamePrefixes()); err != nil {
+		return nil, err
+	}
 	timeout := time.Duration(manifest.GetStartupTimeoutMs()) * time.Millisecond
 	if timeout != 0 && (timeout < defaultStartupTimeout || timeout > maximumStartupTimeout) {
 		return nil, fmt.Errorf("启动超时必须在 %s 到 %s 之间，0 使用默认值", defaultStartupTimeout, maximumStartupTimeout)
@@ -96,6 +102,28 @@ func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginI
 		return nil, err
 	}
 	return &pluginInstance{plugin: plugin, manifest: manifest, declarations: declarations, timeout: timeout}, nil
+}
+
+func validateSecretNamePrefixes(prefixes []string) error {
+	seen := make(map[string]bool, len(prefixes))
+	for i, prefix := range prefixes {
+		var reason string
+		switch {
+		case prefix == "":
+			reason = "不能为空"
+		case !strings.HasSuffix(prefix, "/"):
+			reason = "必须以 / 结尾"
+		case !secretNamePrefixPattern.MatchString(prefix):
+			reason = "只允许小写字母、数字、-、_ 和 /"
+		case seen[prefix]:
+			reason = "在同一清单内重复"
+		default:
+			seen[prefix] = true
+			continue
+		}
+		return fmt.Errorf("密钥名前缀 secret_name_prefixes[%d] %q %s", i, prefix, reason)
+	}
+	return nil
 }
 
 // 普通服务的依赖决定卸载顺序。扩展点没有固定的提供方依赖。
