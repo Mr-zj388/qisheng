@@ -4,8 +4,6 @@ import (
 	"context"
 	"embed"
 	"fmt"
-	"io/fs"
-	"strings"
 
 	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
@@ -13,6 +11,7 @@ import (
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/frontend"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 )
@@ -36,16 +35,13 @@ func New(version string) sdk.Plugin {
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
+	const id = "egress"
 	web := &kernelv1.WebManifest{
+		Entry:    frontend.Entry(id, site),
 		Settings: []*kernelv1.WebSettingsSection{{Id: "network", Label: "网络", ExportName: "NetworkSettings"}},
 	}
-	entries, _ := fs.Glob(site, "site/dist/assets/index-*.js")
-	if len(entries) == 1 {
-		web.Entry = assetPrefix + strings.TrimPrefix(entries[0], "site/dist/")
-	}
-	web.Entry = frontendEntry(web.Entry)
 	return &kernelv1.Manifest{
-		Id:          "egress",
+		Id:          id,
 		Version:     p.version,
 		DisplayName: "出网",
 		Description: "解析出网路由并管理全局网络设置",

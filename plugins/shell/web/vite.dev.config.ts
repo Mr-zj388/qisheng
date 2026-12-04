@@ -1,13 +1,19 @@
+import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const shell = "plugins/shell/web";
-const system = "plugins/system/web";
-const egress = "plugins/egress/web";
+const root = new URL("../../../", import.meta.url);
+const pluginSources = readdirSync(new URL("plugins/", root), {
+  withFileTypes: true,
+})
+  .filter((directory) => directory.isDirectory())
+  .map(({ name }) => `plugins/${name}/web/src`)
+  .filter((source) => existsSync(new URL(`${source}/index.ts`, root)));
 
 export default defineConfig({
-  root: fileURLToPath(new URL("../../../", import.meta.url)),
+  root: fileURLToPath(root),
   base: "/plugins/shell/dev/",
   appType: "mpa",
   publicDir: false,
@@ -40,8 +46,7 @@ export default defineConfig({
   optimizeDeps: {
     entries: [
       shell + "/index.html",
-      system + "/src/index.ts",
-      egress + "/src/index.ts",
+      ...pluginSources.map((source) => source + "/index.ts"),
     ],
   },
   server: {
@@ -62,8 +67,7 @@ export default defineConfig({
       allow: [
         shell + "/index.html",
         shell + "/src",
-        system + "/src",
-        egress + "/src",
+        ...pluginSources,
         "web/packages/ui-sdk",
         "gen/ts",
         "node_modules",

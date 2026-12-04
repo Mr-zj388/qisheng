@@ -3,12 +3,11 @@ package system
 import (
 	"context"
 	"embed"
-	"io/fs"
-	"strings"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/frontend"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 )
 
@@ -27,18 +26,15 @@ func New(version string) sdk.Plugin {
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
+	const id = "system"
 	const page = "/system/plugins"
 	web := &kernelv1.WebManifest{
+		Entry:      frontend.Entry(id, site),
 		Navigation: []*kernelv1.WebNavigationItem{{Label: "插件", Route: page}},
 		Pages:      []*kernelv1.WebPage{{Route: page, ExportName: "PluginListPage"}},
 	}
-	entries, _ := fs.Glob(site, "site/dist/assets/index-*.js")
-	if len(entries) == 1 {
-		web.Entry = assetPrefix + strings.TrimPrefix(entries[0], "site/dist/")
-	}
-	web.Entry = frontendEntry(web.Entry)
 	return &kernelv1.Manifest{
-		Id:          "system",
+		Id:          id,
 		Version:     p.version,
 		DisplayName: "系统",
 		Description: "查看插件的状态、依赖和状态变化记录",

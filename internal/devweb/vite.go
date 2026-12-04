@@ -11,14 +11,16 @@ import (
 )
 
 const (
-	Base          = "/plugins/shell/dev/"
-	IndexPath     = Base + "plugins/shell/web/index.html"
-	SystemEntry   = "/plugins/system/dev/index.js"
-	SystemSources = Base + "plugins/system/web/src/"
-	EgressEntry   = "/plugins/egress/dev/index.js"
-	EgressSources = Base + "plugins/egress/web/src/"
-	HMRPath       = Base + "hmr"
+	Base      = "/plugins/shell/dev/"
+	IndexPath = Base + "plugins/shell/web/index.html"
+	HMRPath   = Base + "hmr"
 )
+
+// PluginEntry 返回插件在开发模式下声明的前端入口。
+func PluginEntry(id string) string { return "/plugins/" + id + "/dev/index.js" }
+
+// PluginSources 返回插件通过 Vite 提供的源码路径前缀。
+func PluginSources(id string) string { return Base + "plugins/" + id + "/web/src/" }
 
 // Origin 读取启动器传入的端口。空值表示未启用 Vite。
 var Origin = sync.OnceValues(func() (string, error) {

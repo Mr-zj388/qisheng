@@ -39,7 +39,7 @@ go tool '-modfile=tools/go.mod' task check
 
 - `task gen` 用 buf 生成 `gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
-- `task build VERSION=v0.1.0` 先用 Vite 构建 `shell` 和 `system` 的前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
+- `task build VERSION=v0.1.0` 按目录构建 `plugins/*/web` 的全部前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
 - `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。
 - `task e2e` 同时构建 `bin/fakemodel-e2e.exe`。模型接入测试可用 [假模型剧本](../internal/fakemodel/README.md) 启动独立的本机服务。
 - HTTP 隧道和 Chromium 的正式构建行为验收使用额外构建的 `bin/qisheng-e2e.exe`。`e2e` 构建标签注册测试路由，提供可推进的登录时钟，并允许测试捕获 `open` 交给浏览器的地址。常规构建的 `bin/qisheng.exe` 用于控制台基础行为验收。开发模式验收用 `e2e,dev` 标签构建 `bin/qisheng-dev-e2e.exe`，覆盖代理、热更新和进程收尾。
@@ -59,11 +59,17 @@ go tool '-modfile=tools/go.mod' task dev
 .\bin\qisheng-dev.exe open --data-dir data
 ```
 
-- 修改 [ShellLayout.tsx](../plugins/shell/web/src/ShellLayout.tsx) 的「工作台」标题，再点开「插件」页并修改 [PluginListPage.tsx](../plugins/system/web/src/PluginListPage.tsx) 的「名称」列标题。浏览器应自动显示新文本，登录会话应继续有效。[Chromium 端到端测试](../e2e/dev.spec.ts) 在临时前端工作区各修改一次，结束后清理临时目录。
-- 修改 Go 代码或 Vite 开发配置后，重新运行 `task dev`。
-- Go 每次获取经 Vite 转换的外壳 HTML，再渲染插件 import map 和当次响应的 CSP nonce。`system` 的 import map 入口保持在本插件路径下，由 Go 在登录检查后转发到 Vite 的 TypeScript 源文件。外壳与插件共用同一个 Vite 实例和 React 运行时。
+- 修改 [ShellLayout.tsx](../plugins/shell/web/src/ShellLayout.tsx) 的「工作台」标题、插件页的「名称」列标题或网络设置中的「代理模式」标签。浏览器应自动显示新文本，登录会话应继续有效。[Chromium 端到端测试](../e2e/dev.spec.ts) 在临时前端工作区验证这三处热更新，结束后清理临时目录。
+- 修改 Go 代码、Vite 开发配置或新增前端包后，重新运行 `task dev`。Vite 启动时自动扫描 `plugins/*/web/src/index.ts`，为相应前端包预构建依赖并允许读取 `src/`。外壳与插件共用同一个 Vite 实例和 React 运行时。
+- Go 每次获取经 Vite 转换的外壳 HTML，再渲染插件 import map 和当次响应的 CSP nonce。插件入口 `/plugins/<id>/dev/index.js` 映射到 `plugins/<id>/web/src/index.ts`，模块和资源通过 `/plugins/shell/dev/plugins/<id>/web/src/` 加载。两类请求均需有效的登录会话，且当前组合中对应插件须在运行并在清单声明该开发入口。匿名页面可继续加载外壳源码、Vite 客户端和共享依赖。
 - 唯一的 CSP 放宽是在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
 - [HTTP 端到端测试](../e2e/dev_test.go) 对照两种构建的请求防护，检查开发 CSP 只出现在 HTML 上，并确认常规构建即使收到 Vite 端口也不会转发资源、接受 WebSocket 或调整 CSP。
+
+新增带前端包的内置插件时：
+
+1. 在与插件 ID 同名的目录下创建 `web/package.json`（包名为 `@qisheng/plugin-<id>`，提供 `build` 脚本）和 `web/src/index.ts`，从入口导出清单中声明的组件。安装 workspace 依赖并随依赖变更提交 `pnpm-lock.yaml`。
+2. 参照 [system 的 Vite 配置](../plugins/system/web/vite.config.ts) 构建 ESM 库，沿用共享模块映射，输出到 `site/dist`，入口名为 `assets/index-<hash>.js`。保留占位文件以支持未构建时编译 Go。
+3. 在插件 Go 包中用 `//go:embed all:site` 嵌入产物，用 `frontend.Entry(id, site)` 填写清单的 `web.entry`，由插件的 `RouteProvider` 提供发布静态资源。按常规在 `cmd/qisheng` 登记内置插件并加入所需组合。
 
 ### 插件页面路由
 

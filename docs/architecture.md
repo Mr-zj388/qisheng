@@ -84,7 +84,7 @@ qisheng/
 - 内核、框架层插件和 `sdk/` 属于框架层，`@qisheng/ui-sdk` 提供公共界面组件。业务插件各自构成业务模块，通用纯函数可以放在工具层 `pkg/`。
 - **插件内的调用方向**：入口层 → 管理层 → 执行层与数据访问层。没有编排职责（权限、事务、多步流程）的简单操作，入口层可以直接调用执行层或数据访问层。执行层不读取时间、随机数和配置，由管理层取得后作为参数传入。
 - **前端包内部**同样分层：页面组件、`use<Entities>` Hook（管理层）、`<module>.rules.ts`（执行层）、`<module>.api.ts`（数据访问层）。
-- 前端工程是仓库根目录的 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`。`shell`、`system` 和 `egress` 的 Vite 产物各自生成到 `site/dist` 并嵌入所属插件。外壳还包含未构建提示页。`task dev` 从 Go 来源转发 Vite 资源和热更新连接，开发模式的 CSP 例外见[开发规范](conventions.md#前端开发)。
+- 前端工程是仓库根目录的 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`。`task build` 按目录构建全部插件前端包，Vite 产物各自生成到 `site/dist` 并嵌入所属插件。外壳还包含未构建提示页。插件使用 `sdk/frontend.Entry` 为清单选择发布或开发入口。`task dev` 从 Go 来源转发 Vite 资源和热更新连接，按当前运行的插件清单和登录会话校验插件源码请求。接入步骤和开发模式的 CSP 例外见[开发规范](conventions.md#前端开发)。
 - 文件命名见 [docs/conventions.md](conventions.md)。
 
 ## 内核

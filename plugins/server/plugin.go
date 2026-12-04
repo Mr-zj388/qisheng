@@ -146,7 +146,7 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 			version: p.version, port: listener.Addr().(*net.TCPAddr).Port,
 		})
 	}
-	mux.Handle("/", frontend.wrap(login, routeHandler{host: host, plugins: plugins, login: login}))
+	mux.Handle("/", frontend.wrap(login, plugins, routeHandler{host: host, plugins: plugins, login: login}))
 	server := newHTTPServer(host.Logger(), listener, mux)
 	server.ReadHeaderTimeout = time.Duration(cfg.ReadHeaderTimeoutMS) * time.Millisecond
 	for _, l := range listeners {
