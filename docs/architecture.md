@@ -140,7 +140,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | HTTP 服务（server） | 两个组合中的关键插件。监听 127.0.0.1 的随机端口和 `<数据目录>/run/qisheng.sock`。按当前清单和提供方转发插件 API 与静态资源。负责 Host 校验、跨站请求拦截、鉴权、设定请求者、安全响应头、统一错误响应和访问日志（ADR-0007、ADR-0014、ADR-0016、ADR-0017、ADR-0019） | `server.v1.HTTPService.GetOrigin` 返回监听地址。扩展点 `server.v1.RouteProvider` 承载 HTTP 隧道。直接提供 `GET /healthz`、`GET /readyz`、`POST /login` 和仅限本机套接字的 `GET /api/server/status` |
 | 登录鉴权（auth） | 两个组合中的关键插件。签发 30 秒内可用一次的登录令牌并记下客户端，在 SQLite 中原子消费令牌并创建登录会话。两种凭据均按 SHA-256 哈希标识，会话按最近活动时间在 30 天后失效。访问令牌在 M6 实现，密码登录在开放其他设备访问时实现 | `auth.v1.LoginTokenService` 签发，`auth.v1.LoginSessionService` 兑换与校验，经本机套接字提供 `POST /api/auth/login-token` |
 | 密钥（secrets） | 两个组合中的非关键插件，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 核对 `permissions.secret_names`。列表只返回已保存且仍获声明的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
-| 前端外壳（shell） | 两个组合中的关键插件。读取插件清单中的前端声明，生成 import map 和导航，并在进入插件页面时加载包。主题偏好保存在当前数据目录的 `shell` 数据库中，浏览器和桌面窗口通过同源接口读写 | `shell.v1.ShellService.GetEntryPath` 返回入口路径 `/`。外壳提供首页 `/`、主题设置页 `/settings` 和插件页面的 HTML 入口，`GET` 和 `PUT /api/shell/theme-preference` 读写主题偏好（ADR-0017） |
+| 前端外壳（shell） | 两个组合中的关键插件。读取插件清单中的前端声明，生成 import map 和导航，需要渲染插件页面或设置分区时才加载前端包。主题偏好保存在当前数据目录的 `shell` 数据库中，浏览器和桌面窗口通过同源接口读写 | `shell.v1.ShellService.GetEntryPath` 返回入口路径 `/`。外壳提供首页 `/`、设置页 `/settings` 和插件页面的 HTML 入口。`/settings` 渲染主题卡片和插件声明的设置分区，`GET` 和 `PUT /api/shell/theme-preference` 读写主题偏好（ADR-0017） |
 | 系统（system） | `headless` 和 `desktop` 组合中的非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
 | 桌面（desktop） | 只在 `desktop` 组合中作为关键插件加载。在本插件的 goroutine 中运行 Wails 窗口和托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘。托盘的“退出”调用 `kernel.v1.KernelService.StopKernel`。WebView2 用户数据放在 `<数据目录>/webview2/` | `POST /api/desktop/activate` 经本机套接字激活已有窗口 |
 
@@ -299,9 +299,7 @@ M5 的 SDK 将在插件数据库中管理 `outbox`（事务性发件箱，由投
 
 ## 未实现
 
-M0 的清单可声明设置分区，外壳设置页目前提供主题设置。接入插件设置分区时需要提供分区的渲染入口。
-
-其余能力按[开发计划](roadmap.md)的里程碑推进。
+后续能力按[开发计划](roadmap.md)的里程碑推进。
 
 - M1 首个功能：日常会话
 - M2 插件双运行方式

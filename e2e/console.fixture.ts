@@ -125,8 +125,15 @@ async function runConsole(
   }
 }
 
-export const test = base.extend<object, { instance: ConsoleInstance }>({
-  instance: [async ({}, use) => withConsole(use), { scope: "worker" }],
+export const test = base.extend<
+  object,
+  { instance: ConsoleInstance; consoleOptions: ConsoleOptions }
+>({
+  consoleOptions: [{}, { option: true, scope: "worker" }],
+  instance: [
+    async ({ consoleOptions }, use) => withConsole(use, consoleOptions),
+    { scope: "worker" },
+  ],
   baseURL: async ({ instance }, use) => {
     await use(instance.url);
   },

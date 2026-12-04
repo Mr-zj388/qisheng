@@ -15,6 +15,21 @@ import (
 	"time"
 )
 
+func TestReleaseDoesNotExposeSettingsProbes(t *testing.T) {
+	t.Setenv("QISHENG_E2E_SETTINGS", "1")
+	testConsoleServe(t, *consolePath, false, func(ctx context.Context, client *http.Client, url string) {
+		status, body, err := request(ctx, client, http.MethodGet, url+"/settings")
+		if err != nil || status != http.StatusOK {
+			t.Fatalf("正式构建无法打开设置页：HTTP %d，%v", status, err)
+		}
+		for _, marker := range []string{"settingsa", "settingsz", "测试常规设置"} {
+			if strings.Contains(string(body), marker) {
+				t.Errorf("正式构建的设置页包含测试插件内容 %q", marker)
+			}
+		}
+	})
+}
+
 func TestConsoleWithoutFrontend(t *testing.T) {
 	// 模拟删除全部 Vite 产物，保留仓库中的提示页，也不改动实际构建目录。
 	overlay := struct{ Replace map[string]string }{Replace: make(map[string]string)}

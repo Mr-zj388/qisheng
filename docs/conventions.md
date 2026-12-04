@@ -64,6 +64,12 @@ go tool '-modfile=tools/go.mod' task dev
 - 唯一的 CSP 放宽是在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
 - [HTTP 端到端测试](../e2e/dev_test.go) 对照两种构建的请求防护，检查开发 CSP 只出现在 HTML 上，并确认常规构建即使收到 Vite 端口也不会转发资源、接受 WebSocket 或调整 CSP。
 
+### 插件设置分区
+
+- 在插件清单的 `web.settings` 中填写 `id`、`label` 和 `export_name`。分区 ID 在插件内唯一，外壳用 `label` 显示卡片标题。`export_name` 指向 `web.entry` 中的 React 组件命名导出，支持函数组件、类组件和 `memo`、`forwardRef`、`lazy` 等包装后的组件类型。外壳以 `<ModelSettings />` 渲染组件，组件无需声明必填 props。组件负责卡片内的设置字段和交互。
+- 分区直接继承外壳的主题、Ant Design 的 CSP nonce、动效变量和 TanStack Query 的 `QueryClient`。可以使用 `@qisheng/ui-sdk` 公开的 `request` 和 `ApiError` 读写本插件接口并处理错误，也可以使用 `AppPluginState` 等公开组件。分区内的请求和交互错误由插件处理，外壳负责组件加载和渲染失败时的重试。
+- 分区随设置页挂载。离开设置页或重试分区会卸载原组件，插件通过自己的接口持久化设置。
+
 ## 命名
 
 业务名词以 [CONTEXT.md](../CONTEXT.md) 为准，一个概念全项目只用一个英文名词；新名词先写进 CONTEXT.md 再使用。

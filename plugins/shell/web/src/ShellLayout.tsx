@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ApiError, AppThemeProvider } from "@qisheng/ui-sdk";
 import type { ThemePreference } from "@qisheng/ui-sdk";
 import { getThemePreference, updateThemePreference } from "./theme.api";
-import type { PluginNavigationItem } from "./plugin-routes";
+import type { PluginNavigationItem } from "./plugin-web";
 
 const THEME_QUERY_KEY = ["shell", "theme-preference"];
 
-export interface ThemeSettings {
+export interface ShellSettings {
+  canAccessPlugins: boolean;
   preference: ThemePreference;
   isPending: boolean;
   loadFailed: boolean;
@@ -22,6 +24,9 @@ export function ShellLayout({
   loginFailed: boolean;
   navigation: PluginNavigationItem[];
 }) {
+  const [lastSession, setLastSession] = useState<
+    "unchecked" | "verified" | "required"
+  >("unchecked");
   const queryClient = useQueryClient();
   const load = useQuery({
     queryKey: THEME_QUERY_KEY,
@@ -41,10 +46,18 @@ export function ShellLayout({
     document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')
       ?.nonce ?? "";
 
-  const loginRequired = [load.error, save.error].some(
+  const sessionRejected = [load.error, save.error].some(
     (error) => error instanceof ApiError && error.status === 401,
   );
-  const settings: ThemeSettings = {
+  // 主题服务暂时不可用时，沿用最近一次明确的会话判定。
+  let session = lastSession;
+  if (sessionRejected) session = "required";
+  else if (load.isSuccess) session = "verified";
+  if (session !== lastSession) setLastSession(session);
+
+  const loginRequired = session === "required";
+  const settings: ShellSettings = {
+    canAccessPlugins: session === "verified",
     preference: loginRequired ? "system" : (load.data ?? "system"),
     isPending: loginRequired || load.isPending || save.isPending,
     loadFailed: load.isError && !loginRequired,
@@ -61,7 +74,7 @@ export function ShellLayout({
             <NavLink to="/" end>
               工作台
             </NavLink>
-            {load.isSuccess &&
+            {settings.canAccessPlugins &&
               navigation.map(({ route, label }) => (
                 <NavLink key={route} to={route} caseSensitive end>
                   {label}

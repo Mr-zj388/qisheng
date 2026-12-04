@@ -24,15 +24,16 @@ var guiBuild = "0"
 var newServer = server.New
 var newAuth = auth.New
 var newSecrets = secrets.New
+var loadProfile = profiles.Load
 
 func main() {
 	if guiBuild == "1" {
-		if code := runDesktop(newServeCommand(profiles.Load, builtinPlugins, true)); code != 0 {
+		if code := runDesktop(newServeCommand(loadProfile, builtinPlugins, true)); code != 0 {
 			os.Exit(code)
 		}
 		return
 	}
-	os.Exit(runConsole(newRootCommand(profiles.Load, builtinPlugins)))
+	os.Exit(runConsole(newRootCommand(loadProfile, builtinPlugins)))
 }
 
 func runConsole(root *cobra.Command) int {
@@ -43,7 +44,7 @@ func runConsole(root *cobra.Command) int {
 	return 0
 }
 
-func builtinPlugins(dataDir string, instance *datadir.Instance) []sdk.Plugin {
+var builtinPlugins = func(dataDir string, instance *datadir.Instance) []sdk.Plugin {
 	return []sdk.Plugin{
 		newServer(version, dataDir, instance), storage.New(version, dataDir),
 		newSecrets(version), newAuth(version, time.Now), shell.New(version), system.New(version),
