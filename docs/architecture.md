@@ -32,8 +32,8 @@
 flowchart LR
     subgraph Main["主进程 qishengw.exe（桌面版）或 qisheng.exe（headless）"]
         Kernel["内核"]
-        FW["框架层插件<br/>storage · server · auth · secrets · system<br/>scheduler · notifications · shell · desktop"]
-        Biz["业务插件<br/>conversations · agents · tools · models<br/>knowledge · notes · todos …"]
+        FW["框架层插件<br/>storage · server · auth · secrets · system<br/>egress · scheduler · notifications · shell · desktop"]
+        Biz["业务插件<br/>conversations · agents · tools · models<br/>projects · knowledge · notes · todos …"]
     end
     Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
     Llama["llama-server ×2<br/>按需启动"]
@@ -118,7 +118,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - **配置**：入口从组合文件和数据目录的 `config.yaml` 读取本次运行的配置。内核只为组合选中的插件合并配置，并按清单中的 JSON Schema 校验。插件在 `Start` 中用 `host.Config` 将已校验的快照解码到自己的结构体。配置校验失败时记录字段路径，插件停在失败状态，必需依赖它的插件继续等待。配置错误不触发退避重启，关键插件的配置错误沿用启动失败退出规则。修正文件后重启程序会重新读取并校验。
 - **加载器**：内置插件在 `cmd/qisheng` 中登记。进程外运行、外部插件静态清单发现、权限确认与安全模式按后续里程碑推进（ADR-0010）。
 - **内核服务**：内核以 gRPC 向插件提供 `kernel.v1.PluginService`（插件、清单、状态和依赖，以及状态变化的订阅）和 `kernel.v1.KernelService`（`StopKernel` 整体关闭），与插件契约走同一套传输，在清单中声明依赖后才能使用。
-- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务。清单的 `permissions` 声明要用的密钥名及是否可设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。权限判断看调用方，审批判断看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。插件用 `sdk.Requester(ctx)` 读取请求者及客户端，声明 `permissions.set_requester` 后可用 `host.WithRequester` 设定请求者。M0 的内置插件中只有 `server` 声明这项权限。内核在一元和流式 RPC 中传递可信身份，无请求者的新上下文按系统处理。
+- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务。清单的 `permissions` 声明要用的密钥名及是否可设定请求者，M1 起还可以声明密钥名前缀（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。权限判断看调用方，审批判断看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。插件用 `sdk.Requester(ctx)` 读取请求者及客户端，声明 `permissions.set_requester` 后可用 `host.WithRequester` 设定请求者。M0 的内置插件中只有 `server` 声明这项权限。内核在一元和流式 RPC 中传递可信身份，无请求者的新上下文按系统处理。
 
 ## 插件之间的通信
 
@@ -150,19 +150,24 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 |---|---|---|
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`，扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发，桌面插件将提供桌面通知渠道 | `notifications.v1.NotificationService`，扩展点 `notifications.v1.Channel` |
+| 出网（egress） | M1 实现。保存出网设置：跟随系统代理（经 WinHTTP 解析 PAC、WPAD 和手动代理）、手动代理或直连，以及一张全局例外列表。按目的地返回直连或代理，SDK 的出网客户端据此发出请求。需要出网的插件声明依赖它，archlint 禁止插件直接使用默认 HTTP 客户端（[ADR-0023](adr/0023-egress-follows-system-proxy.md)） | `egress.v1.EgressService`；设置分区 |
 
 以下业务插件随对应里程碑实现。
 
 ### 会话（conversations）
 
-- 职责：会话的创建、继续与历史；四类会话（日常会话、知识库会话、工作区会话、自动化会话）；运行的生命周期：从日志推导上下文交给智能体推进、记录全过程、审批时挂起并从日志恢复（[ADR-0011](adr/0011-runs-live-in-conversations.md)）；SSE 推送与断点续传；把会话内容总结成文档存入知识库。
-- 数据：`conversations`（类型、绑定的知识库或工作区、所属自动化、当前智能体与模型、审批模式）、会话日志（每个会话一个只追加的 JSONL 文件，按日期分目录存在本插件的文件目录，每个事件记录父事件，构成分支树；它是唯一的事实来源，本插件数据库中的表都是可以从它重建的索引，[ADR-0012](adr/0012-conversation-items-jsonl.md)）、`run_checkpoints`（进行中回答的检查点）、`attachments`（会话附件：用户上传的图片和工具生成的图片，文件存在本插件的文件目录）。模型输出的增量只放在内存环形缓冲区里，供断线续传；消息列表、模型上下文和回放都从事件日志推导（[ADR-0006](adr/0006-conversation-event-log.md)）。
-- 规则：事件序号在会话内连续、写入后不改；模型看到的内容必须先记入日志，日志先追加并刷盘再更新索引，读取时跳过无法解析的行；编辑提问和重新生成形成新分支；运行的状态为排队中、运行中、等待审批、已完成、已失败、已停止、已中断，同一会话同一时间最多一个进行中的运行；进程重启后，执行中的运行标记为已中断、可以继续，等待审批的运行保持等待；后台运行（自动化会话、工作区会话）共用并发上限，默认 3 个；知识库会话的每次提问先检索。
-- 公开入口：`conversations.v1.ConversationService`；HTTP `/api/conversations/`（含 SSE）；搜索提供方。
+- 职责：会话的创建、继续与历史；四类会话（日常会话、知识库会话、项目会话、自动化会话）；运行的生命周期：从日志推导上下文交给智能体推进、记录全过程、审批时挂起并从日志恢复（[ADR-0011](adr/0011-runs-live-in-conversations.md)）；停止或中断后的未完成条目、“继续”和自动压缩（[ADR-0006](adr/0006-conversation-event-log.md)）；会话标题由模型生成；改名、删除（移到 `archived_sessions/`，可以撤销）和导出；SSE 推送与断点续传；把会话内容总结成文档存入知识库。
+- 数据：`conversations`（类型、绑定的知识库或项目、所属自动化、当前智能体与模型、审批模式）、会话日志（每个会话一个只追加的 JSONL 文件，按日期分目录存在本插件的文件目录，每个事件记录父事件，构成分支树；它是唯一的事实来源，本插件数据库中的表都是可以从它重建的索引，[ADR-0012](adr/0012-conversation-items-jsonl.md)）、`run_checkpoints`（进行中回答的检查点）、`attachments`（会话附件：用户上传的图片和工具生成的图片，文件存在本插件的文件目录）。模型输出的增量只放在内存环形缓冲区里，供断线续传；消息列表、模型上下文和回放都从事件日志推导（[ADR-0006](adr/0006-conversation-event-log.md)）。
+- 规则：事件序号在会话内连续、写入后不改；模型看到的内容必须先记入日志，日志先追加并刷盘再更新索引，读取时跳过无法解析的行；编辑提问和重新生成形成新分支；运行的状态为排队中、运行中、等待审批、已完成、已失败、已停止、已中断，同一会话同一时间最多一个进行中的运行；进程重启后，执行中的运行标记为已中断、可以继续，等待审批的运行保持等待；后台运行（自动化会话、项目会话）共用并发上限，默认 3 个；知识库会话的每次提问先检索。
+- 公开入口：
+  - `conversations.v1.ConversationService`；搜索提供方。
+  - HTTP `/api/conversations/`：提问用 `POST`，立即返回运行 ID。
+  - 每个会话一条 SSE 流，推送持久事件和增量，凭 `Last-Event-ID` 续传；断点早于内存缓冲区时，先补发未完成条目的当前内容。
+  - 另有一条全局 SSE 流，推送会话列表的变化（新建、改名、运行状态）。
 
 ### 智能体（agents）
 
-- 职责：智能体定义（模型、可用工具、知识库范围、系统提示、技能、默认审批模式）与运行：Agent 主循环（请求模型、执行工具、继续）、上下文压缩、运行钩子。
+- 职责：智能体定义（模型、可用工具、知识库范围、系统提示、技能、默认审批模式）与运行：Agent 主循环（请求模型、执行工具、继续）、上下文压缩（触发与保留规则照 DSH，见 ADR-0006）、运行钩子。M1 只内置一个默认智能体，系统提示词可以在设置中修改，修改记入会话日志；智能体模板的增删改在 M6。
 - 数据：`agents`（智能体定义）、`skills`（声明式技能与提示词）。运行过程不在本插件落库：每次推进由 `conversations` 传入从日志推导的上下文，以事件流返回；遇到需要审批的调用就结束本次推进（[ADR-0011](adr/0011-runs-live-in-conversations.md)）。
 - 规则：单次运行的步数和时长上限；知识库会话只开放知识库检索工具；上下文超过模型窗口时的压缩策略。
 - 公开入口：`agents.v1.AgentService`（`AdvanceRun` 推进一次运行，以服务端流返回运行事件：运行开始、条目开始、条目增量、条目完成、运行结束，[ADR-0012](adr/0012-conversation-items-jsonl.md)）；钩子：运行前、请求模型前、工具调用前后。
@@ -176,9 +181,18 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 模型服务（models）
 
-- 职责：模型服务与模型目录（能力：工具调用、看图、思考过程、上下文长度）；对话、向量化、重排的统一调用入口；发布用量事件。具体接入由提供方插件实现：`openai`（兼容 OpenAI 接口的服务，直接实现流式协议，按服务配置使用 Chat Completions 或 Responses 接口）和 `llamacpp`（托管本地 llama-server，按需启动、空闲卸载，向量化经 LangChainGo 的 openai 客户端调用）（[ADR-0013](adr/0013-direct-chat-protocols.md)）。
-- 数据：`providers`、`models`；API Key 存在 `secrets`，不进本插件的数据库。
-- 规则：按模型能力校验请求，例如不支持看图的模型拒绝图片输入。
+- 职责：模型服务与模型目录（能力：工具调用、看图、思考过程、上下文长度）；对话、向量化、重排的统一调用入口；发布用量事件。具体接入由提供方插件实现（[ADR-0013](adr/0013-direct-chat-protocols.md)）：
+  - `llmapi`：通用提供方，直接实现 Chat Completions、Responses、Anthropic Messages、Gemini 四种流式协议。每个模型服务声明自己用哪种协议，同一协议下各家的差异用兼容开关表达。
+  - `llamacpp`：托管本地 llama-server，按需启动、空闲卸载，向量化经 LangChainGo 的 openai 客户端调用。
+- 数据：
+  - `providers`：服务的协议、地址、兼容开关和重试参数。
+  - `models`：模型能力与用户覆盖。
+  - 内置厂商目录随版本发布，添加服务时提供预设。
+  - API Key 存在 `secrets` 中本插件的命名空间，每个服务使用各自的密钥名前缀，不进本插件的数据库。提供方插件不保存状态，每次调用由本插件带上服务配置和凭据。
+- 规则：
+  - 按模型能力校验请求，例如不支持看图的模型拒绝图片输入。
+  - 超时与重试沿用 Codex 的默认值：建立连接前失败重试 4 次，流中断重试 5 次，流超过 300 秒没有数据算超时；只重试网络错误、429 和 5xx，遵守 Retry-After 但不突破次数上限。这些参数可以按服务调整。
+  - 熔断按服务计数：连续失败达到阈值后，冷却期内直接失败。熔断只拦截后台调用（自动化、入库）；用户直接发起的请求照常尝试，并提示服务状态。
 - 公开入口：`models.v1.ModelService`（`Chat` 以条目流返回、`Embed`、`Rerank`、模型列表）；扩展点 `models.v1.Provider`。
 
 ### 知识库（knowledge）
@@ -217,7 +231,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 网页（web）
 
-- 职责：网页搜索与抓取工具；正文抽取（readability 算法，转成 Markdown）；网页剪藏（经知识库的公开入口入库）。网页搜索经搜索提供方接入，默认提供方插件 `exa` 调用 Exa 的免密钥 MCP 接口，不需要配置 API Key（已在本机实测可用）。网页抓取只允许访问公网地址，防止被网页内容诱导访问本机服务或内网；`web_fetch` 的 `url` 声明为目的地参数，只自动访问上下文中出现过的 URL（ADR-0009）。
+- 职责：网页搜索与抓取工具；正文抽取（readability 算法，转成 Markdown）；网页剪藏（经知识库的公开入口入库）。网页搜索经搜索提供方接入，默认提供方插件 `exa` 调用 Exa 的免密钥 MCP 接口，不需要配置 API Key（已在本机实测可用）。网页抓取经出网策略发出，不限制目标地址（[ADR-0023](adr/0023-egress-follows-system-proxy.md)）；`web_fetch` 的 `url` 声明为目的地参数，只自动访问上下文中出现过的 URL（ADR-0009）。
 - 数据：`clips`（剪藏记录）。
 - 公开入口：`web.v1.WebService`；工具 `web_search`、`web_fetch`；扩展点 `web.v1.SearchProvider`。
 
@@ -233,12 +247,14 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 数据：`usage_records`（按模型、按天汇总）。
 - 公开入口：`usage.v1.UsageService`；订阅 `models` 发布的用量事件。
 
-### 代码 Agent（workspaces）
+### 项目（projects）
 
-- 职责：工作区（本地代码目录）；为工作区会话提供执行环境：在沙箱中执行命令（方案见需求第 6 节 #16），文件改动以 diff 展示，确认后写入；多个工作区会话可以在后台并行。
-- 数据：`workspaces`、`workspace_environments`（每个工作区会话的执行环境信息）。
-- 规则：读写和执行范围限定在工作区内；命令按工具分级和审批模式审批。
-- 公开入口：`workspaces.v1.WorkspaceService`；读写文件、执行命令、运行测试的工具。
+- 职责：
+  - 项目登记（M1，[ADR-0024](adr/0024-projects-group-conversations.md)）：项目是用户登记的本地目录，可以改名、排序和移除，移除时不删除目录和会话。在项目中新建的会话归入该项目，侧栏按项目分组。
+  - 代码 Agent 的执行环境（M7）：在沙箱中执行命令（方案见需求第 6 节 #16），文件改动以 diff 展示，确认后写入；多个项目会话可以在后台并行。
+- 数据：`projects`（ID、名称、目录、顺序、移除时间）、`project_environments`（M7，每个项目会话的执行环境信息）。
+- 规则：项目对模型不可见，不增加提示词；读写和执行范围限定在项目目录内；命令按工具分级和审批模式审批。
+- 公开入口：`projects.v1.ProjectService`；M7 起提供读写文件、执行命令、运行测试的工具。
 
 ## 依赖规则
 
@@ -268,7 +284,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 日志 `<数据目录>/logs/`（按天分文件，保留 14 天） | 内核 | 只用于排查问题 |
 | 实例锁与本机套接字 `<数据目录>/run/` | 内核 | 命令行子命令经套接字连接运行中的实例 |
 | WebView2 的用户数据 `<数据目录>/webview2/` | desktop | 不直接访问 |
-| 用户的代码目录 | 用户；workspaces 只在授权的工作区内操作 | `WorkspaceService` 与相关工具 |
+| 项目目录（用户的本地目录） | 用户；projects 只在登记的项目目录内操作 | `ProjectService` 与相关工具 |
 
 M5 的 SDK 将在插件数据库中管理 `outbox`（事务性发件箱，由投递器读取）和 `inbox`（在处理事件的同一事务中写入已处理的事件 ID，用于去重）。接入持久投递时，`conversations` 将从会话日志发布领域事件（ADR-0012）。同一实体的领域事件将带递增的版本号，接收方丢弃比已处理版本更旧的事件（ADR-0005）。
 
