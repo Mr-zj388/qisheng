@@ -14,6 +14,8 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 )
 
+const maxUpstreamErrorBytes = 64 << 10
+
 type upstreamError struct {
 	Code    string `json:"code"`
 	Type    string `json:"type"`
@@ -62,7 +64,7 @@ func readUpstreamError(response *http.Response) upstreamError {
 		Error upstreamError `json:"error"`
 	}
 	// 只识别结构化原因，避免在日志或界面回显上游正文。
-	_ = json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&body)
+	_ = json.NewDecoder(io.LimitReader(response.Body, maxUpstreamErrorBytes)).Decode(&body)
 	return body.Error
 }
 
@@ -87,6 +89,8 @@ func classifyUpstream(status int, upstream upstreamError) commonv1.ModelErrorCod
 			return commonv1.ModelErrorCode_MODEL_CONTEXT_OVERFLOW
 		case "rate_limit_exceeded", "rate_limit_error":
 			return commonv1.ModelErrorCode_MODEL_RATE_LIMITED
+		case "timeout_error":
+			return commonv1.ModelErrorCode_MODEL_TIMEOUT
 		case "server_error", "internal_server_error":
 			return commonv1.ModelErrorCode_MODEL_SERVER_ERROR
 		}

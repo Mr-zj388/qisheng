@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
 	"strings"
@@ -19,6 +20,16 @@ import (
 const anthropicVersion = "2026-10-21"
 
 var errAnthropicContent = errors.New("此对话条目无法以 Anthropic Messages 发送")
+
+// 智谱在 HTTP 200 中也能报告凭据缺失。
+type anthropicAuthEnvelope struct {
+	Code json.RawMessage `json:"code"`
+}
+
+func (e anthropicAuthEnvelope) authenticationFailed() bool {
+	code := string(e.Code)
+	return code == "1001" || code == `"1001"`
+}
 
 var anthropicOptionsSchema = &structpb.Struct{Fields: map[string]*structpb.Value{
 	"type": structpb.NewStringValue("object"),
@@ -115,8 +126,17 @@ func (h *handler) anthropicMessages(ctx context.Context, request *modelsv1.Provi
 	if response.StatusCode != http.StatusOK {
 		return classifyAnthropicResponse(response), nil
 	}
-	if mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type")); err != nil || mediaType != "text/event-stream" {
-		return modelFailure(commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR, false), nil
+	mediaType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if mediaType == "application/json" {
+		var envelope anthropicAuthEnvelope
+		err := json.NewDecoder(io.LimitReader(response.Body, maxUpstreamErrorBytes)).Decode(&envelope)
+		if err == nil && envelope.authenticationFailed() {
+			return modelFailure(commonv1.ModelErrorCode_MODEL_AUTH_FAILED, false), nil
+		}
+		return transportFailure(requestCtx, err, false), nil
+	}
+	if mediaType != "text/event-stream" {
+		return transportFailure(requestCtx, nil, false), nil
 	}
 	return readAnthropicStream(requestCtx, response, chat.GetModel(), timer, send)
 }

@@ -80,14 +80,14 @@ events:
 			break
 		}
 		frame.Reset()
-		if event.Type == "ping" {
-			continue
-		}
 		// 与 Chat Completions 一致，拒绝在空闲时限到期后才收到的事件。
 		if !timer.Stop() {
 			return modelFailure(commonv1.ModelErrorCode_MODEL_TIMEOUT, hasOutput), nil
 		}
 		timer.Reset(modelIdleTimeout)
+		if event.Type == "ping" {
+			continue
+		}
 		if event.Type == "error" {
 			return anthropicFailure(response.Header, 0, event.Error, hasOutput), nil
 		}
@@ -147,7 +147,7 @@ events:
 			}
 			rawUsage = event.Usage
 		case "message_stop":
-			if !started || block != nil {
+			if block != nil || finish == commonv1.FinishReason_FINISH_REASON_UNSPECIFIED {
 				break events
 			}
 			var tokens *commonv1.TokenUsage
@@ -286,7 +286,7 @@ func anthropicFailure(headers http.Header, status int, upstream upstreamError, h
 	case "invalid_request_error":
 		message := strings.ToLower(upstream.Message)
 		if strings.Contains(message, "prompt is too long") || strings.Contains(message, "exceed the context window") ||
-			strings.Contains(message, "exceeds the context window") {
+			strings.Contains(message, "exceeds the context window") || strings.Contains(message, "input token length too long") {
 			code = commonv1.ModelErrorCode_MODEL_CONTEXT_OVERFLOW
 		} else if strings.Contains(message, "credit balance is too low") {
 			code = commonv1.ModelErrorCode_MODEL_QUOTA_EXCEEDED

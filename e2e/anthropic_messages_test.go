@@ -140,6 +140,55 @@ func assertAnthropicSignatureInJournal(t *testing.T, path, itemID string) {
 	t.Fatal("日志中缺少已完成的思考条目")
 }
 
+func TestConsoleAnthropicDropsThinkingAfterPromptChange(t *testing.T) {
+	const newPrompt = "改用新的系统提示词。"
+	upstream := startFakeModelWithScript(t, fakemodel.Script{
+		Models: []string{"claude-haiku-5-5"},
+		Responses: []fakemodel.Response{
+			{Chunks: []fakemodel.Chunk{{Reasoning: "旧提示词下的思考", Signature: "old-prompt-signature"}, {Text: "第一轮可见回答"}}},
+			{Chunks: []fakemodel.Chunk{{Reasoning: "新提示词下的思考", Signature: "new-prompt-signature"}, {Text: "第二轮可见回答"}}},
+			{Chunks: []fakemodel.Chunk{{Text: "第三轮可见回答"}}},
+		},
+	})
+	testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(modelProvidersAPI, http.StatusOK)
+		api.waitReady(conversationsAPI, http.StatusOK)
+		api.waitForAdapter()
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":%q,"baseUrl":%q}`, anthropicPreset, upstream), http.StatusCreated, nil)
+		conversation := api.create()
+		api.ask(conversation, "第一轮问题")
+		api.waitForAnswer(conversation, "第一轮可见回答")
+		api.json(http.MethodPut, "/api/agents/default", fmt.Sprintf(`{"systemPrompt":%q}`, newPrompt), http.StatusOK, nil)
+		api.ask(conversation, "第二轮问题")
+		api.waitForAnswer(conversation, "第二轮可见回答")
+		api.ask(conversation, "第三轮问题")
+		api.waitForAnswer(conversation, "第三轮可见回答")
+
+		status, body, err := request(ctx, client, http.MethodGet, upstream+"/__fakemodel/requests")
+		var calls []struct {
+			System   string          `json:"system"`
+			Messages json.RawMessage `json:"messages"`
+		}
+		if err != nil || status != http.StatusOK || json.Unmarshal(body, &calls) != nil || len(calls) != 3 ||
+			calls[0].System == "" || calls[0].System == newPrompt {
+			t.Fatalf("未录得使用新旧提示词的三轮请求：HTTP %d，%s，%v", status, body, err)
+		}
+		for index, call := range calls[1:] {
+			history := string(call.Messages)
+			if call.System != newPrompt || !strings.Contains(history, "第一轮可见回答") ||
+				strings.Contains(history, "旧提示词下的思考") || strings.Contains(history, "old-prompt-signature") {
+				t.Fatalf("第 %d 轮的历史或提示词错误：%s，%q", index+2, history, call.System)
+			}
+		}
+		if history := string(calls[2].Messages); !strings.Contains(history, "new-prompt-signature") ||
+			!strings.Contains(history, "新提示词下的思考") || !strings.Contains(history, "第二轮可见回答") {
+			t.Fatalf("第三轮未回传新提示词下的思考和回答：%s", history)
+		}
+	})
+}
+
 func TestModelChatReplaysAnthropicSignaturesOnlyOnSameModel(t *testing.T) {
 	fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
 		{Chunks: []fakemodel.Chunk{
