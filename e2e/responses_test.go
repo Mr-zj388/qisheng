@@ -316,6 +316,12 @@ func TestConsoleOpenAIResponsesPreset(t *testing.T) {
 			json.Unmarshal(persisted.GetData(), &reasoning) != nil || reasoning.EncryptedContent != encrypted {
 			t.Fatal("会话日志未保存完成的推理条目及其专有数据")
 		}
+		replay := api.openEvents(conversation+"/events", "1")
+		replayed := replay.until("item_completed").GetRun().GetItemCompleted()
+		replay.close()
+		if !proto.Equal(replayed, thinking) || replayed.GetProviderData() != nil {
+			t.Fatal("从日志续传的思考条目应与实时条目一致且省略专有数据")
+		}
 		api.ask(conversation, "继续追问")
 		if next := stream.until("run_finished").GetRun().GetRunFinished(); next.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("回传已配对的推理条目后追问失败：%v", next)

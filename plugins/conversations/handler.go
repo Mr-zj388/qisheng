@@ -54,6 +54,13 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.Path == conversationsPath {
 		return h.serveCollection(w, r)
 	}
+	if r.URL.Path == conversationsPath+"/events" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			return errMethodNotAllowed
+		}
+		return h.serveListEvents(w, r)
+	}
 	path, ok := strings.CutPrefix(r.URL.Path, conversationsPath+"/")
 	if !ok {
 		return errNotFound
@@ -179,55 +186,6 @@ func (h *handler) listConversations(ctx context.Context, cursorValue, limitValue
 		result.NextCursor = base64.RawURLEncoding.EncodeToString(pointer)
 	}
 	return result, nil
-}
-
-func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *session) error {
-	events := make(chan sessionEvent, subscriberCapacity)
-	current.mu.Lock()
-	if current.subscribers == nil {
-		current.subscribers = make(map[chan sessionEvent]struct{})
-	}
-	current.subscribers[events] = struct{}{}
-	current.mu.Unlock()
-	defer func() {
-		current.mu.Lock()
-		delete(current.subscribers, events)
-		current.mu.Unlock()
-	}()
-
-	stream, err := httpx.NewSSEWriter(w, r)
-	if errors.Is(err, httpx.ErrSSEHead) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	defer stream.Close()
-	for {
-		select {
-		case <-stream.Context().Done():
-			return context.Cause(stream.Context())
-		case <-h.service.ctx.Done():
-			return nil
-		case event, open := <-events:
-			if !open {
-				return errors.New("会话事件流客户端读取过慢")
-			}
-			record := event.record
-			if run := record.GetRun(); run.GetItemCompleted().GetProviderData() != nil || run.GetItemStarted().GetProviderData() != nil {
-				// 广播记录由订阅者共享，专有数据留给会话日志和模型回放。
-				record = proto.CloneOf(record)
-				if completed := record.GetRun().GetItemCompleted(); completed != nil {
-					completed.ProviderData = nil
-				} else {
-					record.GetRun().GetItemStarted().ProviderData = nil
-				}
-			}
-			if err := stream.WriteEvent(event.id, record.GetType(), record); err != nil {
-				return err
-			}
-		}
-	}
 }
 
 func writeData(w http.ResponseWriter, code int, data proto.Message, err error) error {

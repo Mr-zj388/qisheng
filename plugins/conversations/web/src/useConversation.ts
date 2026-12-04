@@ -13,7 +13,7 @@ import {
   RunStatus,
   type RetryScheduled,
 } from "@qisheng/proto/common/v1/run_event_pb";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { ApiError } from "@qisheng/ui-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./conversations.api";
@@ -25,6 +25,7 @@ interface Message {
   user: boolean;
   text: string;
   continued?: boolean;
+  pending?: boolean;
   status?: ItemStatus;
   incompleteReason?: IncompleteReason;
 }
@@ -88,8 +89,19 @@ function applyEvent(
       return view;
     if (run.case === "itemStarted") return { ...view, retry: undefined };
   }
+  if (record.content.case === "itemsSnapshot") {
+    if (record.runId !== view.runId) return view;
+    const messages = view.messages.filter((message) => !message.pending);
+    for (const item of record.content.value.items) {
+      const message = toMessage(item);
+      if (message)
+        messages.push({ ...message, pending: true, status: undefined });
+    }
+    return { ...view, messages, retry: record.content.value.activeRetry };
+  }
   if (run?.case === "itemDelta") {
     const { itemId, text } = run.value;
+    if (!text) return view;
     const current = view.messages.find((item) => item.id === itemId);
     return {
       ...view,
@@ -98,7 +110,7 @@ function applyEvent(
         ? view.messages.map((item) =>
             item === current ? { ...item, text: item.text + text } : item,
           )
-        : [...view.messages, { id: itemId, user: false, text }],
+        : [...view.messages, { id: itemId, user: false, text, pending: true }],
     };
   }
   if (record.sequence <= view.sequence) return view;
@@ -110,9 +122,12 @@ function applyEvent(
     next.retry = undefined;
   }
   if (run?.case === "itemInvalidated") {
-    next.messages = view.messages.filter(({ id }) => id !== run.value.itemId);
+    next.messages = view.messages.filter(
+      (item) => !item.pending || item.id !== run.value.itemId,
+    );
   }
   if (run?.case === "retryScheduled") next.retry = run.value;
+  if (run?.case === "itemCompleted") next.retry = undefined;
   const item =
     record.content.case === "question"
       ? record.content.value.item
@@ -136,6 +151,7 @@ function applyEvent(
           );
   }
   if (run?.case === "runFinished") {
+    next.messages = next.messages.filter((message) => !message.pending);
     next.runId = "";
     next.retry = undefined;
     next.lastRunStatus = run.value.status;
@@ -149,8 +165,7 @@ type ConversationAction =
   | { kind: "stop"; runId: string }
   | { kind: "continue"; thinkingLevel: string };
 
-export function useConversation(id: string) {
-  const client = useQueryClient();
+export function useConversation(id: string, onListChange: () => void) {
   const [view, setView] = useState<ConversationView>();
   const [loadError, setLoadError] = useState("");
   const [disconnected, setDisconnected] = useState(false);
@@ -184,11 +199,11 @@ export function useConversation(id: string) {
           break;
         case "stop": {
           await api.stopRun(id, action.runId);
-          void client.invalidateQueries({ queryKey: conversationListKey });
           const snapshot = await api.getConversation(id);
           // 正常在线时可能已经收到更新的 SSE，保留更新的视图。
           setView((current) =>
-            !current || snapshot.lastSequence > current.sequence
+            !snapshot.activeRunId &&
+            (!current || snapshot.lastSequence > current.sequence)
               ? fromSnapshot(snapshot)
               : current,
           );
@@ -212,49 +227,36 @@ export function useConversation(id: string) {
 
   useEffect(() => {
     const abort = new AbortController();
-    let loading = false;
-    let buffered: ConversationEvent[] | undefined = [];
-    const load = () => {
-      if (loading) return;
-      loading = true;
-      void api
-        .getConversation(id, abort.signal)
-        .then((snapshot) => {
-          if (abort.signal.aborted) return;
-          setView((buffered ?? []).reduce(applyEvent, fromSnapshot(snapshot)));
-          buffered = undefined;
-        })
-        .catch((error: unknown) => {
-          if (!abort.signal.aborted) {
-            setLoadError(
-              error instanceof Error ? error.message : "无法读取会话",
-            );
-          }
+    let unsubscribe: (() => void) | undefined;
+    void api
+      .getConversation(id, abort.signal)
+      .then((snapshot) => {
+        if (abort.signal.aborted) return;
+        setView(fromSnapshot(snapshot));
+        unsubscribe = api.subscribeConversation(id, snapshot.lastSequence, {
+          onOpen: () => {
+            setDisconnected(false);
+            onListChange();
+          },
+          onEvent: (event) =>
+            setView((current) => current && applyEvent(current, event)),
+          onDisconnect: () => setDisconnected(true),
+          onListChange,
         });
-    };
-    const unsubscribe = api.subscribeConversation(
-      id,
-      load,
-      (event) => {
-        if (buffered) buffered.push(event);
-        else setView((current) => current && applyEvent(current, event));
-        if (event.type === "run_finished") {
-          void client.invalidateQueries({ queryKey: conversationListKey });
+      })
+      .catch((error: unknown) => {
+        if (!abort.signal.aborted) {
+          setLoadError(error instanceof Error ? error.message : "无法读取会话");
         }
-      },
-      () => {
-        setDisconnected(true);
-        load();
-      },
-    );
+      });
     window.addEventListener("focus", refreshCapabilities);
     return () => {
       abort.abort();
       refreshRequest.current?.abort();
       window.removeEventListener("focus", refreshCapabilities);
-      unsubscribe();
+      unsubscribe?.();
     };
-  }, [client, id, refreshCapabilities]);
+  }, [id, onListChange, refreshCapabilities]);
 
   return { view, loadError, disconnected, mutation };
 }

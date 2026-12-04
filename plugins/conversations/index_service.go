@@ -20,6 +20,7 @@ func (s *service) flushIndex(current *session) error {
 		}
 		state := proto.CloneOf(current.state)
 		sequence, runs := current.sequence, current.pendingIndex
+		listEventCount := len(current.pendingListEvents)
 		current.pendingIndex = nil
 		current.mu.Unlock()
 
@@ -27,6 +28,7 @@ func (s *service) flushIndex(current *session) error {
 		current.mu.Lock()
 		if err == nil {
 			current.indexedSequence = sequence
+			s.publishIndexedListChanges(current, state, listEventCount)
 			current.mu.Unlock()
 			continue
 		}

@@ -19,7 +19,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import * as api from "./conversations.api";
 import { conversationListKey, useConversation } from "./useConversation";
@@ -29,6 +29,15 @@ export function ConversationPage() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const { token } = theme.useToken();
+  const refreshList = useCallback(() => {
+    // 列表首次读取可能早于订阅建立，重新读取以覆盖这段间隔。
+    void client
+      .cancelQueries({ queryKey: conversationListKey })
+      .then(() => client.invalidateQueries({ queryKey: conversationListKey }));
+  }, [client]);
+  useEffect(() => {
+    if (!conversationId) return api.subscribeConversationList(refreshList);
+  }, [conversationId, refreshList]);
   const list = useInfiniteQuery({
     queryKey: conversationListKey,
     initialPageParam: "",
@@ -109,7 +118,11 @@ export function ConversationPage() {
         </Card>
         <div style={{ flex: "1 1 20rem", minWidth: 0 }}>
           {conversationId ? (
-            <ConversationPanel key={conversationId} id={conversationId} />
+            <ConversationPanel
+              key={conversationId}
+              id={conversationId}
+              onListChange={refreshList}
+            />
           ) : (
             <Card>新建会话或从侧栏打开已有会话。</Card>
           )}
@@ -119,8 +132,17 @@ export function ConversationPage() {
   );
 }
 
-function ConversationPanel({ id }: { id: string }) {
-  const { view, loadError, disconnected, mutation } = useConversation(id);
+function ConversationPanel({
+  id,
+  onListChange,
+}: {
+  id: string;
+  onListChange: () => void;
+}) {
+  const { view, loadError, disconnected, mutation } = useConversation(
+    id,
+    onListChange,
+  );
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState("");
   const pending = mutation.isPending || Boolean(view?.runId);
@@ -200,7 +222,7 @@ function ConversationPanel({ id }: { id: string }) {
           title={
             mutation.error?.message ||
             view?.error ||
-            "会话实时连接已断开，刷新页面可恢复。"
+            "会话实时连接已断开，正在重新连接。"
           }
         />
       )}

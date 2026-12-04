@@ -3,6 +3,7 @@ package conversations
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,7 +63,9 @@ func appendRecord(path string, record *conversationsv1.ConversationEvent, create
 	return nil
 }
 
-func readJournal(path string, warn func(int), visit func(*conversationsv1.ConversationEvent)) (err error) {
+// through 为零时读到文件末尾，否则在指定的已提交事件处停止。
+func readJournal(ctx context.Context, path string, through int64, warn func(int),
+	visit func(*conversationsv1.ConversationEvent) error) (err error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("打开会话日志: %w", err)
@@ -76,7 +79,13 @@ func readJournal(path string, warn func(int), visit func(*conversationsv1.Conver
 	decode := protojson.UnmarshalOptions{DiscardUnknown: true}
 	var sequence int64
 	for number := 1; ; number++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		line, readErr := reader.ReadBytes('\n')
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if readErr != nil && readErr != io.EOF {
 			return fmt.Errorf("读取会话日志第 %d 行: %w", number, readErr)
 		}
@@ -90,11 +99,19 @@ func readJournal(path string, warn func(int), visit func(*conversationsv1.Conver
 				}
 				warn(number)
 			} else {
+				if through != 0 && record.GetSequence() > through {
+					return nil
+				}
 				if record.GetVersion() != logVersion {
 					return fmt.Errorf("会话日志版本 %d 不受支持", record.GetVersion())
 				}
 				sequence = record.GetSequence()
-				visit(record)
+				if err := visit(record); err != nil {
+					return err
+				}
+				if sequence == through {
+					return nil
+				}
 			}
 		}
 		if readErr == io.EOF {

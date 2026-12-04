@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"time"
 
@@ -23,10 +22,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const (
-	logTimeFormat      = "2006-01-02T15:04:05.000Z"
-	subscriberCapacity = 128
-)
+const logTimeFormat = "2006-01-02T15:04:05.000Z"
 
 type service struct {
 	ctx        context.Context
@@ -42,27 +38,26 @@ type service struct {
 	failedRecoveries map[string]struct{}
 	runs             sync.WaitGroup
 	indexWrites      sync.WaitGroup
+	listEvents       conversationListEvents
 }
 
 type session struct {
-	mu              sync.Mutex
-	path            string
-	state           *conversationsv1.Conversation
-	model           *commonv1.ModelRef
-	sequence        int64
-	activeRun       *activeRun
-	lastRun         *commonv1.RunFinished
-	systemPrompt    *string
-	writeFailed     bool
-	pendingIndex    map[string]commonv1.RunStatus
-	indexedSequence int64
-	indexing        bool
-	subscribers     map[chan sessionEvent]struct{}
-}
-
-type sessionEvent struct {
-	id     string
-	record *conversationsv1.ConversationEvent
+	mu                sync.Mutex
+	path              string
+	state             *conversationsv1.Conversation
+	model             *commonv1.ModelRef
+	sequence          int64
+	activeRun         *activeRun
+	lastRun           *commonv1.RunFinished
+	systemPrompt      *string
+	writeFailed       bool
+	pendingIndex      map[string]commonv1.RunStatus
+	indexedSequence   int64
+	indexedListEntry  conversationListEntry
+	indexing          bool
+	subscribers       eventSubscribers[sessionEvent]
+	storageFailure    *conversationsv1.ConversationEvent
+	pendingListEvents []*conversationsv1.ConversationListEvent
 }
 
 func (s *service) loadSessions(ctx context.Context) error {
@@ -118,6 +113,7 @@ func (s *service) loadSessions(ctx context.Context) error {
 		}
 		current.pendingIndex = nil
 		current.indexedSequence = current.sequence
+		current.indexedListEntry = listEntry(current.state)
 		s.sessions[id] = current
 		return nil
 	})
@@ -150,15 +146,23 @@ func (s *service) createConversation(ctx context.Context) (*conversationsv1.Conv
 		return nil, err
 	}
 	// 创建接口返回前让新会话在列表可见。后续日志更新交给索引任务。
+	created := &conversationsv1.ConversationListEvent{
+		Type: conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_CREATED, ConversationId: id.String(),
+	}
 	if err := updateIndex(s.ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
 		s.logger.ErrorContext(ctx, "新会话已写入日志，索引更新失败", "conversation_id", id.String(), "error", err)
+		current.pendingListEvents = append(current.pendingListEvents, created)
 	} else {
 		current.indexedSequence = current.sequence
+		current.indexedListEntry = listEntry(current.state)
 		current.pendingIndex = nil
 	}
 	result := proto.CloneOf(current.state)
 	s.mu.Lock()
 	s.sessions[id.String()] = current
+	if current.indexedSequence == current.sequence {
+		s.listEvents.publish(created)
+	}
 	s.mu.Unlock()
 	return result, nil
 }
@@ -177,9 +181,16 @@ func (s *service) findSession(id string) (*session, error) {
 }
 
 func (s *service) readSession(current *session, visit func(*conversationsv1.ConversationEvent)) error {
-	return readJournal(current.path, func(line int) {
-		s.logger.Warn("跳过无法解析的会话日志行", "file", filepath.Base(current.path), "line", line)
-	}, visit)
+	return readJournal(context.Background(), current.path, 0, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent) error {
+		visit(record)
+		return nil
+	})
+}
+
+func (s *service) warnJournalLine(path string) func(int) {
+	return func(line int) {
+		s.logger.Warn("跳过无法解析的会话日志行", "file", filepath.Base(path), "line", line)
+	}
 }
 
 func (s *service) getConversation(ctx context.Context, current *session) (*conversationsv1.GetConversationResponse, error) {
@@ -294,13 +305,26 @@ func (s *service) append(current *session, record *conversationsv1.ConversationE
 	if err := s.appendJournal(current, record, create); err != nil {
 		if current.activeRun != nil {
 			// 追加失败的记录没有持久序号，只通知订阅者该运行无法保存。
-			current.broadcast(sessionEvent{record: runRecord("run_storage_failed", &commonv1.RunEvent{
+			current.storageFailure = runRecord("run_storage_failed", &commonv1.RunEvent{
 				RunId: current.activeRun.id, Event: &commonv1.RunEvent_Error{Error: &commonv1.RunError{
 					Code: errStorage.Code, Message: errStorage.Message,
 				}},
-			})})
+			})
+			current.subscribers.publish(sessionEvent{record: current.storageFailure})
 		}
 		return err
+	}
+	if run := current.activeRun; run != nil && run.id == record.GetRunId() {
+		if invalidated := record.GetRun().GetItemInvalidated(); invalidated != nil {
+			run.output.removeItem(invalidated.GetItemId())
+			run.buffer.discardItem(invalidated.GetItemId())
+		}
+	}
+	if status := runStatus(record); status != commonv1.RunStatus_RUN_STATUS_UNSPECIFIED {
+		current.pendingListEvents = append(current.pendingListEvents, &conversationsv1.ConversationListEvent{
+			Type:           conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_RUN_STATUS_CHANGED,
+			ConversationId: current.state.GetMetadata().GetId(), RunId: record.GetRunId(), RunStatus: status,
+		})
 	}
 	if !create && !current.indexing {
 		current.indexing = true
@@ -311,7 +335,7 @@ func (s *service) append(current *session, record *conversationsv1.ConversationE
 			}
 		})
 	}
-	current.broadcast(sessionEvent{id: strconv.FormatInt(record.GetSequence(), 10), record: record})
+	current.subscribers.publish(sessionEvent{cursor: eventCursor{sequence: record.GetSequence()}, record: record})
 	return nil
 }
 
@@ -349,20 +373,15 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 	if record.GetTitleSet() != nil {
 		c.state.Title = record.GetTitleSet().GetTitle()
 	}
-	var status commonv1.RunStatus
-	switch {
-	case record.GetQuestion() != nil:
+	if record.GetQuestion() != nil {
 		c.lastRun = nil
-		status = commonv1.RunStatus_RUN_STATUS_QUEUED
-	case record.GetRun().GetRunStarted() != nil:
-		if c.model == nil {
-			c.model = record.GetRun().GetRunStarted().GetModel()
-		}
-		status = commonv1.RunStatus_RUN_STATUS_RUNNING
-	case record.GetRun().GetRunFinished() != nil:
-		c.lastRun = record.GetRun().GetRunFinished()
-		status = c.lastRun.GetStatus()
-	default:
+	} else if finished := record.GetRun().GetRunFinished(); finished != nil {
+		c.lastRun = finished
+	} else if c.model == nil && record.GetRun().GetRunStarted() != nil {
+		c.model = record.GetRun().GetRunStarted().GetModel()
+	}
+	status := runStatus(record)
+	if status == commonv1.RunStatus_RUN_STATUS_UNSPECIFIED {
 		return
 	}
 	if c.pendingIndex == nil {
@@ -371,22 +390,13 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 	c.pendingIndex[record.GetRunId()] = status
 }
 
-func (c *session) broadcastTransient(chunk int64, kind string, event *commonv1.RunEvent) {
-	record := runRecord(kind, event)
-	record.Version, record.At, record.Sequence = logVersion, time.Now().UTC().Format(logTimeFormat), c.sequence
-	record.ParentId = c.state.GetBranchLeafEventId()
-	id := strconv.FormatInt(c.sequence, 10) + "." + strconv.FormatInt(chunk, 10)
-	c.broadcast(sessionEvent{id: id, record: record})
-}
-
-func (c *session) broadcast(event sessionEvent) {
-	for subscriber := range c.subscribers {
-		select {
-		case subscriber <- event:
-		default:
-			// 慢客户端只影响自己的连接。运行写入与其他订阅继续。
-			delete(c.subscribers, subscriber)
-			close(subscriber)
-		}
+func runStatus(record *conversationsv1.ConversationEvent) commonv1.RunStatus {
+	switch {
+	case record.GetQuestion() != nil:
+		return commonv1.RunStatus_RUN_STATUS_QUEUED
+	case record.GetRun().GetRunStarted() != nil:
+		return commonv1.RunStatus_RUN_STATUS_RUNNING
+	default:
+		return record.GetRun().GetRunFinished().GetStatus()
 	}
 }

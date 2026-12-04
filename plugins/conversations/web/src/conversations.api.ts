@@ -2,6 +2,7 @@ import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import {
   AskResponseSchema,
   ConversationEventSchema,
+  ConversationListEventSchema,
   ContinueResponseSchema,
   CreateConversationResponseSchema,
   GetConversationResponseSchema,
@@ -73,43 +74,104 @@ export function continueRun(id: string, data: ContinueRequestJson) {
 
 export function subscribeConversation(
   id: string,
-  onOpen: () => void,
-  onEvent: (event: ConversationEvent) => void,
-  onDisconnect: () => void,
+  after: bigint,
+  callbacks: {
+    onOpen: () => void;
+    onEvent: (event: ConversationEvent) => void;
+    onDisconnect: () => void;
+    onListChange: () => void;
+  },
 ) {
-  const source = new EventSource(
-    path + "/" + encodeURIComponent(id) + "/events",
-  );
-  source.onopen = onOpen;
-  source.onerror = (event) => {
-    // “error” 业务事件由运行结束事件统一展示。
-    if (event instanceof MessageEvent) return;
-    source.close();
-    onDisconnect();
-  };
-  const receive = (event: MessageEvent<string>) => {
-    try {
-      const data: JsonValue = JSON.parse(event.data);
-      onEvent(
+  return subscribeEvents({
+    url: (lastId) =>
+      path +
+      "/" +
+      encodeURIComponent(id) +
+      "/events?after=" +
+      (lastId || after),
+    names: [
+      "question",
+      "run_started",
+      "item_started",
+      "item_delta",
+      "item_invalidated",
+      "item_completed",
+      "retry_scheduled",
+      "items_snapshot",
+      "run_finished",
+      "run_storage_failed",
+      "conversation_list_changed",
+    ],
+    onOpen: callbacks.onOpen,
+    onDisconnect: callbacks.onDisconnect,
+    onData: (type, data) => {
+      if (type === "conversation_list_changed") {
+        readListChange(data, callbacks.onListChange);
+        return;
+      }
+      callbacks.onEvent(
         fromJson(ConversationEventSchema, data, { ignoreUnknownFields: true }),
       );
-    } catch {
-      source.close();
-      onDisconnect();
+    },
+  });
+}
+
+export function subscribeConversationList(onChange: () => void) {
+  return subscribeEvents({
+    url: () => path + "/events",
+    names: ["conversation_list_changed"],
+    onOpen: onChange,
+    onData: (_, data) => readListChange(data, onChange),
+  });
+}
+
+function readListChange(data: JsonValue, onChange: () => void) {
+  fromJson(ConversationListEventSchema, data, { ignoreUnknownFields: true });
+  onChange();
+}
+
+interface EventSubscription {
+  url: (lastId: string) => string;
+  names: string[];
+  onOpen: () => void;
+  onDisconnect?: () => void;
+  onData: (type: string, data: JsonValue) => void;
+}
+
+function subscribeEvents(subscription: EventSubscription) {
+  let source: EventSource;
+  let lastId = "";
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const reconnect = () => {
+    source.close();
+    retry = setTimeout(connect, 1000);
+  };
+  const connect = () => {
+    source = new EventSource(subscription.url(lastId));
+    source.onopen = subscription.onOpen;
+    source.onerror = (event) => {
+      // “error” 业务事件由运行结束事件统一展示。
+      if (event instanceof MessageEvent) return;
+      subscription.onDisconnect?.();
+      // 正常断线由浏览器携带 Last-Event-ID 重连，流被关闭时重新订阅。
+      if (source.readyState === EventSource.CLOSED) reconnect();
+    };
+    const receive = (event: MessageEvent<string>) => {
+      try {
+        subscription.onData(event.type, JSON.parse(event.data));
+        if (event.lastEventId) lastId = event.lastEventId;
+      } catch {
+        subscription.onDisconnect?.();
+        reconnect();
+      }
+    };
+    for (const name of subscription.names) {
+      source.addEventListener(name, receive);
     }
   };
-  for (const name of [
-    "question",
-    "run_started",
-    "item_started",
-    "item_delta",
-    "item_completed",
-    "item_invalidated",
-    "retry_scheduled",
-    "run_finished",
-    "run_storage_failed",
-  ]) {
-    source.addEventListener(name, receive);
-  }
-  return () => source.close();
+  connect();
+  return () => {
+    clearTimeout(retry);
+    source.close();
+  };
 }
