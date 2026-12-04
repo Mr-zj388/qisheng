@@ -68,11 +68,20 @@ func run(path string, control bool) error {
 			}
 			w.WriteHeader(http.StatusNoContent)
 		})
-		mux.HandleFunc("GET /__fakemodel/requests", func(w http.ResponseWriter, _ *http.Request) {
-			requests := make([]json.RawMessage, 0)
+		mux.HandleFunc("GET /__fakemodel/requests", func(w http.ResponseWriter, r *http.Request) {
+			withSnapshot := r.URL.Query().Get("snapshot") == "1"
+			requests := make([]any, 0)
 			for _, request := range handler.Requests() {
 				if request.Method == http.MethodPost && request.Path == "/chat/completions" && json.Valid(request.Body) {
-					requests = append(requests, request.Body)
+					body := json.RawMessage(request.Body)
+					if withSnapshot {
+						requests = append(requests, struct {
+							Body     json.RawMessage         `json:"body"`
+							Snapshot *fakemodel.FileSnapshot `json:"snapshot,omitempty"`
+						}{Body: body, Snapshot: request.Snapshot})
+					} else {
+						requests = append(requests, body)
+					}
 				}
 			}
 			w.Header().Set("Content-Type", "application/json")

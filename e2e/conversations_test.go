@@ -41,18 +41,6 @@ const (
 )
 
 func TestConsoleConversationTracer(t *testing.T) {
-	script := filepath.Join(t.TempDir(), "tracer.json")
-	if err := os.WriteFile(script, []byte(`{
-		"models": ["e2e-model"],
-		"responses": [
-			{"chunks":[{"text":"先到","beforeGate":"first-request"},{"text":"后到","beforeGate":"first-tail"}],"finishReason":"stop","usage":{"inputTokens":17,"outputTokens":2}},
-			{"chunks":[{"text":"仍在","beforeGate":"second-request"},{"text":"生成","beforeGate":"second-tail"}],"finishReason":"stop"},
-			{"fault":{"kind":"http","status":401}}
-		]
-	}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	upstream := startFakeModel(t, script)
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
 	var conversationPath string
 	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
@@ -62,6 +50,25 @@ func TestConsoleConversationTracer(t *testing.T) {
 		api.waitReady(conversationsAPI, http.StatusOK)
 		api.waitForAdapter()
 
+		var created conversationsv1.CreateConversationResponse
+		api.json(http.MethodPost, conversationsAPI, "", http.StatusCreated, &created)
+		id := created.GetConversation().GetMetadata().GetId()
+		conversationPath = conversationsAPI + "/" + id
+		upstream := startFakeModelWithScript(t, fakemodel.Script{
+			Models:       []string{"e2e-model"},
+			SnapshotFile: conversationLogPath(t, dataDir, id),
+			Responses: []fakemodel.Response{
+				{
+					Chunks:       []fakemodel.Chunk{{Text: "先到", BeforeGate: "first-request"}, {Text: "后到", BeforeGate: "first-tail"}},
+					FinishReason: "stop", Usage: &fakemodel.Usage{InputTokens: 17, OutputTokens: 2},
+				},
+				{
+					Chunks:       []fakemodel.Chunk{{Text: "仍在", BeforeGate: "second-request"}, {Text: "生成", BeforeGate: "second-tail"}},
+					FinishReason: "stop",
+				},
+				{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusUnauthorized}},
+			},
+		})
 		for _, body := range []string{
 			`{"name":"不支持的协议","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_GEMINI","baseUrl":"https://example.test"}`,
 			`{"name":"地址含口令","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":"https://user:password@example.test"}`,
@@ -75,16 +82,12 @@ func TestConsoleConversationTracer(t *testing.T) {
 			t.Fatalf("登记结果缺少密钥状态或默认模型能力：%v", &registered)
 		}
 
-		var created conversationsv1.CreateConversationResponse
-		api.json(http.MethodPost, conversationsAPI, "", http.StatusCreated, &created)
-		id := created.GetConversation().GetMetadata().GetId()
-		conversationPath = conversationsAPI + "/" + id
 		api.json(http.MethodPost, conversationPath+"/ask", `{"text":"  "}`, http.StatusUnprocessableEntity, nil)
 
 		stream := api.subscribe(conversationPath)
 		defer stream.close()
 		first := api.ask(conversationPath, "第一问")
-		api.assertUpstreamContext(upstream, dataDir, id, first, 1, "user:第一问")
+		api.assertUpstreamContext(upstream, conversationPath, first, 1, "user:第一问")
 		api.releaseGate(upstream, "first-request")
 		stream.until("run_started")
 		stream.until("item_started")
@@ -105,7 +108,7 @@ func TestConsoleConversationTracer(t *testing.T) {
 		checkConversationJournal(t, dataDir, id)
 
 		second := api.ask(conversationPath, "第二问")
-		api.assertUpstreamContext(upstream, dataDir, id, second, 2, "user:第一问", "assistant:先到后到", "user:第二问")
+		api.assertUpstreamContext(upstream, conversationPath, second, 2, "user:第一问", "assistant:先到后到", "user:第二问")
 		api.releaseGate(upstream, "second-request")
 		if delta := stream.until("item_delta"); delta.GetRunId() != second || delta.GetRun().GetItemDelta().GetText() != "仍在" {
 			t.Fatalf("第二次运行未开始输出：%v", delta)
@@ -291,15 +294,18 @@ func (a conversationRequests) releaseGate(upstream, gate string) {
 	}
 }
 
-func (a conversationRequests) waitForModelMessages(upstream string, count int) []string {
+func (a conversationRequests) waitForModelRequest(upstream string, count int) ([]string, []*conversationsv1.ConversationEvent) {
 	a.t.Helper()
 	var requests []struct {
-		Messages []struct{ Role, Content string }
+		Body struct {
+			Messages []struct{ Role, Content string }
+		}
+		Snapshot *fakemodel.FileSnapshot
 	}
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		status, body, err := request(a.ctx, a.client, http.MethodGet, upstream+"/__fakemodel/requests")
+		status, body, err := request(a.ctx, a.client, http.MethodGet, upstream+"/__fakemodel/requests?snapshot=1")
 		if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil {
 			a.t.Fatalf("读取假模型请求快照：HTTP %d，%v", status, err)
 		}
@@ -307,11 +313,26 @@ func (a conversationRequests) waitForModelMessages(upstream string, count int) [
 			a.t.Fatalf("假模型已收到 %d 次请求，期望 %d 次", len(requests), count)
 		}
 		if len(requests) == count {
+			record := requests[count-1]
+			if record.Snapshot == nil {
+				a.t.Fatal("假模型请求记录缺少入口日志快照")
+			}
+			if record.Snapshot.Error != "" {
+				a.t.Fatalf("假模型在请求入口读取日志失败：%s", record.Snapshot.Error)
+			}
 			var sent []string
-			for _, message := range requests[count-1].Messages {
+			for _, message := range record.Body.Messages {
 				sent = append(sent, message.Role+":"+message.Content)
 			}
-			return sent
+			var records []*conversationsv1.ConversationEvent
+			for line := range strings.SplitSeq(strings.TrimSpace(record.Snapshot.Content), "\n") {
+				event := &conversationsv1.ConversationEvent{}
+				if err := protojson.Unmarshal([]byte(line), event); err != nil {
+					a.t.Fatalf("请求进入假模型时捕获的日志无法解析：%v", err)
+				}
+				records = append(records, event)
+			}
+			return sent, records
 		}
 		select {
 		case <-tick.C:
@@ -321,12 +342,12 @@ func (a conversationRequests) waitForModelMessages(upstream string, count int) [
 	}
 }
 
-func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID string, count int, want ...string) {
+func (a conversationRequests) assertUpstreamContext(upstream, path, runID string, count int, want ...string) {
 	a.t.Helper()
-	sent := a.waitForModelMessages(upstream, count)
+	sent, records := a.waitForModelRequest(upstream, count)
 	var logged []string
 	var prompt string
-	for _, event := range readConversationJournal(a.t, dataDir, id) {
+	for _, event := range records {
 		switch {
 		case event.GetRunId() == runID && event.GetRun().GetRunStarted() != nil:
 			prompt = event.GetRun().GetRunStarted().GetSystemPrompt()
@@ -340,27 +361,10 @@ func (a conversationRequests) assertUpstreamContext(upstream, dataDir, id, runID
 		a.t.Fatalf("发给模型的上下文与当时的会话日志不一致：发送 %v，已落盘 %v，系统提示 %q", sent, logged, prompt)
 	}
 	var detail conversationsv1.GetConversationResponse
-	a.json(http.MethodGet, conversationsAPI+"/"+id, "", http.StatusOK, &detail)
+	a.json(http.MethodGet, path, "", http.StatusOK, &detail)
 	if detail.GetActiveRunId() != runID || detail.GetLastRun() != nil {
 		a.t.Fatalf("上游仍在首块闸门等待时应已返回运行 ID：%v", &detail)
 	}
-}
-
-func readConversationJournal(t *testing.T, dataDir, id string) []*conversationsv1.ConversationEvent {
-	t.Helper()
-	data, err := os.ReadFile(conversationLogPath(t, dataDir, id))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var records []*conversationsv1.ConversationEvent
-	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
-		event := &conversationsv1.ConversationEvent{}
-		if err := protojson.Unmarshal([]byte(line), event); err != nil {
-			t.Fatalf("模型收到请求时日志仍不可读：%v", err)
-		}
-		records = append(records, event)
-	}
-	return records
 }
 
 type conversationRequests struct {

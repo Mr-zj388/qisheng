@@ -18,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 )
 
 var fakeModelPath = flag.String("fakemodel-bin", "../bin/fakemodel-e2e.exe", "假模型服务路径")
@@ -59,6 +61,19 @@ func TestFakeModelProcess(t *testing.T) {
 		!strings.Contains(string(body), `"content":"来自脚本"`) || !strings.HasSuffix(string(body), "data: [DONE]\n\n") {
 		t.Fatalf("假模型未回放文件中的聊天剧本：HTTP %d，%s，%v", response.StatusCode, body, err)
 	}
+}
+
+func startFakeModelWithScript(t *testing.T, script fakemodel.Script) string {
+	t.Helper()
+	data, err := json.Marshal(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "script.json")
+	if err := os.WriteFile(file, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return startFakeModel(t, file)
 }
 
 func startFakeModel(t *testing.T, script string) string {

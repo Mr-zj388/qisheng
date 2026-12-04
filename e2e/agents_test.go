@@ -4,10 +4,8 @@ package e2e
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -24,6 +22,7 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 	const (
 		settingsPath = "/api/agents/default"
 		custom       = " 请用简明的中文回答。\n给一个例子。 "
+		afterRestart = "先给出结论，再解释原因。"
 		answer       = "完成"
 	)
 	tests := []struct {
@@ -32,7 +31,8 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 	}{
 		{}, // 首次运行使用内置提示词。
 		{prompt: custom, changed: true},
-		{prompt: custom},
+		{prompt: afterRestart, changed: true},
+		{prompt: afterRestart},
 		{changed: true},
 		{},
 	}
@@ -42,16 +42,8 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 			Chunks: []fakemodel.Chunk{{Text: answer, BeforeGate: fmt.Sprintf("prompt-%d", i)}},
 		}
 	}
-	data, err := json.Marshal(fakemodel.Script{Models: []string{"e2e-model"}, Responses: responses})
-	if err != nil {
-		t.Fatal(err)
-	}
-	script := filepath.Join(t.TempDir(), "prompts.json")
-	if err := os.WriteFile(script, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	upstream := startFakeModel(t, script)
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	var upstream string
 	var conversationPath string
 	var agentID string
 
@@ -68,9 +60,15 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 			}
 
 			var turns []int
+			api.waitReady(conversationsAPI, http.StatusOK)
 			if !restart {
-				api.registerModel(upstream)
 				conversationPath = api.create()
+				upstream = startFakeModelWithScript(t, fakemodel.Script{
+					Models:       []string{"e2e-model"},
+					SnapshotFile: conversationLogPath(t, dataDir, path.Base(conversationPath)),
+					Responses:    responses,
+				})
+				api.registerModel(upstream)
 				agentID = settings.GetAgent().GetId()
 				tests[0].prompt = settings.GetAgent().GetSystemPrompt()
 				if !strings.Contains(tests[0].prompt, "通用助手") {
@@ -84,16 +82,16 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 				if settings.GetAgent().GetId() != agentID || settings.GetAgent().GetSystemPrompt() != custom {
 					t.Fatalf("重启后未读到同一智能体的已保存提示词：%v", settings.GetAgent())
 				}
-				api.waitReady(conversationsAPI, http.StatusOK)
 				api.waitForAdapter()
-				turns = []int{2, 3, 4}
+				api.json(http.MethodPut, settingsPath, fmt.Sprintf(`{"systemPrompt":%q}`, afterRestart), http.StatusOK, nil)
+				turns = []int{2, 3, 4, 5}
 			}
 			for _, i := range turns {
-				if i == 3 {
+				if i == 4 {
 					api.json(http.MethodPut, settingsPath, `{"systemPrompt":""}`, http.StatusOK, nil)
 				}
 				runID := api.ask(conversationPath, fmt.Sprintf("第 %d 问", i+1))
-				sent := api.waitForModelMessages(upstream, i+1)
+				sent, records := api.waitForModelRequest(upstream, i+1)
 				var wantSystem []string
 				if tests[i].prompt != "" {
 					wantSystem = []string{"system:" + tests[i].prompt}
@@ -102,7 +100,6 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 				if !slices.Equal(system, wantSystem) {
 					t.Fatalf("第 %d 次请求的系统消息为 %q，期望 %q", i+1, system, wantSystem)
 				}
-				records := readConversationJournal(t, dataDir, path.Base(conversationPath))
 				var start, change *conversationsv1.ConversationEvent
 				for _, record := range records {
 					if record.GetRunId() != runID {

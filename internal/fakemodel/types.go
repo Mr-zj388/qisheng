@@ -4,8 +4,15 @@ package fakemodel
 import "encoding/json"
 
 type Script struct {
-	Models    []string   `json:"models"`
-	Responses []Response `json:"responses"`
+	Models       []string   `json:"models"`
+	Responses    []Response `json:"responses"`
+	SnapshotFile string     `json:"snapshotFile,omitempty"`
+}
+
+// FileSnapshot 保存聊天请求进入处理器时读取的文件内容或读取错误。
+type FileSnapshot struct {
+	Content string `json:"content"`
+	Error   string `json:"error,omitempty"`
 }
 
 type Response struct {
