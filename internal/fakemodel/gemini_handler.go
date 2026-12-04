@@ -1,6 +1,7 @@
 package fakemodel
 
 import (
+	"math"
 	"net/http"
 	"strings"
 )
@@ -16,8 +17,12 @@ func (s *Server) listGeminiModels(w http.ResponseWriter) {
 }
 
 func (s *Server) serveGemini(w http.ResponseWriter, r *http.Request, response Response) {
-	if fault := response.Fault; fault != nil && (fault.Kind == FaultHTTP || fault.Kind == FaultContextOverflow) {
+	if fault := response.Fault; fault != nil && (fault.Kind == FaultHTTP || fault.Kind == FaultContextOverflow || fault.Kind == FaultQuotaExceeded) {
 		writeGeminiFault(w, *fault)
+		return
+	}
+	if usage := response.Usage; usage != nil && usage.InputTokens+usage.OutputTokens > math.MaxInt-usage.ThinkingTokens {
+		writeGeminiError(w, http.StatusInternalServerError, "INTERNAL", "Gemini 的总用量超出范围")
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -79,12 +84,23 @@ func writeGeminiFault(w http.ResponseWriter, fault Fault) {
 	if fault.RetryAfter != "" {
 		w.Header().Set("Retry-After", fault.RetryAfter)
 	}
-	if fault.Kind == FaultContextOverflow {
+	switch fault.Kind {
+	case FaultContextOverflow:
 		writeGeminiError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "The input token count (5000) exceeds the maximum number of tokens allowed (4096).")
+		return
+	case FaultQuotaExceeded:
+		writeChatJSON(w, http.StatusTooManyRequests, map[string]any{"error": map[string]any{
+			"code": http.StatusTooManyRequests, "status": "RESOURCE_EXHAUSTED", "message": "模型服务的额度已用尽",
+			"details": []map[string]string{{
+				"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "RESOURCE_QUOTA_EXCEEDED", "domain": "googleapis.com",
+			}},
+		}})
 		return
 	}
 	status, message := "INTERNAL", "模型服务暂时无法处理请求"
 	switch fault.Status {
+	case http.StatusBadRequest:
+		status, message = "INVALID_ARGUMENT", "请求无效"
 	case http.StatusUnauthorized:
 		status, message = "UNAUTHENTICATED", "API Key 无效"
 	case http.StatusForbidden:

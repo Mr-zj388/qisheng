@@ -18,7 +18,7 @@ func (s *Server) serveResponses(w http.ResponseWriter, r *http.Request, model st
 	script := s.script.Responses[index]
 	if fault := script.Fault; fault != nil {
 		switch fault.Kind {
-		case FaultHTTP:
+		case FaultHTTP, FaultQuotaExceeded:
 			writeChatFault(w, *fault)
 			return
 		case FaultContextOverflow:
@@ -28,6 +28,10 @@ func (s *Server) serveResponses(w http.ResponseWriter, r *http.Request, model st
 			})
 			return
 		}
+	}
+	if usage := script.Usage; usage != nil && usage.ThinkingTokens > usage.OutputTokens {
+		writeChatError(w, chatError{status: http.StatusInternalServerError, kind: "server_error", message: "Responses 的输出用量必须包含思考用量"})
+		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")

@@ -44,7 +44,7 @@ func TestConsoleGeminiPresetConversation(t *testing.T) {
 						{Fields: map[string]json.RawMessage{"text": json.RawMessage(`""`), "thoughtSignature": json.RawMessage(`"BQY="`)}},
 					},
 					FinishReason: "stop",
-					Usage:        &fakemodel.Usage{InputTokens: 17, OutputTokens: 4, CachedInputTokens: 6, ThinkingTokens: 3},
+					Usage:        &fakemodel.Usage{InputTokens: 17, OutputTokens: 4, CachedInputTokens: 6, ThinkingTokens: 9},
 				},
 				{
 					Chunks: []fakemodel.Chunk{
@@ -53,11 +53,13 @@ func TestConsoleGeminiPresetConversation(t *testing.T) {
 					},
 					Fault: &fakemodel.Fault{Kind: fakemodel.FaultDisconnect, AfterChunks: 2},
 				},
+				{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusTooManyRequests, RetryAfter: "1"}},
 				{Chunks: []fakemodel.Chunk{{Text: "断流后继续会话"}}, FinishReason: "stop"},
 			},
 		})
 		var provider modelsv1.CreateProviderResponse
-		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":"google","baseUrl":%q,"apiKey":%q}`, upstream+"/v1beta", conversationKey),
+		// 断流后保留失败终态以验证下一轮。输出前的限流仍按默认策略重试。
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":"google","baseUrl":%q,"apiKey":%q,"retryPolicy":{"maxAttemptsAfterOutput":0}}`, upstream+"/v1beta", conversationKey),
 			http.StatusCreated, &provider)
 		if provider.GetProvider().GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI ||
 			provider.GetModel().GetRef().GetModelId() != "gemini-4-hydrogen" || !provider.GetHasApiKey() ||
@@ -90,7 +92,7 @@ func TestConsoleGeminiPresetConversation(t *testing.T) {
 			thought.GetProviderData() != nil || answer.GetProviderData() != nil {
 			t.Fatalf("SSE 完成条目缺少思考或回答，或包含提供方专有数据：%v，%v", thought, answer)
 		}
-		wantUsage := &commonv1.TokenUsage{InputTokens: 17, OutputTokens: 4, CachedInputTokens: 6, ThinkingTokens: 3, TotalTokens: 24}
+		wantUsage := &commonv1.TokenUsage{InputTokens: 17, OutputTokens: 4, CachedInputTokens: 6, ThinkingTokens: 9, TotalTokens: 30}
 		if got := stream.until("usage").GetRun().GetUsage(); !proto.Equal(got, wantUsage) {
 			t.Fatalf("Gemini 用量错误：%v", got)
 		}
@@ -113,7 +115,13 @@ func TestConsoleGeminiPresetConversation(t *testing.T) {
 		if failure := stream.until("run_finished").GetRun().GetRunFinished().GetError(); failure.GetCode() != "MODEL_TRANSPORT_ERROR" || !failure.GetHasOutput() {
 			t.Fatalf("断流未报告已输出内容：%v", failure)
 		}
-		api.ask(path, "第三问")
+		third := api.ask(path, "第三问")
+		retryEvent := stream.until("retry_scheduled")
+		retry := retryEvent.GetRun().GetRetryScheduled()
+		if retryEvent.GetRunId() != third || retry.GetAttempt() != 1 || retry.GetDelayMs() != 1000 ||
+			retry.GetError().GetCode() != "MODEL_RATE_LIMITED" || retry.GetError().GetRetryAfterMs() != 1000 {
+			t.Fatalf("Gemini 限流没有按 Retry-After 安排重试：%v", retryEvent)
+		}
 		if item := stream.until("item_completed").GetRun().GetItemCompleted(); item.GetMessage().GetContent()[0].GetText().GetText() != "断流后继续会话" {
 			t.Fatalf("断流后的续聊失败：%v", item)
 		}
@@ -147,8 +155,8 @@ func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string)
 		Snapshot *fakemodel.FileSnapshot
 	}
 	status, body, err := request(api.ctx, api.client, http.MethodGet, upstream+"/__fakemodel/requests?snapshot=1")
-	if err != nil || status != http.StatusOK || json.Unmarshal(body, &inputs) != nil || len(inputs) != 3 {
-		t.Fatalf("无法读取三轮 Gemini 请求：HTTP %d，%s，%v", status, body, err)
+	if err != nil || status != http.StatusOK || json.Unmarshal(body, &inputs) != nil || len(inputs) != 4 {
+		t.Fatalf("无法读取 Gemini 三轮会话及其重试的请求：HTTP %d，%s，%v", status, body, err)
 	}
 	wantModel := []part{
 		{Text: "思考摘要", Thought: true, ThoughtSignature: "AQI="},
@@ -156,7 +164,7 @@ func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string)
 		{Text: "回答", ThoughtSignature: "AwQ="},
 		{ThoughtSignature: "BQY="},
 	}
-	for index, question := range []string{"第一问", "第二问", "第三问"} {
+	for index, question := range []string{"第一问", "第二问", "第三问", "第三问"} {
 		snapshot := inputs[index].Snapshot
 		if snapshot == nil || snapshot.Error != "" || !strings.Contains(snapshot.Content, question) {
 			t.Fatalf("第 %d 轮进入上游时尚未记录提问：%+v", index+1, snapshot)
@@ -164,8 +172,12 @@ func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string)
 		if index > 0 && !strings.Contains(snapshot.Content, `"providerData"`) {
 			t.Fatalf("第 %d 轮进入上游时，日志缺少首轮保存的专有数据", index+1)
 		}
+		if index == 3 && !strings.Contains(snapshot.Content, `"retry_scheduled"`) {
+			t.Fatal("限流重试到达上游前没有记入会话日志")
+		}
 	}
-	for index, wantUser := range [][]part{{{Text: "第二问"}}, {{Text: "第二问"}, {Text: "第三问"}}} {
+	followUp := []part{{Text: "第二问"}, {Text: "第三问"}}
+	for index, wantUser := range [][]part{{{Text: "第二问"}}, followUp, followUp} {
 		contents := inputs[index+1].Body.Contents
 		if len(contents) != 3 || contents[0].Role != "user" || !slices.Equal(contents[0].Parts, []part{{Text: "第一问"}}) ||
 			contents[1].Role != "model" || !slices.Equal(contents[1].Parts, wantModel) ||

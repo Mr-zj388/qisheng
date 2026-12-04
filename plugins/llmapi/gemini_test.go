@@ -87,8 +87,10 @@ func TestGeminiChatThinkingConfig(t *testing.T) {
 
 func TestGeminiChatFailureCodes(t *testing.T) {
 	fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
+		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusBadRequest}},
 		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusUnauthorized}},
 		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusTooManyRequests, RetryAfter: "7"}},
+		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultQuotaExceeded}},
 		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusServiceUnavailable}},
 		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultContextOverflow}},
 	}}, nil)
@@ -103,8 +105,10 @@ func TestGeminiChatFailureCodes(t *testing.T) {
 		retryable  bool
 		retryAfter int64
 	}{
+		{"MODEL_INVALID_REQUEST", false, 0},
 		{"MODEL_AUTH_FAILED", false, 0},
 		{"MODEL_RATE_LIMITED", true, 7000},
+		{"MODEL_QUOTA_EXCEEDED", false, 0},
 		{"MODEL_SERVER_ERROR", true, 0},
 		{"MODEL_CONTEXT_OVERFLOW", false, 0},
 	} {

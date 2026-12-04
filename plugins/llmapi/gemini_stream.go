@@ -60,6 +60,10 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 		if line != "" || frame.Len() == 0 {
 			continue
 		}
+		// 即使超时回调尚未取消请求，也不接收迟到的事件。
+		if !timer.Stop() {
+			return modelFailure(commonv1.ModelErrorCode_MODEL_TIMEOUT, hasOutput), nil
+		}
 		var chunk geminiChunk
 		if err := json.Unmarshal([]byte(frame.String()), &chunk); err != nil {
 			return transportFailure(ctx, err, hasOutput), nil
@@ -119,6 +123,9 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 				}
 			}
 		}
+	}
+	if !timer.Stop() {
+		return modelFailure(commonv1.ModelErrorCode_MODEL_TIMEOUT, hasOutput), nil
 	}
 	if err := scanner.Err(); err != nil || ctx.Err() != nil || frame.Len() != 0 || finish == commonv1.FinishReason_FINISH_REASON_UNSPECIFIED {
 		return transportFailure(ctx, err, hasOutput), nil
@@ -225,6 +232,8 @@ func geminiFailure(status int, upstream geminiError, headers http.Header, hasOut
 			code = commonv1.ModelErrorCode_MODEL_AUTH_FAILED
 		case "CONTEXT_LENGTH_EXCEEDED", "CONTEXT_WINDOW_EXCEEDED":
 			code = commonv1.ModelErrorCode_MODEL_CONTEXT_OVERFLOW
+		case "RESOURCE_QUOTA_EXCEEDED":
+			code = commonv1.ModelErrorCode_MODEL_QUOTA_EXCEEDED
 		}
 	}
 	// Gemini 的超长错误也会用通用的 INVALID_ARGUMENT 或 INTERNAL，只在明确的输入限制语句中识别。
