@@ -2,7 +2,9 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"net/url"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,6 +17,30 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 )
+
+func TestDesktopStartupWebView2Failures(t *testing.T) {
+	probeErr := errors.New("无法读取运行时文件")
+	for _, tc := range []struct {
+		name  string
+		err   error
+		cause string
+	}{
+		{name: "缺少运行时", cause: "未找到 WebView2 Runtime"},
+		{name: "无法检测运行时", err: probeErr, cause: "无法检测 WebView2 Runtime（无法读取运行时文件）"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			desktop := &plugin{version: "0.0.0-dev", webView2Version: func() (string, error) { return "", tc.err }}
+			err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"desktop"}}, &loginDependencies{}, desktop)
+			if err == nil || !strings.Contains(err.Error(), "关键插件 desktop 启动失败") ||
+				!strings.Contains(err.Error(), tc.cause) || !strings.Contains(err.Error(), "下载并安装 WebView2 Evergreen Runtime") {
+				t.Fatalf("应报告关键插件的启动失败原因和安装方式：%v", err)
+			}
+			if tc.err != nil && !errors.Is(err, tc.err) {
+				t.Errorf("启动失败应保留探测错误：%v", err)
+			}
+		})
+	}
+}
 
 func TestDesktopIssuesTokenAfterColdWebViewStartup(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -38,7 +64,8 @@ func TestDesktopIssuesTokenAfterColdWebViewStartup(t *testing.T) {
 		}
 		t.Cleanup(func() { runWindow = original })
 		started := time.Now()
-		if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"desktop"}}, deps, New("0.0.0-dev", "")); err != nil {
+		desktop := &plugin{version: "0.0.0-dev", webView2Version: func() (string, error) { return "120.0.0.0", nil }}
+		if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"desktop"}}, deps, desktop); err != nil {
 			t.Fatal(err)
 		}
 		target, err := url.Parse(<-navigated)

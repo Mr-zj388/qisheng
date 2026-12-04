@@ -58,6 +58,58 @@ func TestWindowsExecutableSubsystems(t *testing.T) {
 	}
 }
 
+func TestDesktopStartupWithoutWebView2(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	dataDir := testpath.TempDir(t)
+	stopFile := filepath.Join(dataDir, "stop")
+	if err := os.WriteFile(stopFile, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(ctx, *desktopProbe, "--data-dir", dataDir)
+	cmd.Env = append(cmd.Environ(), "QISHENG_E2E_WEBVIEW2_MISSING=1", "QISHENG_E2E_DESKTOP_STOP_FILE="+stopFile)
+	output, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Fatalf("缺少 WebView2 时桌面版应以状态码 1 退出：%v，输出 %q", err, output)
+	}
+	for _, fragment := range []string{
+		"关键插件 desktop 启动失败", "未找到 WebView2 Runtime", "下载并安装 WebView2 Evergreen Runtime",
+		"https://developer.microsoft.com/en-us/microsoft-edge/webview2/",
+	} {
+		if !strings.Contains(string(output), fragment) {
+			t.Errorf("桌面错误提示缺少 %q：%s", fragment, output)
+		}
+	}
+	log := readDesktopLog(t, dataDir)
+	if strings.Contains(log, `"msg":"插件已启动","plugin_id":"desktop"`) {
+		t.Error("缺少 WebView2 时桌面插件不应进入运行状态")
+	}
+	for _, match := range regexp.MustCompile(`"msg":"插件已启动","plugin_id":"([^"]+)"`).FindAllStringSubmatch(log, -1) {
+		if !strings.Contains(log, `"msg":"插件已停止","plugin_id":"`+match[1]+`"`) {
+			t.Errorf("已启动的插件 %s 未完成关停：%s", match[1], log)
+		}
+	}
+	for _, edge := range [][2]string{
+		{"desktop", "server"}, {"desktop", "shell"}, {"server", "auth"},
+		{"auth", "storage"}, {"shell", "storage"}, {"storage", "kernel"},
+		{"secrets", "storage"}, {"system", "kernel"},
+	} {
+		first := strings.Index(log, `"msg":"插件已停止","plugin_id":"`+edge[0]+`"`)
+		second := strings.Index(log, `"msg":"插件已停止","plugin_id":"`+edge[1]+`"`)
+		if first < 0 && (edge[0] == "secrets" || edge[0] == "system") {
+			continue // 这两个插件与 desktop 并行启动，失败时可能尚未开始。
+		}
+		if first < 0 || second <= first {
+			t.Errorf("应先停止 %s，再停止 %s：%s", edge[0], edge[1], log)
+		}
+	}
+	record, err := os.ReadFile(filepath.Join(dataDir, "run", "kernel.lock"))
+	if err != nil || len(record) != 0 {
+		t.Errorf("实例记录应在退出前清空：%q，错误 %v", record, err)
+	}
+}
+
 func TestDesktopActivationAndShutdown(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
