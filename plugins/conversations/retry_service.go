@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
@@ -24,7 +25,9 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 	for attempt := int32(1); ctx.Err() == nil; attempt++ {
 		// 已经持久化的条目构成本次尝试的上下文，包括本轮的提问。
 		request.Items = nil
+		var output runOutput
 		current.mu.Lock()
+		run.output = &output
 		if request.GetAgent().GetId() != "" && current.systemPrompt != nil {
 			// 每次尝试都使用会话日志推导出的提示词。设置修改在下一次运行生效。
 			request.Agent.SystemPrompt = *current.systemPrompt
@@ -37,7 +40,6 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 			return s.finishRun(ctx, current, run, nil, nil, err)
 		}
 
-		var output runOutput
 		result, err := s.advanceAttempt(ctx, current, run, request, &output)
 		if err != nil {
 			return err
@@ -46,7 +48,7 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 		if retry == nil {
 			return s.finishRun(ctx, current, run, output.snapshots(), result.finished, result.cause)
 		}
-		scheduled, err := s.scheduleRetry(ctx, current, run, output.items, retry)
+		scheduled, err := s.scheduleRetry(ctx, current, run, retry)
 		if err != nil {
 			return err
 		}
@@ -93,13 +95,13 @@ func planRetry(failure *commonv1.RunError, policy *modelsv1.RetryPolicy, attempt
 }
 
 func (s *service) scheduleRetry(ctx context.Context, current *session, run *activeRun,
-	items []*pendingItem, retry *commonv1.RetryScheduled) (bool, error) {
+	retry *commonv1.RetryScheduled) (bool, error) {
 	current.mu.Lock()
 	defer current.mu.Unlock()
 	if ctx.Err() != nil {
 		return false, nil
 	}
-	for _, item := range items {
+	for _, item := range slices.Clone(run.output.items) {
 		event := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_ItemInvalidated{
 			ItemInvalidated: &commonv1.ItemInvalidated{ItemId: item.item.GetId()},
 		}}

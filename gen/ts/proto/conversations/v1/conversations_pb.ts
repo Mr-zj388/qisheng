@@ -8,7 +8,7 @@ import type { ConversationItem, ConversationItemJson, ModelRef, ModelRefJson } f
 import { file_common_v1_conversation_item } from "../../common/v1/conversation_item_pb.js";
 import type { Requester, RequesterJson } from "../../common/v1/requester_pb.js";
 import { file_common_v1_requester } from "../../common/v1/requester_pb.js";
-import type { RetryScheduled, RetryScheduledJson, RunEvent, RunEventJson, RunFinished, RunFinishedJson } from "../../common/v1/run_event_pb.js";
+import type { RetryScheduled, RetryScheduledJson, RunEvent, RunEventJson, RunFinished, RunFinishedJson, RunStatus, RunStatusJson } from "../../common/v1/run_event_pb.js";
 import { file_common_v1_run_event } from "../../common/v1/run_event_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file conversations/v1/conversations.proto.
  */
 export const file_conversations_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiRjb252ZXJzYXRpb25zL3YxL2NvbnZlcnNhdGlvbnMucHJvdG8SEGNvbnZlcnNhdGlvbnMudjEi3gEKFENvbnZlcnNhdGlvbk1ldGFkYXRhEgoKAmlkGAEgASgJEjAKBHR5cGUYAiABKA4yIi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvblR5cGUSFwoKcHJvamVjdF9pZBgDIAEoCUgAiAEBEh4KEXByb2plY3RfZGlyZWN0b3J5GAQgASgJSAGIAQESKgoNaW5pdGlhbF9tb2RlbBgFIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZkINCgtfcHJvamVjdF9pZEIUChJfcHJvamVjdF9kaXJlY3RvcnkisQEKDENvbnZlcnNhdGlvbhI4CghtZXRhZGF0YRgBIAEoCzImLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uTWV0YWRhdGESDQoFdGl0bGUYAiABKAkSEgoKY3JlYXRlZF9hdBgDIAEoCRISCgp1cGRhdGVkX2F0GAQgASgJEhwKFGJyYW5jaF9sZWFmX2V2ZW50X2lkGAUgASgJEhIKCmRlbGV0ZWRfYXQYBiABKAkipAEKCFF1ZXN0aW9uEiwKBHR5cGUYASABKA4yHi5jb252ZXJzYXRpb25zLnYxLlF1ZXN0aW9uVHlwZRIpCgRpdGVtGAIgASgLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SJwoJcmVxdWVzdGVyGAMgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlchIWCg50aGlua2luZ19sZXZlbBgEIAEoCSJICghUaXRsZVNldBINCgV0aXRsZRgBIAEoCRItCgZzb3VyY2UYAiABKA4yHS5jb252ZXJzYXRpb25zLnYxLlRpdGxlU291cmNlIj4KE1N5c3RlbVByb21wdENoYW5nZWQSEAoIYWdlbnRfaWQYASABKAkSFQoNc3lzdGVtX3Byb21wdBgCIAEoCSI4Cg9BcHByb3ZhbERlY2lkZWQSEwoLYXBwcm92YWxfaWQYASABKAkSEAoIYXBwcm92ZWQYAiABKAgi0gMKEUNvbnZlcnNhdGlvbkV2ZW50Eg8KB3ZlcnNpb24YASABKAUSCgoCYXQYAiABKAkSEAoIc2VxdWVuY2UYAyABKAMSCgoCaWQYBCABKAkSEQoJcGFyZW50X2lkGAUgASgJEgwKBHR5cGUYBiABKAkSDgoGcnVuX2lkGAcgASgJEjoKCG1ldGFkYXRhGAggASgLMiYuY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb25NZXRhZGF0YUgAEi4KCHF1ZXN0aW9uGAkgASgLMhouY29udmVyc2F0aW9ucy52MS5RdWVzdGlvbkgAEiIKA3J1bhgKIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudEgAEi8KCXRpdGxlX3NldBgLIAEoCzIaLmNvbnZlcnNhdGlvbnMudjEuVGl0bGVTZXRIABJGChVzeXN0ZW1fcHJvbXB0X2NoYW5nZWQYDCABKAsyJS5jb252ZXJzYXRpb25zLnYxLlN5c3RlbVByb21wdENoYW5nZWRIABI9ChBhcHByb3ZhbF9kZWNpZGVkGA0gASgLMiEuY29udmVyc2F0aW9ucy52MS5BcHByb3ZhbERlY2lkZWRIAEIJCgdjb250ZW50Il8KGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USLQoFaXRlbXMYASADKAsyHi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbhITCgtuZXh0X2N1cnNvchgCIAEoCSJSChpDcmVhdGVDb252ZXJzYXRpb25SZXNwb25zZRI0Cgxjb252ZXJzYXRpb24YASABKAsyHi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbiLQAgoXR2V0Q29udmVyc2F0aW9uUmVzcG9uc2USNAoMY29udmVyc2F0aW9uGAEgASgLMh4uY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb24SKgoFaXRlbXMYAiADKAsyGy5jb21tb24udjEuQ29udmVyc2F0aW9uSXRlbRIVCg1hY3RpdmVfcnVuX2lkGAMgASgJEigKCGxhc3RfcnVuGAQgASgLMhYuY29tbW9uLnYxLlJ1bkZpbmlzaGVkEhUKDWxhc3Rfc2VxdWVuY2UYBSABKAMSHQoVY29udGludWF0aW9uX2l0ZW1faWRzGAYgAygJEhcKD3RoaW5raW5nX2xldmVscxgHIAMoCRISCgptb2RlbF9uYW1lGAggASgJEi8KDGFjdGl2ZV9yZXRyeRgJIAEoCzIZLmNvbW1vbi52MS5SZXRyeVNjaGVkdWxlZCIyCgpBc2tSZXF1ZXN0EgwKBHRleHQYASABKAkSFgoOdGhpbmtpbmdfbGV2ZWwYAiABKAkiMQoLQXNrUmVzcG9uc2USDgoGcnVuX2lkGAEgASgJEhIKCmV2ZW50c191cmwYAiABKAkiKQoPQ29udGludWVSZXF1ZXN0EhYKDnRoaW5raW5nX2xldmVsGAEgASgJIjYKEENvbnRpbnVlUmVzcG9uc2USDgoGcnVuX2lkGAEgASgJEhIKCmV2ZW50c191cmwYAiABKAkquwEKEENvbnZlcnNhdGlvblR5cGUSIQodQ09OVkVSU0FUSU9OX1RZUEVfVU5TUEVDSUZJRUQQABIdChlDT05WRVJTQVRJT05fVFlQRV9HRU5FUkFMEAESHQoZQ09OVkVSU0FUSU9OX1RZUEVfUFJPSkVDVBACEiQKIENPTlZFUlNBVElPTl9UWVBFX0tOT1dMRURHRV9CQVNFEAMSIAocQ09OVkVSU0FUSU9OX1RZUEVfQVVUT01BVElPThAEKnsKDFF1ZXN0aW9uVHlwZRIdChlRVUVTVElPTl9UWVBFX1VOU1BFQ0lGSUVEEAASGAoUUVVFU1RJT05fVFlQRV9OT1JNQUwQARIaChZRVUVTVElPTl9UWVBFX0NPTlRJTlVFEAISFgoSUVVFU1RJT05fVFlQRV9FRElUEAMqXgoLVGl0bGVTb3VyY2USHAoYVElUTEVfU09VUkNFX1VOU1BFQ0lGSUVEEAASGgoWVElUTEVfU09VUkNFX0FVVE9NQVRJQxABEhUKEVRJVExFX1NPVVJDRV9VU0VSEAJCRVpDZ2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL2dlbi9nby9jb252ZXJzYXRpb25zL3YxO2NvbnZlcnNhdGlvbnN2MWIGcHJvdG8z", [file_common_v1_conversation_item, file_common_v1_requester, file_common_v1_run_event]);
+  fileDesc("CiRjb252ZXJzYXRpb25zL3YxL2NvbnZlcnNhdGlvbnMucHJvdG8SEGNvbnZlcnNhdGlvbnMudjEi3gEKFENvbnZlcnNhdGlvbk1ldGFkYXRhEgoKAmlkGAEgASgJEjAKBHR5cGUYAiABKA4yIi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvblR5cGUSFwoKcHJvamVjdF9pZBgDIAEoCUgAiAEBEh4KEXByb2plY3RfZGlyZWN0b3J5GAQgASgJSAGIAQESKgoNaW5pdGlhbF9tb2RlbBgFIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZkINCgtfcHJvamVjdF9pZEIUChJfcHJvamVjdF9kaXJlY3RvcnkisQEKDENvbnZlcnNhdGlvbhI4CghtZXRhZGF0YRgBIAEoCzImLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uTWV0YWRhdGESDQoFdGl0bGUYAiABKAkSEgoKY3JlYXRlZF9hdBgDIAEoCRISCgp1cGRhdGVkX2F0GAQgASgJEhwKFGJyYW5jaF9sZWFmX2V2ZW50X2lkGAUgASgJEhIKCmRlbGV0ZWRfYXQYBiABKAkipAEKCFF1ZXN0aW9uEiwKBHR5cGUYASABKA4yHi5jb252ZXJzYXRpb25zLnYxLlF1ZXN0aW9uVHlwZRIpCgRpdGVtGAIgASgLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SJwoJcmVxdWVzdGVyGAMgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlchIWCg50aGlua2luZ19sZXZlbBgEIAEoCSJICghUaXRsZVNldBINCgV0aXRsZRgBIAEoCRItCgZzb3VyY2UYAiABKA4yHS5jb252ZXJzYXRpb25zLnYxLlRpdGxlU291cmNlIj4KE1N5c3RlbVByb21wdENoYW5nZWQSEAoIYWdlbnRfaWQYASABKAkSFQoNc3lzdGVtX3Byb21wdBgCIAEoCSI4Cg9BcHByb3ZhbERlY2lkZWQSEwoLYXBwcm92YWxfaWQYASABKAkSEAoIYXBwcm92ZWQYAiABKAgijQQKEUNvbnZlcnNhdGlvbkV2ZW50Eg8KB3ZlcnNpb24YASABKAUSCgoCYXQYAiABKAkSEAoIc2VxdWVuY2UYAyABKAMSCgoCaWQYBCABKAkSEQoJcGFyZW50X2lkGAUgASgJEgwKBHR5cGUYBiABKAkSDgoGcnVuX2lkGAcgASgJEjoKCG1ldGFkYXRhGAggASgLMiYuY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb25NZXRhZGF0YUgAEi4KCHF1ZXN0aW9uGAkgASgLMhouY29udmVyc2F0aW9ucy52MS5RdWVzdGlvbkgAEiIKA3J1bhgKIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudEgAEi8KCXRpdGxlX3NldBgLIAEoCzIaLmNvbnZlcnNhdGlvbnMudjEuVGl0bGVTZXRIABJGChVzeXN0ZW1fcHJvbXB0X2NoYW5nZWQYDCABKAsyJS5jb252ZXJzYXRpb25zLnYxLlN5c3RlbVByb21wdENoYW5nZWRIABI9ChBhcHByb3ZhbF9kZWNpZGVkGA0gASgLMiEuY29udmVyc2F0aW9ucy52MS5BcHByb3ZhbERlY2lkZWRIABI5Cg5pdGVtc19zbmFwc2hvdBgOIAEoCzIfLmNvbnZlcnNhdGlvbnMudjEuSXRlbXNTbmFwc2hvdEgAQgkKB2NvbnRlbnQibAoNSXRlbXNTbmFwc2hvdBIqCgVpdGVtcxgBIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEi8KDGFjdGl2ZV9yZXRyeRgCIAEoCzIZLmNvbW1vbi52MS5SZXRyeVNjaGVkdWxlZCKlAQoVQ29udmVyc2F0aW9uTGlzdEV2ZW50EjkKBHR5cGUYASABKA4yKy5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbkxpc3RFdmVudFR5cGUSFwoPY29udmVyc2F0aW9uX2lkGAIgASgJEg4KBnJ1bl9pZBgDIAEoCRIoCgpydW5fc3RhdHVzGAQgASgOMhQuY29tbW9uLnYxLlJ1blN0YXR1cyJfChlMaXN0Q29udmVyc2F0aW9uc1Jlc3BvbnNlEi0KBWl0ZW1zGAEgAygLMh4uY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb24SEwoLbmV4dF9jdXJzb3IYAiABKAkiUgoaQ3JlYXRlQ29udmVyc2F0aW9uUmVzcG9uc2USNAoMY29udmVyc2F0aW9uGAEgASgLMh4uY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb24i0AIKF0dldENvbnZlcnNhdGlvblJlc3BvbnNlEjQKDGNvbnZlcnNhdGlvbhgBIAEoCzIeLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uEioKBWl0ZW1zGAIgAygLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SFQoNYWN0aXZlX3J1bl9pZBgDIAEoCRIoCghsYXN0X3J1bhgEIAEoCzIWLmNvbW1vbi52MS5SdW5GaW5pc2hlZBIVCg1sYXN0X3NlcXVlbmNlGAUgASgDEh0KFWNvbnRpbnVhdGlvbl9pdGVtX2lkcxgGIAMoCRIXCg90aGlua2luZ19sZXZlbHMYByADKAkSEgoKbW9kZWxfbmFtZRgIIAEoCRIvCgxhY3RpdmVfcmV0cnkYCSABKAsyGS5jb21tb24udjEuUmV0cnlTY2hlZHVsZWQiMgoKQXNrUmVxdWVzdBIMCgR0ZXh0GAEgASgJEhYKDnRoaW5raW5nX2xldmVsGAIgASgJIjEKC0Fza1Jlc3BvbnNlEg4KBnJ1bl9pZBgBIAEoCRISCgpldmVudHNfdXJsGAIgASgJIikKD0NvbnRpbnVlUmVxdWVzdBIWCg50aGlua2luZ19sZXZlbBgBIAEoCSI2ChBDb250aW51ZVJlc3BvbnNlEg4KBnJ1bl9pZBgBIAEoCRISCgpldmVudHNfdXJsGAIgASgJKrsBChBDb252ZXJzYXRpb25UeXBlEiEKHUNPTlZFUlNBVElPTl9UWVBFX1VOU1BFQ0lGSUVEEAASHQoZQ09OVkVSU0FUSU9OX1RZUEVfR0VORVJBTBABEh0KGUNPTlZFUlNBVElPTl9UWVBFX1BST0pFQ1QQAhIkCiBDT05WRVJTQVRJT05fVFlQRV9LTk9XTEVER0VfQkFTRRADEiAKHENPTlZFUlNBVElPTl9UWVBFX0FVVE9NQVRJT04QBCp7CgxRdWVzdGlvblR5cGUSHQoZUVVFU1RJT05fVFlQRV9VTlNQRUNJRklFRBAAEhgKFFFVRVNUSU9OX1RZUEVfTk9STUFMEAESGgoWUVVFU1RJT05fVFlQRV9DT05USU5VRRACEhYKElFVRVNUSU9OX1RZUEVfRURJVBADKl4KC1RpdGxlU291cmNlEhwKGFRJVExFX1NPVVJDRV9VTlNQRUNJRklFRBAAEhoKFlRJVExFX1NPVVJDRV9BVVRPTUFUSUMQARIVChFUSVRMRV9TT1VSQ0VfVVNFUhACKvwBChlDb252ZXJzYXRpb25MaXN0RXZlbnRUeXBlEiwKKENPTlZFUlNBVElPTl9MSVNUX0VWRU5UX1RZUEVfVU5TUEVDSUZJRUQQABIoCiRDT05WRVJTQVRJT05fTElTVF9FVkVOVF9UWVBFX0NSRUFURUQQARIoCiRDT05WRVJTQVRJT05fTElTVF9FVkVOVF9UWVBFX1JFTkFNRUQQAhIoCiRDT05WRVJTQVRJT05fTElTVF9FVkVOVF9UWVBFX0RFTEVURUQQAxIzCi9DT05WRVJTQVRJT05fTElTVF9FVkVOVF9UWVBFX1JVTl9TVEFUVVNfQ0hBTkdFRBAEQkVaQ2dpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vY29udmVyc2F0aW9ucy92MTtjb252ZXJzYXRpb25zdjFiBnByb3RvMw", [file_common_v1_conversation_item, file_common_v1_requester, file_common_v1_run_event]);
 
 /**
  * @generated from message conversations.v1.ConversationMetadata
@@ -332,7 +332,7 @@ export const ApprovalDecidedSchema: GenMessage<ApprovalDecided, {jsonType: Appro
 
 /**
  * ConversationEvent 是 JSONL 和会话 SSE 的外层结构。
- * 条目开始和增量只经 SSE 发送，序号沿用最近的持久事件。
+ * 条目开始、增量和快照只经 SSE 发送，序号沿用发送位置的持久事件。
  *
  * @generated from message conversations.v1.ConversationEvent
  */
@@ -411,12 +411,18 @@ export type ConversationEvent = Message<"conversations.v1.ConversationEvent"> & 
      */
     value: ApprovalDecided;
     case: "approvalDecided";
+  } | {
+    /**
+     * @generated from field: conversations.v1.ItemsSnapshot items_snapshot = 14;
+     */
+    value: ItemsSnapshot;
+    case: "itemsSnapshot";
   } | { case: undefined; value?: undefined };
 };
 
 /**
  * ConversationEvent 是 JSONL 和会话 SSE 的外层结构。
- * 条目开始和增量只经 SSE 发送，序号沿用最近的持久事件。
+ * 条目开始、增量和快照只经 SSE 发送，序号沿用发送位置的持久事件。
  *
  * @generated from message conversations.v1.ConversationEvent
  */
@@ -485,6 +491,11 @@ export type ConversationEventJson = {
    * @generated from field: conversations.v1.ApprovalDecided approval_decided = 13;
    */
   approvalDecided?: ApprovalDecidedJson;
+
+  /**
+   * @generated from field: conversations.v1.ItemsSnapshot items_snapshot = 14;
+   */
+  itemsSnapshot?: ItemsSnapshotJson;
 };
 
 /**
@@ -493,6 +504,108 @@ export type ConversationEventJson = {
  */
 export const ConversationEventSchema: GenMessage<ConversationEvent, {jsonType: ConversationEventJson}> = /*@__PURE__*/
   messageDesc(file_conversations_v1_conversations, 6);
+
+/**
+ * ItemsSnapshot 替换客户端持有的所有未落盘条目。
+ *
+ * @generated from message conversations.v1.ItemsSnapshot
+ */
+export type ItemsSnapshot = Message<"conversations.v1.ItemsSnapshot"> & {
+  /**
+   * @generated from field: repeated common.v1.ConversationItem items = 1;
+   */
+  items: ConversationItem[];
+
+  /**
+   * @generated from field: common.v1.RetryScheduled active_retry = 2;
+   */
+  activeRetry?: RetryScheduled | undefined;
+};
+
+/**
+ * ItemsSnapshot 替换客户端持有的所有未落盘条目。
+ *
+ * @generated from message conversations.v1.ItemsSnapshot
+ */
+export type ItemsSnapshotJson = {
+  /**
+   * @generated from field: repeated common.v1.ConversationItem items = 1;
+   */
+  items?: ConversationItemJson[];
+
+  /**
+   * @generated from field: common.v1.RetryScheduled active_retry = 2;
+   */
+  activeRetry?: RetryScheduledJson;
+};
+
+/**
+ * Describes the message conversations.v1.ItemsSnapshot.
+ * Use `create(ItemsSnapshotSchema)` to create a new message.
+ */
+export const ItemsSnapshotSchema: GenMessage<ItemsSnapshot, {jsonType: ItemsSnapshotJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 7);
+
+/**
+ * ConversationListEvent 通知订阅者重新读取会话列表。
+ *
+ * @generated from message conversations.v1.ConversationListEvent
+ */
+export type ConversationListEvent = Message<"conversations.v1.ConversationListEvent"> & {
+  /**
+   * @generated from field: conversations.v1.ConversationListEventType type = 1;
+   */
+  type: ConversationListEventType;
+
+  /**
+   * @generated from field: string conversation_id = 2;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string run_id = 3;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: common.v1.RunStatus run_status = 4;
+   */
+  runStatus: RunStatus;
+};
+
+/**
+ * ConversationListEvent 通知订阅者重新读取会话列表。
+ *
+ * @generated from message conversations.v1.ConversationListEvent
+ */
+export type ConversationListEventJson = {
+  /**
+   * @generated from field: conversations.v1.ConversationListEventType type = 1;
+   */
+  type?: ConversationListEventTypeJson;
+
+  /**
+   * @generated from field: string conversation_id = 2;
+   */
+  conversationId?: string;
+
+  /**
+   * @generated from field: string run_id = 3;
+   */
+  runId?: string;
+
+  /**
+   * @generated from field: common.v1.RunStatus run_status = 4;
+   */
+  runStatus?: RunStatusJson;
+};
+
+/**
+ * Describes the message conversations.v1.ConversationListEvent.
+ * Use `create(ConversationListEventSchema)` to create a new message.
+ */
+export const ConversationListEventSchema: GenMessage<ConversationListEvent, {jsonType: ConversationListEventJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 8);
 
 /**
  * @generated from message conversations.v1.ListConversationsResponse
@@ -529,7 +642,7 @@ export type ListConversationsResponseJson = {
  * Use `create(ListConversationsResponseSchema)` to create a new message.
  */
 export const ListConversationsResponseSchema: GenMessage<ListConversationsResponse, {jsonType: ListConversationsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_conversations_v1_conversations, 7);
+  messageDesc(file_conversations_v1_conversations, 9);
 
 /**
  * @generated from message conversations.v1.CreateConversationResponse
@@ -556,7 +669,7 @@ export type CreateConversationResponseJson = {
  * Use `create(CreateConversationResponseSchema)` to create a new message.
  */
 export const CreateConversationResponseSchema: GenMessage<CreateConversationResponse, {jsonType: CreateConversationResponseJson}> = /*@__PURE__*/
-  messageDesc(file_conversations_v1_conversations, 8);
+  messageDesc(file_conversations_v1_conversations, 10);
 
 /**
  * @generated from message conversations.v1.GetConversationResponse
@@ -667,7 +780,7 @@ export type GetConversationResponseJson = {
  * Use `create(GetConversationResponseSchema)` to create a new message.
  */
 export const GetConversationResponseSchema: GenMessage<GetConversationResponse, {jsonType: GetConversationResponseJson}> = /*@__PURE__*/
-  messageDesc(file_conversations_v1_conversations, 9);
+  messageDesc(file_conversations_v1_conversations, 11);
 
 /**
  * @generated from message conversations.v1.AskRequest
@@ -704,7 +817,7 @@ export type AskRequestJson = {
  * Use `create(AskRequestSchema)` to create a new message.
  */
 export const AskRequestSchema: GenMessage<AskRequest, {jsonType: AskRequestJson}> = /*@__PURE__*/
-  messageDesc(file_conversations_v1_conversations, 10);
+  messageDesc(file_conversations_v1_conversations, 12);
 
 /**
  * @generated from message conversations.v1.AskResponse
@@ -741,7 +854,7 @@ export type AskResponseJson = {
  * Use `create(AskResponseSchema)` to create a new message.
  */
 export const AskResponseSchema: GenMessage<AskResponse, {jsonType: AskResponseJson}> = /*@__PURE__*/
-  messageDesc(file_conversations_v1_conversations, 11);
+  messageDesc(file_conversations_v1_conversations, 13);
 
 /**
  * @generated from message conversations.v1.ContinueRequest
@@ -768,7 +881,7 @@ export type ContinueRequestJson = {
  * Use `create(ContinueRequestSchema)` to create a new message.
  */
 export const ContinueRequestSchema: GenMessage<ContinueRequest, {jsonType: ContinueRequestJson}> = /*@__PURE__*/
-  messageDesc(file_conversations_v1_conversations, 12);
+  messageDesc(file_conversations_v1_conversations, 14);
 
 /**
  * @generated from message conversations.v1.ContinueResponse
@@ -805,7 +918,7 @@ export type ContinueResponseJson = {
  * Use `create(ContinueResponseSchema)` to create a new message.
  */
 export const ContinueResponseSchema: GenMessage<ContinueResponse, {jsonType: ContinueResponseJson}> = /*@__PURE__*/
-  messageDesc(file_conversations_v1_conversations, 13);
+  messageDesc(file_conversations_v1_conversations, 15);
 
 /**
  * @generated from enum conversations.v1.ConversationType
@@ -914,4 +1027,45 @@ export type TitleSourceJson = "TITLE_SOURCE_UNSPECIFIED" | "TITLE_SOURCE_AUTOMAT
  */
 export const TitleSourceSchema: GenEnum<TitleSource, TitleSourceJson> = /*@__PURE__*/
   enumDesc(file_conversations_v1_conversations, 2);
+
+/**
+ * @generated from enum conversations.v1.ConversationListEventType
+ */
+export enum ConversationListEventType {
+  /**
+   * @generated from enum value: CONVERSATION_LIST_EVENT_TYPE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CONVERSATION_LIST_EVENT_TYPE_CREATED = 1;
+   */
+  CREATED = 1,
+
+  /**
+   * @generated from enum value: CONVERSATION_LIST_EVENT_TYPE_RENAMED = 2;
+   */
+  RENAMED = 2,
+
+  /**
+   * @generated from enum value: CONVERSATION_LIST_EVENT_TYPE_DELETED = 3;
+   */
+  DELETED = 3,
+
+  /**
+   * @generated from enum value: CONVERSATION_LIST_EVENT_TYPE_RUN_STATUS_CHANGED = 4;
+   */
+  RUN_STATUS_CHANGED = 4,
+}
+
+/**
+ * @generated from enum conversations.v1.ConversationListEventType
+ */
+export type ConversationListEventTypeJson = "CONVERSATION_LIST_EVENT_TYPE_UNSPECIFIED" | "CONVERSATION_LIST_EVENT_TYPE_CREATED" | "CONVERSATION_LIST_EVENT_TYPE_RENAMED" | "CONVERSATION_LIST_EVENT_TYPE_DELETED" | "CONVERSATION_LIST_EVENT_TYPE_RUN_STATUS_CHANGED";
+
+/**
+ * Describes the enum conversations.v1.ConversationListEventType.
+ */
+export const ConversationListEventTypeSchema: GenEnum<ConversationListEventType, ConversationListEventTypeJson> = /*@__PURE__*/
+  enumDesc(file_conversations_v1_conversations, 3);
 

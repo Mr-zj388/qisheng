@@ -1,0 +1,197 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	"github.com/Mr-zj388/qisheng/internal/fakemodel"
+	"github.com/Mr-zj388/qisheng/internal/testpath"
+	"google.golang.org/protobuf/encoding/protojson"
+)
+
+func TestConsoleConversationResume(t *testing.T) {
+	testConversationEvents(t, []fakemodel.Chunk{
+		{Text: "首段", BeforeGate: "first"},
+		{Text: "中段", BeforeGate: "middle"},
+		{Text: "末段", BeforeGate: "tail"},
+	}, func(api conversationRequests, upstream, path string) {
+		const global = conversationsAPI + "/events"
+		api.json(http.MethodPost, global, "", http.StatusMethodNotAllowed, nil)
+		api.json(http.MethodGet, path+"/events?after=1.0", "", http.StatusUnprocessableEntity, nil)
+		list := api.openEvents(global, "")
+		defer list.close()
+		var created conversationsv1.CreateConversationResponse
+		api.json(http.MethodPost, conversationsAPI, "", http.StatusCreated, &created)
+		assertListEvent(t, list, created.GetConversation().GetMetadata().GetId(), "", commonv1.RunStatus_RUN_STATUS_UNSPECIFIED)
+
+		stream := api.subscribe(path)
+		defer stream.close()
+		run := api.ask(path, "请分三段回答")
+		question := stream.until("question")
+		questionID := stream.id
+		_, logged := api.waitForModelRequest(upstream, 1)
+		if last := logged[len(logged)-1]; last.GetType() != "run_started" || last.GetRunId() != run {
+			t.Fatalf("模型请求入口应已看到运行开始日志：%v", last)
+		}
+		conversationID := strings.TrimPrefix(path, conversationsAPI+"/")
+		assertListEvent(t, list, conversationID, run, commonv1.RunStatus_RUN_STATUS_QUEUED)
+		assertListEvent(t, list, conversationID, run, commonv1.RunStatus_RUN_STATUS_RUNNING)
+		api.releaseGate(upstream, "first")
+		prefix := stream.until("item_delta").GetRun().GetItemDelta().GetText()
+		firstID := stream.id
+		stream.close()
+		observer := api.openEvents(path+"/events?after="+questionID, "")
+		defer observer.close()
+		if event := observer.next(); event.GetType() != "run_started" || event.GetSequence() <= question.GetSequence() {
+			t.Fatalf("首次连接应先补发读取会话后写入的运行开始事件：%v", event)
+		}
+		if event := observer.next(); snapshotText(event) != prefix {
+			t.Fatalf("加入正在运行的会话时未获得当前内容：%v", event)
+		}
+		api.releaseGate(upstream, "middle")
+		middle := observer.next().GetRun().GetItemDelta().GetText()
+		if middle != "中段" {
+			t.Fatalf("观察窗口未收到中段：%q", middle)
+		}
+
+		// 请求头优先于首次打开页面留下的查询游标。
+		resumed := api.openEvents(path+"/events?after="+questionID, firstID)
+		defer resumed.close()
+		caughtUp := resumed.next().GetRun().GetItemDelta().GetText()
+		if caughtUp != middle || resumed.id != observer.id {
+			t.Fatalf("断点后应只补发中段：%q，ID %q", caughtUp, resumed.id)
+		}
+		api.releaseGate(upstream, "tail")
+		tail := resumed.next().GetRun().GetItemDelta().GetText()
+		finished := resumed.next().GetRun().GetItemCompleted()
+		if want := prefix + caughtUp + tail; want != "首段中段末段" || itemText(finished) != want {
+			t.Fatalf("拼接后的文本与完成条目不一致：%q", want)
+		}
+		if record := resumed.next(); record.GetRun().GetRunFinished().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("没有收到运行完成事件：%v", record)
+		}
+		assertListEvent(t, list, conversationID, run, commonv1.RunStatus_RUN_STATUS_COMPLETED)
+		fromLog := api.openEvents(path+"/events", firstID)
+		defer fromLog.close()
+		if record := fromLog.next(); record.GetType() != "item_completed" || itemText(record.GetRun().GetItemCompleted()) != "首段中段末段" {
+			t.Fatalf("运行结束后应直接从日志补发完整条目：%v", record)
+		}
+		fromLog.until("run_finished")
+	})
+}
+
+func TestConsoleConversationExpiredCursor(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		size int
+		n    int
+	}{
+		{name: "条数达到上限", size: 1, n: 8192},
+		{name: "字节数达到上限", size: 640 << 10, n: 7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chunks := []fakemodel.Chunk{{Text: "开头", BeforeGate: "first"}}
+			chunk := strings.Repeat("x", tc.size)
+			for range tc.n {
+				chunks = append(chunks, fakemodel.Chunk{Text: chunk})
+			}
+			chunks[1].BeforeGate = "bulk"
+			chunks = append(chunks, fakemodel.Chunk{Text: "闸门之前"}, fakemodel.Chunk{Text: "结尾", BeforeGate: "tail"})
+			current := "开头" + strings.Repeat(chunk, tc.n) + "闸门之前"
+			testConversationEvents(t, chunks, func(api conversationRequests, upstream, path string) {
+				stream := api.subscribe(path)
+				defer stream.close()
+				run := api.ask(path, "请生成长回答")
+				api.releaseGate(upstream, "first")
+				if got := stream.until("item_delta").GetRun().GetItemDelta().GetText(); got != "开头" {
+					t.Fatalf("首段不符：%q", got)
+				}
+				cursor := stream.id
+				stream.close()
+				api.releaseGate(upstream, "bulk")
+
+				// 首次订阅可读取当前内容，据此等待批量增量抵达，尾块仍在闸门处。
+				for {
+					observer := api.subscribe(path)
+					content := snapshotText(observer.next())
+					observer.close()
+					if content == current {
+						break
+					}
+				}
+				resumed := api.openEvents(path+"/events", cursor)
+				defer resumed.close()
+				if snapshot := resumed.next(); snapshot.GetRunId() != run || snapshotText(snapshot) != current {
+					t.Fatalf("过期游标应先补发完整的未完成条目，收到 %s，共 %d 字节", snapshot.GetType(), len(snapshotText(snapshot)))
+				}
+				api.releaseGate(upstream, "tail")
+				tail := resumed.next().GetRun().GetItemDelta().GetText()
+				completed := resumed.next().GetRun().GetItemCompleted()
+				if tail != "结尾" || itemText(completed) != current+tail {
+					t.Fatalf("快照后的增量或完成条目不符，完成条目共 %d 字节", len(itemText(completed)))
+				}
+				resumed.until("run_finished")
+			})
+		})
+	}
+}
+
+func testConversationEvents(t *testing.T, chunks []fakemodel.Chunk, verify func(conversationRequests, string, string)) {
+	t.Helper()
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(conversationsAPI, http.StatusOK)
+		api.waitForAdapter()
+		var result conversationsv1.CreateConversationResponse
+		api.json(http.MethodPost, conversationsAPI, "", http.StatusCreated, &result)
+		id := result.GetConversation().GetMetadata().GetId()
+		upstream := startFakeModelWithScript(t, fakemodel.Script{
+			Models: []string{"e2e-model"}, SnapshotFile: conversationLogPath(t, dataDir, id),
+			Responses: []fakemodel.Response{{Chunks: chunks, FinishReason: "stop"}},
+		})
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(
+			`{"name":"假模型","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":%q}`, upstream,
+		), http.StatusCreated, nil)
+		verify(api, upstream, conversationsAPI+"/"+id)
+	})
+}
+
+func assertListEvent(t *testing.T, stream *conversationStream, conversationID, runID string, status commonv1.RunStatus) {
+	t.Helper()
+	id, name, data := stream.frame()
+	var event conversationsv1.ConversationListEvent
+	kind := conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_RUN_STATUS_CHANGED
+	if runID == "" {
+		kind = conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_CREATED
+	}
+	if err := protojson.Unmarshal([]byte(data), &event); err != nil || id != "" || name != "conversation_list_changed" ||
+		event.GetType() != kind || event.GetConversationId() != conversationID || event.GetRunId() != runID || event.GetRunStatus() != status {
+		t.Fatalf("全局会话事件不符：%s %s %s，%v", id, name, data, err)
+	}
+}
+
+func snapshotText(event *conversationsv1.ConversationEvent) string {
+	items := event.GetItemsSnapshot().GetItems()
+	if len(items) != 1 {
+		return ""
+	}
+	return itemText(items[0])
+}
+
+func itemText(item *commonv1.ConversationItem) string {
+	content := item.GetMessage().GetContent()
+	if len(content) != 1 {
+		return ""
+	}
+	return content[0].GetText().GetText()
+}

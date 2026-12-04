@@ -69,7 +69,7 @@ message ApprovalDecided {
 }
 
 // ConversationEvent 是 JSONL 和会话 SSE 的外层结构。
-// 条目开始和增量只经 SSE 发送，序号沿用最近的持久事件。
+// 条目开始、增量和快照只经 SSE 发送，序号沿用发送位置的持久事件。
 message ConversationEvent {
   int32 version = 1;
   string at = 2;
@@ -85,7 +85,30 @@ message ConversationEvent {
     TitleSet title_set = 11;
     SystemPromptChanged system_prompt_changed = 12;
     ApprovalDecided approval_decided = 13;
+    ItemsSnapshot items_snapshot = 14;
   }
+}
+
+// ItemsSnapshot 替换客户端持有的所有未落盘条目。
+message ItemsSnapshot {
+  repeated common.v1.ConversationItem items = 1;
+  common.v1.RetryScheduled active_retry = 2;
+}
+
+enum ConversationListEventType {
+  CONVERSATION_LIST_EVENT_TYPE_UNSPECIFIED = 0;
+  CONVERSATION_LIST_EVENT_TYPE_CREATED = 1;
+  CONVERSATION_LIST_EVENT_TYPE_RENAMED = 2;
+  CONVERSATION_LIST_EVENT_TYPE_DELETED = 3;
+  CONVERSATION_LIST_EVENT_TYPE_RUN_STATUS_CHANGED = 4;
+}
+
+// ConversationListEvent 通知订阅者重新读取会话列表。
+message ConversationListEvent {
+  ConversationListEventType type = 1;
+  string conversation_id = 2;
+  string run_id = 3;
+  common.v1.RunStatus run_status = 4;
 }
 
 message ListConversationsResponse {

@@ -19,7 +19,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import * as api from "./conversations.api";
 import { conversationListKey, useConversation } from "./useConversation";
@@ -29,6 +29,18 @@ export function ConversationPage() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const { token } = theme.useToken();
+  useEffect(
+    () =>
+      api.subscribeConversationList(() => {
+        // 列表首次读取可能早于订阅建立，重新读取以覆盖这段间隔。
+        void client
+          .cancelQueries({ queryKey: conversationListKey })
+          .then(() =>
+            client.invalidateQueries({ queryKey: conversationListKey }),
+          );
+      }),
+    [client],
+  );
   const list = useInfiniteQuery({
     queryKey: conversationListKey,
     initialPageParam: "",
@@ -200,7 +212,7 @@ function ConversationPanel({ id }: { id: string }) {
           title={
             mutation.error?.message ||
             view?.error ||
-            "会话实时连接已断开，刷新页面可恢复。"
+            "会话实时连接已断开，正在重新连接。"
           }
         />
       )}

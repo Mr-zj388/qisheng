@@ -493,15 +493,24 @@ type conversationStream struct {
 	body        io.ReadCloser
 	closeClient func()
 	sequence    int64
+	id          string
 }
 
 func (a conversationRequests) subscribe(path string) *conversationStream {
 	a.t.Helper()
+	return a.openEvents(path+"/events", "")
+}
+
+func (a conversationRequests) openEvents(path, lastID string) *conversationStream {
+	a.t.Helper()
 	client := *a.client
 	client.Timeout = 0
-	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, a.origin+path+"/events", nil)
+	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, a.origin+path, nil)
 	if err != nil {
 		a.t.Fatal(err)
+	}
+	if lastID != "" {
+		req.Header.Set("Last-Event-ID", lastID)
 	}
 	response, err := client.Do(req)
 	if err != nil {
@@ -522,11 +531,49 @@ func (s *conversationStream) close() {
 
 func (s *conversationStream) until(eventType string) *conversationsv1.ConversationEvent {
 	s.t.Helper()
-	var id, event string
+	for {
+		if record := s.next(); record.GetType() == eventType {
+			return record
+		}
+	}
+}
+
+func (s *conversationStream) next() *conversationsv1.ConversationEvent {
+	s.t.Helper()
+	id, event, data := s.frame()
+	var record conversationsv1.ConversationEvent
+	if err := protojson.Unmarshal([]byte(data), &record); err != nil {
+		s.t.Fatal(err)
+	}
+	baseID := fmt.Sprint(record.GetSequence())
+	switch event {
+	case "item_started", "item_delta", "item_invalidated":
+		if !strings.HasPrefix(id, baseID+".") {
+			s.t.Fatalf("SSE 增量 ID 不符：%s %s %v", id, event, &record)
+		}
+	case "items_snapshot":
+		if id != baseID && !strings.HasPrefix(id, baseID+".") {
+			s.t.Fatalf("SSE 快照 ID 不符：%s %s %v", id, event, &record)
+		}
+	default:
+		if id != baseID || record.GetSequence() <= s.sequence {
+			s.t.Fatalf("SSE 持久事件 ID 不符：%s %s %v", id, event, &record)
+		}
+		s.sequence = record.GetSequence()
+	}
+	if record.GetType() != event {
+		s.t.Fatalf("SSE 类型不符：%s %v", event, &record)
+	}
+	s.id = id
+	return &record
+}
+
+func (s *conversationStream) frame() (id, event, data string) {
+	s.t.Helper()
 	for {
 		raw, err := s.reader.ReadString('\n')
 		if err != nil {
-			s.t.Fatalf("等待 SSE %s：%v", eventType, err)
+			s.t.Fatalf("等待 SSE 数据：%v", err)
 		}
 		line := strings.TrimRight(raw, "\r\n")
 		field, value, _ := strings.Cut(line, ": ")
@@ -536,22 +583,7 @@ func (s *conversationStream) until(eventType string) *conversationsv1.Conversati
 		case "event":
 			event = value
 		case "data":
-			var record conversationsv1.ConversationEvent
-			if err := protojson.Unmarshal([]byte(value), &record); err != nil {
-				s.t.Fatal(err)
-			}
-			persistent := event != "item_delta" && event != "item_started"
-			baseID := fmt.Sprint(record.GetSequence())
-			if record.GetType() != event || (persistent && (id != baseID || record.GetSequence() <= s.sequence)) ||
-				(!persistent && !strings.HasPrefix(id, baseID+".")) {
-				s.t.Fatalf("SSE ID 或类型不符：%s %s %v", id, event, &record)
-			}
-			if persistent {
-				s.sequence = record.GetSequence()
-			}
-			if event == eventType {
-				return &record
-			}
+			return id, event, value
 		}
 	}
 }

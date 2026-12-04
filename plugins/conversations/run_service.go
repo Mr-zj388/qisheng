@@ -25,6 +25,10 @@ type activeRun struct {
 	err           error                    // 关闭 done 后读取。
 	retry         *commonv1.RetryScheduled // 由会话锁保护，下一次尝试开始输出时清除。
 	checkpoints   int                      // 由运行协程维护，跨重试继续计数。
+	output        *runOutput               // 当前尝试的输出，由会话锁保护。
+	firstSequence int64
+	cursor        eventCursor
+	buffer        eventBuffer
 }
 
 func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
@@ -142,7 +146,7 @@ func (s *service) advanceAttempt(ctx context.Context, current *session, run *act
 				}
 				return attemptResult{finished: result.event.GetRunFinished(), cause: cause}, nil
 			}
-			if err := s.applyRunEvent(ctx, current, output, result.event); err != nil {
+			if err := s.applyRunEvent(ctx, current, run, result.event); err != nil {
 				return attemptResult{}, err
 			}
 		}
@@ -151,7 +155,6 @@ func (s *service) advanceAttempt(ctx context.Context, current *session, run *act
 
 type runOutput struct {
 	items []*pendingItem
-	chunk int64
 	dirty bool
 }
 
@@ -160,19 +163,18 @@ type pendingItem struct {
 	text strings.Builder
 }
 
-func (s *service) applyRunEvent(ctx context.Context, current *session,
-	output *runOutput, event *commonv1.RunEvent) error {
+func (s *service) applyRunEvent(ctx context.Context, current *session, run *activeRun, event *commonv1.RunEvent) error {
 	current.mu.Lock()
 	defer current.mu.Unlock()
 	if ctx.Err() != nil {
 		return nil
 	}
+	output := run.output
 	switch {
 	case event.GetItemStarted() != nil:
-		current.activeRun.retry = nil
+		run.retry = nil
 		output.items = append(output.items, &pendingItem{item: proto.CloneOf(event.GetItemStarted())})
-		output.chunk++
-		current.broadcastTransient(output.chunk, "item_started", event)
+		current.publishTransient(run, "item_started", event)
 	case event.GetItemDelta() != nil:
 		delta := event.GetItemDelta()
 		for _, item := range output.items {
@@ -180,27 +182,32 @@ func (s *service) applyRunEvent(ctx context.Context, current *session,
 				item.text.WriteString(delta.GetText())
 				item.text.WriteString(delta.GetThinking())
 				output.dirty = true
+				current.publishTransient(run, "item_delta", event)
 				break
 			}
 		}
-		output.chunk++
-		current.broadcastTransient(output.chunk, "item_delta", event)
 	case event.GetItemCompleted() != nil:
-		current.activeRun.retry = nil
+		run.retry = nil
 		if err := s.append(current, runRecord("item_completed", event), false); err != nil {
 			return err
 		}
-		index := slices.IndexFunc(output.items, func(item *pendingItem) bool {
-			return item.item.GetId() == event.GetItemCompleted().GetId()
-		})
-		if index >= 0 {
-			output.items = slices.Delete(output.items, index, index+1)
-			output.dirty = true
-		}
+		output.removeItem(event.GetItemCompleted().GetId())
+	case event.GetItemInvalidated() != nil:
+		return s.append(current, runRecord("item_invalidated", event), false)
 	case event.GetUsage() != nil:
 		return s.append(current, runRecord("usage", event), false)
 	}
 	return nil
+}
+
+func (output *runOutput) removeItem(id string) {
+	index := slices.IndexFunc(output.items, func(item *pendingItem) bool {
+		return item.item.GetId() == id
+	})
+	if index >= 0 {
+		output.items = slices.Delete(output.items, index, index+1)
+		output.dirty = true
+	}
 }
 
 func (output *runOutput) snapshots() []*commonv1.ConversationItem {

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { createServer, request, type ServerResponse } from "node:http";
 import { join, resolve } from "node:path";
 import { expect } from "@playwright/test";
 import { test, withConsole } from "./console.fixture";
@@ -13,7 +14,11 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     window.EventSource = class extends EventSource {
       constructor(url: string | URL, options?: EventSourceInit) {
         super(url, options);
-        if (new URL(this.url).pathname.startsWith("/api/conversations/")) {
+        if (
+          /^\/api\/conversations\/[^/]+\/events$/.test(
+            new URL(this.url).pathname,
+          )
+        ) {
           window.addEventListener(
             "test-disconnect-conversation",
             () => {
@@ -36,6 +41,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
           chunks: [
             { text: "第一块文字" },
             { text: "，第二块文字", beforeGate: "browser-tail" },
+            { text: "。", beforeGate: "browser-finish" },
           ],
           finishReason: "stop",
         },
@@ -93,6 +99,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     }),
     "utf8",
   );
+  const proxy = await conversationStreamProxy(instance.url);
   const process = spawn(
     resolve("bin/fakemodel-e2e.exe"),
     ["--script", script, "--control"],
@@ -145,17 +152,33 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     expect(registration.status()).toBe(201);
     expect(await registration.text()).not.toContain("browser-fake-key");
 
+    const peer = await page.context().newPage();
+    const peerList = peer.getByRole("navigation", { name: "会话列表" });
+    const subscribed = peer.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/conversations/events" &&
+        response.ok(),
+    );
+    await peer.goto(proxy.origin + "/conversations");
+    await subscribed;
+    await expect(peerList.getByRole("link")).toHaveCount(0);
+
     await page.getByRole("button", { name: "新建会话" }).click();
     await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
     await expect(
       page.getByRole("navigation", { name: "会话列表" }).getByRole("link"),
     ).toHaveCount(1);
+    await expect(peerList.getByRole("link")).toHaveCount(1);
+    await peerList.getByRole("link").click();
+    const peerAnswer = peer.getByLabel("回答内容");
+    await expect(peer).toHaveURL(proxy.origin + new URL(page.url()).pathname);
     const input = page.getByRole("textbox", { name: "提问" });
     const send = page.getByRole("button", { name: "发送" });
-    await input.fill("请分两块回答");
+    await input.fill("请分三块回答");
     await send.click();
     const answer = page.getByLabel("回答内容");
     await expect(answer).toHaveText("第一块文字");
+    await expect(peerAnswer).toHaveText("第一块文字");
     const release = async (name: string) => {
       const response = await fetch(
         "http://" + address.trim() + "/__fakemodel/gates/" + name + "/release",
@@ -185,9 +208,27 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       if (!file) throw new Error("找不到当前会话的日志文件");
       return join(root, file);
     };
-    await release("browser-tail");
-    await expect(answer).toHaveText("第一块文字，第二块文字");
+    await test.step("另一窗口断线后使用 Last-Event-ID 补发，再接收实时增量", async () => {
+      const resume = proxy.disconnectDetail();
+      try {
+        await expect(peer.getByRole("alert")).toContainText("已断开");
+        await release("browser-tail");
+        await expect(answer).toHaveText("第一块文字，第二块文字");
+        await expect(peerAnswer).toHaveText("第一块文字");
+      } finally {
+        resume();
+      }
+      await expect(peerAnswer).toHaveText("第一块文字，第二块文字");
+      expect(proxy.lastEventID()).toMatch(/^\d+\.\d+$/);
+      await expect(peer.getByRole("alert")).toHaveCount(0);
+      await page.reload();
+      await expect(answer).toHaveText("第一块文字，第二块文字");
+      await release("browser-finish");
+      await expect(peerAnswer).toHaveText("第一块文字，第二块文字。");
+    });
+    await expect(answer).toHaveText("第一块文字，第二块文字。");
     await expect(page.getByText("正在生成回答…")).toBeHidden();
+    await peer.close();
 
     await input.fill("检查 API Key");
     await send.click();
@@ -214,7 +255,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(history.getByText("继续", { exact: true })).toBeVisible();
       await release("continue-first");
       await expect(answer).toHaveText([
-        "第一块文字，第二块文字",
+        "第一块文字，第二块文字。",
         "需要保留的半截回答",
         "从原处续写的回答",
       ]);
@@ -259,7 +300,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       ).toBeVisible();
       await release("retry-second");
       await expect(answer).toHaveText([
-        "第一块文字，第二块文字",
+        "第一块文字，第二块文字。",
         "需要保留的半截回答",
         "从原处续写的回答",
         "重连后的完整回答",
@@ -421,7 +462,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     });
   } finally {
     process.kill();
-    await exited;
+    await Promise.all([exited, proxy.close()]);
     if (diagnostics) {
       await test.info().attach("假模型服务诊断", {
         body: diagnostics,
@@ -430,3 +471,70 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     }
   }
 });
+
+// 保留真实的 HTTP 流，只在测试指定时结束另一窗口的会话连接。
+async function conversationStreamProxy(origin: string) {
+  let detail: ServerResponse | undefined;
+  let pauseDetail: Promise<void> | undefined;
+  let lastEventID: string | undefined;
+  const upstream = new URL(origin);
+  const server = createServer((incoming, outgoing) => {
+    const url = new URL(incoming.url ?? "/", upstream);
+    const isDetail = /^\/api\/conversations\/[^/]+\/events$/.test(url.pathname);
+    const connect = () => {
+      if (outgoing.destroyed) return;
+      const forward = request(
+        url,
+        {
+          method: incoming.method,
+          headers: { ...incoming.headers, host: upstream.host },
+        },
+        (response) => {
+          if (isDetail) detail = outgoing;
+          outgoing.writeHead(response.statusCode ?? 502, response.headers);
+          outgoing.flushHeaders();
+          response.on("error", (error) => outgoing.destroy(error));
+          response.pipe(outgoing);
+        },
+      );
+      forward.on("error", (error) => outgoing.destroy(error));
+      outgoing.on("close", () => forward.destroy());
+      incoming.pipe(forward);
+    };
+    if (isDetail) {
+      const header = incoming.headers["last-event-id"];
+      lastEventID = typeof header === "string" ? header : undefined;
+      if (pauseDetail) {
+        void pauseDetail.then(connect);
+        return;
+      }
+    }
+    connect();
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("未获得测试代理端口");
+  return {
+    origin: "http://127.0.0.1:" + address.port,
+    disconnectDetail() {
+      if (!detail) throw new Error("另一窗口尚未建立会话流");
+      let resume = () => {};
+      pauseDetail = new Promise<void>((resolve) => (resume = resolve));
+      detail.end();
+      return () => {
+        pauseDetail = undefined;
+        resume();
+      };
+    },
+    lastEventID: () => lastEventID,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
+      }),
+  };
+}
