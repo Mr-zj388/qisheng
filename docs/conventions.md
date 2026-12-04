@@ -135,6 +135,7 @@ go tool '-modfile=tools/go.mod' task dev
 - **耗时操作**：返回 202，`data` 给出任务的查询地址，如上传文档后的入库任务。
 - **数据格式**：时间为 RFC 3339 UTC，毫秒精度；ID 为 UUIDv7 字符串；语言为 BCP 47 标签，如 `zh-CN`。
 - **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
+- **SSE 辅助**：用 `httpx.LastEventID(r)` 读取续传位置。先完成鉴权和参数校验，再调用 `httpx.NewSSEWriter(w, r)` 写出流响应头，成功后立即登记 `defer stream.Close()`。`stream.WriteEvent(id, event, message)` 原样写入符合 SSE 单行要求的 ID 和事件类型，用 protojson 编码消息并逐条刷新。写入器设置 `Cache-Control: no-store`，每空闲 15 秒刷新一条注释心跳。处理器用 `stream.Context()` 等待下一条要发送的事件，客户端断开或写出失败时结束处理。流建立后的错误按插件日志约定记录，随后结束当前流。
 - **插件之间（gRPC）**：使用 gRPC 标准状态码。项目业务错误的 `google.rpc.ErrorInfo` 详情使用 `qisheng` 域，`reason` 保存业务错误码，`metadata.http_status` 保存 HTTP 状态。`errs.FromGRPC` 从详情还原业务错误，供调用方获取错误码和可展示消息，也供后续 `server` 转换统一响应体。
 - **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。
 - **安全**：GET、HEAD、OPTIONS 请求不得改动数据。TCP 请求的 Host 必须与实际监听地址一致，采用绝对形式请求目标的请求也拒绝，统一返回 `400 INVALID_HOST`。跨源写请求返回 `403 CROSS_ORIGIN_REQUEST`。由 `net/http` 在进入 HTTP 处理器前拒绝的报文（如完全缺失 Host 头的 HTTP/1.1 请求）使用标准库的协议错误响应。AF_UNIX 不做 Host 和跨源检查。两种监听的应用响应都由 `server` 统一设置安全响应头和 CSP，且不开放 CORS。
