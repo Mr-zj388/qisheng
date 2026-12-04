@@ -11,5 +11,11 @@ plugins:
   - id: secrets
   - id: shell
     critical: true
+    config:
+      homeRoute: /conversations
   - id: system
   - id: egress
+  - id: models
+  - id: llmapi
+  - id: agents
+  - id: conversations

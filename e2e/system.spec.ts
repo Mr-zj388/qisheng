@@ -12,6 +12,10 @@ const pluginIDs = [
   "shell",
   "system",
   "egress",
+  "models",
+  "llmapi",
+  "agents",
+  "conversations",
 ];
 const systemAsset = "/plugins/system/assets/";
 const pluginsPath = "/system/plugins";
@@ -63,9 +67,6 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
 
   const homeResponse = await loginAndWaitForSystem(page);
   expect(requests.filter((path) => path.startsWith(systemAsset))).toEqual([]);
-  const runtime = /^\/plugins\/shell\/assets\/react-[\w-]+\.js$/;
-  const initialReact = requests.filter((path) => runtime.test(path));
-  expect(initialReact).toHaveLength(1);
   const nonce = await page
     .locator('meta[property="csp-nonce"]')
     .evaluate((meta: HTMLMetaElement) => meta.nonce);
@@ -95,6 +96,16 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
   const entry = imports["@qisheng/plugin-system"];
   expect(entry).toMatch(/^\/plugins\/system\/assets\/index-[\w-]+\.js$/);
   expect((await page.request.get("/api/server/status")).status()).toBe(401);
+
+  await expect(
+    page.getByRole("heading", { name: "会话", exact: true }),
+  ).toBeVisible();
+  const wrappers = new Set(Object.values(imports));
+  const runtime = /^\/plugins\/shell\/assets\/react-[\w-]{8}\.js$/;
+  const initialReact = requests.filter(
+    (path) => runtime.test(path) && !wrappers.has(path),
+  );
+  expect(initialReact).toHaveLength(1);
 
   const fetched = page.waitForResponse(
     (response) => new URL(response.url()).pathname === entry,
@@ -130,7 +141,6 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
   await expect(systemRow.getByText("kernel · 必需")).toBeVisible();
   // 插件使用 React 的 useId，并消费外壳提供的 QueryClient。
   // 页面能渲染和取数，且导航没有请求额外的 React 运行时。
-  const wrappers = new Set(Object.values(imports));
   expect(
     requests.filter((path) => runtime.test(path) && !wrappers.has(path)),
   ).toEqual(initialReact);

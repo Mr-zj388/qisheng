@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package common.v1;
+
+import "common/v1/conversation_item.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/common/v1;commonv1";
+
+enum RunStatus {
+  RUN_STATUS_UNSPECIFIED = 0;
+  RUN_STATUS_QUEUED = 1;
+  RUN_STATUS_RUNNING = 2;
+  RUN_STATUS_WAITING_APPROVAL = 3;
+  RUN_STATUS_COMPLETED = 4;
+  RUN_STATUS_FAILED = 5;
+  RUN_STATUS_STOPPED = 6;
+  RUN_STATUS_INTERRUPTED = 7;
+}
+
+enum FinishReason {
+  FINISH_REASON_UNSPECIFIED = 0;
+  FINISH_REASON_STOP = 1;
+  FINISH_REASON_LENGTH = 2;
+  FINISH_REASON_TOOL_CALLS = 3;
+  FINISH_REASON_CONTENT_FILTER = 4;
+  FINISH_REASON_OTHER = 5;
+}
+
+enum ModelErrorCode {
+  MODEL_ERROR_CODE_UNSPECIFIED = 0;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_AUTH_FAILED = 1;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_QUOTA_EXCEEDED = 2;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_RATE_LIMITED = 3;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_SERVER_ERROR = 4;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_TIMEOUT = 5;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_TRANSPORT_ERROR = 6;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_CONTEXT_OVERFLOW = 7;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_INVALID_REQUEST = 8;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_NOT_FOUND = 9;
+  // buf:lint:ignore ENUM_VALUE_PREFIX
+  MODEL_CIRCUIT_OPEN = 10;
+}
+
+message RunError {
+  // 模型失败取 ModelErrorCode 的枚举名称，其他失败取对应的业务错误码。
+  string code = 1;
+  string message = 2;
+  bool retryable = 3;
+  bool has_output = 4;
+  int64 retry_after_ms = 5;
+}
+
+message TokenUsage {
+  int32 input_tokens = 1;
+  int32 output_tokens = 2;
+  int32 total_tokens = 3;
+  int32 cached_input_tokens = 4;
+  int32 thinking_tokens = 5;
+}
+
+message RunStarted {
+  ModelRef model = 1;
+  string agent_id = 2;
+  string system_prompt = 3;
+  string thinking_level = 4;
+}
+
+message RunFinished {
+  RunStatus status = 1;
+  FinishReason finish_reason = 2;
+  RunError error = 3;
+}
+
+message ItemDelta {
+  string item_id = 1;
+  string text = 2;
+  string thinking = 3;
+  string tool_arguments_delta = 4;
+}
+
+message ItemInvalidated {
+  string item_id = 1;
+}
+
+message RetryScheduled {
+  int32 attempt = 1;
+  int64 delay_ms = 2;
+  RunError error = 3;
+}
+
+message ApprovalRequested {
+  string approval_id = 1;
+  string call_id = 2;
+}
+
+// RunEvent 是模型流、智能体推进与会话 SSE 共用的生命周期。
+message RunEvent {
+  string run_id = 1;
+  oneof event {
+    RunStarted run_started = 2;
+    ConversationItem item_started = 3;
+    ItemDelta item_delta = 4;
+    ConversationItem item_completed = 5;
+    RunFinished run_finished = 6;
+    TokenUsage usage = 7;
+    RunError error = 8;
+    RetryScheduled retry_scheduled = 9;
+    ItemInvalidated item_invalidated = 10;
+    CompactionItem context_compacted = 11;
+    ApprovalRequested approval_requested = 12;
+  }
+}

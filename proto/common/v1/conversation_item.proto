@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+package common.v1;
+
+import "google/protobuf/struct.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/common/v1;commonv1";
+
+// ModelRef 以登记的服务和服务内的模型 ID 标识生成来源。
+message ModelRef {
+  string provider_id = 1;
+  string model_id = 2;
+}
+
+message ProviderData {
+  ModelRef model = 1;
+  bytes data = 2;
+}
+
+enum ItemStatus {
+  ITEM_STATUS_UNSPECIFIED = 0;
+  ITEM_STATUS_COMPLETED = 1;
+  ITEM_STATUS_INCOMPLETE = 2;
+}
+
+enum IncompleteReason {
+  INCOMPLETE_REASON_UNSPECIFIED = 0;
+  INCOMPLETE_REASON_USER_STOPPED = 1;
+  INCOMPLETE_REASON_PROCESS_INTERRUPTED = 2;
+  INCOMPLETE_REASON_MODEL_ERROR = 3;
+  INCOMPLETE_REASON_OUTPUT_LIMIT = 4;
+  INCOMPLETE_REASON_CONTENT_FILTER = 5;
+}
+
+enum MessageRole {
+  MESSAGE_ROLE_UNSPECIFIED = 0;
+  MESSAGE_ROLE_USER = 1;
+  MESSAGE_ROLE_ASSISTANT = 2;
+}
+
+message Citation {
+  string source_id = 1;
+  int32 start_offset = 2;
+  int32 end_offset = 3;
+}
+
+message TextContent {
+  string text = 1;
+  repeated Citation citations = 2;
+}
+
+message ImageReference {
+  string attachment_id = 1;
+}
+
+message MessageContent {
+  oneof content {
+    TextContent text = 1;
+    ImageReference image = 2;
+  }
+}
+
+message MessageItem {
+  MessageRole role = 1;
+  repeated MessageContent content = 2;
+}
+
+message ThinkingItem {
+  string text = 1;
+}
+
+message ToolCallItem {
+  string call_id = 1;
+  string name = 2;
+  google.protobuf.Struct arguments = 3;
+}
+
+message ToolResultItem {
+  string call_id = 1;
+  repeated MessageContent content = 2;
+  bool is_error = 3;
+}
+
+message CompactionItem {
+  string summary = 1;
+  repeated string retained_item_ids = 2;
+}
+
+message ConversationItem {
+  string id = 1;
+  ItemStatus status = 2;
+  IncompleteReason incomplete_reason = 3;
+  ModelRef model = 4;
+  ProviderData provider_data = 5;
+  oneof content {
+    MessageItem message = 6;
+    ThinkingItem thinking = 7;
+    ToolCallItem tool_call = 8;
+    ToolResultItem tool_result = 9;
+    CompactionItem compaction = 10;
+  }
+}

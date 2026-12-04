@@ -92,6 +92,7 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
           "plugins/shell/web",
           "plugins/system/web",
           "plugins/egress/web",
+          "plugins/conversations/web",
           "web",
           "gen/ts",
         ]) {
@@ -104,7 +105,7 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
         // 按锁文件从现有缓存离线建立依赖链接，使 workspace 包也指向临时目录。
         const { stdout: store } = await run("corepack pnpm store path");
         await run(
-          "corepack pnpm --filter @qisheng/plugin-shell... --filter @qisheng/plugin-system... --filter @qisheng/plugin-egress... install --offline --frozen-lockfile --frozen-store --ignore-scripts",
+          "corepack pnpm --filter @qisheng/plugin-shell... --filter @qisheng/plugin-system... --filter @qisheng/plugin-egress... --filter @qisheng/plugin-conversations... install --offline --frozen-lockfile --frozen-store --ignore-scripts",
           {
             cwd: dir,
             env: {
@@ -220,22 +221,20 @@ test("通过奇胜登录后加载插件页面并热更新外壳、插件页和�
   await page.goto(`${url}/#login=${token}`);
   const nav = page.getByRole("link", { name: "插件", exact: true });
   await expect(nav).toBeVisible({ timeout: 15_000 });
-  await expect(page).toHaveURL(url + "/");
+  await expect(page).toHaveURL(url + "/conversations");
   const hmrURL = url.replace("http:", "ws:") + "/plugins/shell/dev/hmr";
   expect(sockets.map((address) => address.split("?")[0])).toEqual([hmrURL]);
   const documentTime = await page.evaluate(() => performance.timeOrigin);
 
   await expect(
-    page.getByRole("heading", { name: "工作台", exact: true }),
+    page.getByRole("heading", { name: "会话", exact: true }),
   ).toBeVisible();
   await editSource(
     join(dir, "plugins/shell/web/src/ShellLayout.tsx"),
-    'className="shell__heading">工作台',
-    'className="shell__heading">工作台热更新',
+    'className="shell__brand">奇胜',
+    'className="shell__brand">奇胜热更新',
   );
-  await expect(
-    page.getByRole("heading", { name: "工作台热更新" }),
-  ).toBeVisible();
+  await expect(page.getByText("奇胜热更新", { exact: true })).toBeVisible();
   await nav.click();
   await expect(
     page.getByRole("columnheader", { name: "名称", exact: true }),

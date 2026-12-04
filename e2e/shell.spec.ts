@@ -17,7 +17,7 @@ test("打开工作台，保存深色设置，跟随系统主题实时变化", as
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "工作台" })).toBeVisible();
+  await expect(main.getByRole("heading", { name: "会话" })).toBeVisible();
   await expect(main).toHaveCSS("color-scheme", "light");
 
   await page.getByRole("link", { name: "设置" }).click();

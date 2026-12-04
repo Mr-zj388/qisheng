@@ -1,0 +1,93 @@
+package conversations
+
+import (
+	"context"
+	"fmt"
+
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+)
+
+type listCursor struct {
+	At string `json:"at"`
+	ID string `json:"id"`
+}
+
+func findConversations(ctx context.Context, db *sqlite.DB, cursor listCursor, limit int) ([]*conversationsv1.Conversation, error) {
+	rows, err := db.Read.QueryContext(ctx, `
+		SELECT id, type, project_id, project_directory, title, created_at, updated_at, branch_leaf_event_id
+		FROM conversations
+		WHERE deleted_at IS NULL AND (? = '' OR (updated_at, id) < (?, ?))
+		ORDER BY updated_at DESC, id DESC LIMIT ?`, cursor.At, cursor.At, cursor.ID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("查询会话列表: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var items []*conversationsv1.Conversation
+	for rows.Next() {
+		metadata := &conversationsv1.ConversationMetadata{ProjectId: new(""), ProjectDirectory: new("")}
+		item := &conversationsv1.Conversation{Metadata: metadata}
+		if err := rows.Scan(&metadata.Id, &metadata.Type, metadata.ProjectId, metadata.ProjectDirectory,
+			&item.Title, &item.CreatedAt, &item.UpdatedAt, &item.BranchLeafEventId); err != nil {
+			return nil, fmt.Errorf("读取会话索引行: %w", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("遍历会话索引: %w", err)
+	}
+	return items, nil
+}
+
+func updateIndex(ctx context.Context, db *sqlite.DB, state *conversationsv1.Conversation, sequence int64, runs map[string]commonv1.RunStatus) error {
+	tx, err := db.Write.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("开始更新会话索引: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	metadata := state.GetMetadata()
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO conversations (id, type, project_id, project_directory, title, created_at, updated_at, branch_leaf_event_id, last_sequence)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET
+			title = excluded.title, updated_at = excluded.updated_at,
+			branch_leaf_event_id = excluded.branch_leaf_event_id, last_sequence = excluded.last_sequence`,
+		metadata.GetId(), metadata.GetType(), metadata.GetProjectId(), metadata.GetProjectDirectory(),
+		state.GetTitle(), state.GetCreatedAt(), state.GetUpdatedAt(), state.GetBranchLeafEventId(), sequence)
+	if err != nil {
+		return fmt.Errorf("写入会话索引: %w", err)
+	}
+	for id, status := range runs {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO runs (id, conversation_id, status) VALUES (?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET status = excluded.status`, id, metadata.GetId(), status); err != nil {
+			return fmt.Errorf("写入运行索引: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("提交会话索引: %w", err)
+	}
+	return nil
+}
+
+func indexSequences(ctx context.Context, db *sqlite.DB) (map[string]int64, error) {
+	rows, err := db.Read.QueryContext(ctx, "SELECT id, last_sequence FROM conversations")
+	if err != nil {
+		return nil, fmt.Errorf("读取会话索引位置: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	sequences := make(map[string]int64)
+	for rows.Next() {
+		var id string
+		var sequence int64
+		if err := rows.Scan(&id, &sequence); err != nil {
+			return nil, fmt.Errorf("读取会话索引位置: %w", err)
+		}
+		sequences[id] = sequence
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("遍历会话索引位置: %w", err)
+	}
+	return sequences, nil
+}

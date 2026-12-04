@@ -143,7 +143,9 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 				log := readDesktopLog(t, dataDir)
 				if strings.Contains(log, `"msg":"插件已启动","plugin_id":"secrets"`) &&
 					strings.Contains(log, `"msg":"插件已启动","plugin_id":"system"`) &&
-					strings.Contains(log, `"msg":"插件已启动","plugin_id":"egress"`) {
+					strings.Contains(log, `"msg":"插件已启动","plugin_id":"egress"`) &&
+					strings.Contains(log, `"msg":"插件已启动","plugin_id":"llmapi"`) &&
+					strings.Contains(log, `"msg":"插件已启动","plugin_id":"conversations"`) {
 					break
 				}
 			}
@@ -163,6 +165,8 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	if err != nil || !strings.Contains(string(output), "组合：desktop\n") ||
 		!strings.Contains(string(output), "\n  system\t运行中\n") ||
 		!strings.Contains(string(output), "\n  egress\t运行中\n") ||
+		!strings.Contains(string(output), "\n  llmapi\t运行中\n") ||
+		!strings.Contains(string(output), "\n  conversations\t运行中\n") ||
 		!strings.Contains(string(output), "\n  desktop\t运行中\n") {
 		t.Fatalf("status 应通过本机套接字报告桌面组合及已启动的插件：%v，输出 %q", err, output)
 	}
@@ -231,13 +235,15 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	for _, match := range stops {
 		order[log[match[2]:match[3]]] = match[0]
 	}
-	if activation < 0 || len(stops) != 9 || len(order) != 9 {
-		t.Fatalf("已有桌面进程应收到激活请求并停止全部八个插件和内核服务：%s", log)
+	if activation < 0 || len(stops) != 13 || len(order) != 13 {
+		t.Fatalf("已有桌面进程应收到激活请求并停止全部十二个插件和内核服务：%s", log)
 	}
 	for _, edge := range [][2]string{
 		{"desktop", "server"}, {"desktop", "shell"}, {"desktop", "auth"},
 		{"server", "auth"}, {"auth", "storage"}, {"shell", "storage"}, {"secrets", "storage"},
 		{"storage", "kernel"}, {"system", "kernel"}, {"egress", "secrets"}, {"egress", "storage"},
+		{"conversations", "agents"}, {"conversations", "storage"}, {"agents", "models"}, {"agents", "storage"},
+		{"models", "secrets"}, {"models", "storage"}, {"llmapi", "egress"},
 	} {
 		if order[edge[0]] <= activation || order[edge[1]] <= order[edge[0]] {
 			t.Errorf("应在收到激活后先停止 %s，再停止 %s：%s", edge[0], edge[1], log)

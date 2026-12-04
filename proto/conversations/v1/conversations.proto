@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package conversations.v1;
+
+import "common/v1/conversation_item.proto";
+import "common/v1/requester.proto";
+import "common/v1/run_event.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/conversations/v1;conversationsv1";
+
+enum ConversationType {
+  CONVERSATION_TYPE_UNSPECIFIED = 0;
+  CONVERSATION_TYPE_GENERAL = 1;
+  CONVERSATION_TYPE_PROJECT = 2;
+  CONVERSATION_TYPE_KNOWLEDGE_BASE = 3;
+  CONVERSATION_TYPE_AUTOMATION = 4;
+}
+
+enum QuestionType {
+  QUESTION_TYPE_UNSPECIFIED = 0;
+  QUESTION_TYPE_NORMAL = 1;
+  QUESTION_TYPE_CONTINUE = 2;
+  QUESTION_TYPE_EDIT = 3;
+}
+
+enum TitleSource {
+  TITLE_SOURCE_UNSPECIFIED = 0;
+  TITLE_SOURCE_AUTOMATIC = 1;
+  TITLE_SOURCE_USER = 2;
+}
+
+message ConversationMetadata {
+  string id = 1;
+  ConversationType type = 2;
+  optional string project_id = 3;
+  optional string project_directory = 4;
+}
+
+message Conversation {
+  ConversationMetadata metadata = 1;
+  string title = 2;
+  string created_at = 3;
+  string updated_at = 4;
+  string branch_leaf_event_id = 5;
+  string deleted_at = 6;
+}
+
+message Question {
+  QuestionType type = 1;
+  common.v1.ConversationItem item = 2;
+  common.v1.Requester requester = 3;
+}
+
+message TitleSet {
+  string title = 1;
+  TitleSource source = 2;
+}
+
+message SystemPromptChanged {
+  string agent_id = 1;
+  string system_prompt = 2;
+}
+
+message ApprovalDecided {
+  string approval_id = 1;
+  bool approved = 2;
+}
+
+// ConversationEvent 是 JSONL 和会话 SSE 的外层结构。
+// 条目开始和增量只经 SSE 发送，序号沿用所属运行开始事件。
+message ConversationEvent {
+  int32 version = 1;
+  string at = 2;
+  int64 sequence = 3;
+  string id = 4;
+  string parent_id = 5;
+  string type = 6;
+  string run_id = 7;
+  oneof content {
+    ConversationMetadata metadata = 8;
+    Question question = 9;
+    common.v1.RunEvent run = 10;
+    TitleSet title_set = 11;
+    SystemPromptChanged system_prompt_changed = 12;
+    ApprovalDecided approval_decided = 13;
+  }
+}
+
+message ListConversationsResponse {
+  repeated Conversation items = 1;
+  string next_cursor = 2;
+}
+
+message CreateConversationResponse {
+  Conversation conversation = 1;
+}
+
+message GetConversationResponse {
+  Conversation conversation = 1;
+  repeated common.v1.ConversationItem items = 2;
+  string active_run_id = 3;
+  common.v1.RunFinished last_run = 4;
+  int64 last_sequence = 5;
+}
+
+message AskRequest {
+  string text = 1;
+}
+
+message AskResponse {
+  string run_id = 1;
+  string events_url = 2;
+}

@@ -31,7 +31,44 @@ func TestFakeModelProcess(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	cmd, stop := consoleCommand(ctx, t, *fakeModelPath, "--script", script)
+	baseURL := startFakeModel(t, script)
+
+	client := &http.Client{Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+	status, body, err := request(ctx, client, http.MethodGet, baseURL+"/models")
+	var modelList struct {
+		Data []struct{ ID string }
+	}
+	if status != http.StatusOK || err != nil || json.Unmarshal(body, &modelList) != nil ||
+		len(modelList.Data) != 1 || modelList.Data[0].ID != "e2e-model" {
+		t.Fatalf("假模型未返回文件中的模型列表：HTTP %d，%s，%v", status, body, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", strings.NewReader(`{"model":"e2e-model","stream":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	response, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	body, err = io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != "text/event-stream" || err != nil ||
+		!strings.Contains(string(body), `"content":"来自脚本"`) || !strings.HasSuffix(string(body), "data: [DONE]\n\n") {
+		t.Fatalf("假模型未回放文件中的聊天剧本：HTTP %d，%s，%v", response.StatusCode, body, err)
+	}
+}
+
+func startFakeModel(t *testing.T, script string) string {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	binary, err := filepath.Abs(*fakeModelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, stop := consoleCommand(ctx, t, binary, "--script", script)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -60,30 +97,5 @@ func TestFakeModelProcess(t *testing.T) {
 		t.Fatalf("假模型端口为 %q：%v", port, err)
 	}
 
-	client := &http.Client{Transport: &http.Transport{}}
-	defer client.CloseIdleConnections()
-	baseURL := "http://" + address
-	status, body, err := request(ctx, client, http.MethodGet, baseURL+"/models")
-	var modelList struct {
-		Data []struct{ ID string }
-	}
-	if status != http.StatusOK || err != nil || json.Unmarshal(body, &modelList) != nil ||
-		len(modelList.Data) != 1 || modelList.Data[0].ID != "e2e-model" {
-		t.Fatalf("假模型未返回文件中的模型列表：HTTP %d，%s，%v", status, body, err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/chat/completions", strings.NewReader(`{"model":"e2e-model","stream":true}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	response, err := client.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	body, err = io.ReadAll(response.Body)
-	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != "text/event-stream" || err != nil ||
-		!strings.Contains(string(body), `"content":"来自脚本"`) || !strings.HasSuffix(string(body), "data: [DONE]\n\n") {
-		t.Fatalf("假模型未回放文件中的聊天剧本：HTTP %d，%s，%v", response.StatusCode, body, err)
-	}
+	return "http://" + address
 }
