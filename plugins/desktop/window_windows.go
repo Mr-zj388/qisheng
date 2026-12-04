@@ -149,15 +149,7 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 			case <-options.activate:
 				show()
 			case request := <-options.externalLinks:
-				application.InvokeSync(func() {
-					if ctx.Err() != nil {
-						request.result <- windowUnavailable
-					} else if err := request.ctx.Err(); err != nil {
-						request.result <- err
-					} else {
-						request.result <- openExternalLink(request.url)
-					}
-				})
+				request.result <- request.dispatch(ctx, done, application.InvokeAsync, openExternalLink)
 			}
 		}
 	})

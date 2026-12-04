@@ -167,6 +167,8 @@ test.describe("回答占位性能", () => {
 
 test.describe("回答中的外部资源", () => {
   const external = "https://reading.example.test";
+  const escapedImage = `<img src="${external}/escaped.png">`;
+  const entityVideo = `<video src="${external}/entity.mp4">`;
   test.use({
     modelScript: {
       responses: [
@@ -179,6 +181,8 @@ test.describe("回答中的外部资源", () => {
               text: [
                 'ipt>\n\n<button onclick="document.body.dataset.answerClick = 1">带事件的原始标签</button>\n\n',
                 `<img src="${external}/raw.png" onerror="document.body.dataset.answerImage = 1">\n\n`,
+                `\\${escapedImage}\n\n`,
+                `${entityVideo.replace("<", "&lt;").replace(">", "&gt;")}\n\n`,
                 "第二段已到达。\n\n",
               ].join(""),
               beforeGate: "html",
@@ -187,6 +191,7 @@ test.describe("回答中的外部资源", () => {
               text: [
                 "第三段已到达。\n\n",
                 `![远程插图](${external}/image.png)\n\n`,
+                `![插图 [说明](${external}/caption)](${external}/labeled.png)\n\n`,
                 `[**![状态徽章](${external}/badge.png)**](${external}/status)\n\n`,
                 "![同源插图](/should-not-load.png)\n\n",
                 `[阅读资料](${external}/guide)\n\n`,
@@ -208,7 +213,11 @@ test.describe("回答中的外部资源", () => {
   }) => {
     const requests: string[] = [];
     page.on("request", (request) => {
-      if (request.resourceType() === "image") requests.push(request.url());
+      if (
+        request.resourceType() === "image" ||
+        request.url().startsWith(external)
+      )
+        requests.push(request.url());
     });
     const violations: string[] = [];
     await page.exposeFunction("recordReadingCspViolation", (value: string) => {
@@ -232,7 +241,9 @@ test.describe("回答中的外部资源", () => {
     await page.getByRole("button", { name: "发送" }).click();
     const pending = page.getByText("正在生成回答…");
     const answer = page.getByLabel("回答内容");
-    const rawHTML = answer.locator("script, [onclick], [onerror], img");
+    const rawHTML = answer.locator(
+      "script, img, iframe, video, audio, source, link, style, [onclick], [onerror], [src], [srcset], [style]",
+    );
     await expect(answer.getByText("第一段已到达。")).toBeVisible();
     await expect(pending).toBeVisible();
     await expect(rawHTML).toHaveCount(0);
@@ -244,6 +255,8 @@ test.describe("回答中的外部资源", () => {
     await expect(
       answer.getByRole("button", { name: "带事件的原始标签" }),
     ).toHaveCount(0);
+    await expect(answer.getByText(escapedImage, { exact: true })).toBeVisible();
+    await expect(answer.getByText(entityVideo, { exact: true })).toBeVisible();
     expect(requests).toEqual([]);
 
     await fakeModel.release("links");
@@ -254,6 +267,14 @@ test.describe("回答中的外部资源", () => {
     ).toHaveAttribute("href", external + "/image.png");
     await expect(answer.getByText("同源插图")).toBeVisible();
     await expect(rawHTML).toHaveCount(0);
+    await expect(answer.getByText(escapedImage, { exact: true })).toBeVisible();
+    await expect(answer.getByText(entityVideo, { exact: true })).toBeVisible();
+    const labeledImage = answer.getByRole("link", { name: "插图 说明" });
+    await expect(labeledImage).toHaveAttribute(
+      "href",
+      external + "/labeled.png",
+    );
+    await expect(answer.locator('a[href$="/caption"], a a')).toHaveCount(0);
     const badge = answer.getByRole("link", { name: "状态徽章" });
     await expect(badge).toHaveCount(1);
     await expect(badge).toHaveAttribute("href", external + "/status");
@@ -309,6 +330,63 @@ test.describe("回答中的外部资源", () => {
     await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
     expect(violations).toEqual([]);
   });
+
+  test("桌面会话刷新后等待确认客户端，确认前拦截外链", async ({
+    context,
+    page,
+    fakeModel,
+  }) => {
+    const token = await issueLoginToken(page.request, "", "desktop");
+    expect((await page.request.post("/login", { data: { token } })).ok()).toBe(
+      true,
+    );
+
+    await page
+      .getByRole("textbox", { name: "提问" })
+      .fill("生成用于回看的链接");
+    await page.getByRole("button", { name: "发送" }).click();
+    await fakeModel.release("html");
+    await fakeModel.release("links");
+    const link = page.getByRole("link", { name: "阅读资料" });
+    await expect(link).toBeVisible();
+    await expect(page.getByText("正在生成回答…")).toBeHidden();
+
+    let allowClient = () => {};
+    const waiting = new Promise<void>((resolve) => (allowClient = resolve));
+    const themePath = "**/api/shell/theme-preference";
+    await page.route(themePath, async (route) => {
+      await waiting;
+      await route.continue();
+    });
+    const opens: unknown[] = [];
+    await page.route("**/api/desktop/open-external", async (route) => {
+      opens.push(route.request().postDataJSON());
+      await route.fulfill({ json: { code: 200, message: "OK", data: null } });
+    });
+    const clientRequest = page.waitForRequest(themePath);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    try {
+      await clientRequest;
+      await link.click();
+      await expect(page.getByRole("alert")).toContainText("尚未确认客户端类型");
+      expect(context.pages()).toHaveLength(1);
+      expect(opens).toEqual([]);
+      const confirmed = page.waitForResponse(themePath);
+      allowClient();
+      expect((await confirmed).ok()).toBe(true);
+      // 外壳导航在主题接口确认登录后出现，与链接使用同一份客户端信息。
+      await expect(
+        page
+          .getByRole("navigation", { name: "工作台导航" })
+          .getByRole("link", { name: "会话", exact: true }),
+      ).toBeVisible();
+      await link.click();
+      await expect.poll(() => opens).toEqual([{ url: external + "/guide" }]);
+      expect(context.pages()).toHaveLength(1);
+    } finally {
+      allowClient();
+    }
+  });
 });
 
 test.describe("长回答阅读", () => {
@@ -326,6 +404,7 @@ test.describe("长回答阅读", () => {
           ],
           finishReason: "stop",
         },
+        { chunks: [{ text: "下一轮回答" }], finishReason: "stop" },
       ],
     },
   });
@@ -390,6 +469,90 @@ test.describe("长回答阅读", () => {
     await expect(page.getByText("正在生成回答…")).toBeHidden();
     await expect.poll(bottomGap).toBeLessThanOrEqual(2);
     await expect(notice).toBeHidden();
+  });
+
+  test("离开底部提交时，输入区立即显示反馈并保留阅读位置", async ({
+    page,
+    fakeModel,
+  }) => {
+    const input = page.getByRole("textbox", { name: "提问" });
+    const send = page.getByRole("button", { name: "发送" });
+    await input.fill("请给出长回答");
+    await send.click();
+    await fakeModel.release("scrolled-away");
+    await fakeModel.release("following");
+    await expect(page.getByText("正在生成回答…")).toBeHidden();
+    const viewport = page.getByRole("log", { name: "会话内容" });
+    const opening = page.getByText("开头", { exact: true });
+    await viewport.evaluate((element) => (element.scrollTop = 0));
+    await expect(opening).toBeInViewport();
+
+    let allowAsk = () => {};
+    const waiting = new Promise<void>((resolve) => (allowAsk = resolve));
+    const requested = page.waitForRequest("**/api/conversations/*/ask");
+    await page.route("**/api/conversations/*/ask", async (route) => {
+      await waiting;
+      await route.continue();
+    });
+    await input.fill("继续提问");
+    try {
+      await send.click();
+      await requested;
+      await expect(
+        page.getByRole("status").filter({ hasText: "正在提交提问…" }),
+      ).toBeInViewport();
+      expect(await viewport.evaluate((element) => element.scrollTop)).toBe(0);
+      await expect(opening).toBeInViewport();
+    } finally {
+      allowAsk();
+    }
+    await expect(page.getByText("下一轮回答")).toHaveCount(1);
+  });
+});
+
+test.describe("分段流式渲染", () => {
+  const sections = Array.from({ length: 24 }, (_, index) => ({
+    title: `第 ${index + 1} 节`,
+    gate: `section-${index + 1}`,
+    body: `这一节的序号为 ${index + 1}。核对每段文字和格式后再继续读取下一节。`.repeat(
+      36,
+    ),
+  }));
+  test.use({
+    modelScript: {
+      responses: [
+        {
+          chunks: sections.flatMap(({ title, gate, body }) => [
+            { text: `## ${title}\n\n`, beforeGate: gate },
+            ...(body.match(/.{1,48}/g) ?? []).map((text) => ({ text })),
+            { text: "\n\n" },
+          ]),
+          finishReason: "stop",
+        },
+      ],
+    },
+  });
+
+  test("逐节接收长回答并保持已渲染的章节可读", async ({ page, fakeModel }) => {
+    await page.getByRole("textbox", { name: "提问" }).fill("请分节回答");
+    await page.getByRole("button", { name: "发送" }).click();
+    const answer = page.getByLabel("回答内容");
+    const first = sections[0];
+    for (const { title, gate, body } of sections) {
+      await fakeModel.release(gate);
+      await expect(
+        answer.getByRole("heading", { name: title, exact: true }),
+      ).toBeVisible();
+      await expect(answer.getByText(body, { exact: true })).toBeVisible();
+      await expect(answer.getByText(first.body, { exact: true })).toBeVisible();
+    }
+    await expect(page.getByText("正在生成回答…")).toBeHidden();
+    await expect(answer.getByRole("heading")).toHaveText(
+      sections.map(({ title }) => title),
+    );
+    await expect(answer.locator("p")).toHaveText(
+      sections.map(({ body }) => body),
+    );
   });
 });
 

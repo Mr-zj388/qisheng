@@ -145,6 +145,7 @@ function ConversationPanel({
   const pending = mutation.isPending || Boolean(view?.runId);
   const thinkingLevel = view?.thinkingLevels.includes(thinking) ? thinking : "";
   const stopping = mutation.isPending && mutation.variables?.kind === "stop";
+  const submitting = mutation.isPending && mutation.variables?.kind === "ask";
   const canContinue =
     view?.lastRunStatus === RunStatus.STOPPED ||
     view?.lastRunStatus === RunStatus.INTERRUPTED;
@@ -204,6 +205,11 @@ function ConversationPanel({
             disabled={pending}
           />
           <Flex gap="small" align="center" wrap>
+            {submitting && (
+              <Typography.Text type="secondary" role="status">
+                正在提交提问…
+              </Typography.Text>
+            )}
             {view?.modelName && (
               <Typography.Text type="secondary">
                 {view.modelName}

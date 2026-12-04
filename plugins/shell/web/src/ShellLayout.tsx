@@ -5,7 +5,7 @@ import { ClientKind } from "@qisheng/proto/common/v1/requester_pb";
 import {
   ApiError,
   AppThemeProvider,
-  DesktopClientContext,
+  ExternalLinkClientContext,
 } from "@qisheng/ui-sdk";
 import type { ThemePreference } from "@qisheng/ui-sdk";
 import { getThemePreference, updateThemePreference } from "./theme.api";
@@ -64,6 +64,7 @@ export function ShellLayout({
   if (session !== lastSession) setLastSession(session);
 
   const loginRequired = session === "required";
+  const client = loginRequired ? undefined : load.data?.client;
   const settings: ShellSettings = {
     canAccessPlugins: session === "verified",
     preference: loginRequired ? "system" : (load.data?.preference ?? "system"),
@@ -98,11 +99,17 @@ export function ShellLayout({
               请运行 <code>qisheng open</code> 或从桌面版打开奇胜。
             </p>
           )}
-          <DesktopClientContext.Provider
-            value={load.data?.client === ClientKind.DESKTOP}
+          <ExternalLinkClientContext.Provider
+            value={
+              client === ClientKind.DESKTOP
+                ? "desktop"
+                : client === ClientKind.BROWSER
+                  ? "browser"
+                  : "unknown"
+            }
           >
             <Outlet context={settings} />
-          </DesktopClientContext.Provider>
+          </ExternalLinkClientContext.Provider>
         </main>
       </div>
     </AppThemeProvider>

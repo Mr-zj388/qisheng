@@ -6,29 +6,55 @@ import {
   type XMarkdownProps,
 } from "@ant-design/x-markdown";
 import { Button, Flex } from "antd";
-import { useContext, useState, type MouseEvent } from "react";
-import { DesktopClientContext, openExternalLink } from "@qisheng/ui-sdk";
+import { useContext, useMemo, useState, type MouseEvent } from "react";
+import { ExternalLinkClientContext, openExternalLink } from "@qisheng/ui-sdk";
+
+const htmlEscapes: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+function plainText(tokens: Tokens.Link["tokens"]): string {
+  return tokens
+    .map((token) =>
+      "tokens" in token && Array.isArray(token.tokens)
+        ? plainText(token.tokens)
+        : "text" in token && typeof token.text === "string"
+          ? token.text
+          : "",
+    )
+    .join("");
+}
+
+function imageLabel(tokens: Tokens.Link["tokens"], fallback = ""): Tokens.Text {
+  const text = plainText(tokens) || fallback;
+  return { type: "text", raw: text, text };
+}
 
 const markdownConfig: XMarkdownProps["config"] = {
   gfm: true,
   renderer: {
     html: () => "",
+    text(token) {
+      if ("tokens" in token && token.tokens)
+        return this.parser.parseInline(token.tokens);
+      // 保留 Marked 已生成的内容（例如任务列表），其余文本按标准转义。
+      if ("escaped" in token && token.escaped) return token.text;
+      return token.text.replace(
+        /[<>"']|&(?!(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|\w+);)/g,
+        (char) => htmlEscapes[char],
+      );
+    },
     link(link) {
       // 链接标签内的图片仅保留替代文字，包括加粗等行内标记中的图片。
       const replaceImages = (
         tokens: Tokens.Link["tokens"],
       ): Tokens.Link["tokens"] =>
         tokens.map((token) => {
-          if (token.type === "image") {
-            return {
-              type: "text",
-              raw: token.raw,
-              text: this.parser.parseInline(
-                token.tokens ?? [],
-                this.parser.textRenderer,
-              ),
-            };
-          }
+          if (token.type === "image") return imageLabel(token.tokens ?? []);
           return "tokens" in token && Array.isArray(token.tokens)
             ? { ...token, tokens: replaceImages(token.tokens) }
             : token;
@@ -38,24 +64,66 @@ const markdownConfig: XMarkdownProps["config"] = {
     },
     image(image) {
       // 在解析阶段改成链接，任何阶段都不生成带 src 的图片节点。
-      const { raw, href, title, text = "", tokens } = image;
-      const label = text || "查看图片";
+      const label = imageLabel(image.tokens, "查看图片");
       return this.link({
+        ...image,
         type: "link",
-        raw,
-        href,
-        title,
-        text: label,
-        tokens: tokens.length
-          ? tokens
-          : [{ type: "text", raw: label, text: label }],
+        text: label.text,
+        tokens: [label],
       });
     },
   },
 };
 
+// 只接受 Markdown 渲染器产生的节点和属性。代码块的 data 属性用于围栏元数据。
+const markdownHTML: XMarkdownProps["dompurifyConfig"] = {
+  ALLOWED_TAGS: [
+    "a",
+    "blockquote",
+    "br",
+    "code",
+    "del",
+    "em",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "input",
+    "li",
+    "ol",
+    "p",
+    "pre",
+    "strong",
+    "table",
+    "tbody",
+    "td",
+    "th",
+    "thead",
+    "tr",
+    "ul",
+  ],
+  ALLOWED_ATTR: [
+    "align",
+    "checked",
+    "class",
+    "data-block",
+    "data-lang",
+    "data-state",
+    "disabled",
+    "href",
+    "start",
+    "title",
+    "type",
+  ],
+  ALLOW_ARIA_ATTR: false,
+  ALLOW_DATA_ATTR: false,
+};
+
 function AnswerLink({ href, children }: ComponentProps<{ href?: string }>) {
-  const desktop = useContext(DesktopClientContext);
+  const client = useContext(ExternalLinkClientContext);
   const [error, setError] = useState("");
   const url = href && URL.parse(href);
   if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) {
@@ -65,7 +133,7 @@ function AnswerLink({ href, children }: ComponentProps<{ href?: string }>) {
     if (event.button !== (event.type === "auxclick" ? 1 : 0)) return;
     event.preventDefault();
     setError("");
-    void openExternalLink(url, desktop).catch((cause: unknown) =>
+    void openExternalLink(url, client).catch((cause: unknown) =>
       setError(cause instanceof Error ? cause.message : "无法打开外部链接"),
     );
   };
@@ -77,7 +145,9 @@ function AnswerLink({ href, children }: ComponentProps<{ href?: string }>) {
         rel="noopener noreferrer"
         onClick={open}
         onAuxClick={open}
-        onContextMenu={desktop ? (event) => event.preventDefault() : undefined}
+        onContextMenu={
+          client === "browser" ? undefined : (event) => event.preventDefault()
+        }
       >
         {children}
       </a>
@@ -142,13 +212,18 @@ export function ConversationAnswer({
   streaming: boolean;
   label?: string;
 }) {
+  const streamingOptions = useMemo(
+    () => ({ hasNextChunk: streaming, incremental: true }),
+    [streaming],
+  );
   return (
     <div aria-label={label}>
       <XMarkdown
         content={text}
         config={markdownConfig}
         components={markdownComponents}
-        streaming={{ hasNextChunk: streaming }}
+        dompurifyConfig={markdownHTML}
+        streaming={streamingOptions}
       />
     </div>
   );
