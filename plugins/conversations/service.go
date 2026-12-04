@@ -35,10 +35,11 @@ type service struct {
 	agents     agentsv1.AgentServiceClient
 	models     modelsv1.ModelServiceClient
 
-	mu          sync.RWMutex
-	sessions    map[string]*session
-	runs        sync.WaitGroup
-	indexWrites sync.WaitGroup
+	mu               sync.RWMutex
+	sessions         map[string]*session
+	failedRecoveries map[string]struct{}
+	runs             sync.WaitGroup
+	indexWrites      sync.WaitGroup
 }
 
 type session struct {
@@ -69,6 +70,7 @@ func (s *service) loadSessions(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.failedRecoveries = make(map[string]struct{})
 	return filepath.WalkDir(s.root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("遍历会话日志目录: %w", err)
@@ -90,13 +92,20 @@ func (s *service) loadSessions(ctx context.Context) error {
 			return nil
 		}
 		id := current.state.GetMetadata().GetId()
-		if s.sessions[id] != nil || filepath.Base(path) != id+".jsonl" {
+		_, failedRecovery := s.failedRecoveries[id]
+		if failedRecovery || s.sessions[id] != nil || filepath.Base(path) != id+".jsonl" {
 			s.logger.WarnContext(ctx, "跳过会话 ID 与文件不匹配的日志", "file", filepath.Base(path))
 			return nil
 		}
 		if recovery.id != "" {
 			if err := s.recoverRun(ctx, current, recovery); err != nil {
-				return err
+				// 只有日志文件追加失败可隔离，共享检查点数据库的错误仍需上报。
+				if !current.writeFailed {
+					return err
+				}
+				s.logger.WarnContext(ctx, "会话日志无法追加，恢复失败", "conversation_id", id, "run_id", recovery.id, "error", err)
+				s.failedRecoveries[id] = struct{}{}
+				return nil
 			}
 		}
 		if indexed[id] != current.sequence {
@@ -152,6 +161,9 @@ func (s *service) findSession(id string) (*session, error) {
 	defer s.mu.RUnlock()
 	current := s.sessions[id]
 	if current == nil {
+		if _, failed := s.failedRecoveries[id]; failed {
+			return nil, errRecoveryFailed
+		}
 		return nil, errNotFound
 	}
 	return current, nil

@@ -9,6 +9,23 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
   page,
   instance,
 }) => {
+  await page.addInitScript(() => {
+    window.EventSource = class extends EventSource {
+      constructor(url: string | URL, options?: EventSourceInit) {
+        super(url, options);
+        if (new URL(this.url).pathname.startsWith("/api/conversations/")) {
+          window.addEventListener(
+            "test-disconnect-conversation",
+            () => {
+              this.close();
+              this.dispatchEvent(new Event("error"));
+            },
+            { once: true },
+          );
+        }
+      }
+    };
+  });
   const script = join(instance.dataDir, "conversation-model.json");
   await writeFile(
     script,
@@ -32,6 +49,13 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
         },
         {
           chunks: [{ text: "从原处续写的回答", beforeGate: "continue-first" }],
+          finishReason: "stop",
+        },
+        {
+          chunks: [
+            { text: "断开实时连接前收到的内容" },
+            { text: "停止后不应出现", beforeGate: "offline-stop-tail" },
+          ],
           finishReason: "stop",
         },
         {
@@ -152,6 +176,39 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
       await expect(history.getByText("继续", { exact: true })).toBeVisible();
       await expect(answer.last()).toHaveText("从原处续写的回答");
       await expect(history.getByText("从中断处接着写")).toHaveCount(0);
+    });
+
+    await test.step("只断开 SSE 时仍能停止并读取已落盘的回答", async () => {
+      await input.fill("请在断开实时连接后停止");
+      await send.click();
+      await expect(answer.last()).toHaveText("断开实时连接前收到的内容");
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("test-disconnect-conversation")),
+      );
+      await expect(page.getByRole("alert")).toContainText("已断开");
+
+      const stop = page.getByRole("button", { name: "停止", exact: true });
+      await expect(stop).toBeEnabled({ timeout: 2000 });
+      const stopped = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response.url().endsWith("/stop"),
+      );
+      const snapshot = page.waitForResponse(
+        (response) =>
+          response.request().method() === "GET" &&
+          new URL(response.url()).pathname ===
+            "/api" + new URL(page.url()).pathname,
+      );
+      await stop.click();
+      expect((await stopped).status()).toBe(200);
+      expect((await snapshot).status()).toBe(200);
+      await expect(stop).toBeHidden();
+      await expect(page.getByText("已停止", { exact: true })).toBeVisible();
+      await expect(page.getByText("正在生成回答…")).toBeHidden();
+      await expect(answer.last()).toContainText("断开实时连接前收到的内容");
+      await expect(page.getByText("未完成", { exact: true })).toHaveCount(2);
+      await page.reload();
     });
 
     await test.step("已受理运行写入失败时退出等待并提示存储问题", async () => {

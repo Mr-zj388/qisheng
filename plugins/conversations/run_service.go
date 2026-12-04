@@ -6,7 +6,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"time"
 
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
@@ -15,8 +14,6 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"google.golang.org/protobuf/proto"
 )
-
-const checkpointInterval = 1500 * time.Millisecond
 
 type activeRun struct {
 	id       string
@@ -121,29 +118,23 @@ func (s *service) advanceRun(ctx context.Context, current *session, run *activeR
 	}()
 
 	var output runOutput
-	ticker := time.NewTicker(checkpointInterval)
-	defer ticker.Stop()
+	checkpoints := s.startRunCheckpoints(ctx, current, run.id, &output)
+	defer checkpoints.stop()
+	finish := func(finished *commonv1.RunFinished, cause error) error {
+		checkpoints.stop()
+		return s.finishRun(ctx, current, run, output.snapshots(), finished, cause)
+	}
 	for {
 		select {
 		case <-ctx.Done():
-			return s.finishRun(ctx, current, run, output.snapshots(), nil, ctx.Err())
-		case <-ticker.C:
-			if output.dirty && ctx.Err() == nil {
-				if err := saveCheckpoint(ctx, s.db, run.id, output.snapshots()); err != nil {
-					if ctx.Err() == nil {
-						s.logger.ErrorContext(ctx, "保存运行检查点失败", "run_id", run.id, "error", err)
-					}
-				} else {
-					output.dirty = false
-				}
-			}
+			return finish(nil, ctx.Err())
 		case result := <-events:
 			if result.err != nil || result.event.GetRunFinished() != nil {
 				cause := result.err
 				if cause == io.EOF {
 					cause = errors.New("智能体未返回运行结束事件")
 				}
-				return s.finishRun(ctx, current, run, output.snapshots(), result.event.GetRunFinished(), cause)
+				return finish(result.event.GetRunFinished(), cause)
 			}
 			if err := s.applyRunEvent(ctx, current, start, &output, result.event); err != nil {
 				return err

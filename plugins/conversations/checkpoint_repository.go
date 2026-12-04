@@ -9,7 +9,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func saveCheckpoint(ctx context.Context, db *sqlite.DB, runID string, items []*commonv1.ConversationItem) error {
+func (writer *checkpointWriter) save(db *sqlite.DB, runID string, items []*commonv1.ConversationItem) error {
+	ctx := writer.ctx
 	tx, err := db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("开始写入运行检查点: %w", err)
@@ -27,6 +28,11 @@ func saveCheckpoint(ctx context.Context, db *sqlite.DB, runID string, items []*c
 			runID, position, data); err != nil {
 			return fmt.Errorf("写入检查点条目: %w", err)
 		}
+	}
+	writer.commitMu.Lock()
+	defer writer.commitMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("提交运行检查点: %w", err)

@@ -4,7 +4,9 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -38,6 +40,10 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 				{Text: "里的半截回答", BeforeGate: "checkpoint-tail"},
 				{Text: "未输出", BeforeGate: "crash-tail"},
 			}},
+			{Chunks: []fakemodel.Chunk{
+				{Text: "写在只读日志的回答"},
+				{Text: "未输出", BeforeGate: "readonly-tail"},
+			}},
 			{Chunks: []fakemodel.Chunk{{Text: "继续生成的回答", BeforeGate: "recovered-first"}}, FinishReason: "stop"},
 		},
 	})
@@ -46,10 +52,16 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 	defer stream.close()
 	runID := api.ask(path, "请在重启后继续")
 	waitForConversationDelta(t, stream, runID, "检查点")
-	waitForCheckpointInterval(t, ctx)
+	readOnly := api.create()
+	readOnlyStream := api.subscribe(readOnly)
+	defer readOnlyStream.close()
+	readOnlyRunID := api.ask(readOnly, "请在只读日志中恢复")
+	waitForConversationDelta(t, readOnlyStream, readOnlyRunID, "写在只读日志的回答")
+	waitForCommittedCheckpoint(t, ctx, process.logPath, runID, 1)
+	waitForCommittedCheckpoint(t, ctx, process.logPath, readOnlyRunID, 1)
 	api.releaseGate(upstream, "checkpoint-tail")
 	waitForConversationDelta(t, stream, runID, "里的半截回答")
-	waitForCheckpointInterval(t, ctx)
+	waitForCommittedCheckpoint(t, ctx, process.logPath, runID, 2)
 
 	if output, err := exec.CommandContext(ctx, "taskkill", "/F", "/PID", strconv.Itoa(command.Process.Pid)).CombinedOutput(); err != nil {
 		t.Fatalf("强制结束控制台进程失败：%v，%s", err, output)
@@ -60,6 +72,12 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 		t.Fatal("taskkill 后控制台进程仍未退出")
 	}
 	stream.close()
+	readOnlyStream.close()
+	readOnlyLog := conversationLogPath(t, dataDir, strings.TrimPrefix(readOnly, conversationsAPI+"/"))
+	if err := os.Chmod(readOnlyLog, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(readOnlyLog, 0o600) }()
 
 	// 连续启动两次，第二次读取同一份日志时也只能看到一个恢复条目和一个终态。
 	for attempt := range 2 {
@@ -70,8 +88,14 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 			assertConversationEnded(api, dataDir, path, runID, "检查点里的半截回答",
 				commonv1.RunStatus_RUN_STATUS_INTERRUPTED, commonv1.IncompleteReason_INCOMPLETE_REASON_PROCESS_INTERRUPTED)
 			if attempt == 0 {
+				status, body := api.send(http.MethodGet, readOnly, "")
+				if status != http.StatusServiceUnavailable || !strings.Contains(string(body), "CONVERSATION_RECOVERY_FAILED") {
+					t.Fatalf("只读会话应明确返回恢复失败：HTTP %d %s", status, body)
+				}
 				return
 			}
+			assertConversationEnded(api, dataDir, readOnly, readOnlyRunID, "写在只读日志的回答",
+				commonv1.RunStatus_RUN_STATUS_INTERRUPTED, commonv1.IncompleteReason_INCOMPLETE_REASON_PROCESS_INTERRUPTED)
 			api.waitForAdapter()
 			stream := api.subscribe(path)
 			defer stream.close()
@@ -80,22 +104,34 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 			if question.GetType() != conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
 				t.Fatalf("续写没有记录为继续提问：%v", question)
 			}
-			api.assertUpstreamContext(upstream, path, continued, 2,
+			api.assertUpstreamContext(upstream, path, continued, 3,
 				"user:请在重启后继续", "assistant:检查点里的半截回答", interruptedContext, "user:从中断处接着写")
 			api.releaseGate(upstream, "recovered-first")
 			api.waitForAnswer(path, "继续生成的回答")
 		})
+		if attempt == 0 {
+			if err := os.Chmod(readOnlyLog, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 
-func waitForCheckpointInterval(t *testing.T, ctx context.Context) {
+func waitForCommittedCheckpoint(t *testing.T, ctx context.Context, logPath, runID string, checkpoint int) {
 	t.Helper()
-	// 假模型由闸门暂停，留两个检查点周期供控制台将已收到的内容刷盘。
-	timer := time.NewTimer(3 * time.Second)
-	defer timer.Stop()
-	select {
-	case <-timer.C:
-	case <-ctx.Done():
-		t.Fatal("等待检查点刷盘超时")
+	marker := fmt.Sprintf(" event=run_checkpoint_saved run_id=%s checkpoint=%d", runID, checkpoint)
+	tick := time.NewTicker(30 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		for line := range strings.SplitSeq(readConsoleLog(t, logPath), "\n") {
+			if strings.HasSuffix(strings.TrimSpace(line), marker) {
+				return
+			}
+		}
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			t.Fatalf("运行 %s 的第 %d 个检查点未确认提交", runID, checkpoint)
+		}
 	}
 }

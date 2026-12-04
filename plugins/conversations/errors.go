@@ -15,6 +15,7 @@ var (
 	errInvalidQuestion   = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请输入内容后再发送")
 	errInvalidPagination = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "会话列表的游标或每页数量无效")
 	errStorage           = errs.New("CONVERSATION_STORAGE_FAILED", http.StatusInternalServerError, codes.Internal, "无法保存会话，请检查存储空间和数据目录。")
+	errRecoveryFailed    = errs.New("CONVERSATION_RECOVERY_FAILED", http.StatusServiceUnavailable, codes.Unavailable, "会话恢复失败，请检查会话日志的写入权限和存储空间，再重启应用。")
 	errRunTimeout        = errs.New("CONVERSATION_RUN_TIMEOUT", http.StatusGatewayTimeout, codes.DeadlineExceeded, "本次运行已超过时长上限。")
 	errRunActive         = errs.New("CONVERSATION_RUN_ACTIVE", http.StatusConflict, codes.AlreadyExists, "会话正在生成回答")
 	errRunNotActive      = errs.New("CONVERSATION_RUN_NOT_ACTIVE", http.StatusConflict, codes.FailedPrecondition, "这次运行已经结束或不在当前会话中")

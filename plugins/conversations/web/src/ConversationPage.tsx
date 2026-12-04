@@ -170,7 +170,8 @@ function ConversationPanel({ id }: { id: string }) {
           <Typography.Text role="status">正在读取会话…</Typography.Text>
         )}
         {canContinue &&
-          view.messages.at(-1)?.status !== ItemStatus.INCOMPLETE && (
+          (view.lastRunStatus === RunStatus.STOPPED ||
+            view.messages.at(-1)?.status !== ItemStatus.INCOMPLETE) && (
             <Typography.Text type="secondary" role="status">
               {view.lastRunStatus === RunStatus.INTERRUPTED
                 ? "已中断"
@@ -185,7 +186,7 @@ function ConversationPanel({ id }: { id: string }) {
           title={
             mutation.error?.message ||
             view?.error ||
-            "会话连接已断开，请刷新页面查看结果。"
+            "会话实时连接已断开，刷新页面可恢复。"
           }
         />
       )}
@@ -221,7 +222,7 @@ function ConversationPanel({ id }: { id: string }) {
               <Button
                 autoInsertSpace={false}
                 loading={stopping}
-                disabled={mutation.isPending || disconnected}
+                disabled={mutation.isPending}
                 onClick={() =>
                   mutation.mutate({ kind: "stop", runId: view.runId })
                 }

@@ -140,9 +140,18 @@ export function useConversation(id: string) {
         case "ask":
           await api.ask(id, action.text);
           break;
-        case "stop":
+        case "stop": {
           await api.stopRun(id, action.runId);
+          void client.invalidateQueries({ queryKey: conversationListKey });
+          const snapshot = await api.getConversation(id);
+          // 正常在线时可能已经收到更新的 SSE，保留更新的视图。
+          setView((current) =>
+            !current || snapshot.lastSequence > current.sequence
+              ? fromSnapshot(snapshot)
+              : current,
+          );
           break;
+        }
         case "continue":
           await api.continueRun(id);
           break;

@@ -24,7 +24,7 @@ export function createConversation() {
   return request(path, CreateConversationResponseSchema, { method: "POST" });
 }
 
-export function getConversation(id: string, signal: AbortSignal) {
+export function getConversation(id: string, signal?: AbortSignal) {
   return request(
     path + "/" + encodeURIComponent(id),
     GetConversationResponseSchema,
