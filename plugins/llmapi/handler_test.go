@@ -84,7 +84,7 @@ func TestChatIdleDeadlineUsesDataEvents(t *testing.T) {
 					t.Fatal(err)
 				}
 				if elapsed := time.Since(start); elapsed != example.wantTimeout ||
-					stream.finished.GetError().GetCode() != "MODEL_TIMEOUT" {
+					stream.finished.GetError().GetCode() != "MODEL_TIMEOUT" || !stream.finished.GetError().GetRetryable() {
 					t.Fatalf("等待时长为 %v，期望 %v，终态 %v", elapsed, example.wantTimeout, stream.finished)
 				}
 			})

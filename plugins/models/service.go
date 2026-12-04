@@ -78,7 +78,11 @@ func (s *service) openChat(ctx context.Context, input *modelsv1.ProviderChatRequ
 	if err != nil {
 		return nil, err
 	}
-	return adapter.Chat(ctx, input)
+	upstream, err := adapter.Chat(ctx, input)
+	if status.Code(err) == codes.Unavailable {
+		err = errProviderUnavailable
+	}
+	return upstream, err
 }
 
 func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.ProviderCredentials, error) {

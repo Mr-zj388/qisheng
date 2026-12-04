@@ -24,6 +24,7 @@ type activeRun struct {
 	done          chan struct{}
 	err           error                    // 关闭 done 后读取。
 	retry         *commonv1.RetryScheduled // 由会话锁保护，下一次尝试开始输出时清除。
+	checkpoints   int                      // 由运行协程维护，跨重试继续计数。
 }
 
 func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
@@ -93,7 +94,7 @@ type attemptResult struct {
 	cause    error
 }
 
-func (s *service) advanceAttempt(ctx context.Context, current *session,
+func (s *service) advanceAttempt(ctx context.Context, current *session, run *activeRun,
 	request *agentsv1.AdvanceRunRequest, output *runOutput) (attemptResult, error) {
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()

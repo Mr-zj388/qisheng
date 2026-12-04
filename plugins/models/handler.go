@@ -8,6 +8,8 @@ import (
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -82,7 +84,7 @@ func streamChat(upstream modelsv1.Provider_ChatClient, stream modelsv1.ModelServ
 	for {
 		response, err := upstream.Recv()
 		if err != nil {
-			if err == io.EOF {
+			if err == io.EOF || status.Code(err) == codes.Unavailable {
 				err = errProviderUnavailable
 			}
 			return chatError(err, hasOutput)

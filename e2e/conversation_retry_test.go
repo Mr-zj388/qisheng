@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -71,40 +73,6 @@ func TestConversationWaitsForRetryAfter(t *testing.T) {
 	})
 }
 
-func TestConversationRetriesIdleTimeout(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		upstream := &reliabilityProvider{respond: func(attempt int32, stream modelsv1.Provider_ChatServer) error {
-			if attempt == 1 {
-				// 使用提供方流的错误契约。llmapi 的假时钟测试覆盖实际 300 秒空闲检测。
-				time.Sleep(300 * time.Second)
-				return sendModelResult(stream, &commonv1.RunError{
-					Code: "MODEL_TIMEOUT", Message: "等待模型服务响应超时", Retryable: true,
-				})
-			}
-			return sendModelResult(stream, nil)
-		}}
-		api := startReliabilityPlugins(t, upstream)
-		api.register(t, "")
-		path, _ := api.ask(t)
-		synctest.Wait()
-		time.Sleep(300*time.Second - time.Nanosecond)
-		if retry := api.get(t, path).GetActiveRetry(); retry != nil {
-			t.Fatalf("流尚未空闲 300 秒，已经安排重试：%v", retry)
-		}
-		time.Sleep(time.Nanosecond)
-		synctest.Wait()
-		retry := api.get(t, path).GetActiveRetry()
-		if retry.GetError().GetCode() != "MODEL_TIMEOUT" || retry.GetAttempt() != 1 {
-			t.Fatalf("超时未进入重试：%v", retry)
-		}
-		time.Sleep(time.Duration(retry.GetDelayMs()) * time.Millisecond)
-		synctest.Wait()
-		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED {
-			t.Fatalf("重试未成功结束：%v", got)
-		}
-	})
-}
-
 func TestConversationRetryLimitsAndStop(t *testing.T) {
 	for _, example := range []struct {
 		name, policy string
@@ -156,43 +124,88 @@ func TestConversationRetryLimitsAndStop(t *testing.T) {
 }
 
 func TestConversationRecoverySkipsInvalidatedCheckpoint(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		disconnect := make(chan struct{})
-		upstream := &reliabilityProvider{respond: func(_ int32, stream modelsv1.Provider_ChatServer) error {
-			if err := sendPartialAnswer(stream, "unsaved-answer"); err != nil {
-				return err
-			}
-			select {
-			case <-disconnect:
-			case <-stream.Context().Done():
-				return stream.Context().Err()
-			}
-			return sendModelResult(stream, &commonv1.RunError{
-				Code: "MODEL_TRANSPORT_ERROR", Retryable: true, HasOutput: true, RetryAfterMs: 3000,
+	for _, example := range []struct {
+		name       string
+		invalidate bool
+	}{
+		{name: "未作废的检查点恢复半截回答"},
+		{name: "已作废的检查点不恢复", invalidate: true},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				disconnect := make(chan struct{})
+				upstream := &reliabilityProvider{respond: func(_ int32, stream modelsv1.Provider_ChatServer) error {
+					if err := sendPartialAnswer(stream, "unsaved-answer"); err != nil {
+						return err
+					}
+					select {
+					case <-disconnect:
+					case <-stream.Context().Done():
+						return stream.Context().Err()
+					}
+					return sendModelResult(stream, &commonv1.RunError{
+						Code: "MODEL_TRANSPORT_ERROR", Retryable: true, HasOutput: true, RetryAfterMs: 3000,
+					})
+				}}
+				dataDir := t.TempDir()
+				committed := make(checkpointLog, 1)
+				api, stop := launchReliabilityPlugins(t, upstream, dataDir, reliabilityOptions{logger: slog.New(slog.NewTextHandler(committed, nil))})
+				api.register(t, "")
+				path, runID := api.ask(t)
+				select {
+				case line := <-committed:
+					if marker := "event=run_checkpoint_saved run_id=" + runID + " checkpoint=1"; !strings.HasSuffix(line, marker) {
+						t.Fatalf("检查点提交信号不符：%s", line)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("未观察到检查点提交信号")
+				}
+				if example.invalidate {
+					close(disconnect)
+					synctest.Wait()
+					if retry := api.get(t, path).GetActiveRetry(); retry.GetAttempt() != 1 {
+						t.Fatalf("断流后未进入重试等待：%v", retry)
+					}
+				}
+				if err := stop(); err != nil {
+					t.Fatal(err)
+				}
+				restarted, _ := launchReliabilityPlugins(t, &reliabilityProvider{}, dataDir, reliabilityOptions{})
+				snapshot := restarted.get(t, path)
+				if snapshot.GetLastRun().GetStatus() != commonv1.RunStatus_RUN_STATUS_INTERRUPTED ||
+					len(snapshot.GetItems()) == 0 || snapshot.GetItems()[0].GetMessage().GetRole() != commonv1.MessageRole_MESSAGE_ROLE_USER {
+					t.Fatalf("恢复时应保留提问和中断终态：%v", snapshot)
+				}
+				if example.invalidate {
+					if len(snapshot.GetItems()) != 1 {
+						t.Fatalf("已作废的半截回答被恢复：%v", snapshot)
+					}
+					return
+				}
+				if len(snapshot.GetItems()) != 2 {
+					t.Fatalf("未恢复检查点中的回答：%v", snapshot)
+				}
+				item := snapshot.GetItems()[1]
+				if item.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_PROCESS_INTERRUPTED ||
+					len(item.GetMessage().GetContent()) != 1 || item.GetMessage().GetContent()[0].GetText().GetText() != "部分回答" {
+					t.Fatalf("检查点恢复的半截回答不符：%v", item)
+				}
 			})
-		}}
-		dataDir := t.TempDir()
-		api, stop := launchReliabilityPlugins(t, upstream, dataDir)
-		api.register(t, "")
-		path, _ := api.ask(t)
-		synctest.Wait()
-		time.Sleep(1500 * time.Millisecond)
-		synctest.Wait()
-		close(disconnect)
-		synctest.Wait()
-		if retry := api.get(t, path).GetActiveRetry(); retry.GetAttempt() != 1 {
-			t.Fatalf("断流后未进入重试等待：%v", retry)
+		})
+	}
+}
+
+type checkpointLog chan string
+
+func (log checkpointLog) Write(data []byte) (int, error) {
+	line := strings.TrimSpace(string(data))
+	if strings.Contains(line, " event=run_checkpoint_saved ") {
+		select {
+		case log <- line:
+		default:
 		}
-		if err := stop(); err != nil {
-			t.Fatal(err)
-		}
-		restarted, _ := launchReliabilityPlugins(t, &reliabilityProvider{}, dataDir)
-		snapshot := restarted.get(t, path)
-		if snapshot.GetLastRun().GetStatus() != commonv1.RunStatus_RUN_STATUS_INTERRUPTED ||
-			len(snapshot.GetItems()) != 1 || snapshot.GetItems()[0].GetMessage().GetRole() != commonv1.MessageRole_MESSAGE_ROLE_USER {
-			t.Fatalf("恢复时应保留提问和中断终态：%v", snapshot)
-		}
-	})
+	}
+	return len(data), nil
 }
 
 func TestModelCircuitAdmitsOneProbeAndOnlyBlocksSystem(t *testing.T) {
@@ -214,14 +227,6 @@ func TestModelCircuitAdmitsOneProbeAndOnlyBlocksSystem(t *testing.T) {
 		}}
 		api := startReliabilityPlugins(t, upstream)
 		model := api.register(t, "")
-		assertStatus := func(want modelsv1.CircuitState) {
-			t.Helper()
-			var snapshot modelsv1.ListProvidersResponse
-			api.json(t, http.MethodGet, modelProvidersAPI, "", http.StatusOK, &snapshot)
-			if len(snapshot.Items) != 1 || snapshot.Items[0].GetCircuitState() != want {
-				t.Fatalf("服务状态应为 %v，实际 %v", want, &snapshot)
-			}
-		}
 		assertChat := func(ctx context.Context, want string, requests int32) {
 			t.Helper()
 			finished := api.chat(ctx, model)
@@ -231,28 +236,52 @@ func TestModelCircuitAdmitsOneProbeAndOnlyBlocksSystem(t *testing.T) {
 		}
 		system, user := t.Context(), api.user(t.Context())
 		for i := int32(1); i <= 5; i++ {
-			assertStatus(modelsv1.CircuitState_CIRCUIT_STATE_CLOSED)
+			api.assertCircuitState(t, modelsv1.CircuitState_CIRCUIT_STATE_CLOSED)
 			assertChat(system, "MODEL_SERVER_ERROR", i)
 		}
-		assertStatus(modelsv1.CircuitState_CIRCUIT_STATE_OPEN)
+		api.assertCircuitState(t, modelsv1.CircuitState_CIRCUIT_STATE_OPEN)
 		assertChat(system, "MODEL_CIRCUIT_OPEN", 5)
 		assertChat(user, "", 6)
 		time.Sleep(30*time.Second - time.Nanosecond)
 		assertChat(system, "MODEL_CIRCUIT_OPEN", 6)
 		time.Sleep(time.Nanosecond)
-		assertStatus(modelsv1.CircuitState_CIRCUIT_STATE_PROBE_READY)
+		api.assertCircuitState(t, modelsv1.CircuitState_CIRCUIT_STATE_PROBE_READY)
 		probe := make(chan *commonv1.RunFinished, 1)
 		go func() { probe <- api.chat(system, model) }()
 		synctest.Wait()
-		assertStatus(modelsv1.CircuitState_CIRCUIT_STATE_PROBING)
+		api.assertCircuitState(t, modelsv1.CircuitState_CIRCUIT_STATE_PROBING)
 		assertChat(system, "MODEL_CIRCUIT_OPEN", 7)
 		assertChat(user, "", 8)
 		close(releaseProbe)
 		if result := <-probe; result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("试探请求未成功：%v", result)
 		}
-		assertStatus(modelsv1.CircuitState_CIRCUIT_STATE_CLOSED)
+		api.assertCircuitState(t, modelsv1.CircuitState_CIRCUIT_STATE_CLOSED)
 		assertChat(system, "", 9)
+	})
+}
+
+func TestModelCircuitSuccessResetsConsecutiveFailures(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		upstream := &reliabilityProvider{respond: func(attempt int32, stream modelsv1.Provider_ChatServer) error {
+			if attempt == 5 || attempt == 7 {
+				return sendModelResult(stream, nil)
+			}
+			return sendModelResult(stream, &commonv1.RunError{Code: "MODEL_SERVER_ERROR", Retryable: true})
+		}}
+		api := startReliabilityPlugins(t, upstream)
+		model := api.register(t, "")
+		for index, code := range []string{"MODEL_SERVER_ERROR", "MODEL_SERVER_ERROR", "MODEL_SERVER_ERROR",
+			"MODEL_SERVER_ERROR", "", "MODEL_SERVER_ERROR"} {
+			if finished := api.chat(t.Context(), model); finished == nil || finished.GetError().GetCode() != code {
+				t.Fatalf("第 %d 次系统请求响应不符：%v", index+1, finished)
+			}
+		}
+		api.assertCircuitState(t, modelsv1.CircuitState_CIRCUIT_STATE_CLOSED)
+		if finished := api.chat(t.Context(), model); finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED ||
+			upstream.requests.Load() != 7 {
+			t.Fatalf("清零后系统请求未发到上游：%v，收到 %d 次请求", finished, upstream.requests.Load())
+		}
 	})
 }
 
@@ -331,30 +360,51 @@ func (api *reliabilityAPI) Start(_ context.Context, host sdk.Host) error {
 	return nil
 }
 
-func startReliabilityPlugins(t *testing.T, upstream *reliabilityProvider) *reliabilityAPI {
+func startReliabilityPlugins(t *testing.T, upstream sdk.Plugin) *reliabilityAPI {
 	t.Helper()
-	api, _ := launchReliabilityPlugins(t, upstream, t.TempDir())
+	api, _ := launchReliabilityPlugins(t, upstream, t.TempDir(), reliabilityOptions{})
 	return api
 }
 
-func launchReliabilityPlugins(t *testing.T, upstream *reliabilityProvider, dataDir string) (*reliabilityAPI, func() error) {
+type reliabilityOptions struct {
+	logger      *slog.Logger
+	modelPlugin sdk.Plugin
+}
+
+func launchReliabilityPlugins(t *testing.T, upstream sdk.Plugin, dataDir string, options reliabilityOptions) (*reliabilityAPI, func() error) {
 	t.Helper()
 	api := &reliabilityAPI{}
+	if options.modelPlugin == nil {
+		options.modelPlugin = models.New("test")
+	}
 	plugins := []sdk.Plugin{
-		storage.New("test", dataDir), secrets.New("test"), models.New("test"),
+		storage.New("test", dataDir), secrets.New("test"), options.modelPlugin,
 		agents.New("test"), conversations.New("test"), upstream, api,
 	}
-	options := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "models", "agents", "conversations", "retryprobe", "server"}}
-	stop, err := plugintest.Launch(t, options, plugins...)
+	kernelOptions := plugintest.Options{
+		Logger:            options.logger,
+		CriticalPluginIDs: []string{"storage", "secrets", "models", "agents", "conversations", upstream.Manifest().GetId(), "server"},
+	}
+	stop, err := plugintest.Launch(t, kernelOptions, plugins...)
 	if err != nil {
 		t.Fatal(err)
 	}
+	stopOnce := sync.OnceValue(stop)
 	t.Cleanup(func() {
-		if err := stop(); err != nil {
+		if err := stopOnce(); err != nil {
 			t.Error(err)
 		}
 	})
-	return api, stop
+	return api, stopOnce
+}
+
+func (api *reliabilityAPI) assertCircuitState(t *testing.T, want modelsv1.CircuitState) {
+	t.Helper()
+	var snapshot modelsv1.ListProvidersResponse
+	api.json(t, http.MethodGet, modelProvidersAPI, "", http.StatusOK, &snapshot)
+	if len(snapshot.Items) != 1 || snapshot.Items[0].GetCircuitState() != want {
+		t.Fatalf("服务状态应为 %v，实际 %v", want, &snapshot)
+	}
 }
 
 func (api *reliabilityAPI) user(ctx context.Context) context.Context {

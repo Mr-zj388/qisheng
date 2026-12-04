@@ -38,7 +38,7 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 		}
 
 		var output runOutput
-		result, err := s.advanceAttempt(ctx, current, request, &output)
+		result, err := s.advanceAttempt(ctx, current, run, request, &output)
 		if err != nil {
 			return err
 		}

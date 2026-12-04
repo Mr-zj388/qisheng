@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { readFile, readdir, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect } from "@playwright/test";
-import { test } from "./console.fixture";
+import { test, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
 test("日常会话支持流式回答、停止、继续、重连和模型错误提示", async ({
@@ -140,7 +140,6 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         apiKey: "browser-fake-key",
         protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
         baseUrl: "http://" + address.trim(),
-        retryPolicy: { maxAttemptsBeforeOutput: 0 },
       },
     });
     expect(registration.status()).toBe(201);
@@ -267,6 +266,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     });
 
     await test.step("额度用尽、模型不存在和请求无效均给出建议", async () => {
+      const path = await journalPath();
       for (const [index, suggestion] of [
         "请检查账户额度",
         "请检查模型 ID",
@@ -276,46 +276,79 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         await send.click();
         await expect(page.getByRole("alert")).toContainText(suggestion);
         expect(await requests()).toHaveLength(8 + index);
+        const journal = await readFile(path, "utf8");
+        expect(journal.match(/"type":"retry_scheduled"/g)).toHaveLength(2);
       }
     });
 
     await test.step("模型服务设置显示该服务的熔断状态", async () => {
-      const settings = await page.context().newPage();
-      try {
-        await settings.goto("/settings");
-        await expect(
-          settings.getByText("模型服务状态", { exact: true }),
-        ).toBeVisible();
-        await expect(
-          settings.getByText("浏览器假模型", { exact: true }),
-        ).toBeVisible();
-        await expect(
-          settings.getByText("未熔断", { exact: true }),
-        ).toBeVisible();
-        for (let attempt = 1; attempt <= 5; attempt++) {
-          await input.fill("验证第 " + attempt + " 次服务故障");
-          const finished = page.waitForResponse(
-            (response) =>
-              response.url().endsWith("/ask") &&
-              response.request().method() === "POST",
+      await withConsole(async ({ url }) => {
+        const circuit = await page.context().newPage();
+        try {
+          const token = await issueLoginToken(circuit.request, url);
+          expect(
+            (
+              await circuit.request.post(url + "/login", { data: { token } })
+            ).status(),
+          ).toBe(200);
+          await circuit.goto(url + "/settings");
+          const status = circuit.getByRole("region", {
+            name: "模型服务",
+            exact: true,
+          });
+          await expect(status.getByText("还没有模型服务。")).toBeVisible();
+          const registration = await circuit.request.post(
+            url + "/api/models/providers",
+            {
+              data: {
+                name: "熔断演示模型",
+                modelId: "browser-model",
+                protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+                baseUrl: "http://" + address.trim(),
+                retryPolicy: { maxAttemptsBeforeOutput: 0 },
+              },
+            },
           );
-          await send.click();
-          expect((await finished).status()).toBe(202);
-          await expect(page.getByRole("alert")).toContainText(
-            "模型服务暂时无法处理请求",
-          );
-          await expect
-            .poll(async () => (await requests()).length)
-            .toBe(10 + attempt);
+          expect(registration.status()).toBe(201);
+          await circuit.reload();
+          await expect(
+            status.getByText("熔断演示模型", { exact: true }),
+          ).toBeVisible();
+          await expect(
+            status.getByText("未熔断", { exact: true }),
+          ).toBeVisible();
+          await circuit
+            .getByRole("link", { name: "会话", exact: true })
+            .click();
+          await circuit.getByRole("button", { name: "新建会话" }).click();
+          for (let attempt = 1; attempt <= 5; attempt++) {
+            await circuit
+              .getByRole("textbox", { name: "提问" })
+              .fill("验证第 " + attempt + " 次服务故障");
+            const asked = circuit.waitForResponse(
+              (response) =>
+                response.url().endsWith("/ask") &&
+                response.request().method() === "POST",
+            );
+            await circuit.getByRole("button", { name: "发送" }).click();
+            expect((await asked).status()).toBe(202);
+            await expect(circuit.getByRole("alert")).toContainText(
+              "模型服务暂时无法处理请求",
+            );
+            await expect
+              .poll(async () => (await requests()).length)
+              .toBe(10 + attempt);
+          }
+          await circuit
+            .getByRole("link", { name: "设置", exact: true })
+            .click();
+          await expect(
+            status.getByText("已熔断 · 后台请求暂停", { exact: true }),
+          ).toBeVisible();
+        } finally {
+          await circuit.close();
         }
-        await settings.bringToFront();
-        await settings.reload();
-        await expect(
-          settings.getByText("已熔断 · 后台请求暂停", { exact: true }),
-        ).toBeVisible();
-      } finally {
-        await settings.close();
-      }
+      });
     });
 
     await test.step("只断开 SSE 时仍能停止并读取已落盘的回答", async () => {
