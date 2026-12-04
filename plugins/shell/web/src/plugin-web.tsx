@@ -5,7 +5,11 @@ import {
 } from "@qisheng/proto/shell/v1/web_contributions_pb";
 import type { ComponentType } from "react";
 import { isValidElementType } from "react-is";
-import { matchPath, type PatchRoutesOnNavigationFunction } from "react-router";
+import {
+  matchRoutes,
+  type PatchRoutesOnNavigationFunction,
+  type RouteObject,
+} from "react-router";
 
 export type PluginNavigationItem =
   WebContributions["plugins"][string]["navigation"][number];
@@ -53,7 +57,7 @@ export function createPluginWeb() {
   const json: JsonValue = JSON.parse(
     document.getElementById("plugin-web")?.textContent ?? "{}",
   );
-  const { plugins } = fromJson(WebContributionsSchema, json);
+  const { homeRoute, plugins } = fromJson(WebContributionsSchema, json);
   const contributions = Object.keys(plugins)
     .sort()
     .map((pluginId) => {
@@ -65,8 +69,23 @@ export function createPluginWeb() {
       };
     });
   const navigation = contributions.flatMap(({ web }) => web.navigation);
-  const pages = contributions.flatMap(({ web, loadComponent }) =>
-    web.pages.map((page) => ({ ready: web.entry !== "", page, loadComponent })),
+  const routes: RouteObject[] = contributions.map(
+    ({ pluginId, web, loadComponent }) => ({
+      id: `plugin:${pluginId}`,
+      children: web.pages.map(({ route, exportName }) => ({
+        id: route,
+        path: route,
+        caseSensitive: true,
+        ErrorBoundary: () => (
+          <p role="alert">无法加载插件页面。请检查插件状态后重试。</p>
+        ),
+        lazy: async () => {
+          if (!web.entry)
+            return { Component: () => <p role="status">插件前端未构建。</p> };
+          return { Component: await loadComponent(exportName) };
+        },
+      })),
+    }),
   );
   const settings: PluginSettingsContribution[] = contributions.flatMap(
     ({ pluginId, web, loadComponent }) =>
@@ -81,26 +100,9 @@ export function createPluginWeb() {
     path,
     patch,
   }) => {
-    const match = pages.find(({ page }) =>
-      matchPath({ path: page.route, caseSensitive: true }, path),
-    );
-    if (!match) return;
-    const { ready, page, loadComponent } = match;
-    patch("shell", [
-      {
-        id: page.route,
-        path: page.route,
-        caseSensitive: true,
-        ErrorBoundary: () => (
-          <p role="alert">无法加载插件页面。请检查插件状态后重试。</p>
-        ),
-        lazy: async () => {
-          if (!ready)
-            return { Component: () => <p role="status">插件前端未构建。</p> };
-          return { Component: await loadComponent(page.exportName) };
-        },
-      },
-    ]);
+    const matches = matchRoutes(routes, path);
+    // 一次补入该插件的路由，保留同一插件内的匹配优先级和声明顺序。
+    if (matches) patch("shell", [matches[0].route]);
   };
-  return { navigation, settings, patchRoutesOnNavigation };
+  return { homeRoute, navigation, settings, patchRoutesOnNavigation };
 }

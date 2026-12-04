@@ -25,8 +25,10 @@ const (
 
 // WebContributions 是外壳随入口 HTML 提供的静态界面贡献。
 type WebContributions struct {
-	state         protoimpl.MessageState     `protogen:"open.v1"`
-	Plugins       map[string]*v1.WebManifest `protobuf:"bytes,1,rep,name=plugins,proto3" json:"plugins,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	state   protoimpl.MessageState     `protogen:"open.v1"`
+	Plugins map[string]*v1.WebManifest `protobuf:"bytes,1,rep,name=plugins,proto3" json:"plugins,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// 首页的跳转目标，空值表示显示工作台首页。
+	HomeRoute     string `protobuf:"bytes,2,opt,name=home_route,json=homeRoute,proto3" json:"home_route,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -68,13 +70,22 @@ func (x *WebContributions) GetPlugins() map[string]*v1.WebManifest {
 	return nil
 }
 
+func (x *WebContributions) GetHomeRoute() string {
+	if x != nil {
+		return x.HomeRoute
+	}
+	return ""
+}
+
 var File_shell_v1_web_contributions_proto protoreflect.FileDescriptor
 
 const file_shell_v1_web_contributions_proto_rawDesc = "" +
 	"\n" +
-	" shell/v1/web_contributions.proto\x12\bshell.v1\x1a\x18kernel/v1/manifest.proto\"\xa9\x01\n" +
+	" shell/v1/web_contributions.proto\x12\bshell.v1\x1a\x18kernel/v1/manifest.proto\"\xc8\x01\n" +
 	"\x10WebContributions\x12A\n" +
-	"\aplugins\x18\x01 \x03(\v2'.shell.v1.WebContributions.PluginsEntryR\aplugins\x1aR\n" +
+	"\aplugins\x18\x01 \x03(\v2'.shell.v1.WebContributions.PluginsEntryR\aplugins\x12\x1d\n" +
+	"\n" +
+	"home_route\x18\x02 \x01(\tR\thomeRoute\x1aR\n" +
 	"\fPluginsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
 	"\x05value\x18\x02 \x01(\v2\x16.kernel.v1.WebManifestR\x05value:\x028\x01B5Z3github.com/Mr-zj388/qisheng/gen/go/shell/v1;shellv1b\x06proto3"

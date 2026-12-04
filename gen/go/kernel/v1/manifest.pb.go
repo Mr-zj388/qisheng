@@ -288,7 +288,7 @@ func (x *WebManifest) GetSettings() []*WebSettingsSection {
 type WebNavigationItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Label string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
-	// 指向本清单中声明的页面。
+	// 指向本清单中声明的不含参数的页面。
 	Route         string `protobuf:"bytes,2,opt,name=route,proto3" json:"route,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -340,7 +340,7 @@ func (x *WebNavigationItem) GetRoute() string {
 
 type WebPage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 完整页面路径，首段为插件 ID。
+	// 完整页面路径，首段为插件 ID。后续段可用 :<名称> 声明参数，名称以英文字母开头，只含英文字母和数字。
 	Route         string `protobuf:"bytes,1,opt,name=route,proto3" json:"route,omitempty"`
 	ExportName    string `protobuf:"bytes,2,opt,name=export_name,json=exportName,proto3" json:"export_name,omitempty"`
 	unknownFields protoimpl.UnknownFields

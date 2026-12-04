@@ -9,4 +9,6 @@ option go_package = "github.com/Mr-zj388/qisheng/gen/go/shell/v1;shellv1";
 // WebContributions 是外壳随入口 HTML 提供的静态界面贡献。
 message WebContributions {
   map<string, kernel.v1.WebManifest> plugins = 1;
+  // 首页的跳转目标，空值表示显示工作台首页。
+  string home_route = 2;
 }

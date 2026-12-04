@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file shell/v1/web_contributions.proto.
  */
 export const file_shell_v1_web_contributions: GenFile = /*@__PURE__*/
-  fileDesc("CiBzaGVsbC92MS93ZWJfY29udHJpYnV0aW9ucy5wcm90bxIIc2hlbGwudjEilAEKEFdlYkNvbnRyaWJ1dGlvbnMSOAoHcGx1Z2lucxgBIAMoCzInLnNoZWxsLnYxLldlYkNvbnRyaWJ1dGlvbnMuUGx1Z2luc0VudHJ5GkYKDFBsdWdpbnNFbnRyeRILCgNrZXkYASABKAkSJQoFdmFsdWUYAiABKAsyFi5rZXJuZWwudjEuV2ViTWFuaWZlc3Q6AjgBQjVaM2dpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vc2hlbGwvdjE7c2hlbGx2MWIGcHJvdG8z", [file_kernel_v1_manifest]);
+  fileDesc("CiBzaGVsbC92MS93ZWJfY29udHJpYnV0aW9ucy5wcm90bxIIc2hlbGwudjEiqAEKEFdlYkNvbnRyaWJ1dGlvbnMSOAoHcGx1Z2lucxgBIAMoCzInLnNoZWxsLnYxLldlYkNvbnRyaWJ1dGlvbnMuUGx1Z2luc0VudHJ5EhIKCmhvbWVfcm91dGUYAiABKAkaRgoMUGx1Z2luc0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmtlcm5lbC52MS5XZWJNYW5pZmVzdDoCOAFCNVozZ2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL2dlbi9nby9zaGVsbC92MTtzaGVsbHYxYgZwcm90bzM", [file_kernel_v1_manifest]);
 
 /**
  * WebContributions 是外壳随入口 HTML 提供的静态界面贡献。
@@ -24,6 +24,13 @@ export type WebContributions = Message<"shell.v1.WebContributions"> & {
    * @generated from field: map<string, kernel.v1.WebManifest> plugins = 1;
    */
   plugins: { [key: string]: WebManifest };
+
+  /**
+   * 首页的跳转目标，空值表示显示工作台首页。
+   *
+   * @generated from field: string home_route = 2;
+   */
+  homeRoute: string;
 };
 
 /**
@@ -36,6 +43,13 @@ export type WebContributionsJson = {
    * @generated from field: map<string, kernel.v1.WebManifest> plugins = 1;
    */
   plugins?: { [key: string]: WebManifestJson };
+
+  /**
+   * 首页的跳转目标，空值表示显示工作台首页。
+   *
+   * @generated from field: string home_route = 2;
+   */
+  homeRoute?: string;
 };
 
 /**
