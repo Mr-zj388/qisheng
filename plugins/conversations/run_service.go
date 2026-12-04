@@ -128,8 +128,8 @@ func (s *service) advanceAttempt(ctx context.Context, current *session, run *act
 	}()
 
 	// 先结束本次尝试的检查点提交，再由调用方作废条目或写入运行终态。
-	checkpoints := s.startRunCheckpoints(ctx, current, request.GetRunId(), output)
-	defer checkpoints.stop()
+	checkpoints := s.startRunCheckpoints(ctx, current, run, output)
+	defer func() { run.checkpoints = checkpoints.stop() }()
 	for {
 		select {
 		case <-ctx.Done():

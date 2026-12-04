@@ -9,25 +9,26 @@ import (
 const checkpointInterval = 1500 * time.Millisecond
 
 type checkpointWriter struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	commitMu sync.Mutex
+	ctx       context.Context
+	cancel    context.CancelFunc
+	commitMu  sync.Mutex
+	committed int
 }
 
-func (writer *checkpointWriter) stop() {
+func (writer *checkpointWriter) stop() int {
 	// 终态写入前取消后续提交，只等已经开始的提交完成。
 	writer.commitMu.Lock()
 	defer writer.commitMu.Unlock()
 	writer.cancel()
+	return writer.committed
 }
 
-func (s *service) startRunCheckpoints(ctx context.Context, current *session, runID string, output *runOutput) *checkpointWriter {
+func (s *service) startRunCheckpoints(ctx context.Context, current *session, run *activeRun, output *runOutput) *checkpointWriter {
 	ctx, cancel := context.WithCancel(ctx)
-	writer := &checkpointWriter{ctx: ctx, cancel: cancel}
+	writer := &checkpointWriter{ctx: ctx, cancel: cancel, committed: run.checkpoints}
 	ticker := time.NewTicker(checkpointInterval)
 	s.runs.Go(func() {
 		defer ticker.Stop()
-		var committed int64
 		for {
 			select {
 			case <-ctx.Done():
@@ -43,17 +44,16 @@ func (s *service) startRunCheckpoints(ctx context.Context, current *session, run
 				output.dirty = false
 				current.mu.Unlock()
 
-				if err := writer.save(s.db, runID, items); err != nil {
+				if err := writer.save(s.db, run.id, items); err != nil {
 					if ctx.Err() == nil {
 						current.mu.Lock()
 						output.dirty = true
 						current.mu.Unlock()
-						s.logger.ErrorContext(ctx, "保存运行检查点失败", "run_id", runID, "error", err)
+						s.logger.ErrorContext(ctx, "保存运行检查点失败", "run_id", run.id, "error", err)
 					}
 					continue
 				}
-				committed++
-				s.logger.InfoContext(ctx, "运行检查点已提交", "event", "run_checkpoint_saved", "run_id", runID, "checkpoint", committed)
+				s.logger.InfoContext(ctx, "运行检查点已提交", "event", "run_checkpoint_saved", "run_id", run.id, "checkpoint", writer.committed)
 			}
 		}
 	})

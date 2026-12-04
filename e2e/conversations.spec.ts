@@ -225,15 +225,27 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(history.getByText("从中断处接着写")).toHaveCount(0);
     });
 
-    await test.step("断流两次时显示重连进度，并丢弃作废条目", async () => {
+    const retryPrompt = "本轮重连使用同一份系统提示词";
+    const nextPrompt = "设置变化从下一轮运行开始生效";
+    await test.step("断流两次时显示重连进度，保留本轮系统提示词并丢弃作废条目", async () => {
+      const setPrompt = (systemPrompt: string) =>
+        page.request.put("/api/agents/default", { data: { systemPrompt } });
+      expect((await setPrompt(retryPrompt)).status()).toBe(200);
       await input.fill("请在两次断流后重试");
       await send.click();
       await expect(answer.last()).toHaveText("第一次作废的内容");
+      const path = await journalPath();
+      const beforeRetry = await readFile(path, "utf8");
+      expect(beforeRetry.match(/"type":"system_prompt_changed"/g)).toHaveLength(
+        1,
+      );
+      expect(beforeRetry).toContain(`"systemPrompt":"${retryPrompt}"`);
       await release("disconnect-first");
       await expect(
         page.getByRole("status").filter({ hasText: "重新连接 1/5" }),
       ).toBeVisible();
       await expect(answer).toHaveCount(3);
+      expect((await setPrompt(nextPrompt)).status()).toBe(200);
       await release("retry-first");
       await expect(answer.last()).toHaveText("第二次作废的内容");
       await release("disconnect-second");
@@ -255,12 +267,19 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(
         page.getByRole("button", { name: "停止", exact: true }),
       ).toBeHidden();
-      const journal = await readFile(await journalPath(), "utf8");
+      const journal = await readFile(path, "utf8");
       expect(journal.match(/"type":"retry_scheduled"/g)).toHaveLength(2);
       expect(journal.match(/"type":"item_invalidated"/g)).toHaveLength(2);
+      expect(journal.match(/"type":"system_prompt_changed"/g)).toHaveLength(1);
+      expect(journal).not.toContain(nextPrompt);
       expect(journal).not.toContain("作废的内容");
       const upstream = await requests();
       expect(upstream).toHaveLength(7);
+      expect(upstream[4]).toMatchObject({
+        messages: expect.arrayContaining([
+          { role: "system", content: retryPrompt },
+        ]),
+      });
       expect(upstream[5]).toEqual(upstream[4]);
       expect(upstream[6]).toEqual(upstream[4]);
     });
@@ -275,7 +294,13 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         await input.fill("验证模型错误 " + index);
         await send.click();
         await expect(page.getByRole("alert")).toContainText(suggestion);
-        expect(await requests()).toHaveLength(8 + index);
+        const upstream = await requests();
+        expect(upstream).toHaveLength(8 + index);
+        expect(upstream[7 + index]).toMatchObject({
+          messages: expect.arrayContaining([
+            { role: "system", content: nextPrompt },
+          ]),
+        });
         const journal = await readFile(path, "utf8");
         expect(journal.match(/"type":"retry_scheduled"/g)).toHaveLength(2);
       }

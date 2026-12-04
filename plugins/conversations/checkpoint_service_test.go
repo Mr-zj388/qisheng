@@ -32,7 +32,7 @@ func TestRunCheckpointCadence(t *testing.T) {
 		pending := &pendingItem{item: userMessage("item", "")}
 		pending.text.WriteString("第一段")
 		output := &runOutput{items: []*pendingItem{pending}, dirty: true}
-		writer := s.startRunCheckpoints(t.Context(), current, "test-run", output)
+		writer := s.startRunCheckpoints(t.Context(), current, &activeRun{id: "test-run"}, output)
 		defer func() {
 			writer.stop()
 			s.runs.Wait()

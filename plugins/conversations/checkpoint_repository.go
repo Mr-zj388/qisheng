@@ -37,6 +37,7 @@ func (writer *checkpointWriter) save(db *sqlite.DB, runID string, items []*commo
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("提交运行检查点: %w", err)
 	}
+	writer.committed++
 	return nil
 }
 

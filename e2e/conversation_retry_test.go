@@ -133,9 +133,21 @@ func TestConversationRecoverySkipsInvalidatedCheckpoint(t *testing.T) {
 	} {
 		t.Run(example.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
+				moreOutput := make(chan struct{})
 				disconnect := make(chan struct{})
 				upstream := &reliabilityProvider{respond: func(_ int32, stream modelsv1.Provider_ChatServer) error {
-					if err := sendPartialAnswer(stream, "unsaved-answer"); err != nil {
+					const itemID = "unsaved-answer"
+					if err := sendPartialAnswer(stream, itemID); err != nil {
+						return err
+					}
+					select {
+					case <-moreOutput:
+					case <-stream.Context().Done():
+						return stream.Context().Err()
+					}
+					if err := stream.Send(&modelsv1.ProviderChatResponse{Event: &commonv1.RunEvent{
+						Event: &commonv1.RunEvent_ItemDelta{ItemDelta: &commonv1.ItemDelta{ItemId: itemID, Text: "待保存的增量"}},
+					}}); err != nil {
 						return err
 					}
 					select {
@@ -160,11 +172,21 @@ func TestConversationRecoverySkipsInvalidatedCheckpoint(t *testing.T) {
 				case <-time.After(5 * time.Second):
 					t.Fatal("未观察到检查点提交信号")
 				}
+				close(moreOutput)
+				synctest.Wait()
 				if example.invalidate {
 					close(disconnect)
 					synctest.Wait()
 					if retry := api.get(t, path).GetActiveRetry(); retry.GetAttempt() != 1 {
 						t.Fatalf("断流后未进入重试等待：%v", retry)
+					}
+					// 跨过旧写入器的下一个检查点周期，仍在重试等待内。
+					time.Sleep(2 * time.Second)
+					synctest.Wait()
+					select {
+					case line := <-committed:
+						t.Fatalf("条目作废后又提交了旧检查点：%s", line)
+					default:
 					}
 				}
 				if err := stop(); err != nil {
