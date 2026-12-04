@@ -25,11 +25,13 @@ type testProviderStream struct {
 	grpc.ServerStream
 	ctx      context.Context
 	finished *commonv1.RunFinished
+	events   []*commonv1.RunEvent
 }
 
 func (s *testProviderStream) Context() context.Context { return s.ctx }
 
 func (s *testProviderStream) Send(response *modelsv1.ProviderChatResponse) error {
+	s.events = append(s.events, response.GetEvent())
 	if finished := response.GetEvent().GetRunFinished(); finished != nil {
 		s.finished = finished
 	}
@@ -39,11 +41,14 @@ func (s *testProviderStream) Send(response *modelsv1.ProviderChatResponse) error
 func TestChatIdleDeadlineUsesDataEvents(t *testing.T) {
 	for _, example := range []struct {
 		name        string
+		protocol    modelsv1.ModelProtocol
 		firstFrame  string
 		wantTimeout time.Duration
 	}{
-		{"只有注释心跳", ": heartbeat\n\n", 300 * time.Second},
-		{"数据事件延长时限", "data: {\"choices\":[]}\n\n", 480 * time.Second},
+		{"Chat Completions 只有注释心跳", modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, ": heartbeat\n\n", 300 * time.Second},
+		{"Chat Completions 数据事件延长时限", modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, "data: {\"choices\":[]}\n\n", 480 * time.Second},
+		{"Responses 只有注释心跳", modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, ": heartbeat\n\n", 300 * time.Second},
+		{"Responses 数据事件延长时限", modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, "data: {\"type\":\"response.in_progress\"}\n\n", 480 * time.Second},
 	} {
 		t.Run(example.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -76,7 +81,7 @@ func TestChatIdleDeadlineUsesDataEvents(t *testing.T) {
 				stream := &testProviderStream{ctx: t.Context()}
 				request := &modelsv1.ProviderChatRequest{
 					Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{
-						BaseUrl: "http://model.test", Protocol: modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS,
+						BaseUrl: "http://model.test", Protocol: example.protocol,
 					}},
 					Chat: &modelsv1.ChatRequest{Model: &commonv1.ModelRef{ModelId: "demo"}},
 				}

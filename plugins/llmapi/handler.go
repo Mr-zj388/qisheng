@@ -14,7 +14,10 @@ type handler struct {
 }
 
 func (*handler) Describe(context.Context, *modelsv1.DescribeRequest) (*modelsv1.DescribeResponse, error) {
-	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS}}, nil
+	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{
+		modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS,
+		modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES,
+	}}, nil
 }
 
 func (h *handler) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
@@ -26,7 +29,16 @@ func (h *handler) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Pr
 		}
 		return err
 	}
-	finished, err := h.chatCompletions(ctx, request, send)
+	var finished *commonv1.RunFinished
+	var err error
+	switch request.GetProvider().GetConfig().GetProtocol() {
+	case modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS:
+		finished, err = h.chatCompletions(ctx, request, send)
+	case modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES:
+		finished, err = h.chatResponses(ctx, request, send)
+	default:
+		finished = modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false)
+	}
 	if err != nil {
 		return err
 	}

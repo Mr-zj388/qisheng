@@ -90,7 +90,7 @@ func (s *Server) Requests() []Request {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	chat := r.URL.Path == "/chat/completions" && r.Method == http.MethodPost
+	chat := (r.URL.Path == "/chat/completions" || r.URL.Path == "/responses") && r.Method == http.MethodPost
 	var snapshot *FileSnapshot
 	if file := s.script.SnapshotFile; chat && file != "" {
 		// 在读请求体和响应之前读取，控制接口稍后只返回已捕获的内容。
@@ -131,7 +131,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Allow", "GET, HEAD")
-	case "/chat/completions":
+	case "/chat/completions", "/responses":
 		if chat {
 			if err != nil || input.Model == "" {
 				writeChatError(w, chatError{status: http.StatusBadRequest, message: "请求体必须是含 model 的 JSON 对象", kind: "invalid_request_error", param: "model"})
@@ -141,7 +141,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				writeChatError(w, chatError{status: http.StatusInternalServerError, message: "假模型剧本已用完", kind: "server_error", code: "script_exhausted"})
 				return
 			}
-			s.serveChatCompletion(w, r, input.Model, index)
+			if r.URL.Path == "/responses" {
+				s.serveResponses(w, r, input.Model, index)
+			} else {
+				s.serveChatCompletion(w, r, input.Model, index)
+			}
 			return
 		}
 		w.Header().Set("Allow", "POST")

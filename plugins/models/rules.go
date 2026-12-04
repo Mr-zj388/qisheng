@@ -26,7 +26,12 @@ func normalizeProvider(config *modelsv1.ProviderConfig) error {
 			return errInvalidAddress
 		}
 	}
-	if config.GetName() == "" || config.GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS {
+	switch config.GetProtocol() {
+	case modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES:
+	default:
+		return errInvalidProvider
+	}
+	if config.GetName() == "" {
 		return errInvalidProvider
 	}
 	policy := config.GetRetryPolicy()
@@ -134,7 +139,7 @@ func validateCompatibility(compatibility *structpb.Struct) error {
 	for key, value := range compatibility.GetFields() {
 		switch key {
 		case "supportsDeveloperRole", "supportsReasoningEffort", "supportsUsageInStreaming",
-			"supportsFinishReason", "requiresReasoningContentOnAssistantMessages", "requiresThinkingAsText":
+			"supportsFinishReason", "requiresReasoningContentOnAssistantMessages", "requiresThinkingAsText", "supportsMaxOutputTokens":
 			if _, ok := value.GetKind().(*structpb.Value_BoolValue); !ok {
 				return errInvalidCompatibility
 			}

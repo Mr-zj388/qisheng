@@ -4,6 +4,30 @@ import { expect } from "@playwright/test";
 import { test } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
+test("选择 OpenAI 预设会保存并显示 Responses 协议", async ({ page }) => {
+  const token = await issueLoginToken(page.request);
+  await page.goto(`/settings#login=${token}`);
+  const settings = page.getByRole("region", { name: "模型服务" });
+  await settings.getByRole("button", { name: "添加模型服务" }).click();
+  const editor = page.getByRole("dialog", { name: "添加模型服务" });
+  await editor.getByRole("combobox", { name: "厂商预设" }).click();
+  await page.getByText("OpenAI", { exact: true }).click();
+  await expect(
+    editor.getByText("OpenAI Responses", { exact: true }),
+  ).toBeVisible();
+  await editor.getByRole("button", { name: "保存服务" }).click();
+  const saved = settings.getByLabel("OpenAI", { exact: true });
+  await expect(
+    saved.getByText("OpenAI Responses", { exact: true }),
+  ).toBeVisible();
+  await saved.getByRole("button", { name: "编辑服务" }).click();
+  await expect(
+    page
+      .getByRole("dialog", { name: "编辑模型服务" })
+      .getByText("OpenAI Responses", { exact: true }),
+  ).toBeVisible();
+});
+
 test("从 DeepSeek 预设添加服务并按保存后的能力显示思考档位", async ({
   page,
 }) => {

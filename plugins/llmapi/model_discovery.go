@@ -48,7 +48,9 @@ func (h *handler) TestConnection(ctx context.Context, request *modelsv1.TestConn
 }
 
 func (h *handler) listChatModels(ctx context.Context, provider *modelsv1.ProviderCredentials) (*modelsv1.ListRemoteModelsResponse, error) {
-	if provider.GetConfig().GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS {
+	switch provider.GetConfig().GetProtocol() {
+	case modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES:
+	default:
 		return &modelsv1.ListRemoteModelsResponse{Error: invalidDiscoveryAddress()}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)

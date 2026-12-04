@@ -1,6 +1,8 @@
-import type {
-  ProviderPreset,
-  ProviderSettings,
+import {
+  ModelProtocol,
+  type ModelProtocolJson,
+  type ProviderPreset,
+  type ProviderSettings,
 } from "@qisheng/proto/models/v1/models_pb";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -17,11 +19,23 @@ import {
 import type { JsonObject } from "@bufbuild/protobuf";
 import * as api from "./models.api";
 
-const protocol = "MODEL_PROTOCOL_CHAT_COMPLETIONS" as const;
+export const modelProtocols = [
+  {
+    value: ModelProtocol.CHAT_COMPLETIONS,
+    label: "Chat Completions",
+    json: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+  },
+  {
+    value: ModelProtocol.RESPONSES,
+    label: "OpenAI Responses",
+    json: "MODEL_PROTOCOL_RESPONSES",
+  },
+] satisfies { value: ModelProtocol; label: string; json: ModelProtocolJson }[];
 
 type ProviderFields = {
   preset: string;
   name: string;
+  protocol: ModelProtocol;
   baseUrl: string;
   apiKey?: string;
   clearKey?: boolean;
@@ -52,6 +66,10 @@ export function ProviderEditor({
   const save = useMutation({
     mutationFn: async () => {
       const values = form.getFieldsValue();
+      const protocol = modelProtocols.find(
+        (option) => option.value === values.protocol,
+      );
+      if (!protocol) throw new Error("请选择受支持的协议");
       const headers = Object.fromEntries(
         Object.entries(parseObject(values.headers, "附加请求头")).map(
           ([name, value]) => {
@@ -63,7 +81,7 @@ export function ProviderEditor({
       );
       const payload = {
         name: values.name,
-        protocol,
+        protocol: protocol.json,
         baseUrl: values.baseUrl,
         headers,
         compatibility: parseObject(values.compatibility, "兼容开关"),
@@ -92,6 +110,7 @@ export function ProviderEditor({
     form.setFieldsValue({
       name: template?.name ?? "",
       baseUrl: template?.baseUrl ?? "",
+      protocol: template?.protocol ?? ModelProtocol.CHAT_COMPLETIONS,
     });
   }
   return (
@@ -111,6 +130,7 @@ export function ProviderEditor({
         initialValues={{
           preset: provider?.preset ?? "",
           name: provider?.name ?? "",
+          protocol: provider?.protocol ?? ModelProtocol.CHAT_COMPLETIONS,
           baseUrl: provider?.baseUrl ?? "",
           headers:
             provider?.headers && JSON.stringify(provider.headers, null, 2),
@@ -149,11 +169,8 @@ export function ProviderEditor({
         >
           <Input />
         </Form.Item>
-        <Form.Item label="协议">
-          <Select
-            defaultValue={protocol}
-            options={[{ value: protocol, label: "Chat Completions" }]}
-          />
+        <Form.Item label="协议" name="protocol">
+          <Select options={modelProtocols} />
         </Form.Item>
         <Form.Item
           label="服务地址"

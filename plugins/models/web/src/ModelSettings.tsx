@@ -22,7 +22,7 @@ import {
 } from "antd";
 import { useState } from "react";
 import { ModelEditor } from "./ModelEditor";
-import { ProviderEditor } from "./ProviderEditor";
+import { modelProtocols, ProviderEditor } from "./ProviderEditor";
 import { RemoteModels } from "./RemoteModels";
 import * as api from "./models.api";
 
@@ -203,7 +203,11 @@ function ProviderCard({
     >
       <Flex vertical gap="small">
         <Flex gap="small" wrap>
-          <Tag>Chat Completions</Tag>
+          <Tag>
+            {modelProtocols.find(
+              (option) => option.value === settings.provider?.protocol,
+            )?.label ?? "未知协议"}
+          </Tag>
           <Tag>{settings.models.length} 个模型</Tag>
           <Tag
             color={
