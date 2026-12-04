@@ -164,6 +164,7 @@ go tool '-modfile=tools/go.mod' task dev
 - **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
 - 会话流的增量以前一条持久事件序号为前缀，流中的续传游标按发送顺序推进。浏览器首次连接用 `after` 传入详情响应的 `lastSequence`。浏览器若终止了自动重连，重新订阅时也可用 `after` 提交上次收到的游标。重连时 `Last-Event-ID` 优先于 `after`。需要恢复未落盘内容时，`items_snapshot` 的 ID 标记快照所覆盖的最后位置，`data` 中的 `itemsSnapshot` 替换客户端持有的未落盘条目和重试进度。
 - 会话列表流和详情流都用 `conversation_list_changed` 通知会话的新建、改名、删除和运行状态变化，`data` 为 `ConversationListEvent`。列表通知沿用所在流当前的 SSE ID。订阅者在连接建立和收到通知时读取列表。
+- 浏览器会话流在写出实时事件、日志补发和条目快照时省略条目的 `providerData`。会话日志和模型回放保留原始专有数据。
 - 日志写入失败时，已受理的会话运行可发送 `run_storage_failed`，携带 `CONVERSATION_STORAGE_FAILED`。通知不分配持久事件序号，页面据此退出等待并显示存储问题。
 - 会话重试使用持久事件 `item_invalidated` 和 `retry_scheduled`。后者记录重试序号、适用上限、等待毫秒数及失败原因。后续增量以最新持久事件的序号作为 SSE ID 的前缀。
 - **SSE 辅助**：用 `httpx.LastEventID(r)` 读取续传位置。先完成鉴权和参数校验，再调用 `httpx.NewSSEWriter(w, r)` 写出流响应头。用 `errors.Is(err, httpx.ErrSSEHead)` 识别已处理的 `HEAD` 请求并直接返回。取得写入器后立即登记 `defer stream.Close()`。`stream.WriteEvent(id, event, message)` 原样写入符合 SSE 单行要求的 ID 和事件类型，用 protojson 编码消息并逐条刷新。写入器设置 `Cache-Control: no-store`，每空闲 15 秒刷新一条注释心跳。处理器用 `stream.Context()` 等待事件，客户端断开时结束处理。流建立后遇到事件源或写入错误时，先显式调用 `stream.Close()` 等待心跳退出，再调用 `httpx.WriteError(w, r, err)` 让隧道中止响应，随后返回。心跳失败的原因可从 `context.Cause(stream.Context())` 取得。

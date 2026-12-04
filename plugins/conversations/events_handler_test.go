@@ -16,10 +16,44 @@ import (
 	"testing"
 	"time"
 
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"google.golang.org/protobuf/encoding/protojson"
 )
+
+func TestConversationSnapshotOmitsProviderData(t *testing.T) {
+	h, current := newEventTestSession(t, io.Discard)
+	item := &pendingItem{item: &commonv1.ConversationItem{
+		Id: "thinking", ProviderData: &commonv1.ProviderData{Data: []byte("test-encrypted-reasoning")},
+		Content: &commonv1.ConversationItem_Thinking{Thinking: &commonv1.ThinkingItem{}},
+	}}
+	item.text.WriteString("会话思考摘要")
+	current.activeRun = &activeRun{
+		id: "run", cursor: eventCursor{sequence: current.sequence, chunk: 2},
+		output: &runOutput{items: []*pendingItem{item}},
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := h.serveEvents(w, r, current); err != nil && r.Context().Err() == nil {
+			t.Error(err)
+		}
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	body := getEventTestResponse(t, ctx, server.URL+"/events?after=1")
+	defer func() { _ = body.Close() }()
+	name, data := readTestEvent(t, bufio.NewReader(body))
+	var record conversationsv1.ConversationEvent
+	if err := protojson.Unmarshal([]byte(data), &record); err != nil {
+		t.Fatal(err)
+	}
+	items := record.GetItemsSnapshot().GetItems()
+	if name != "items_snapshot" || len(items) != 1 || items[0].GetThinking().GetText() != "会话思考摘要" ||
+		items[0].GetProviderData() != nil {
+		t.Fatal("快照应保留思考摘要并省略专有数据")
+	}
+}
 
 func TestConversationListChangesAfterIndexCommit(t *testing.T) {
 	h, current := newEventTestSession(t, io.Discard)
