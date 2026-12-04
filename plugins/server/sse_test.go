@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"strings"
@@ -49,7 +50,9 @@ func TestHTTPRouteStreamsSSE(t *testing.T) {
 			return
 		}
 		<-stream.Context().Done()
-		disconnected <- disconnect{r.Context().Err(), stream.WriteEvent("13", "item-completed", wrapperspb.Bool(true))}
+		result := disconnect{r.Context().Err(), stream.WriteEvent("13", "item-completed", wrapperspb.Bool(true))}
+		stream.Close()
+		disconnected <- result
 	}))
 	startServer(t, logs, probe)
 	client := testClient(t)
@@ -84,6 +87,74 @@ func TestHTTPRouteStreamsSSE(t *testing.T) {
 	}
 }
 
+func TestHTTPRouteSSEHeadEndsHandler(t *testing.T) {
+	logs := newServerLog()
+	finished := make(chan struct{})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+probeAPI+"/stream", func(w http.ResponseWriter, r *http.Request) {
+		defer close(finished)
+		stream, err := httpx.NewSSEWriter(w, r)
+		if errors.Is(err, httpx.ErrSSEHead) {
+			return
+		}
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer stream.Close()
+		<-stream.Context().Done()
+	})
+	startServer(t, logs, routeProbe(mux))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodHead, await(t, logs.address)+probeAPI+"/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := testClient(t).Do(req)
+	if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "text/event-stream" ||
+		res.Header.Get("Cache-Control") != "no-store" || body != "" {
+		t.Fatalf("HEAD 应只收到 SSE 响应头：%d %v %q", res.StatusCode, res.Header, body)
+	}
+	await(t, finished)
+}
+
+func TestHTTPRouteSSEErrorAbortsResponse(t *testing.T) {
+	logs := newServerLog()
+	fail := make(chan struct{})
+	probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stream, err := httpx.NewSSEWriter(w, r)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer stream.Close()
+		if err := stream.WriteEvent("12", "message", wrapperspb.Bool(true)); err != nil {
+			t.Error(err)
+			return
+		}
+		select {
+		case <-fail:
+		case <-stream.Context().Done():
+			return
+		}
+		stream.Close()
+		if err := httpx.WriteError(w, r, errors.New("测试事件源失败")); err != nil {
+			t.Error(err)
+		}
+	}))
+	startServer(t, logs, probe)
+	res, err := testClient(t).Get(await(t, logs.address) + probeAPI + "/stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	reader := bufio.NewReader(res.Body)
+	assertSSEFrame(t, reader, "id: 12\nevent: message\ndata: true\n\n")
+	close(fail)
+	if body, err := io.ReadAll(reader); len(body) != 0 || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("发生错误后应中止已建立的 SSE 响应：%q (%v)", body, err)
+	}
+}
+
 func TestHTTPRouteSSEHeartbeat(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// 内存连接保留真实 HTTP 读写，并允许 synctest 推进时钟。
@@ -95,13 +166,22 @@ func TestHTTPRouteSSEHeartbeat(t *testing.T) {
 			return server.start(ctx, host, func(context.Context, string, string) (net.Listener, error) { return listener, nil })
 		}}
 		send := make(chan struct{}, 1)
+		type closedStream struct {
+			requestErr error
+			output     *sseWriteObserver
+		}
+		closed := make(chan closedStream, 1)
 		probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			stream, err := httpx.NewSSEWriter(w, r)
+			output := &sseWriteObserver{ResponseWriter: w}
+			stream, err := httpx.NewSSEWriter(output, r)
 			if err != nil {
 				t.Error(err)
 				return
 			}
-			defer stream.Close()
+			defer func() {
+				stream.Close()
+				closed <- closedStream{r.Context().Err(), output}
+			}()
 			select {
 			case <-send:
 			case <-stream.Context().Done():
@@ -118,11 +198,20 @@ func TestHTTPRouteSSEHeartbeat(t *testing.T) {
 		}
 		client := &http.Client{Timeout: time.Minute, Transport: &http.Transport{DialContext: listener.dial}}
 		t.Cleanup(client.CloseIdleConnections)
-		res, err := client.Get("http://" + listener.Addr().String() + probeAPI + "/stream")
+		ctx, disconnect := context.WithCancel(t.Context())
+		defer disconnect()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+listener.Addr().String()+probeAPI+"/stream", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = res.Body.Close() }()
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			disconnect()
+			_ = res.Body.Close()
+		}()
 		frames := make(chan string, 4)
 		go func() {
 			defer close(frames)
@@ -182,7 +271,30 @@ func TestHTTPRouteSSEHeartbeat(t *testing.T) {
 			time.Sleep(time.Nanosecond)
 			assertHeartbeat()
 		}
+		disconnect()
+		result := await(t, closed)
+		if !errors.Is(result.requestErr, context.Canceled) {
+			t.Fatalf("断开后应取消插件请求：%v", result.requestErr)
+		}
+		time.Sleep(15*time.Second + time.Nanosecond)
+		synctest.Wait()
+		if result.output.writes != 4 {
+			t.Fatalf("断开后未停止写入：断开前收到 4 帧，插件共尝试写入 %d 帧", result.output.writes)
+		}
 	})
+}
+
+// 在插件的 HTTP 写入边界观察写入，连接断开后的失败写入也计入。
+type sseWriteObserver struct {
+	http.ResponseWriter
+	writes int
+}
+
+func (w *sseWriteObserver) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *sseWriteObserver) Write(data []byte) (int, error) {
+	w.writes++
+	return w.ResponseWriter.Write(data)
 }
 
 func assertSSEFrame(t *testing.T, reader *bufio.Reader, want string) {

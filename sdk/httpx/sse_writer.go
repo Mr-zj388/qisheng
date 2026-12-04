@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,9 @@ import (
 
 const sseHeartbeatInterval = 15 * time.Second
 
+// ErrSSEHead 表示 HEAD 请求的响应头已写入，处理器应直接返回。
+var ErrSSEHead = errors.New("SSE HEAD 响应已完成")
+
 // SSEWriter 在一次 HTTP 请求内串行写入事件和空闲心跳。
 type SSEWriter struct {
 	writer     http.ResponseWriter
@@ -28,13 +32,18 @@ type SSEWriter struct {
 	nextHeartbeat time.Time
 }
 
-// NewSSEWriter 写出并刷新 SSE 响应头。调用方应先完成校验，并在处理器返回前调用 Close。
+// NewSSEWriter 写出并刷新 SSE 响应头。调用方应先完成校验。
+// HEAD 只写响应头并返回 ErrSSEHead。成功取得写入器后，处理器返回前应调用 Close。
 func NewSSEWriter(w http.ResponseWriter, r *http.Request) (*SSEWriter, error) {
 	if err := r.Context().Err(); err != nil {
 		return nil, err
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return nil, ErrSSEHead
+	}
 	controller := http.NewResponseController(w)
 	if err := controller.Flush(); err != nil {
 		return nil, fmt.Errorf("刷新 SSE 响应头: %w", err)
@@ -56,7 +65,8 @@ func LastEventID(r *http.Request) string {
 // Context 在请求取消、写入失败或 Close 时结束。可用 context.Cause 读取原因。
 func (s *SSEWriter) Context() context.Context { return s.ctx }
 
-// Close 停止心跳并等待正在进行的写入完成。
+// Close 停止心跳并等待正在进行的写入完成。可重复调用。
+// 流建立后要用 WriteError 中止隧道响应时，应先调用 Close。
 func (s *SSEWriter) Close() {
 	s.mu.Lock()
 	s.cancel(nil)
