@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { ApiError, AppThemeProvider } from "@qisheng/ui-sdk";
 import type { ThemePreference } from "@qisheng/ui-sdk";
@@ -23,6 +24,9 @@ export function ShellLayout({
   loginFailed: boolean;
   navigation: PluginNavigationItem[];
 }) {
+  const [lastSession, setLastSession] = useState<
+    "unchecked" | "verified" | "required"
+  >("unchecked");
   const queryClient = useQueryClient();
   const load = useQuery({
     queryKey: THEME_QUERY_KEY,
@@ -42,11 +46,18 @@ export function ShellLayout({
     document.querySelector<HTMLMetaElement>('meta[property="csp-nonce"]')
       ?.nonce ?? "";
 
-  const loginRequired = [load.error, save.error].some(
+  const sessionRejected = [load.error, save.error].some(
     (error) => error instanceof ApiError && error.status === 401,
   );
+  // 主题服务暂时不可用时，沿用最近一次明确的会话判定。
+  let session = lastSession;
+  if (sessionRejected) session = "required";
+  else if (load.isSuccess) session = "verified";
+  if (session !== lastSession) setLastSession(session);
+
+  const loginRequired = session === "required";
   const settings: ShellSettings = {
-    canAccessPlugins: load.isSuccess && !loginRequired,
+    canAccessPlugins: session === "verified",
     preference: loginRequired ? "system" : (load.data ?? "system"),
     isPending: loginRequired || load.isPending || save.isPending,
     loadFailed: load.isError && !loginRequired,

@@ -9,6 +9,60 @@ test.use({
 const probeAssets = /\/plugins\/settings[az]\/assets\//;
 const errorMessage = "无法打开此设置分区。请检查插件状态后重试。";
 
+test("主题刷新失败和恢复期间保留分区草稿与导航，收到 401 后要求登录", async ({
+  page,
+}) => {
+  const token = await issueLoginToken(page.request);
+  await page.goto(`/settings#login=${token}`);
+  const navigation = page.getByRole("link", { name: "插件", exact: true });
+  const general = page.getByRole("region", { name: "测试常规设置" });
+  const draft = general.getByRole("textbox", { name: "分区草稿" });
+  const themeError = page.getByText("无法读取主题设置。");
+  await expect(navigation).toBeVisible();
+  await draft.fill("待保存的设置");
+
+  let status = 503;
+  await page.route("**/api/shell/theme-preference", (route) =>
+    status === 200
+      ? route.continue()
+      : route.fulfill({ status, json: { message: "测试主题接口故障" } }),
+  );
+  const reconnect = () =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+
+  await reconnect();
+  await expect(themeError).toBeVisible({ timeout: 15_000 });
+  await expect(navigation).toBeVisible();
+  await expect(draft).toHaveValue("待保存的设置");
+  await general.getByRole("button", { name: "计数 0" }).click();
+
+  status = 200;
+  await reconnect();
+  await expect(themeError).toBeHidden();
+  await expect(navigation).toBeVisible();
+  await expect(draft).toHaveValue("待保存的设置");
+  await expect(general.getByRole("button", { name: "计数 1" })).toBeVisible();
+
+  status = 401;
+  await reconnect();
+  await expect(page.getByRole("status")).toContainText("qisheng open");
+  await expect(navigation).toBeHidden();
+  await expect(general).toBeHidden();
+});
+
+test("渲染使用 React.memo 包装的设置分区导出", async ({ page }) => {
+  const token = await issueLoginToken(page.request);
+  await page.goto(`/settings#login=${token}`);
+  const wrapped = page.getByRole("region", { name: "第二个插件的设置" });
+  await wrapped
+    .getByRole("button", { name: "计数 0" })
+    .click({ timeout: 5000 });
+  await expect(wrapped.getByRole("button", { name: "计数 1" })).toBeVisible();
+});
+
 test("进入设置页才加载插件，按清单渲染分区并隔离渲染失败", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (request) => {

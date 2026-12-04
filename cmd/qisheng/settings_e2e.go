@@ -26,7 +26,7 @@ func init() {
 	// 组合顺序和分区 ID 顺序都与设置页的预期展示顺序不同。
 	probes := []settingsProbe{
 		{id: "settingsz", sections: []*kernelv1.WebSettingsSection{
-			{Id: "general", Label: "第二个插件的设置", ExportName: "GeneralSettings"},
+			{Id: "general", Label: "第二个插件的设置", ExportName: "WrappedSettings"},
 		}},
 		{id: "settingsa", sections: []*kernelv1.WebSettingsSection{
 			{Id: "z-first", Label: "测试常规设置", ExportName: "GeneralSettings"},
@@ -86,15 +86,18 @@ func (p settingsProbe) Start(_ context.Context, host sdk.Host) error {
 
 // 通过与普通插件相同的 import map 解析 React 和 UI SDK。
 const settingsModule = `
-import { createElement, useState } from "react";
+import { createElement, memo, useState } from "react";
 import { AppPluginState } from "@qisheng/ui-sdk";
 
 export function GeneralSettings() {
   const [count, setCount] = useState(0);
   return createElement("div", null,
     createElement(AppPluginState, { state: 3 }),
+    createElement("input", { "aria-label": "分区草稿" }),
     createElement("button", { onClick: () => setCount(count + 1) }, "计数 " + count));
 }
+
+export const WrappedSettings = memo(GeneralSettings);
 
 export function FailingSettings() {
   const [failed, setFailed] = useState(false);

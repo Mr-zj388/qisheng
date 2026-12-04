@@ -4,6 +4,7 @@ import {
   type WebContributions,
 } from "@qisheng/proto/shell/v1/web_contributions_pb";
 import type { ComponentType } from "react";
+import { isValidElementType } from "react-is";
 import { matchPath, type PatchRoutesOnNavigationFunction } from "react-router";
 
 export type PluginNavigationItem =
@@ -16,10 +17,10 @@ export interface PluginSettingsContribution {
 }
 
 function createPluginComponentLoader(pluginId: string, entry: string) {
-  let module: Promise<Record<string, ComponentType | undefined>> | undefined;
+  let module: Promise<Record<string, unknown>> | undefined;
   let failures = 0;
 
-  return async (exportName: string) => {
+  return async (exportName: string): Promise<ComponentType> => {
     if (entry === "") throw new Error(`插件 ${pluginId} 的前端未构建`);
     if (!module) {
       // 浏览器会记住失败的模块 URL。重试时只替换同一插件入口的查询串。
@@ -36,8 +37,13 @@ function createPluginComponentLoader(pluginId: string, entry: string) {
       });
     }
     const component = (await module)[exportName];
-    if (typeof component !== "function") {
-      throw new Error(`插件 ${pluginId} 缺少组件导出 ${exportName}`);
+    if (
+      (typeof component !== "function" && typeof component !== "object") ||
+      !isValidElementType(component)
+    ) {
+      throw new Error(
+        `插件 ${pluginId} 的导出 ${exportName} 不是有效的 React 组件`,
+      );
     }
     return component;
   };

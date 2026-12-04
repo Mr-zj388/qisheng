@@ -66,7 +66,7 @@ go tool '-modfile=tools/go.mod' task dev
 
 ### 插件设置分区
 
-- 在插件清单的 `web.settings` 中填写 `id`、`label` 和 `export_name`。分区 ID 在插件内唯一，外壳用 `label` 显示卡片标题。`export_name` 指向 `web.entry` 提供的命名导出，例如 `export function ModelSettings() { … }`。外壳以 `<ModelSettings />` 渲染组件，组件定义无需声明 props。组件负责卡片内的设置字段和交互。
+- 在插件清单的 `web.settings` 中填写 `id`、`label` 和 `export_name`。分区 ID 在插件内唯一，外壳用 `label` 显示卡片标题。`export_name` 指向 `web.entry` 中的 React 组件命名导出，支持函数组件、类组件和 `memo`、`forwardRef`、`lazy` 等包装后的组件类型。外壳以 `<ModelSettings />` 渲染组件，组件无需声明必填 props。组件负责卡片内的设置字段和交互。
 - 分区直接继承外壳的主题、Ant Design 的 CSP nonce、动效变量和 TanStack Query 的 `QueryClient`。可以使用 `@qisheng/ui-sdk` 公开的 `request` 和 `ApiError` 读写本插件接口并处理错误，也可以使用 `AppPluginState` 等公开组件。分区内的请求和交互错误由插件处理，外壳负责组件加载和渲染失败时的重试。
 - 分区随设置页挂载。离开设置页或重试分区会卸载原组件，插件通过自己的接口持久化设置。
 
