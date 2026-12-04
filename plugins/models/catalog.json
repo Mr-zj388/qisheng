@@ -61,13 +61,10 @@
       "provider": {
         "id": "openai",
         "name": "OpenAI",
-        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "protocol": "MODEL_PROTOCOL_RESPONSES",
         "baseUrl": "https://api.openai.com/v1",
         "compatibility": {
-          "supportsDeveloperRole": true,
-          "supportsUsageInStreaming": true,
-          "supportsFinishReason": true,
-          "maxTokensField": "max_completion_tokens"
+          "supportsMaxOutputTokens": true
         }
       },
       "models": [
@@ -94,7 +91,8 @@
       ],
       "sources": [
         "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
-        "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create"
+        "https://developers.openai.com/api/reference/resources/responses/methods/create",
+        "https://developers.openai.com/api/reference/resources/responses/streaming-events"
       ],
       "verifiedOn": "2026-12-04"
     },

@@ -13,7 +13,7 @@ var (
 	errRouteNotFound        = errs.New("NOT_FOUND", http.StatusNotFound, codes.NotFound, "模型接口不存在")
 	errMethodNotAllowed     = errs.New("METHOD_NOT_ALLOWED", http.StatusMethodNotAllowed, codes.Unimplemented, "请求方法不受支持")
 	errInvalidJSON          = errs.New("INVALID_JSON", http.StatusBadRequest, codes.InvalidArgument, "请求须包含有效的模型服务 JSON")
-	errInvalidProvider      = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请填写服务名称并选择 Chat Completions 协议")
+	errInvalidProvider      = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请填写服务名称并选择受支持的协议")
 	errInvalidAddress       = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请填写有效的 HTTP(S) 服务地址，地址不能包含凭据、查询参数或片段")
 	errInvalidHeaders       = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "附加请求头无效或包含认证字段，请将 API Key 填在专用字段")
 	errUnknownPreset        = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "所选厂商预设不存在")

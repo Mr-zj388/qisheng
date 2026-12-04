@@ -16,11 +16,12 @@ type FileSnapshot struct {
 }
 
 type Response struct {
-	Chunks       []Chunk `json:"chunks,omitempty"`
-	Usage        *Usage  `json:"usage,omitempty"`
-	FinishReason string  `json:"finishReason,omitempty"`
-	DelayMS      int64   `json:"delayMs,omitempty"`
-	Fault        *Fault  `json:"fault,omitempty"`
+	Chunks                    []Chunk `json:"chunks,omitempty"`
+	Usage                     *Usage  `json:"usage,omitempty"`
+	FinishReason              string  `json:"finishReason,omitempty"`
+	DelayMS                   int64   `json:"delayMs,omitempty"`
+	Fault                     *Fault  `json:"fault,omitempty"`
+	EncryptedReasoningContent string  `json:"encryptedReasoningContent,omitempty"`
 }
 
 type Chunk struct {
@@ -31,8 +32,10 @@ type Chunk struct {
 }
 
 type Usage struct {
-	InputTokens  int `json:"inputTokens"`
-	OutputTokens int `json:"outputTokens"`
+	InputTokens       int `json:"inputTokens"`
+	OutputTokens      int `json:"outputTokens"`
+	CachedInputTokens int `json:"cachedInputTokens,omitempty"`
+	ThinkingTokens    int `json:"thinkingTokens,omitempty"`
 }
 
 type FaultKind string

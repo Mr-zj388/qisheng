@@ -28,8 +28,9 @@ func (h *handler) ListRemoteModels(ctx context.Context, request *modelsv1.ListRe
 
 func (h *handler) TestConnection(ctx context.Context, request *modelsv1.TestConnectionRequest) (*modelsv1.TestConnectionResponse, error) {
 	provider := request.GetProvider()
+	protocol := provider.GetConfig().GetProtocol()
 	// OpenRouter 的模型列表允许匿名读取，账号接口才能检验 API Key。
-	if provider.GetConfig().GetProtocol() == modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS &&
+	if (protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS || protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES) &&
 		provider.GetConfig().GetBaseUrl() == "https://openrouter.ai/api/v1" {
 		ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 		defer cancel()
@@ -48,7 +49,9 @@ func (h *handler) TestConnection(ctx context.Context, request *modelsv1.TestConn
 }
 
 func (h *handler) listChatModels(ctx context.Context, provider *modelsv1.ProviderCredentials) (*modelsv1.ListRemoteModelsResponse, error) {
-	if provider.GetConfig().GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS {
+	switch provider.GetConfig().GetProtocol() {
+	case modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES:
+	default:
 		return &modelsv1.ListRemoteModelsResponse{Error: invalidDiscoveryAddress()}, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)

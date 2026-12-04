@@ -72,7 +72,8 @@ func run(path string, control bool) error {
 			withSnapshot := r.URL.Query().Get("snapshot") == "1"
 			requests := make([]any, 0)
 			for _, request := range handler.Requests() {
-				if request.Method == http.MethodPost && request.Path == "/chat/completions" && json.Valid(request.Body) {
+				if request.Method == http.MethodPost &&
+					(request.Path == "/chat/completions" || request.Path == "/responses") && json.Valid(request.Body) {
 					body := json.RawMessage(request.Body)
 					if withSnapshot {
 						requests = append(requests, struct {
