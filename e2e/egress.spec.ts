@@ -3,6 +3,40 @@ import { expect } from "@playwright/test";
 import { test } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
+test("网络分区显示只读的系统代理配置", async ({ page }) => {
+  const token = await issueLoginToken(page.request);
+  expect(
+    (await page.request.post("/login", { data: { token } })).status(),
+  ).toBe(200);
+  await page.route("**/api/egress/settings", (route) =>
+    route.fulfill({
+      json: {
+        code: 200,
+        message: "OK",
+        data: {
+          mode: "PROXY_MODE_SYSTEM",
+          systemProxy: {
+            pacUrl: "http://config.test/proxy.pac",
+            httpProxyAddress: "http://plain.test:8080",
+            httpsProxyAddress: "https://secure.test:8443",
+          },
+        },
+      },
+    }),
+  );
+  await page.goto("/settings");
+  const network = page.getByRole("region", { name: "网络" });
+  await expect(network.getByText("系统 PAC 地址")).toBeVisible();
+  await expect(network.getByText("http://config.test/proxy.pac")).toBeVisible();
+  await expect(network.getByText("系统手动代理")).toBeVisible();
+  await expect(
+    network.getByText(
+      "HTTP http://plain.test:8080；HTTPS https://secure.test:8443",
+    ),
+  ).toBeVisible();
+  await expect(network.getByRole("textbox", { name: "代理地址" })).toBeHidden();
+});
+
 test("网络分区保存代理配置并显示实际连通结果", async ({ page }) => {
   const proxy = createServer((req, res) => {
     if (req.headers["proxy-authorization"] !== "Basic dXNlcjpwYXNz") {

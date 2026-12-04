@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"time"
 
 	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
@@ -27,11 +28,21 @@ var site embed.FS
 const assetPrefix = "/plugins/egress/"
 const passwordName = "proxy/password"
 
-type plugin struct{ version string }
+type plugin struct {
+	version    string
+	readConfig func() (SystemProxyConfig, error)
+	now        func() time.Time
+}
 
 // New 创建提供全局出网策略与网络设置的插件。
 func New(version string) sdk.Plugin {
-	return &plugin{version: version}
+	return NewWithSystemProxy(version, readSystemProxyConfig, time.Now)
+}
+
+// NewWithSystemProxy 创建使用指定系统配置读取器和缓存时钟的出网插件。
+// 读取器可能由并发请求调用，必须返回当前用户代理设置的独立快照。
+func NewWithSystemProxy(version string, readConfig func() (SystemProxyConfig, error), now func() time.Time) sdk.Plugin {
+	return &plugin{version: version, readConfig: readConfig, now: now}
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
@@ -68,10 +79,15 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("打开出网设置数据库: %w", err)
 	}
-	h := &handler{
-		service: &service{db: db, secrets: secretsv1.NewSecretServiceClient(conn), system: environmentProxy{}},
-		logger:  host.Logger(),
+	logger := host.Logger()
+	s := &service{
+		db: db, secrets: secretsv1.NewSecretServiceClient(conn), readSystemProxy: p.readConfig,
+		system: cachedSystemProxy{
+			source: platformProxy{readConfig: p.readConfig},
+			now:    p.now, logger: logger, results: make(map[proxyOrigin]systemProxyResult),
+		},
 	}
+	h := &handler{service: s, logger: logger}
 	egressv1.RegisterEgressServiceServer(host, h)
 	httpx.RegisterRouteProvider(host, h)
 	return nil

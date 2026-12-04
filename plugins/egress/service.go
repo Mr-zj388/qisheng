@@ -19,9 +19,10 @@ import (
 const settingsWriteTimeout = 10 * time.Second
 
 type service struct {
-	db      *sqlite.DB
-	secrets secretsv1.SecretServiceClient
-	system  systemProxySource
+	db              *sqlite.DB
+	secrets         secretsv1.SecretServiceClient
+	system          cachedSystemProxy
+	readSystemProxy func() (SystemProxyConfig, error)
 	// 设置和密钥分属两个插件，路由只读取一次完整的设置变更结果。
 	mu sync.RWMutex
 }
@@ -74,6 +75,9 @@ func (s *service) getSettings(ctx context.Context) (*egressv1.GetSettingsRespons
 	if current.proxy != nil {
 		response.ProxyAddress = current.proxy.String()
 	}
+	if config, err := s.readSystemProxy(); err == nil {
+		response.SystemProxy = systemProxySettings(config)
+	}
 	return response, nil
 }
 
@@ -113,6 +117,7 @@ func (s *service) updateSettings(ctx context.Context, settings settings, passwor
 		defer cancel()
 		return errors.Join(fmt.Errorf("提交出网设置: %w", err), s.writePassword(recoveryCtx, newPassword, oldPassword))
 	}
+	s.system.clear()
 	return nil
 }
 

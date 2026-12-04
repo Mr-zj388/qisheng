@@ -148,7 +148,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 | 插件 | 职责 | 公开入口 |
 |---|---|---|
-| 出网（egress） | 两个组合中的非关键插件。默认跟随系统，支持手动 HTTP、HTTPS、SOCKS5 代理和直连。回环地址与全局例外列表优先直连。当前系统来源读取环境变量，WinHTTP 在 #51 接入。普通设置存于本插件数据库，代理密码经 `secrets` 保存在 `proxy/password` | `egress.v1.EgressService.ResolveRoute`；`sdk/egress.NewClient`；“网络”设置分区（[ADR-0023](adr/0023-egress-follows-system-proxy.md)） |
+| 出网（egress） | 两个组合中的非关键插件。默认跟随系统，支持手动 HTTP、HTTPS、SOCKS5 代理和直连。回环地址与全局例外列表优先直连。Windows 上经 WinHTTP 查询 PAC、WPAD 和系统手动代理，系统无可用结果时读取环境变量。普通设置存于本插件数据库，代理密码经 `secrets` 保存在 `proxy/password` | `egress.v1.EgressService.ResolveRoute`；`sdk/egress.NewClient`；“网络”设置分区（[ADR-0023](adr/0023-egress-follows-system-proxy.md)） |
 
 ### 后续框架层插件
 

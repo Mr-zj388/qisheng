@@ -170,6 +170,7 @@ type GetSettingsResponse struct {
 	ProxyUsername    string                 `protobuf:"bytes,3,opt,name=proxy_username,json=proxyUsername,proto3" json:"proxy_username,omitempty"`
 	HasProxyPassword bool                   `protobuf:"varint,4,opt,name=has_proxy_password,json=hasProxyPassword,proto3" json:"has_proxy_password,omitempty"`
 	Exceptions       string                 `protobuf:"bytes,5,opt,name=exceptions,proto3" json:"exceptions,omitempty"`
+	SystemProxy      *SystemProxySettings   `protobuf:"bytes,6,opt,name=system_proxy,json=systemProxy,proto3" json:"system_proxy,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -239,6 +240,74 @@ func (x *GetSettingsResponse) GetExceptions() string {
 	return ""
 }
 
+func (x *GetSettingsResponse) GetSystemProxy() *SystemProxySettings {
+	if x != nil {
+		return x.SystemProxy
+	}
+	return nil
+}
+
+// 当前用户的只读系统代理配置。地址不含登录凭据。
+type SystemProxySettings struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	PacUrl            string                 `protobuf:"bytes,1,opt,name=pac_url,json=pacUrl,proto3" json:"pac_url,omitempty"`
+	HttpProxyAddress  string                 `protobuf:"bytes,2,opt,name=http_proxy_address,json=httpProxyAddress,proto3" json:"http_proxy_address,omitempty"`
+	HttpsProxyAddress string                 `protobuf:"bytes,3,opt,name=https_proxy_address,json=httpsProxyAddress,proto3" json:"https_proxy_address,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *SystemProxySettings) Reset() {
+	*x = SystemProxySettings{}
+	mi := &file_egress_v1_egress_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SystemProxySettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SystemProxySettings) ProtoMessage() {}
+
+func (x *SystemProxySettings) ProtoReflect() protoreflect.Message {
+	mi := &file_egress_v1_egress_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SystemProxySettings.ProtoReflect.Descriptor instead.
+func (*SystemProxySettings) Descriptor() ([]byte, []int) {
+	return file_egress_v1_egress_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *SystemProxySettings) GetPacUrl() string {
+	if x != nil {
+		return x.PacUrl
+	}
+	return ""
+}
+
+func (x *SystemProxySettings) GetHttpProxyAddress() string {
+	if x != nil {
+		return x.HttpProxyAddress
+	}
+	return ""
+}
+
+func (x *SystemProxySettings) GetHttpsProxyAddress() string {
+	if x != nil {
+		return x.HttpsProxyAddress
+	}
+	return ""
+}
+
 type UpdateSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Mode          ProxyMode              `protobuf:"varint,1,opt,name=mode,proto3,enum=egress.v1.ProxyMode" json:"mode,omitempty"`
@@ -253,7 +322,7 @@ type UpdateSettingsRequest struct {
 
 func (x *UpdateSettingsRequest) Reset() {
 	*x = UpdateSettingsRequest{}
-	mi := &file_egress_v1_egress_proto_msgTypes[3]
+	mi := &file_egress_v1_egress_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -265,7 +334,7 @@ func (x *UpdateSettingsRequest) String() string {
 func (*UpdateSettingsRequest) ProtoMessage() {}
 
 func (x *UpdateSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_egress_v1_egress_proto_msgTypes[3]
+	mi := &file_egress_v1_egress_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -278,7 +347,7 @@ func (x *UpdateSettingsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSettingsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_egress_v1_egress_proto_rawDescGZIP(), []int{3}
+	return file_egress_v1_egress_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *UpdateSettingsRequest) GetMode() ProxyMode {
@@ -325,7 +394,7 @@ type TestConnectionRequest struct {
 
 func (x *TestConnectionRequest) Reset() {
 	*x = TestConnectionRequest{}
-	mi := &file_egress_v1_egress_proto_msgTypes[4]
+	mi := &file_egress_v1_egress_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -337,7 +406,7 @@ func (x *TestConnectionRequest) String() string {
 func (*TestConnectionRequest) ProtoMessage() {}
 
 func (x *TestConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_egress_v1_egress_proto_msgTypes[4]
+	mi := &file_egress_v1_egress_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -350,7 +419,7 @@ func (x *TestConnectionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestConnectionRequest.ProtoReflect.Descriptor instead.
 func (*TestConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_egress_v1_egress_proto_rawDescGZIP(), []int{4}
+	return file_egress_v1_egress_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *TestConnectionRequest) GetUrl() string {
@@ -375,7 +444,7 @@ type TestConnectionResponse struct {
 
 func (x *TestConnectionResponse) Reset() {
 	*x = TestConnectionResponse{}
-	mi := &file_egress_v1_egress_proto_msgTypes[5]
+	mi := &file_egress_v1_egress_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -387,7 +456,7 @@ func (x *TestConnectionResponse) String() string {
 func (*TestConnectionResponse) ProtoMessage() {}
 
 func (x *TestConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_egress_v1_egress_proto_msgTypes[5]
+	mi := &file_egress_v1_egress_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -400,7 +469,7 @@ func (x *TestConnectionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestConnectionResponse.ProtoReflect.Descriptor instead.
 func (*TestConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_egress_v1_egress_proto_rawDescGZIP(), []int{5}
+	return file_egress_v1_egress_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *TestConnectionResponse) GetProxyAddress() string {
@@ -439,7 +508,7 @@ const file_egress_v1_egress_proto_rawDesc = "" +
 	"\x13ResolveRouteRequest\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\"3\n" +
 	"\x14ResolveRouteResponse\x12\x1b\n" +
-	"\tproxy_url\x18\x01 \x01(\tR\bproxyUrl\"\xd9\x01\n" +
+	"\tproxy_url\x18\x01 \x01(\tR\bproxyUrl\"\x9c\x02\n" +
 	"\x13GetSettingsResponse\x12(\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x14.egress.v1.ProxyModeR\x04mode\x12#\n" +
 	"\rproxy_address\x18\x02 \x01(\tR\fproxyAddress\x12%\n" +
@@ -447,7 +516,12 @@ const file_egress_v1_egress_proto_rawDesc = "" +
 	"\x12has_proxy_password\x18\x04 \x01(\bR\x10hasProxyPassword\x12\x1e\n" +
 	"\n" +
 	"exceptions\x18\x05 \x01(\tR\n" +
-	"exceptions\"\xec\x01\n" +
+	"exceptions\x12A\n" +
+	"\fsystem_proxy\x18\x06 \x01(\v2\x1e.egress.v1.SystemProxySettingsR\vsystemProxy\"\x8c\x01\n" +
+	"\x13SystemProxySettings\x12\x17\n" +
+	"\apac_url\x18\x01 \x01(\tR\x06pacUrl\x12,\n" +
+	"\x12http_proxy_address\x18\x02 \x01(\tR\x10httpProxyAddress\x12.\n" +
+	"\x13https_proxy_address\x18\x03 \x01(\tR\x11httpsProxyAddress\"\xec\x01\n" +
 	"\x15UpdateSettingsRequest\x12(\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x14.egress.v1.ProxyModeR\x04mode\x12#\n" +
 	"\rproxy_address\x18\x02 \x01(\tR\fproxyAddress\x12%\n" +
@@ -486,26 +560,28 @@ func file_egress_v1_egress_proto_rawDescGZIP() []byte {
 }
 
 var file_egress_v1_egress_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_egress_v1_egress_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_egress_v1_egress_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_egress_v1_egress_proto_goTypes = []any{
 	(ProxyMode)(0),                 // 0: egress.v1.ProxyMode
 	(*ResolveRouteRequest)(nil),    // 1: egress.v1.ResolveRouteRequest
 	(*ResolveRouteResponse)(nil),   // 2: egress.v1.ResolveRouteResponse
 	(*GetSettingsResponse)(nil),    // 3: egress.v1.GetSettingsResponse
-	(*UpdateSettingsRequest)(nil),  // 4: egress.v1.UpdateSettingsRequest
-	(*TestConnectionRequest)(nil),  // 5: egress.v1.TestConnectionRequest
-	(*TestConnectionResponse)(nil), // 6: egress.v1.TestConnectionResponse
+	(*SystemProxySettings)(nil),    // 4: egress.v1.SystemProxySettings
+	(*UpdateSettingsRequest)(nil),  // 5: egress.v1.UpdateSettingsRequest
+	(*TestConnectionRequest)(nil),  // 6: egress.v1.TestConnectionRequest
+	(*TestConnectionResponse)(nil), // 7: egress.v1.TestConnectionResponse
 }
 var file_egress_v1_egress_proto_depIdxs = []int32{
 	0, // 0: egress.v1.GetSettingsResponse.mode:type_name -> egress.v1.ProxyMode
-	0, // 1: egress.v1.UpdateSettingsRequest.mode:type_name -> egress.v1.ProxyMode
-	1, // 2: egress.v1.EgressService.ResolveRoute:input_type -> egress.v1.ResolveRouteRequest
-	2, // 3: egress.v1.EgressService.ResolveRoute:output_type -> egress.v1.ResolveRouteResponse
-	3, // [3:4] is the sub-list for method output_type
-	2, // [2:3] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	4, // 1: egress.v1.GetSettingsResponse.system_proxy:type_name -> egress.v1.SystemProxySettings
+	0, // 2: egress.v1.UpdateSettingsRequest.mode:type_name -> egress.v1.ProxyMode
+	1, // 3: egress.v1.EgressService.ResolveRoute:input_type -> egress.v1.ResolveRouteRequest
+	2, // 4: egress.v1.EgressService.ResolveRoute:output_type -> egress.v1.ResolveRouteResponse
+	4, // [4:5] is the sub-list for method output_type
+	3, // [3:4] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_egress_v1_egress_proto_init() }
@@ -513,14 +589,14 @@ func file_egress_v1_egress_proto_init() {
 	if File_egress_v1_egress_proto != nil {
 		return
 	}
-	file_egress_v1_egress_proto_msgTypes[3].OneofWrappers = []any{}
+	file_egress_v1_egress_proto_msgTypes[4].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_egress_v1_egress_proto_rawDesc), len(file_egress_v1_egress_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

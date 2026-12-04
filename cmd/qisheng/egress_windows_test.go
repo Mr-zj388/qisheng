@@ -78,9 +78,14 @@ func (p *egressConsumer) Start(_ context.Context, host sdk.Host) error {
 
 func startEgress(t *testing.T) *egressConsumer {
 	t.Helper()
+	return startEgressWith(t, egress.New("0.0.0"))
+}
+
+func startEgressWith(t *testing.T, network sdk.Plugin) *egressConsumer {
+	t.Helper()
 	consumer := &egressConsumer{server: &egressTestServer{}}
 	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"networkprobe", "server"}},
-		storage.New("0.0.0", t.TempDir()), secrets.New("0.0.0"), egress.New("0.0.0"), consumer, consumer.server,
+		storage.New("0.0.0", t.TempDir()), secrets.New("0.0.0"), network, consumer, consumer.server,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +187,9 @@ func TestEgressExceptionRouting(t *testing.T) {
 }
 
 func TestEgressSystemEnvironment(t *testing.T) {
-	p := startEgress(t)
+	p := startEgressWith(t, egress.NewWithSystemProxy("0.0.0", func() (egress.SystemProxyConfig, error) {
+		return egress.SystemProxyConfig{}, nil
+	}, time.Now))
 	t.Setenv("HTTP_PROXY", "http://http-proxy.test:8080")
 	t.Setenv("HTTPS_PROXY", "https://https-proxy.test:8443")
 	t.Setenv("ALL_PROXY", "socks5://fallback.test:1080")

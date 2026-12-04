@@ -2,14 +2,151 @@ package egress
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"net/url"
 	"os"
 	"strings"
+	"sync"
+	"time"
 )
 
-// systemProxySource 按目的地解析系统路由。nil 代理表示直连。
+const (
+	systemProxySuccessTTL = 60 * time.Second
+	systemProxyFailureTTL = 5 * time.Second
+)
+
+// systemProxySource 按目的地解析系统路由。nil 代理和 nil 错误表示系统明确选择直连。
 type systemProxySource interface {
 	resolve(context.Context, *url.URL) (*url.URL, error)
+}
+
+var errNoSystemProxy = errors.New("系统未配置代理")
+
+// SystemProxyConfig 是当前用户的 Windows 代理设置快照。
+type SystemProxyConfig struct {
+	AutoDetect bool
+	PACURL     string
+	Proxy      string
+	Bypass     string
+}
+
+type platformProxy struct {
+	readConfig func() (SystemProxyConfig, error)
+}
+
+func (p platformProxy) resolve(_ context.Context, target *url.URL) (*url.URL, error) {
+	config, err := p.readConfig()
+	if err != nil {
+		return nil, err
+	}
+	if config.PACURL != "" {
+		proxy, pacErr := resolveAutomaticProxy(target, config.PACURL)
+		if pacErr == nil {
+			return proxy, nil
+		}
+		err = pacErr
+	}
+	if config.AutoDetect {
+		proxy, detectErr := resolveAutomaticProxy(target, "")
+		if detectErr == nil {
+			return proxy, nil
+		}
+		err = detectErr
+	}
+	if config.Proxy != "" {
+		if windowsProxyBypass(config.Bypass, target) {
+			return nil, nil
+		}
+		return parseWindowsProxyList(config.Proxy, target.Scheme)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return nil, errNoSystemProxy
+}
+
+type proxyOrigin struct{ scheme, host, port string }
+
+type systemProxyResult struct {
+	proxy     *url.URL
+	fallback  bool
+	expiresAt time.Time
+}
+
+type cachedSystemProxy struct {
+	source systemProxySource
+	now    func() time.Time
+	logger *slog.Logger
+
+	mu         sync.Mutex
+	results    map[proxyOrigin]systemProxyResult
+	nextSweep  time.Time
+	generation uint64
+	pending    chan struct{}
+}
+
+func (s *cachedSystemProxy) resolve(ctx context.Context, target *url.URL) (*url.URL, error) {
+	origin := proxyOrigin{target.Scheme, strings.ToLower(target.Hostname()), targetPort(target)}
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		if result, ok := s.results[origin]; ok && s.now().Before(result.expiresAt) {
+			s.mu.Unlock()
+			if result.fallback {
+				return (environmentProxy{}).resolve(ctx, target)
+			}
+			return result.proxy, nil
+		}
+		if s.pending == nil {
+			// WinHTTP 是同步调用。整个插件只启动一个解析，调用方可独立取消等待。
+			s.pending = make(chan struct{})
+			go s.refresh(context.WithoutCancel(ctx), target, origin, s.generation)
+		}
+		pending := s.pending
+		s.mu.Unlock()
+		select {
+		case <-pending:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (s *cachedSystemProxy) refresh(ctx context.Context, target *url.URL, origin proxyOrigin, generation uint64) {
+	proxy, err := s.source.resolve(ctx, target)
+	ttl := systemProxySuccessTTL
+	if err != nil && !errors.Is(err, errNoSystemProxy) {
+		ttl = systemProxyFailureTTL
+		s.logger.DebugContext(ctx, "系统代理解析失败，回退到环境变量", "error", err)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// 保存设置时可能已有解析在途，旧结果不能写入清空后的缓存。
+	if generation == s.generation {
+		now := s.now()
+		if !now.Before(s.nextSweep) {
+			for key, result := range s.results {
+				if !now.Before(result.expiresAt) {
+					delete(s.results, key)
+				}
+			}
+			s.nextSweep = now.Add(systemProxyFailureTTL)
+		}
+		s.results[origin] = systemProxyResult{proxy: proxy, fallback: err != nil, expiresAt: now.Add(ttl)}
+	}
+	close(s.pending)
+	s.pending = nil
+}
+
+func (s *cachedSystemProxy) clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.results)
+	s.generation++
 }
 
 type environmentProxy struct{}

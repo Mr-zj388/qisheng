@@ -9,6 +9,7 @@ import {
   Alert,
   Button,
   Checkbox,
+  Descriptions,
   Divider,
   Form,
   Input,
@@ -57,6 +58,7 @@ function ProxySettings({ settings }: { settings: GetSettingsResponse }) {
   const [form] = Form.useForm<SettingsFields>();
   const mode = Form.useWatch("mode", form);
   const clearPassword = Form.useWatch("clearPassword", form);
+  const systemProxy = settings.systemProxy;
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: () => {
@@ -93,6 +95,34 @@ function ProxySettings({ settings }: { settings: GetSettingsResponse }) {
       <Form.Item label="代理模式" name="mode">
         <Select options={[...modes]} />
       </Form.Item>
+      {mode === "PROXY_MODE_SYSTEM" && (
+        <Form.Item>
+          {systemProxy ? (
+            <Descriptions
+              column={1}
+              size="small"
+              items={[
+                {
+                  key: "pac",
+                  label: "系统 PAC 地址",
+                  children: systemProxy.pacUrl || "未配置",
+                },
+                {
+                  key: "proxy",
+                  label: "系统手动代理",
+                  children:
+                    systemProxy.httpProxyAddress ===
+                    systemProxy.httpsProxyAddress
+                      ? systemProxy.httpProxyAddress || "未配置"
+                      : `HTTP ${systemProxy.httpProxyAddress || "未配置"}；HTTPS ${systemProxy.httpsProxyAddress || "未配置"}`,
+                },
+              ]}
+            />
+          ) : (
+            <span>无法读取系统代理配置</span>
+          )}
+        </Form.Item>
+      )}
       <div hidden={mode !== "PROXY_MODE_MANUAL"}>
         <Form.Item
           label="代理地址"
