@@ -4,6 +4,16 @@ Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `ht
 
 `task e2e` 构建 `bin/fakemodel-e2e.exe`。端到端测试先把剧本写成 UTF-8 JSON，再启动 `bin/fakemodel-e2e.exe --script <文件>`。进程校验完整剧本后，监听 `127.0.0.1` 的随机端口，并在标准输出写一行 `127.0.0.1:<端口>`。测试结束时应终止进程并等待退出。
 
+## 可控时序
+
+在需要暂停的数据块里设置 `"beforeGate": "answer-tail"`。模型在写出该块前等待，之前的块照常发送。关闭请求会取消等待。相同名字共用同一个闸门，放行后无需再次放行。名称只使用英文字母、数字、短横线或下划线。
+
+- 进程内用 `server.ReleaseGate("answer-tail")` 放行，可以先通过 `server.Requests()` 检查收到的请求。
+- 独立进程用 `--script <文件> --control` 启动。向假模型回环地址发出 `POST /__fakemodel/gates/answer-tail/release` 放行，成功返回 204，未知名称返回 404。
+- 带 `--control` 时，`GET /__fakemodel/requests` 返回已收到的有效聊天请求体，按接收顺序排列，省略请求头。要在首块输出前检查请求，可以把闸门设在首块，通过请求快照确认请求已到达，再放行。
+
+例如，首块发送 `"第一块"`，第二块设为 `{"text":"第二块","beforeGate":"answer-tail"}`。测试等首块到达后，可以关闭订阅，再放行并检查最终结果。
+
 ## 剧本
 
 ```json
@@ -38,7 +48,7 @@ Chat Completions 将每个 `chunks` 条目编码为一个 SSE 数据块并立即
 | `delayMs` | 相邻内容块之间等待指定毫秒数，首块立即发送。 |
 | `fault.kind: "disconnect"` | 发送 `afterChunks` 个内容块后中止 HTTP 响应。 |
 | `fault.kind: "idle"` | 发送 `afterChunks` 个内容块后停止输出，保持连接直到客户端断开。 |
-| `fault.kind: "http"` | 返回 `status` 指定的 401、403、404、429 或任一 5xx。429 的 `retryAfter` 接受秒数和 HTTP 日期，默认 `"1"`。 |
+| `fault.kind: "http"` | 返回 `status` 指定的 401、403、404、429 或任一 5xx。`retryAfter` 接受秒数和 HTTP 日期，429 默认 `"1"`。 |
 | `fault.kind: "contextOverflow"` | 返回 HTTP 400 和 Chat Completions 的 `context_length_exceeded` 错误。 |
 
 `afterChunks` 默认为 0，此时只发出流的响应头。断流与空闲故障跳过结束原因、用量和 `[DONE]`。

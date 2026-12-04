@@ -1,0 +1,189 @@
+import { Alert, Button, Card, Flex, Input, Typography, theme } from "antd";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+import * as api from "./conversations.api";
+import { conversationListKey, useConversation } from "./useConversation";
+
+export function ConversationPage() {
+  const { conversationId } = useParams();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const { token } = theme.useToken();
+  const list = useInfiniteQuery({
+    queryKey: conversationListKey,
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      api.listConversations(pageParam, signal),
+    getNextPageParam: (last) => last.nextCursor || undefined,
+  });
+  const create = useMutation({
+    mutationFn: api.createConversation,
+    onSuccess: (result) => {
+      const id = result.conversation?.metadata?.id;
+      if (id) void navigate("/conversations/" + id);
+      void client.invalidateQueries({ queryKey: conversationListKey });
+    },
+  });
+
+  return (
+    <>
+      <Typography.Title level={1}>会话</Typography.Title>
+      <Flex gap="large" align="flex-start" wrap>
+        <Card size="small" style={{ width: "min(100%, 14rem)" }}>
+          <Flex vertical gap="small">
+            <Button
+              type="primary"
+              loading={create.isPending}
+              disabled={list.isPending}
+              onClick={() => create.mutate()}
+            >
+              新建会话
+            </Button>
+            {(create.error || list.error) && (
+              <Alert
+                type="error"
+                title={(create.error ?? list.error)?.message}
+              />
+            )}
+            <Flex vertical gap="small" role="navigation" aria-label="会话列表">
+              {list.data?.pages
+                .flatMap((page) => page.items)
+                .map((item) => {
+                  const id = item.metadata?.id;
+                  return (
+                    <Link
+                      key={id}
+                      to={"/conversations/" + id}
+                      aria-current={id === conversationId ? "page" : undefined}
+                      style={{
+                        color:
+                          id === conversationId
+                            ? token.colorPrimaryText
+                            : token.colorText,
+                        background:
+                          id === conversationId
+                            ? token.colorPrimaryBg
+                            : undefined,
+                        borderRadius: token.borderRadius,
+                        padding: token.paddingXS,
+                      }}
+                    >
+                      {item.title || "日常会话"}
+                      <br />
+                      <Typography.Text type="secondary">
+                        {new Date(item.createdAt).toLocaleString()}
+                      </Typography.Text>
+                    </Link>
+                  );
+                })}
+              {list.hasNextPage && (
+                <Button
+                  loading={list.isFetchingNextPage}
+                  onClick={() => void list.fetchNextPage()}
+                >
+                  加载更多
+                </Button>
+              )}
+            </Flex>
+          </Flex>
+        </Card>
+        <div style={{ flex: "1 1 20rem", minWidth: 0 }}>
+          {conversationId ? (
+            <ConversationPanel key={conversationId} id={conversationId} />
+          ) : (
+            <Card>新建会话或从侧栏打开已有会话。</Card>
+          )}
+        </div>
+      </Flex>
+    </>
+  );
+}
+
+function ConversationPanel({ id }: { id: string }) {
+  const { view, loadError, disconnected, mutation } = useConversation(id);
+  const [text, setText] = useState("");
+  const pending = mutation.isPending || Boolean(view?.runId);
+
+  if (loadError) return <Alert type="error" title={loadError} />;
+
+  return (
+    <Flex vertical gap="middle">
+      <Flex
+        vertical
+        gap="small"
+        role="log"
+        aria-live="off"
+        aria-label="会话内容"
+      >
+        {view?.messages.map((message) => (
+          <Card
+            key={message.id}
+            size="small"
+            title={message.user ? "提问" : "通用助手"}
+            style={{
+              alignSelf: message.user ? "flex-end" : "stretch",
+              maxWidth: "100%",
+            }}
+          >
+            <div
+              aria-label={message.user ? "提问内容" : "回答内容"}
+              style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+            >
+              {message.text}
+            </div>
+          </Card>
+        ))}
+        {pending && (
+          <Typography.Text type="secondary" role="status">
+            正在生成回答…
+          </Typography.Text>
+        )}
+        {!view && (
+          <Typography.Text role="status">正在读取会话…</Typography.Text>
+        )}
+      </Flex>
+      {(mutation.error?.message || view?.error || disconnected) && (
+        <Alert
+          role="alert"
+          type="error"
+          title={
+            mutation.error?.message ||
+            view?.error ||
+            "会话连接已断开，请刷新页面查看结果。"
+          }
+        />
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!view || pending || disconnected || !text.trim()) return;
+          mutation.mutate(text, { onSuccess: () => setText("") });
+        }}
+      >
+        <Flex vertical gap="small" align="flex-end">
+          <Input.TextArea
+            aria-label="提问"
+            placeholder="输入你的问题"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            rows={3}
+            disabled={pending}
+          />
+          <Button
+            htmlType="submit"
+            autoInsertSpace={false}
+            type="primary"
+            disabled={!view || pending || disconnected || !text.trim()}
+          >
+            发送
+          </Button>
+        </Flex>
+      </form>
+    </Flex>
+  );
+}

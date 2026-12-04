@@ -15,18 +15,19 @@ import (
 
 func main() {
 	path := flag.String("script", "", "假模型的 JSON 剧本文件")
+	control := flag.Bool("control", false, "开放本机测试闸门和请求快照接口")
 	flag.Parse()
 	if *path == "" || flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
-	if err := run(*path); err != nil {
+	if err := run(*path, *control); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(path string) error {
+func run(path string, control bool) error {
 	file, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("打开假模型剧本: %w", err)
@@ -57,6 +58,29 @@ func run(path string) error {
 	if _, err := fmt.Fprintln(os.Stdout, listener.Addr()); err != nil {
 		return fmt.Errorf("写出假模型监听地址: %w", errors.Join(err, listener.Close()))
 	}
-	server := http.Server{Handler: handler}
+	mux := http.NewServeMux()
+	mux.Handle("/", handler)
+	if control {
+		mux.HandleFunc("POST /__fakemodel/gates/{name}/release", func(w http.ResponseWriter, r *http.Request) {
+			if !handler.ReleaseGate(r.PathValue("name")) {
+				http.NotFound(w, r)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
+		mux.HandleFunc("GET /__fakemodel/requests", func(w http.ResponseWriter, _ *http.Request) {
+			requests := make([]json.RawMessage, 0)
+			for _, request := range handler.Requests() {
+				if request.Method == http.MethodPost && request.Path == "/chat/completions" && json.Valid(request.Body) {
+					requests = append(requests, request.Body)
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			if err := json.NewEncoder(w).Encode(requests); err != nil {
+				panic(http.ErrAbortHandler)
+			}
+		})
+	}
+	server := http.Server{Handler: mux}
 	return fmt.Errorf("运行假模型服务: %w", server.Serve(listener))
 }

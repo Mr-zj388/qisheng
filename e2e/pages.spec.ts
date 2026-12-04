@@ -21,7 +21,7 @@ test("首次直达参数页面和刷新都可读取参数，固定路径优先�
   await expect(
     page.getByRole("link", { name: "插件", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "工作台" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "会话" })).toBeVisible();
   expect(requests).toEqual([]);
 
   expect((await page.goto(itemPath))?.status()).toBe(200);

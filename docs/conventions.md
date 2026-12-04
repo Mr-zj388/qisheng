@@ -154,6 +154,7 @@ go tool '-modfile=tools/go.mod' task dev
 - **耗时操作**：返回 202，`data` 给出任务的查询地址，如上传文档后的入库任务。
 - **数据格式**：时间为 RFC 3339 UTC，毫秒精度；ID 为 UUIDv7 字符串；语言为 BCP 47 标签，如 `zh-CN`。
 - **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
+- 日志写入失败时，已受理的会话运行可发送 `run_storage_failed`，携带 `CONVERSATION_STORAGE_FAILED`。通知不分配持久事件序号，页面据此退出等待并显示存储问题。
 - **SSE 辅助**：用 `httpx.LastEventID(r)` 读取续传位置。先完成鉴权和参数校验，再调用 `httpx.NewSSEWriter(w, r)` 写出流响应头。用 `errors.Is(err, httpx.ErrSSEHead)` 识别已处理的 `HEAD` 请求并直接返回。取得写入器后立即登记 `defer stream.Close()`。`stream.WriteEvent(id, event, message)` 原样写入符合 SSE 单行要求的 ID 和事件类型，用 protojson 编码消息并逐条刷新。写入器设置 `Cache-Control: no-store`，每空闲 15 秒刷新一条注释心跳。处理器用 `stream.Context()` 等待事件，客户端断开时结束处理。流建立后遇到事件源或写入错误时，先显式调用 `stream.Close()` 等待心跳退出，再调用 `httpx.WriteError(w, r, err)` 让隧道中止响应，随后返回。心跳失败的原因可从 `context.Cause(stream.Context())` 取得。
 - **插件之间（gRPC）**：使用 gRPC 标准状态码。项目业务错误的 `google.rpc.ErrorInfo` 详情使用 `qisheng` 域，`reason` 保存业务错误码，`metadata.http_status` 保存 HTTP 状态。`errs.FromGRPC` 从详情还原业务错误，供调用方获取错误码和可展示消息，也供后续 `server` 转换统一响应体。
 - **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。
@@ -193,6 +194,7 @@ go tool '-modfile=tools/go.mod' task dev
 - 进程内 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。
 - HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。
 - **配置**：组合文件 `profiles/<组合>.yaml` 用 `plugins` 列表选择插件，每个条目可填 `id`、`critical`、`stopOnRuntimeFailure`、`config`。可选的用户文件 `<数据目录>/config.yaml` 用 `plugins` 映射按插件 ID 填写覆盖值。对象深合并，数组和标量整体替换。用户文件只能覆盖配置，组合中没有的插件 ID 会被忽略并记录警告。
+- `plugins.conversations.runTimeoutMs` 设置单次会话运行的最长时间，单位为毫秒，范围为 1–2147483647，默认 1800000（30 分钟）。该时限与 HTTP 订阅独立，超时时取消上游并记录失败。
 - `critical: true` 控制插件启动失败时的整体关停。`stopOnRuntimeFailure: true` 在插件运行中失败，或因直接或间接的必需依赖运行中失败而需要卸载时，立即按依赖逆序关停内核，并向入口返回原始故障。两个字段独立，缺省都是 `false`。可选依赖故障仍按原退避规则处理，正常退出仍沿用原关停流程。
 - 插件用清单的 `config_schema` 声明 JSON Schema，可用 `jsonschema.For` 从 Go 结构体生成并用 `sdk.ConfigSchema` 转换。省略配置结构时插件只接受空对象。内核校验合并后的配置，插件只在 `Start` 中用 `host.Config` 读取。配置作为本次程序运行的快照，修改文件后重启程序生效。
 - 从仓库根目录复制 [config.example.yaml](../config.example.yaml) 到数据目录并命名为 `config.yaml`。首行 `# yaml-language-server: $schema=…` 填写相对于该 YAML 的 schema 路径，也可以用绝对文件 URI。组合文件也用首行引用生成的 `config.schema.json`。编辑器可以补全内置插件及其配置字段，并校验已填写的值。Go 结构体生成的对象配置允许在两层分别只填部分字段，完整的校验在程序启动时执行。数组整体替换，数组内的对象仍须完整。

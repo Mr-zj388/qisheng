@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package agents.v1;
+
+import "common/v1/conversation_item.proto";
+import "common/v1/run_event.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/agents/v1;agentsv1";
+
+service AgentService {
+  rpc GetDefaultAgent(GetDefaultAgentRequest) returns (GetDefaultAgentResponse);
+  // 用调用方已记入日志的智能体快照和上下文，推进一次模型调用。
+  rpc AdvanceRun(AdvanceRunRequest) returns (stream AdvanceRunResponse);
+  rpc CompactContext(CompactContextRequest) returns (stream CompactContextResponse);
+}
+
+message Agent {
+  string id = 1;
+  string name = 2;
+  string system_prompt = 3;
+}
+
+message GetDefaultAgentRequest {}
+
+message GetDefaultAgentResponse {
+  Agent agent = 1;
+}
+
+message AdvanceRunRequest {
+  string run_id = 1;
+  Agent agent = 2;
+  common.v1.ModelRef model = 3;
+  repeated common.v1.ConversationItem items = 4;
+  string thinking_level = 5;
+  int32 max_output_tokens = 6;
+}
+
+message AdvanceRunResponse {
+  common.v1.RunEvent event = 1;
+}
+
+message CompactContextRequest {
+  string run_id = 1;
+  common.v1.ModelRef model = 2;
+  repeated common.v1.ConversationItem items = 3;
+  common.v1.TokenUsage last_usage = 4;
+}
+
+message CompactContextResponse {
+  common.v1.RunEvent event = 1;
+}

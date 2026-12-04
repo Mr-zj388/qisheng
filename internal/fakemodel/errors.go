@@ -13,6 +13,9 @@ type chatError struct {
 }
 
 func writeChatFault(w http.ResponseWriter, fault Fault) {
+	if fault.RetryAfter != "" {
+		w.Header().Set("Retry-After", fault.RetryAfter)
+	}
 	var failure chatError
 	if fault.Kind == FaultContextOverflow {
 		failure = chatError{
@@ -29,7 +32,6 @@ func writeChatFault(w http.ResponseWriter, fault Fault) {
 		case http.StatusNotFound:
 			failure.message, failure.code = "The model does not exist or you do not have access to it.", "model_not_found"
 		case http.StatusTooManyRequests:
-			w.Header().Set("Retry-After", fault.RetryAfter)
 			failure.message, failure.kind, failure.code = "Rate limit reached.", "rate_limit_error", "rate_limit_exceeded"
 		default:
 			failure.message, failure.kind = "The server had an error while processing your request.", "server_error"

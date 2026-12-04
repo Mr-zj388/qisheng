@@ -1,0 +1,156 @@
+import type {
+  ConversationEvent,
+  GetConversationResponse,
+} from "@qisheng/proto/conversations/v1/conversations_pb";
+import {
+  MessageRole,
+  type ConversationItem,
+} from "@qisheng/proto/common/v1/conversation_item_pb";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import * as api from "./conversations.api";
+
+export const conversationListKey = ["conversations", "list"];
+
+interface Message {
+  id: string;
+  user: boolean;
+  text: string;
+}
+
+interface ConversationView {
+  sequence: bigint;
+  messages: Message[];
+  runId: string;
+  error: string;
+}
+
+function toMessage(item: ConversationItem): Message | undefined {
+  if (item.content.case !== "message") return;
+  return {
+    id: item.id,
+    user: item.content.value.role === MessageRole.USER,
+    text: item.content.value.content
+      .map(({ content }) => (content.case === "text" ? content.value.text : ""))
+      .join(""),
+  };
+}
+
+function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
+  return {
+    sequence: snapshot.lastSequence,
+    messages: snapshot.items.flatMap((item) => {
+      const message = toMessage(item);
+      return message ? [message] : [];
+    }),
+    runId: snapshot.activeRunId,
+    error: snapshot.lastRun?.error?.message ?? "",
+  };
+}
+
+function applyEvent(
+  view: ConversationView,
+  record: ConversationEvent,
+): ConversationView {
+  const run =
+    record.content.case === "run" ? record.content.value.event : undefined;
+  if (record.type === "run_storage_failed" && run?.case === "error") {
+    return { ...view, runId: "", error: run.value.message };
+  }
+  if (run?.case === "itemDelta") {
+    if (record.runId !== view.runId) return view;
+    const { itemId, text } = run.value;
+    const current = view.messages.find((item) => item.id === itemId);
+    return {
+      ...view,
+      messages: current
+        ? view.messages.map((item) =>
+            item === current ? { ...item, text: item.text + text } : item,
+          )
+        : [...view.messages, { id: itemId, user: false, text }],
+    };
+  }
+  if (run?.case === "itemStarted" || record.sequence <= view.sequence)
+    return view;
+  const next = { ...view, sequence: record.sequence };
+  if (record.content.case === "question" || run?.case === "runStarted") {
+    next.runId = record.runId;
+    next.error = "";
+  }
+  const item =
+    record.content.case === "question"
+      ? record.content.value.item
+      : run?.case === "itemCompleted"
+        ? run.value
+        : undefined;
+  const message = item && toMessage(item);
+  if (message) {
+    const index = next.messages.findIndex((entry) => entry.id === message.id);
+    next.messages =
+      index === -1
+        ? [...next.messages, message]
+        : next.messages.map((entry, position) =>
+            position === index ? message : entry,
+          );
+  }
+  if (run?.case === "runFinished") {
+    next.runId = "";
+    next.error = run.value.error?.message ?? "";
+  }
+  return next;
+}
+
+export function useConversation(id: string) {
+  const client = useQueryClient();
+  const [view, setView] = useState<ConversationView>();
+  const [loadError, setLoadError] = useState("");
+  const [disconnected, setDisconnected] = useState(false);
+  const mutation = useMutation({
+    mutationFn: (text: string) => api.ask(id, text),
+  });
+
+  useEffect(() => {
+    const abort = new AbortController();
+    let loading = false;
+    let buffered: ConversationEvent[] | undefined = [];
+    const load = () => {
+      if (loading) return;
+      loading = true;
+      void api
+        .getConversation(id, abort.signal)
+        .then((snapshot) => {
+          if (abort.signal.aborted) return;
+          setView((buffered ?? []).reduce(applyEvent, fromSnapshot(snapshot)));
+          buffered = undefined;
+        })
+        .catch((error: unknown) => {
+          if (!abort.signal.aborted) {
+            setLoadError(
+              error instanceof Error ? error.message : "无法读取会话",
+            );
+          }
+        });
+    };
+    const unsubscribe = api.subscribeConversation(
+      id,
+      load,
+      (event) => {
+        if (buffered) buffered.push(event);
+        else setView((current) => current && applyEvent(current, event));
+        if (event.type === "run_finished") {
+          void client.invalidateQueries({ queryKey: conversationListKey });
+        }
+      },
+      () => {
+        setDisconnected(true);
+        load();
+      },
+    );
+    return () => {
+      abort.abort();
+      unsubscribe();
+    };
+  }, [client, id]);
+
+  return { view, loadError, disconnected, mutation };
+}

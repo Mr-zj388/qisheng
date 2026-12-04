@@ -17,9 +17,10 @@ type Response struct {
 }
 
 type Chunk struct {
-	Text      string                     `json:"text,omitempty"`
-	Reasoning string                     `json:"reasoning,omitempty"`
-	Fields    map[string]json.RawMessage `json:"fields,omitempty"`
+	BeforeGate string                     `json:"beforeGate,omitempty"`
+	Text       string                     `json:"text,omitempty"`
+	Reasoning  string                     `json:"reasoning,omitempty"`
+	Fields     map[string]json.RawMessage `json:"fields,omitempty"`
 }
 
 type Usage struct {

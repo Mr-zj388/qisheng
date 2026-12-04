@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package models.v1;
+
+import "common/v1/run_event.proto";
+import "google/protobuf/struct.proto";
+import "kernel/v1/service_options.proto";
+import "models/v1/models.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/models/v1;modelsv1";
+
+// Provider 是无状态的模型适配器，由 models 提供配置和密钥。
+// buf:lint:ignore SERVICE_SUFFIX
+service Provider {
+  option (kernel.v1.extension_point) = true;
+
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  rpc ListRemoteModels(ListRemoteModelsRequest) returns (ListRemoteModelsResponse);
+  rpc Chat(ProviderChatRequest) returns (stream ProviderChatResponse);
+  rpc TestConnection(TestConnectionRequest) returns (TestConnectionResponse);
+}
+
+message DescribeRequest {}
+
+message DescribeResponse {
+  repeated ModelProtocol protocols = 1;
+  google.protobuf.Struct options_schema = 2;
+}
+
+message ProviderCredentials {
+  ProviderConfig config = 1;
+  string api_key = 2;
+}
+
+message ListRemoteModelsRequest {
+  ProviderCredentials provider = 1;
+}
+
+message ListRemoteModelsResponse {
+  repeated Model models = 1;
+}
+
+message ProviderChatRequest {
+  ProviderCredentials provider = 1;
+  Model model = 2;
+  ChatRequest chat = 3;
+}
+
+message ProviderChatResponse {
+  common.v1.RunEvent event = 1;
+}
+
+message TestConnectionRequest {
+  ProviderCredentials provider = 1;
+  string model_id = 2;
+}
+
+message TestConnectionResponse {
+  common.v1.RunError error = 1;
+}

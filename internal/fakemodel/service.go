@@ -18,6 +18,13 @@ func (s *Server) replay(ctx context.Context, response Response, write func(int, 
 				return err
 			}
 		}
+		if g := s.gates[chunk.BeforeGate]; g != nil {
+			select {
+			case <-g.open:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 		write(i, chunk)
 	}
 	if response.Fault == nil {

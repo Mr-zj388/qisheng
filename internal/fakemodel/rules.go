@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
+
+var gateName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 func snapshotScript(script Script) (Script, error) {
 	script.Models = slices.Clone(script.Models)
@@ -41,6 +44,9 @@ func snapshotScript(script Script) (Script, error) {
 		response.Chunks = slices.Clone(response.Chunks)
 		for j := range response.Chunks {
 			chunk := &response.Chunks[j]
+			if chunk.BeforeGate != "" && !gateName.MatchString(chunk.BeforeGate) {
+				return Script{}, fmt.Errorf("responses[%d].chunks[%d].beforeGate 只允许英文字母、数字、短横线和下划线", i, j)
+			}
 			fields := make(map[string]json.RawMessage, len(chunk.Fields))
 			for key, value := range chunk.Fields {
 				if !json.Valid(value) {
@@ -62,14 +68,16 @@ func assertFault(fault *Fault, chunkCount int) error {
 			if fault.RetryAfter == "" {
 				fault.RetryAfter = "1"
 			}
-			_, secondsErr := strconv.ParseUint(fault.RetryAfter, 10, 64)
-			if _, dateErr := http.ParseTime(fault.RetryAfter); dateErr != nil && secondsErr != nil {
-				return fmt.Errorf("retryAfter 必须是秒数或 HTTP 日期")
-			}
 		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		default:
 			if fault.Status < 500 || fault.Status > 599 {
 				return fmt.Errorf("不支持 HTTP 状态 %d", fault.Status)
+			}
+		}
+		if fault.RetryAfter != "" {
+			_, secondsErr := strconv.ParseUint(fault.RetryAfter, 10, 32)
+			if _, dateErr := http.ParseTime(fault.RetryAfter); dateErr != nil && secondsErr != nil {
+				return fmt.Errorf("retryAfter 必须是秒数或 HTTP 日期")
 			}
 		}
 	case FaultContextOverflow:
