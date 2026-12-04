@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
@@ -13,19 +14,17 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-const defaultAgentID = "019b0000-0000-7000-8000-000000000001"
-
 type handler struct {
 	agentsv1.UnimplementedAgentServiceServer
 	db     *sqlite.DB
 	models modelsv1.ModelServiceClient
+	logger *slog.Logger
 }
 
 func (h *handler) GetDefaultAgent(ctx context.Context, _ *agentsv1.GetDefaultAgentRequest) (*agentsv1.GetDefaultAgentResponse, error) {
-	agent := &agentsv1.Agent{Id: defaultAgentID}
-	if err := h.db.Read.QueryRowContext(ctx, "SELECT name, system_prompt FROM agents WHERE id = ?", defaultAgentID).
-		Scan(&agent.Name, &agent.SystemPrompt); err != nil {
-		return nil, fmt.Errorf("读取默认智能体: %w", err)
+	agent, err := getDefaultAgent(ctx, h.db)
+	if err != nil {
+		return nil, err
 	}
 	return &agentsv1.GetDefaultAgentResponse{Agent: agent}, nil
 }

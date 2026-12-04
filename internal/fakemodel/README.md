@@ -14,6 +14,15 @@ Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `ht
 
 例如，首块发送 `"第一块"`，第二块设为 `{"text":"第二块","beforeGate":"answer-tail"}`。测试等首块到达后，可以关闭订阅，再放行并检查最终结果。
 
+## 捕获请求到达时的文件
+
+要断言模型收到请求前会话日志已经写入，在剧本顶层设置 `snapshotFile`，指向测试数据目录中的日志文件。假模型在聊天请求进入处理器时读取该文件，早于读取请求体和发送响应。文件使用 UTF-8 文本，可提供绝对路径或相对于假模型进程工作目录的路径。
+
+- 进程内设置 `Script.SnapshotFile`，从 `server.Requests()[i].Snapshot` 读取 `Content`。读取失败时查看 `Error`。
+- 独立进程设置 JSON 字段 `snapshotFile`，并使用 `--control`。请求 `GET /__fakemodel/requests?snapshot=1` 返回记录数组，每条记录含 `body` 和可选的 `snapshot`，快照含 `content` 和可选的 `error`。省略查询参数时仍只返回请求体数组。
+
+读取失败也会保存当时的错误，剧本照常回放。配置文件路径来自测试剧本，快照供本地测试断言使用。
+
 ## 剧本
 
 ```json

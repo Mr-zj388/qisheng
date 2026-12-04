@@ -51,6 +51,7 @@ type session struct {
 	state           *conversationsv1.Conversation
 	sequence        int64
 	activeRunID     string
+	systemPrompt    *string
 	writeFailed     bool
 	pendingIndex    map[string]commonv1.RunStatus
 	indexedSequence int64
@@ -245,8 +246,18 @@ func (s *service) run(ctx context.Context, current *session, runID string) error
 	}}}
 	startRecord := runRecord("run_started", start)
 	current.mu.Lock()
-	err := s.append(current, startRecord, false)
+	var err error
+	if preparationErr == nil {
+		err = s.appendSystemPromptChange(current, runID, request.GetAgent())
+	}
+	if err == nil {
+		err = s.append(current, startRecord, false)
+	}
 	if err == nil && preparationErr == nil {
+		if start.GetRunStarted().GetAgentId() != "" {
+			// 使用已落盘事件推导出的系统提示词。
+			request.Agent.SystemPrompt = *current.systemPrompt
+		}
 		preparationErr = s.readSession(current, func(record *conversationsv1.ConversationEvent) {
 			if item := record.GetQuestion().GetItem(); item != nil {
 				request.Items = append(request.Items, item)
@@ -408,6 +419,7 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 	c.sequence = record.GetSequence()
 	c.state.UpdatedAt = record.GetAt()
 	c.state.BranchLeafEventId = record.GetId()
+	c.applySystemPrompt(record)
 	if metadata := record.GetMetadata(); metadata != nil {
 		c.state.Metadata = metadata
 		c.state.CreatedAt = record.GetAt()

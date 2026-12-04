@@ -24,6 +24,7 @@ test("打开工作台，保存深色设置，跟随系统主题实时变化", as
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
     "主题",
+    "智能体",
     "网络",
   ]);
   const theme = page.getByRole("radiogroup", { name: "主题" });

@@ -163,6 +163,51 @@ func (x *GetDefaultAgentResponse) GetAgent() *Agent {
 	return nil
 }
 
+// 更新默认智能体的 HTTP 请求。空字符串清除系统提示词。
+type UpdateDefaultAgentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	SystemPrompt  *string                `protobuf:"bytes,1,opt,name=system_prompt,json=systemPrompt,proto3,oneof" json:"system_prompt,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateDefaultAgentRequest) Reset() {
+	*x = UpdateDefaultAgentRequest{}
+	mi := &file_agents_v1_agents_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateDefaultAgentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateDefaultAgentRequest) ProtoMessage() {}
+
+func (x *UpdateDefaultAgentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agents_v1_agents_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateDefaultAgentRequest.ProtoReflect.Descriptor instead.
+func (*UpdateDefaultAgentRequest) Descriptor() ([]byte, []int) {
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *UpdateDefaultAgentRequest) GetSystemPrompt() string {
+	if x != nil && x.SystemPrompt != nil {
+		return *x.SystemPrompt
+	}
+	return ""
+}
+
 type AdvanceRunRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	RunId           string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -177,7 +222,7 @@ type AdvanceRunRequest struct {
 
 func (x *AdvanceRunRequest) Reset() {
 	*x = AdvanceRunRequest{}
-	mi := &file_agents_v1_agents_proto_msgTypes[3]
+	mi := &file_agents_v1_agents_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -189,7 +234,7 @@ func (x *AdvanceRunRequest) String() string {
 func (*AdvanceRunRequest) ProtoMessage() {}
 
 func (x *AdvanceRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[3]
+	mi := &file_agents_v1_agents_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -202,7 +247,7 @@ func (x *AdvanceRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceRunRequest.ProtoReflect.Descriptor instead.
 func (*AdvanceRunRequest) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{3}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AdvanceRunRequest) GetRunId() string {
@@ -256,7 +301,7 @@ type AdvanceRunResponse struct {
 
 func (x *AdvanceRunResponse) Reset() {
 	*x = AdvanceRunResponse{}
-	mi := &file_agents_v1_agents_proto_msgTypes[4]
+	mi := &file_agents_v1_agents_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -268,7 +313,7 @@ func (x *AdvanceRunResponse) String() string {
 func (*AdvanceRunResponse) ProtoMessage() {}
 
 func (x *AdvanceRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[4]
+	mi := &file_agents_v1_agents_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -281,7 +326,7 @@ func (x *AdvanceRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceRunResponse.ProtoReflect.Descriptor instead.
 func (*AdvanceRunResponse) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{4}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AdvanceRunResponse) GetEvent() *v1.RunEvent {
@@ -303,7 +348,7 @@ type CompactContextRequest struct {
 
 func (x *CompactContextRequest) Reset() {
 	*x = CompactContextRequest{}
-	mi := &file_agents_v1_agents_proto_msgTypes[5]
+	mi := &file_agents_v1_agents_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -315,7 +360,7 @@ func (x *CompactContextRequest) String() string {
 func (*CompactContextRequest) ProtoMessage() {}
 
 func (x *CompactContextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[5]
+	mi := &file_agents_v1_agents_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -328,7 +373,7 @@ func (x *CompactContextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactContextRequest.ProtoReflect.Descriptor instead.
 func (*CompactContextRequest) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{5}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CompactContextRequest) GetRunId() string {
@@ -368,7 +413,7 @@ type CompactContextResponse struct {
 
 func (x *CompactContextResponse) Reset() {
 	*x = CompactContextResponse{}
-	mi := &file_agents_v1_agents_proto_msgTypes[6]
+	mi := &file_agents_v1_agents_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -380,7 +425,7 @@ func (x *CompactContextResponse) String() string {
 func (*CompactContextResponse) ProtoMessage() {}
 
 func (x *CompactContextResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[6]
+	mi := &file_agents_v1_agents_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -393,7 +438,7 @@ func (x *CompactContextResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactContextResponse.ProtoReflect.Descriptor instead.
 func (*CompactContextResponse) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{6}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CompactContextResponse) GetEvent() *v1.RunEvent {
@@ -414,7 +459,10 @@ const file_agents_v1_agents_proto_rawDesc = "" +
 	"\rsystem_prompt\x18\x03 \x01(\tR\fsystemPrompt\"\x18\n" +
 	"\x16GetDefaultAgentRequest\"A\n" +
 	"\x17GetDefaultAgentResponse\x12&\n" +
-	"\x05agent\x18\x01 \x01(\v2\x10.agents.v1.AgentR\x05agent\"\x83\x02\n" +
+	"\x05agent\x18\x01 \x01(\v2\x10.agents.v1.AgentR\x05agent\"W\n" +
+	"\x19UpdateDefaultAgentRequest\x12(\n" +
+	"\rsystem_prompt\x18\x01 \x01(\tH\x00R\fsystemPrompt\x88\x01\x01B\x10\n" +
+	"\x0e_system_prompt\"\x83\x02\n" +
 	"\x11AdvanceRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12&\n" +
 	"\x05agent\x18\x02 \x01(\v2\x10.agents.v1.AgentR\x05agent\x12)\n" +
@@ -450,36 +498,37 @@ func file_agents_v1_agents_proto_rawDescGZIP() []byte {
 	return file_agents_v1_agents_proto_rawDescData
 }
 
-var file_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_agents_v1_agents_proto_goTypes = []any{
-	(*Agent)(nil),                   // 0: agents.v1.Agent
-	(*GetDefaultAgentRequest)(nil),  // 1: agents.v1.GetDefaultAgentRequest
-	(*GetDefaultAgentResponse)(nil), // 2: agents.v1.GetDefaultAgentResponse
-	(*AdvanceRunRequest)(nil),       // 3: agents.v1.AdvanceRunRequest
-	(*AdvanceRunResponse)(nil),      // 4: agents.v1.AdvanceRunResponse
-	(*CompactContextRequest)(nil),   // 5: agents.v1.CompactContextRequest
-	(*CompactContextResponse)(nil),  // 6: agents.v1.CompactContextResponse
-	(*v1.ModelRef)(nil),             // 7: common.v1.ModelRef
-	(*v1.ConversationItem)(nil),     // 8: common.v1.ConversationItem
-	(*v1.RunEvent)(nil),             // 9: common.v1.RunEvent
-	(*v1.TokenUsage)(nil),           // 10: common.v1.TokenUsage
+	(*Agent)(nil),                     // 0: agents.v1.Agent
+	(*GetDefaultAgentRequest)(nil),    // 1: agents.v1.GetDefaultAgentRequest
+	(*GetDefaultAgentResponse)(nil),   // 2: agents.v1.GetDefaultAgentResponse
+	(*UpdateDefaultAgentRequest)(nil), // 3: agents.v1.UpdateDefaultAgentRequest
+	(*AdvanceRunRequest)(nil),         // 4: agents.v1.AdvanceRunRequest
+	(*AdvanceRunResponse)(nil),        // 5: agents.v1.AdvanceRunResponse
+	(*CompactContextRequest)(nil),     // 6: agents.v1.CompactContextRequest
+	(*CompactContextResponse)(nil),    // 7: agents.v1.CompactContextResponse
+	(*v1.ModelRef)(nil),               // 8: common.v1.ModelRef
+	(*v1.ConversationItem)(nil),       // 9: common.v1.ConversationItem
+	(*v1.RunEvent)(nil),               // 10: common.v1.RunEvent
+	(*v1.TokenUsage)(nil),             // 11: common.v1.TokenUsage
 }
 var file_agents_v1_agents_proto_depIdxs = []int32{
 	0,  // 0: agents.v1.GetDefaultAgentResponse.agent:type_name -> agents.v1.Agent
 	0,  // 1: agents.v1.AdvanceRunRequest.agent:type_name -> agents.v1.Agent
-	7,  // 2: agents.v1.AdvanceRunRequest.model:type_name -> common.v1.ModelRef
-	8,  // 3: agents.v1.AdvanceRunRequest.items:type_name -> common.v1.ConversationItem
-	9,  // 4: agents.v1.AdvanceRunResponse.event:type_name -> common.v1.RunEvent
-	7,  // 5: agents.v1.CompactContextRequest.model:type_name -> common.v1.ModelRef
-	8,  // 6: agents.v1.CompactContextRequest.items:type_name -> common.v1.ConversationItem
-	10, // 7: agents.v1.CompactContextRequest.last_usage:type_name -> common.v1.TokenUsage
-	9,  // 8: agents.v1.CompactContextResponse.event:type_name -> common.v1.RunEvent
+	8,  // 2: agents.v1.AdvanceRunRequest.model:type_name -> common.v1.ModelRef
+	9,  // 3: agents.v1.AdvanceRunRequest.items:type_name -> common.v1.ConversationItem
+	10, // 4: agents.v1.AdvanceRunResponse.event:type_name -> common.v1.RunEvent
+	8,  // 5: agents.v1.CompactContextRequest.model:type_name -> common.v1.ModelRef
+	9,  // 6: agents.v1.CompactContextRequest.items:type_name -> common.v1.ConversationItem
+	11, // 7: agents.v1.CompactContextRequest.last_usage:type_name -> common.v1.TokenUsage
+	10, // 8: agents.v1.CompactContextResponse.event:type_name -> common.v1.RunEvent
 	1,  // 9: agents.v1.AgentService.GetDefaultAgent:input_type -> agents.v1.GetDefaultAgentRequest
-	3,  // 10: agents.v1.AgentService.AdvanceRun:input_type -> agents.v1.AdvanceRunRequest
-	5,  // 11: agents.v1.AgentService.CompactContext:input_type -> agents.v1.CompactContextRequest
+	4,  // 10: agents.v1.AgentService.AdvanceRun:input_type -> agents.v1.AdvanceRunRequest
+	6,  // 11: agents.v1.AgentService.CompactContext:input_type -> agents.v1.CompactContextRequest
 	2,  // 12: agents.v1.AgentService.GetDefaultAgent:output_type -> agents.v1.GetDefaultAgentResponse
-	4,  // 13: agents.v1.AgentService.AdvanceRun:output_type -> agents.v1.AdvanceRunResponse
-	6,  // 14: agents.v1.AgentService.CompactContext:output_type -> agents.v1.CompactContextResponse
+	5,  // 13: agents.v1.AgentService.AdvanceRun:output_type -> agents.v1.AdvanceRunResponse
+	7,  // 14: agents.v1.AgentService.CompactContext:output_type -> agents.v1.CompactContextResponse
 	12, // [12:15] is the sub-list for method output_type
 	9,  // [9:12] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
@@ -492,13 +541,14 @@ func file_agents_v1_agents_proto_init() {
 	if File_agents_v1_agents_proto != nil {
 		return
 	}
+	file_agents_v1_agents_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agents_v1_agents_proto_rawDesc), len(file_agents_v1_agents_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

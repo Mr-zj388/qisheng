@@ -5,16 +5,18 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"slices"
 	"sync"
 	"time"
 )
 
 type Request struct {
-	Method string
-	Path   string
-	Header http.Header
-	Body   []byte
+	Method   string
+	Path     string
+	Header   http.Header
+	Body     []byte
+	Snapshot *FileSnapshot
 }
 
 // Server 按收到完整聊天请求的顺序分配响应。流的播放可以并行进行。
@@ -80,11 +82,24 @@ func (s *Server) Requests() []Request {
 	for i := range requests {
 		requests[i].Header = requests[i].Header.Clone()
 		requests[i].Body = slices.Clone(requests[i].Body)
+		if snapshot := requests[i].Snapshot; snapshot != nil {
+			requests[i].Snapshot = new(*snapshot)
+		}
 	}
 	return requests
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	chat := r.URL.Path == "/chat/completions" && r.Method == http.MethodPost
+	var snapshot *FileSnapshot
+	if file := s.script.SnapshotFile; chat && file != "" {
+		// 在读请求体和响应之前读取，控制接口稍后只返回已捕获的内容。
+		content, err := os.ReadFile(file)
+		snapshot = &FileSnapshot{Content: string(content)}
+		if err != nil {
+			snapshot.Error = err.Error()
+		}
+	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeChatError(w, chatError{status: http.StatusBadRequest, message: "无法读取请求体", kind: "invalid_request_error"})
@@ -92,8 +107,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	header := r.Header.Clone()
 	header.Set("Host", r.Host)
-	record := Request{Method: r.Method, Path: r.URL.RequestURI(), Header: header, Body: body}
-	chat := r.URL.Path == "/chat/completions" && r.Method == http.MethodPost
+	record := Request{Method: r.Method, Path: r.URL.RequestURI(), Header: header, Body: body, Snapshot: snapshot}
 
 	var input struct {
 		Model string `json:"model"`

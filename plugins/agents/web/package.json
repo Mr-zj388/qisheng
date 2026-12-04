@@ -1,0 +1,19 @@
+{
+  "name": "@qisheng/plugin-agents",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@qisheng/proto": "workspace:*",
+    "@qisheng/ui-sdk": "workspace:*",
+    "@tanstack/react-query": "5.108.4",
+    "antd": "6.7.2",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "vite": "8.4.1"
+  }
+}

@@ -216,6 +216,31 @@ importers:
         specifier: 2.17.0
         version: 2.17.0
 
+  plugins/agents/web:
+    dependencies:
+      '@qisheng/proto':
+        specifier: workspace:*
+        version: link:../../../gen/ts
+      '@qisheng/ui-sdk':
+        specifier: workspace:*
+        version: link:../../../web/packages/ui-sdk
+      '@tanstack/react-query':
+        specifier: 5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      antd:
+        specifier: 6.7.2
+        version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      vite:
+        specifier: 8.4.1
+        version: 8.4.1(@types/node@22.20.7)
+
   plugins/conversations/web:
     dependencies:
       '@bufbuild/protobuf':

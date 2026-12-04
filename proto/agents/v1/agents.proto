@@ -26,6 +26,11 @@ message GetDefaultAgentResponse {
   Agent agent = 1;
 }
 
+// 更新默认智能体的 HTTP 请求。空字符串清除系统提示词。
+message UpdateDefaultAgentRequest {
+  optional string system_prompt = 1;
+}
+
 message AdvanceRunRequest {
   string run_id = 1;
   Agent agent = 2;
