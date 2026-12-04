@@ -15,6 +15,8 @@ const (
 	IndexPath     = Base + "plugins/shell/web/index.html"
 	SystemEntry   = "/plugins/system/dev/index.js"
 	SystemSources = Base + "plugins/system/web/src/"
+	EgressEntry   = "/plugins/egress/dev/index.js"
+	EgressSources = Base + "plugins/egress/web/src/"
 	HMRPath       = Base + "hmr"
 )
 

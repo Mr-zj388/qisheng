@@ -12,6 +12,7 @@ plugins:
   - id: shell
     critical: true
   - id: system
+  - id: egress
   - id: desktop
     critical: true
     stopOnRuntimeFailure: true

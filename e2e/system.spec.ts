@@ -4,7 +4,15 @@ import { expect, type Page } from "@playwright/test";
 import { test, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
-const pluginIDs = ["server", "storage", "auth", "secrets", "shell", "system"];
+const pluginIDs = [
+  "server",
+  "storage",
+  "auth",
+  "secrets",
+  "shell",
+  "system",
+  "egress",
+];
 const systemAsset = "/plugins/system/assets/";
 const pluginsPath = "/system/plugins";
 const systemAPI = "/api/system/plugins";

@@ -129,7 +129,7 @@ func await[T any](t *testing.T, values <-chan T) T {
 
 func testClient(t *testing.T) *http.Client {
 	t.Helper()
-	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}} //egress:exempt 测试进程向本机 HTTP 隧道发送请求。
 	t.Cleanup(client.CloseIdleConnections)
 	return client
 }
@@ -607,7 +607,7 @@ func TestHTTPRouteRecoversAfterProviderRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DialContext: listener.dial}}
+		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DialContext: listener.dial}} //egress:exempt 测试通过内存连接驱动隧道。
 		t.Cleanup(client.CloseIdleConnections)
 		url := "http://" + listener.Addr().String() + probeAPI + "/"
 		checkInstance := func(want string) {

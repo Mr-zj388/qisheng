@@ -76,6 +76,12 @@ go tool '-modfile=tools/go.mod' task dev
 - 分区直接继承外壳的主题、Ant Design 的 CSP nonce、动效变量和 TanStack Query 的 `QueryClient`。可以使用 `@qisheng/ui-sdk` 公开的 `request` 和 `ApiError` 读写本插件接口并处理错误，也可以使用 `AppPluginState` 等公开组件。分区内的请求和交互错误由插件处理，外壳负责组件加载和渲染失败时的重试。
 - 分区随设置页挂载。离开设置页或重试分区会卸载原组件，插件通过自己的接口持久化设置。
 
+### 插件出网
+
+- 在清单中依赖 `egress.v1.EgressService`，通过 `sdk/egress.NewClient(host)` 创建可复用的 HTTP 客户端。每个请求在借用连接之前重新解析路由，已进行中的连接继续使用原路由。客户端沿用 Windows 证书库，请求超时由调用方控制。
+- `archlint` 检查 `plugins/` 下的 `http.DefaultClient`、`http.DefaultTransport`、`http.Get`、`http.Head`、`http.Post`、`http.PostForm` 和 `http.Transport` 的构造。确需自管传输时，在用法所在行或上一行写 `//egress:exempt <原因>`。
+- “网络”通过 `GET`、`PUT /api/egress/settings` 读写设置，通过 `POST /api/egress/settings/test` 用已保存的策略探测首跳。设置读接口只返回密码是否存在，测试的代理地址去掉凭据。写入时省略密码保留原值，空字符串清除。
+
 ## 命名
 
 业务名词以 [CONTEXT.md](../CONTEXT.md) 为准，一个概念全项目只用一个英文名词；新名词先写进 CONTEXT.md 再使用。

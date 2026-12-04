@@ -8,6 +8,7 @@ import (
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/plugins/auth"
 	"github.com/Mr-zj388/qisheng/plugins/desktop"
+	"github.com/Mr-zj388/qisheng/plugins/egress"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/plugins/shell"
@@ -48,6 +49,7 @@ var builtinPlugins = func(dataDir string, instance *datadir.Instance) []sdk.Plug
 	return []sdk.Plugin{
 		newServer(version, dataDir, instance), storage.New(version, dataDir),
 		newSecrets(version), newAuth(version, time.Now), shell.New(version), system.New(version),
+		egress.New(version),
 		desktop.New(version, dataDir),
 	}
 }

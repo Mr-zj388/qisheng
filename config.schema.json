@@ -155,6 +155,30 @@
                 "type": "object",
                 "properties": {
                   "config": {
+                    "$ref": "#/$defs/egress"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "出网",
+                    "const": "egress"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
                     "$ref": "#/$defs/desktop"
                   },
                   "critical": {
@@ -188,6 +212,9 @@
             "desktop": {
               "$ref": "#/$defs/desktop"
             },
+            "egress": {
+              "$ref": "#/$defs/egress"
+            },
             "secrets": {
               "$ref": "#/$defs/secrets"
             },
@@ -217,6 +244,10 @@
       "additionalProperties": false
     },
     "desktop": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "egress": {
       "type": "object",
       "additionalProperties": false
     },

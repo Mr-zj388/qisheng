@@ -74,6 +74,7 @@ tasks:
     cmds:
       - "{{.PNPM}} --filter @qisheng/plugin-shell build"
       - "{{.PNPM}} --filter @qisheng/plugin-system build"
+      - "{{.PNPM}} --filter @qisheng/plugin-egress build"
       - go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
       - go build -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw.exe ./cmd/qisheng
 

@@ -27,7 +27,7 @@ func loadFrontend(contributions *shellv1.WebContributions) ([]byte, *siteContrib
 }
 
 var viteHTMLClient = &http.Client{
-	Transport: &http.Transport{DisableKeepAlives: true},
+	Transport: &http.Transport{DisableKeepAlives: true}, //egress:exempt 只读取本机 Vite 渲染的外壳入口。
 	Timeout:   5 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse

@@ -35,6 +35,7 @@ func TestSocketHTTP(t *testing.T) {
 		}
 	})
 
+	//egress:exempt 测试替换拨号器以驱动本机端口防护。
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", path)
 	}}

@@ -91,6 +91,7 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
           "scripts/dev.mjs",
           "plugins/shell/web",
           "plugins/system/web",
+          "plugins/egress/web",
           "web",
           "gen/ts",
         ]) {
@@ -103,7 +104,7 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
         // 按锁文件从现有缓存离线建立依赖链接，使 workspace 包也指向临时目录。
         const { stdout: store } = await run("corepack pnpm store path");
         await run(
-          "corepack pnpm --filter @qisheng/plugin-shell... --filter @qisheng/plugin-system... install --offline --frozen-lockfile --frozen-store --ignore-scripts",
+          "corepack pnpm --filter @qisheng/plugin-shell... --filter @qisheng/plugin-system... --filter @qisheng/plugin-egress... install --offline --frozen-lockfile --frozen-store --ignore-scripts",
           {
             cwd: dir,
             env: {
@@ -228,6 +229,12 @@ test("通过奇胜登录并热更新外壳和 system 源码", async ({
   expect((await page.request.get(url + "/api/system/plugins")).status()).toBe(
     200,
   );
+  await page.getByRole("link", { name: "设置", exact: true }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "网络" })
+      .getByRole("combobox", { name: "代理模式" }),
+  ).toBeVisible();
   expect(errors).toEqual([]);
   await expect(page.locator("html")).not.toHaveAttribute("data-csp-violation");
 });

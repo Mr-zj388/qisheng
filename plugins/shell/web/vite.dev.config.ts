@@ -4,6 +4,7 @@ import { defineConfig } from "vite";
 
 const shell = "plugins/shell/web";
 const system = "plugins/system/web";
+const egress = "plugins/egress/web";
 
 export default defineConfig({
   root: fileURLToPath(new URL("../../../", import.meta.url)),
@@ -37,7 +38,11 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    entries: [shell + "/index.html", system + "/src/index.ts"],
+    entries: [
+      shell + "/index.html",
+      system + "/src/index.ts",
+      egress + "/src/index.ts",
+    ],
   },
   server: {
     host: "127.0.0.1",
@@ -58,6 +63,7 @@ export default defineConfig({
         shell + "/index.html",
         shell + "/src",
         system + "/src",
+        egress + "/src",
         "web/packages/ui-sdk",
         "gen/ts",
         "node_modules",
