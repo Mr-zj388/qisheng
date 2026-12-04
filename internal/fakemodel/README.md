@@ -111,4 +111,4 @@ Responses 正常结束时发送 `response.completed`。`finishReason` 设为 `le
 
 `reasoning`、`signature` 和 `text` 按顺序编码成思考、签名和文本增量。相邻的同类增量共用一个内容块。用量的输入部分写在 `message_start`，输出部分写在 `message_delta`。正常流以 `message_stop` 结束。结束原因可以直接填 Messages 的值，也能使用通用的 `stop`、`length`、`content_filter` 和 `tool_calls`。
 
-`fault.kind: "overloaded"` 在发送指定数量的剧本块后发出 SSE `overloaded_error`，`{"kind":"http","status":529}` 在建立流前返回同一错误类型。其他通用故障照常可用。上下文超长用 HTTP 400 和 `prompt is too long` 模拟。断流、空闲及流内过载在发出 `message_start` 后按 `afterChunks` 执行。
+`fault.kind: "overloaded"` 在发送指定数量的剧本块后发出 SSE `overloaded_error`，`{"kind":"http","status":529}` 在建立流前返回同一错误类型。上下文超长用 HTTP 400 和 `prompt is too long` 模拟，`quotaExceeded` 返回 HTTP 402 和 `billing_error`。断流、空闲及流内过载在发出 `message_start` 后按 `afterChunks` 执行。

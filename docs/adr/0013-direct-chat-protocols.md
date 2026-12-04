@@ -35,6 +35,7 @@ M1 开工前，我们照 DSH 确定了协议的组织方式。每个模型服务
 - 按 pi-ai 的 `packages/ai/src/api/simple-options.ts`，固定预算的 `minimal`、`low`、`medium`、`high` 分别使用 1,024、2,048、8,192、16,384 tokens，`xhigh` 和 `max` 按 `high` 处理。`enabled` 使用 Anthropic 的最低预算。预算和回答共用调用方的 `max_tokens`，先为回答留出 1,024 tokens，剩余空间低于最低预算时返回无效请求。
 - `forceAdaptiveThinking` 按 pi-ai 强制使用 `thinking.type: adaptive` 和 `output_config.effort`，原生 Claude 请求思考摘要。原生预设里的新版 Claude 默认使用此开关，手动接入其他自适应模型也可设置。DeepSeek 接收相同格式。Kimi 和智谱的内置兼容地址使用 Bearer 认证和各自支持的 `output_config.effort`。
 - 思考签名及加密思考块作为专有数据随完成的条目保存，按模型服务和模型 ID 检查来源。普通思考块连同原文及原签名回传。缺少签名时按 pi-ai 降为文本，`allowEmptySignature` 可让接受空签名的服务收到思考块。换模型时 `models.Chat` 丢弃原模型的思考及专有数据。会话详情和浏览器 SSE 仅提供可展示的条目内容。
-- 上游的 `prompt is too long` 表示上下文超长。HTTP 413 表示请求的字节数超出接口限制。用量采用上游的累计值，输入用量包括缓存读写，缓存读取量单列。
+- Anthropic 的 `prompt is too long` 和 Kimi 的 `Input token length too long` 表示上下文超长。HTTP 413 表示请求的字节数超出接口限制。`timeout_error` 在 HTTP 和 SSE 中都表示可重试的超时。智谱的 HTTP 200 业务码 `1001` 映射为认证失败。
+- SSE 事件会刷新 300 秒空闲计时，包括 `ping`。SSE 注释行不计。流须先收到非空 `stop_reason` 再收到 `message_stop`，才可标为完成。用量采用上游的累计值，输入用量包括缓存读写，缓存读取量单列。
 
 依据见 [Anthropic 扩展思考](https://platform.claude.com/docs/en/build-with-claude/extended-thinking)、[Anthropic 自适应思考](https://platform.claude.com/docs/en/build-with-claude/thinking)、[上下文窗口](https://platform.claude.com/docs/en/build-with-claude/context-windows)和[内置预设中的厂商资料](../../plugins/models/catalog.json)。

@@ -449,6 +449,7 @@
       ],
       "sources": [
         "https://api-docs.deepseek.com/guides/anthropic_api/",
+        "https://api-docs.deepseek.com/zh-cn/api/list-models/",
         "https://api-docs.deepseek.com/guides/thinking_mode/",
         "https://api-docs.deepseek.com/quick_start/pricing/"
       ],
@@ -485,6 +486,7 @@
       ],
       "sources": [
         "https://platform.kimi.com/docs/api/messages",
+        "https://platform.kimi.com/docs/api/list-models",
         "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart"
       ],
       "verifiedOn": "2026-12-04"

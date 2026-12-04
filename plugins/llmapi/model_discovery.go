@@ -41,7 +41,7 @@ func (h *handler) TestConnection(ctx context.Context, request *modelsv1.TestConn
 		provider.GetConfig().GetBaseUrl() == "https://openrouter.ai/api/v1" {
 		ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 		defer cancel()
-		response, failure, err := h.discoveryRequest(ctx, provider, "/key")
+		response, failure, err := h.discoveryRequest(ctx, provider, provider.GetConfig().GetBaseUrl()+"/key")
 		if response != nil {
 			defer func() { _ = response.Body.Close() }()
 			var payload struct{ Data *struct{ Label string } }
@@ -63,7 +63,7 @@ func (h *handler) listChatModels(ctx context.Context, provider *modelsv1.Provide
 	}
 	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
-	response, failure, err := h.discoveryRequest(ctx, provider, "/models")
+	response, failure, err := h.discoveryRequest(ctx, provider, provider.GetConfig().GetBaseUrl()+"/models")
 	if failure != nil || err != nil {
 		return &modelsv1.ListRemoteModelsResponse{Error: failure}, err
 	}
@@ -102,13 +102,14 @@ func (h *handler) listChatModels(ctx context.Context, provider *modelsv1.Provide
 	return result, nil
 }
 
-func (h *handler) discoveryRequest(ctx context.Context, provider *modelsv1.ProviderCredentials, path string) (*http.Response, *commonv1.RunError, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, provider.GetConfig().GetBaseUrl()+path, nil)
+func (h *handler) discoveryRequest(ctx context.Context, provider *modelsv1.ProviderCredentials, endpoint string) (*http.Response, *commonv1.RunError, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil || req.URL.Hostname() == "" {
 		return nil, invalidDiscoveryAddress(), nil
 	}
 	anthropic := provider.GetConfig().GetProtocol() == modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES
-	if anthropic {
+	// 与会话共用前缀的列表沿用协议认证，厂商通用列表使用 Bearer。
+	if anthropic && strings.HasPrefix(endpoint, provider.GetConfig().GetBaseUrl()+"/") {
 		setAnthropicHeaders(req, provider)
 	} else {
 		setProviderHeaders(req, provider)

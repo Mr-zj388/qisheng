@@ -156,6 +156,36 @@ func TestAnthropicMessageErrors(t *testing.T) {
 	}
 }
 
+func TestAnthropicClassifiesVendorErrors(t *testing.T) {
+	for _, example := range []struct {
+		name, body, code string
+		status           int
+	}{
+		{"Kimi 输入超长", `{"type":"error","error":{"type":"invalid_request_error","message":"Input token length too long"}}`, "MODEL_CONTEXT_OVERFLOW", http.StatusBadRequest},
+		{"Anthropic HTTP 超时", `{"type":"error","error":{"type":"timeout_error","message":"上游超时详情"}}`, "MODEL_TIMEOUT", http.StatusInternalServerError},
+		{"Anthropic SSE 超时", `{"type":"error","error":{"type":"timeout_error","message":"上游超时详情"}}`, "MODEL_TIMEOUT", http.StatusOK},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			client := &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
+				_ = req.Body.Close()
+				if example.status == http.StatusOK {
+					return anthropicTestSSE(`{"type":"message_start"}`, example.body), nil
+				}
+				return &http.Response{
+					StatusCode: example.status, Header: http.Header{"Content-Type": {"application/json"}},
+					Body: io.NopCloser(strings.NewReader(example.body)),
+				}, nil
+			})}
+			events := runAnthropicTestChat(t, client, anthropicTestRequest("http://model.test"))
+			failure := events[len(events)-1].GetRunFinished().GetError()
+			if failure.GetCode() != example.code || failure.GetRetryable() != (example.code == "MODEL_TIMEOUT") ||
+				strings.Contains(failure.GetMessage(), "上游超时详情") || strings.Contains(failure.GetMessage(), "Input token length too long") {
+				t.Fatalf("厂商错误分类或提示错误：%v", failure)
+			}
+		})
+	}
+}
+
 func TestAnthropicModelListAndConnection(t *testing.T) {
 	var requests []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +234,111 @@ func TestAnthropicModelListAndConnection(t *testing.T) {
 	}
 }
 
+func TestAnthropicDiscoveryUsesOfficialEndpoints(t *testing.T) {
+	for _, example := range []struct{ base, modelsURL string }{
+		{"https://api.moonshot.cn/anthropic", "https://api.moonshot.cn/v1/models"},
+		{"https://api.moonshot.ai/anthropic", "https://api.moonshot.ai/v1/models"},
+		{"https://api.deepseek.com/anthropic", "https://api.deepseek.com/models"},
+		{"https://open.bigmodel.cn/api/anthropic", "https://open.bigmodel.cn/api/anthropic/v1/models"},
+	} {
+		t.Run(example.base, func(t *testing.T) {
+			calls := 0
+			target := &handler{client: &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if req.URL.String() != example.modelsURL || req.Method != http.MethodGet ||
+					req.Header.Get("Authorization") != "Bearer anthropic-test-key" {
+					t.Fatalf("列表或探测请求错误：%s %s，%v", req.Method, req.URL, req.Header)
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
+					Body: io.NopCloser(strings.NewReader(`{"object":"list","data":[{"id":"demo"}]}`)),
+				}, nil
+			})}}
+			provider := anthropicTestRequest(example.base).GetProvider()
+			list, err := target.ListRemoteModels(t.Context(), &modelsv1.ListRemoteModelsRequest{Provider: provider})
+			if err != nil || list.GetError() != nil || len(list.GetModels()) != 1 || list.GetModels()[0].GetRef().GetModelId() != "demo" {
+				t.Fatalf("列表读取失败：%v，%v", list, err)
+			}
+			probe, err := target.TestConnection(t.Context(), &modelsv1.TestConnectionRequest{Provider: provider})
+			if err != nil || probe.GetError() != nil || calls != 2 {
+				t.Fatalf("连接测试失败：%v，%v，请求次数 %d", probe, err, calls)
+			}
+		})
+	}
+}
+
+func TestAnthropicZhipuAuthFailureInSuccessStatus(t *testing.T) {
+	request := anthropicTestRequest("https://open.bigmodel.cn/api/anthropic")
+	request.Provider.ApiKey = ""
+	client := &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		if req.Header.Get("Authorization") != "" || req.Header.Get("x-api-key") != "" {
+			t.Fatalf("未配置的 API Key 被意外发送：%v", req.Header)
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json;charset=UTF-8"}},
+			Body: io.NopCloser(strings.NewReader(`{"code":1001,"msg":"Header中未收到Authorization参数，无法进行身份验证。","success":false}`)),
+		}, nil
+	})}
+	assertAuthFailure := func(failure *commonv1.RunError, err error) {
+		t.Helper()
+		if err != nil || failure.GetCode() != "MODEL_AUTH_FAILED" || failure.GetRetryable() || strings.Contains(failure.GetMessage(), "Header") {
+			t.Fatalf("HTTP 200 的认证失败未按契约报告：%v，%v", failure, err)
+		}
+	}
+	target := &handler{client: client}
+	events := runAnthropicTestChat(t, client, request)
+	assertAuthFailure(events[len(events)-1].GetRunFinished().GetError(), nil)
+	list, err := target.ListRemoteModels(t.Context(), &modelsv1.ListRemoteModelsRequest{Provider: request.Provider})
+	assertAuthFailure(list.GetError(), err)
+	probe, err := target.TestConnection(t.Context(), &modelsv1.TestConnectionRequest{Provider: request.Provider})
+	assertAuthFailure(probe.GetError(), err)
+}
+
+func TestAnthropicMessageStopRequiresReason(t *testing.T) {
+	for _, example := range []struct {
+		name, frame string
+		wantFinish  commonv1.FinishReason
+	}{
+		{"没有 message_delta", "", commonv1.FinishReason_FINISH_REASON_UNSPECIFIED},
+		{"有用量但没有结束原因", `{"type":"message_delta","delta":{"stop_reason":null},"usage":{"output_tokens":1}}`, commonv1.FinishReason_FINISH_REASON_UNSPECIFIED},
+		{"新结束原因", `{"type":"message_delta","delta":{"stop_reason":"future_reason"}}`, commonv1.FinishReason_FINISH_REASON_OTHER},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			client := &http.Client{Transport: testTransport(func(req *http.Request) (*http.Response, error) {
+				_ = req.Body.Close()
+				frames := []string{
+					`{"type":"message_start"}`,
+					`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"半截输出"}}`,
+					`{"type":"content_block_stop","index":0}`,
+				}
+				if example.frame != "" {
+					frames = append(frames, example.frame)
+				}
+				return anthropicTestSSE(append(frames, `{"type":"message_stop"}`)...), nil
+			})}
+			events := runAnthropicTestChat(t, client, anthropicTestRequest("http://model.test"))
+			result := events[len(events)-1].GetRunFinished()
+			if example.wantFinish != commonv1.FinishReason_FINISH_REASON_UNSPECIFIED {
+				if result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED || result.GetFinishReason() != example.wantFinish {
+					t.Fatalf("合法的新结束原因被拒绝：%v", result)
+				}
+				return
+			}
+			if failure := result.GetError(); failure.GetCode() != "MODEL_TRANSPORT_ERROR" || !failure.GetHasOutput() || !failure.GetRetryable() {
+				t.Fatalf("缺少结束原因的流应标成可重试的断流：%v", result)
+			}
+			for _, event := range events {
+				if event.GetItemCompleted() != nil {
+					t.Fatalf("半截输出被标成完成：%v", event)
+				}
+			}
+		})
+	}
+}
+
 func TestAnthropicThinkingCompatibility(t *testing.T) {
 	for _, example := range []struct {
 		name, baseURL, model, thinking, expected string
@@ -233,7 +368,7 @@ func TestAnthropicThinkingCompatibility(t *testing.T) {
 					req.Header.Get("x-api-key") != "anthropic-test-key" || req.URL.String() != example.baseURL+"/v1/messages" {
 					t.Fatalf("兼容请求不正确：%s，%v，%s", req.URL, req.Header, body)
 				}
-				return anthropicTestSSE(`{"type":"message_start"}`, `{"type":"message_stop"}`), nil
+				return anthropicTestSSE(`{"type":"message_start"}`, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`, `{"type":"message_stop"}`), nil
 			})}
 			events := runAnthropicTestChat(t, client, request)
 			if events[len(events)-1].GetRunFinished().GetError() != nil {
@@ -289,34 +424,59 @@ func TestAnthropicEmptySignatureAndRedactedThinking(t *testing.T) {
 			if !strings.Contains(string(body), want) || !strings.Contains(string(body), `{"type":"redacted_thinking","data":"encrypted/+="}`) {
 				t.Fatalf("思考块回传不符合兼容设置：%s", body)
 			}
-			return anthropicTestSSE(`{"type":"message_start"}`, `{"type":"message_stop"}`), nil
+			return anthropicTestSSE(`{"type":"message_start"}`, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`, `{"type":"message_stop"}`), nil
 		})
 		runAnthropicTestChat(t, client, request)
 	}
 }
 
 func TestAnthropicIdleTimeout(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		start := time.Now()
-		client := &http.Client{Transport: testTransport(func(request *http.Request) (*http.Response, error) {
-			reader, writer := io.Pipe()
-			go func() {
-				<-request.Context().Done()
-				_ = writer.CloseWithError(request.Context().Err())
-			}()
-			go func() {
-				<-time.After(120 * time.Second)
-				_, _ = io.WriteString(writer, "data: {\"type\":\"message_start\"}\n\n")
-				<-time.After(120 * time.Second)
-				_, _ = io.WriteString(writer, "data: {\"type\":\"ping\"}\n\n")
-			}()
-			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: reader}, nil
-		})}
-		events := runAnthropicTestChat(t, client, anthropicTestRequest("http://model.test"))
-		if elapsed := time.Since(start); elapsed != 420*time.Second || events[len(events)-1].GetRunFinished().GetError().GetCode() != "MODEL_TIMEOUT" {
-			t.Fatalf("空闲时限错误：%v，%v", elapsed, events)
-		}
-	})
+	const ping = "event: ping\ndata: {\"type\":\"ping\"}\n\n"
+	for _, example := range []struct {
+		name     string
+		frames   []string
+		elapsed  time.Duration
+		wantCode string
+	}{
+		{"持续 ping 后完成", []string{ping, ping, "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"}, 540 * time.Second, ""},
+		{"最后一个 ping 后流停滞", []string{ping}, 480 * time.Second, "MODEL_TIMEOUT"},
+		{"只有 SSE 注释", []string{": heartbeat\n\n"}, 300 * time.Second, "MODEL_TIMEOUT"},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				client := &http.Client{Transport: testTransport(func(request *http.Request) (*http.Response, error) {
+					reader, writer := io.Pipe()
+					_ = request.Body.Close()
+					go func() {
+						<-request.Context().Done()
+						_ = writer.CloseWithError(request.Context().Err())
+					}()
+					go func() {
+						if _, err := io.WriteString(writer, "data: {\"type\":\"message_start\"}\n\n"); err != nil {
+							return
+						}
+						for _, frame := range example.frames {
+							select {
+							case <-request.Context().Done():
+								return
+							case <-time.After(180 * time.Second):
+							}
+							if _, err := io.WriteString(writer, frame); err != nil {
+								return
+							}
+						}
+					}()
+					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: reader}, nil
+				})}
+				events := runAnthropicTestChat(t, client, anthropicTestRequest("http://model.test"))
+				result := events[len(events)-1].GetRunFinished()
+				if elapsed := time.Since(start); elapsed != example.elapsed || result.GetError().GetCode() != example.wantCode {
+					t.Fatalf("空闲时限错误：%v，%v", elapsed, result)
+				}
+			})
+		})
+	}
 }
 
 func anthropicTestSSE(events ...string) *http.Response {
