@@ -84,7 +84,7 @@ func (h *handler) chatGemini(ctx context.Context, request *modelsv1.ProviderChat
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
-		return classifyGeminiResponse(response), nil
+		return classifyGeminiResponse(requestCtx, response), nil
 	}
 	if mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type")); err != nil || mediaType != "text/event-stream" {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR, false), nil

@@ -39,4 +39,6 @@ M1 开工前，我们照 DSH 确定了协议的组织方式。每个模型服务
 
 Google Gemini 预设使用原生 `v1beta` 地址。思考档位接受 `minimal`、`low`、`medium`、`high`。Gemini 2.5 Pro、Flash、Flash-Lite 使用各自的 `thinkingBudget` 映射，其余模型使用同名大写 `thinkingLevel`。具体可选档位由模型能力决定。留空时由模型选择默认策略。pi-ai 当前的 `supportsStrictMode` 控制工具调用的严格模式，随工具调用能力接入。依据见 [Google 的流式接口](https://aistudio.google.com/api-reference/generate-content/stream-generate-content) 和 [pi-ai 的 Google 适配器](https://github.com/badlogic/pi-mono/blob/203feefb97725c489576acdab3669b173778442d/packages/ai/src/api/google-shared.ts)。
 
-回答和思考以条目增量传递。带签名的 Part 随条目保存原值及边界。只有上游返回结束原因并正常关闭流后，才把思考和回答标记为完成并保存签名。回放时仅对同一模型的完整回答恢复相关思考和签名。会话详情和 SSE 均省略专有数据。中断后仍可按会话规则使用已保留的可见文本。
+回答和思考以条目增量传递。只有上游返回 `STOP` 并正常关闭流后，才把思考和回答标记为完成，并随条目保存签名及 Part 边界。`MAX_TOKENS` 和 `CONTINUATION` 都按输出上限标为未完成。一次模型调用只发一个请求。上游拒绝或报告响应畸形时返回失败。回放时仅对同一模型的完整回答恢复相关思考和签名。会话详情和 SSE 均省略专有数据。中断后仍可按会话规则使用已保留的可见文本。
+
+公共输出用量包含 `candidatesTokenCount` 和 `thoughtsTokenCount`，同时单独记录思考用量。

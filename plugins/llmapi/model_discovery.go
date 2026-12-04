@@ -143,7 +143,7 @@ func (h *handler) discoveryRequest(ctx context.Context, provider *modelsv1.Provi
 		return nil, invalidDiscoveryAddress(), nil
 	}
 	if provider.GetConfig().GetProtocol() == modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI {
-		return nil, classifyGeminiResponse(response).GetError(), nil
+		return nil, classifyGeminiResponse(ctx, response).GetError(), nil
 	}
 	return nil, classifyResponse(response).GetError(), nil
 }

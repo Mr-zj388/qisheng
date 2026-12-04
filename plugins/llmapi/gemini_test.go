@@ -2,10 +2,13 @@ package llmapi
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
@@ -194,6 +197,112 @@ func TestGeminiStreamUnexpectedEOFAndInlineError(t *testing.T) {
 		}) {
 			t.Fatalf("异常流没有保留增量或错误分类不正确：%v", result.events)
 		}
+	}
+}
+
+func TestGeminiStreamFinishReasons(t *testing.T) {
+	for _, tc := range []struct {
+		reason     string
+		finish     commonv1.FinishReason
+		incomplete commonv1.IncompleteReason
+		code       string
+		retryable  bool
+	}{
+		{"STOP", commonv1.FinishReason_FINISH_REASON_STOP, commonv1.IncompleteReason_INCOMPLETE_REASON_UNSPECIFIED, "", false},
+		{"MAX_TOKENS", commonv1.FinishReason_FINISH_REASON_LENGTH, commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT, "", false},
+		{"CONTINUATION", commonv1.FinishReason_FINISH_REASON_LENGTH, commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT, "", false},
+		{"MISSING_THOUGHT_SIGNATURE", commonv1.FinishReason_FINISH_REASON_OTHER, commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR, "MODEL_INVALID_REQUEST", false},
+		{"MALFORMED_RESPONSE", commonv1.FinishReason_FINISH_REASON_OTHER, commonv1.IncompleteReason_INCOMPLETE_REASON_UNSPECIFIED, "MODEL_SERVER_ERROR", true},
+		{"UNEXPECTED_TOOL_CALL", commonv1.FinishReason_FINISH_REASON_TOOL_CALLS, commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR, "MODEL_INVALID_REQUEST", false},
+		{"ESCALATION", commonv1.FinishReason_FINISH_REASON_CONTENT_FILTER, commonv1.IncompleteReason_INCOMPLETE_REASON_CONTENT_FILTER, "MODEL_INVALID_REQUEST", false},
+		{"PUP_LIMITED_DISABLED", commonv1.FinishReason_FINISH_REASON_CONTENT_FILTER, commonv1.IncompleteReason_INCOMPLETE_REASON_CONTENT_FILTER, "MODEL_INVALID_REQUEST", false},
+		{"OTHER", commonv1.FinishReason_FINISH_REASON_OTHER, commonv1.IncompleteReason_INCOMPLETE_REASON_UNSPECIFIED, "MODEL_SERVER_ERROR", true},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{{
+				Chunks: []fakemodel.Chunk{
+					{Reasoning: "思考", Fields: map[string]json.RawMessage{"thoughtSignature": json.RawMessage(`"AQI="`)}},
+					{Text: "回答", Fields: map[string]json.RawMessage{"thoughtSignature": json.RawMessage(`"AwQ="`)}},
+				},
+				FinishReason: tc.reason,
+			}}}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(fake)
+			defer server.Close()
+			adapter, credentials := geminiTestProvider(server)
+			result := geminiTestChat(t, adapter, credentials, "gemini-4-hydrogen", "high")
+			wantRun := commonv1.RunStatus_RUN_STATUS_COMPLETED
+			if tc.code != "" {
+				wantRun = commonv1.RunStatus_RUN_STATUS_FAILED
+			}
+			failure := result.finished.GetError()
+			if result.finished.GetStatus() != wantRun || result.finished.GetFinishReason() != tc.finish ||
+				failure.GetCode() != tc.code || failure.GetRetryable() != tc.retryable || (tc.code != "" && !failure.GetHasOutput()) {
+				t.Fatalf("Gemini 结束原因 %s 的终态错误：%v", tc.reason, result.finished)
+			}
+			wantItem := commonv1.ItemStatus_ITEM_STATUS_COMPLETED
+			if tc.incomplete != commonv1.IncompleteReason_INCOMPLETE_REASON_UNSPECIFIED {
+				wantItem = commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE
+			}
+			items := 0
+			for _, event := range result.events {
+				item := event.GetItemCompleted()
+				if item == nil {
+					continue
+				}
+				items++
+				if item.GetStatus() != wantItem || item.GetIncompleteReason() != tc.incomplete ||
+					(item.GetProviderData() != nil) != (wantItem == commonv1.ItemStatus_ITEM_STATUS_COMPLETED) {
+					t.Fatalf("Gemini 结束原因 %s 的条目状态或签名错误：%v", tc.reason, item)
+				}
+			}
+			wantItems := 2
+			if tc.retryable {
+				wantItems = 0
+			}
+			if items != wantItems || len(fake.Requests()) != 1 {
+				t.Fatalf("期望 %d 个完成事件及一次请求，得到 %d 个完成事件、%d 次请求", wantItems, items, len(fake.Requests()))
+			}
+		})
+	}
+}
+
+func TestGeminiErrorBodyTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		client := &http.Client{Transport: testTransport(func(request *http.Request) (*http.Response, error) {
+			reader, writer := io.Pipe()
+			go func() {
+				if _, err := io.WriteString(writer, `{"error":{"code":400,`); err == nil {
+					<-request.Context().Done()
+				}
+				_ = writer.CloseWithError(request.Context().Err())
+			}()
+			return &http.Response{StatusCode: http.StatusBadRequest, Body: reader}, nil
+		})}
+		credentials := &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{
+			BaseUrl: "http://model.test/v1beta", Protocol: modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI,
+		}}
+		result := geminiTestChat(t, &handler{client: client}, credentials, "gemini-4-hydrogen", "")
+		failure := result.finished.GetError()
+		if time.Since(start) != 300*time.Second || failure.GetCode() != "MODEL_TIMEOUT" || !failure.GetRetryable() || failure.GetHasOutput() {
+			t.Fatalf("HTTP 400 的响应正文停滞 300 秒应归为可重试超时，实际为 %v，耗时 %v", failure, time.Since(start))
+		}
+	})
+}
+
+func TestGeminiMalformedErrorBodyFallsBackToHTTPStatus(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"error":{"status":"UNAUTHENTICATED"}}尾部不是 JSON`)
+	}))
+	defer server.Close()
+	adapter, credentials := geminiTestProvider(server)
+	result := geminiTestChat(t, adapter, credentials, "gemini-4-hydrogen", "")
+	if failure := result.finished.GetError(); failure.GetCode() != "MODEL_INVALID_REQUEST" || failure.GetRetryable() {
+		t.Fatalf("完整的非 JSON 错误正文应按 HTTP 400 分类：%v", failure)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -92,7 +93,7 @@ func TestConsoleGeminiPresetConversation(t *testing.T) {
 			thought.GetProviderData() != nil || answer.GetProviderData() != nil {
 			t.Fatalf("SSE 完成条目缺少思考或回答，或包含提供方专有数据：%v，%v", thought, answer)
 		}
-		wantUsage := &commonv1.TokenUsage{InputTokens: 17, OutputTokens: 4, CachedInputTokens: 6, ThinkingTokens: 9, TotalTokens: 30}
+		wantUsage := &commonv1.TokenUsage{InputTokens: 17, OutputTokens: 13, CachedInputTokens: 6, ThinkingTokens: 9, TotalTokens: 30}
 		if got := stream.until("usage").GetRun().GetUsage(); !proto.Equal(got, wantUsage) {
 			t.Fatalf("Gemini 用量错误：%v", got)
 		}
@@ -142,7 +143,7 @@ func TestConsoleGeminiPresetConversation(t *testing.T) {
 func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string) {
 	t.Helper()
 	type part struct {
-		Text             string
+		Text             *string
 		Thought          bool
 		ThoughtSignature string
 	}
@@ -159,10 +160,10 @@ func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string)
 		t.Fatalf("无法读取 Gemini 三轮会话及其重试的请求：HTTP %d，%s，%v", status, body, err)
 	}
 	wantModel := []part{
-		{Text: "思考摘要", Thought: true, ThoughtSignature: "AQI="},
-		{Text: "流式"},
-		{Text: "回答", ThoughtSignature: "AwQ="},
-		{ThoughtSignature: "BQY="},
+		{Text: new("思考摘要"), Thought: true, ThoughtSignature: "AQI="},
+		{Text: new("流式")},
+		{Text: new("回答"), ThoughtSignature: "AwQ="},
+		{Text: new(""), ThoughtSignature: "BQY="},
 	}
 	for index, question := range []string{"第一问", "第二问", "第三问", "第三问"} {
 		snapshot := inputs[index].Snapshot
@@ -176,12 +177,12 @@ func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string)
 			t.Fatal("限流重试到达上游前没有记入会话日志")
 		}
 	}
-	followUp := []part{{Text: "第二问"}, {Text: "第三问"}}
-	for index, wantUser := range [][]part{{{Text: "第二问"}}, followUp, followUp} {
+	followUp := []part{{Text: new("第二问")}, {Text: new("第三问")}}
+	for index, wantUser := range [][]part{{{Text: new("第二问")}}, followUp, followUp} {
 		contents := inputs[index+1].Body.Contents
-		if len(contents) != 3 || contents[0].Role != "user" || !slices.Equal(contents[0].Parts, []part{{Text: "第一问"}}) ||
-			contents[1].Role != "model" || !slices.Equal(contents[1].Parts, wantModel) ||
-			contents[2].Role != "user" || !slices.Equal(contents[2].Parts, wantUser) {
+		if len(contents) != 3 || contents[0].Role != "user" || !reflect.DeepEqual(contents[0].Parts, []part{{Text: new("第一问")}}) ||
+			contents[1].Role != "model" || !reflect.DeepEqual(contents[1].Parts, wantModel) ||
+			contents[2].Role != "user" || !reflect.DeepEqual(contents[2].Parts, wantUser) {
 			t.Fatalf("第 %d 轮回传的 Part 顺序、签名或上下文不正确：%+v", index+2, contents)
 		}
 	}

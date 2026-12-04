@@ -23,11 +23,11 @@ type geminiChunk struct {
 		BlockReason string `json:"blockReason"`
 	} `json:"promptFeedback"`
 	Usage *struct {
-		Input    int32 `json:"promptTokenCount"`
-		Output   int32 `json:"candidatesTokenCount"`
-		Total    int32 `json:"totalTokenCount"`
-		Cached   int32 `json:"cachedContentTokenCount"`
-		Thinking int32 `json:"thoughtsTokenCount"`
+		Input      int32 `json:"promptTokenCount"`
+		Candidates int32 `json:"candidatesTokenCount"`
+		Total      int32 `json:"totalTokenCount"`
+		Cached     int32 `json:"cachedContentTokenCount"`
+		Thinking   int32 `json:"thoughtsTokenCount"`
 	} `json:"usageMetadata"`
 	Error *geminiError `json:"error"`
 }
@@ -46,7 +46,7 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 	var frame strings.Builder
 	var outputs []*geminiOutput
 	var usage *commonv1.TokenUsage
-	var finish commonv1.FinishReason
+	var finishReason string
 	hasOutput := false
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -74,11 +74,11 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 			return geminiFailure(0, *chunk.Error, response.Header, hasOutput), nil
 		}
 		if block := chunk.PromptFeedback.BlockReason; block != "" && block != "BLOCK_REASON_UNSPECIFIED" {
-			finish = commonv1.FinishReason_FINISH_REASON_CONTENT_FILTER
+			finishReason = "SAFETY"
 		}
 		if value := chunk.Usage; value != nil {
 			usage = &commonv1.TokenUsage{
-				InputTokens: value.Input, OutputTokens: value.Output, TotalTokens: value.Total,
+				InputTokens: value.Input, OutputTokens: value.Candidates + value.Thinking, TotalTokens: value.Total,
 				CachedInputTokens: value.Cached, ThinkingTokens: value.Thinking,
 			}
 		}
@@ -87,7 +87,7 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 				continue
 			}
 			if reason := candidate.FinishReason; reason != "" && reason != "FINISH_REASON_UNSPECIFIED" {
-				finish = geminiFinishReason(reason)
+				finishReason = reason
 			}
 			for _, part := range candidate.Content.Parts {
 				if part.Text == nil && part.Signature == "" {
@@ -127,11 +127,11 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 	if !timer.Stop() {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_TIMEOUT, hasOutput), nil
 	}
-	if err := scanner.Err(); err != nil || ctx.Err() != nil || frame.Len() != 0 || finish == commonv1.FinishReason_FINISH_REASON_UNSPECIFIED {
+	if err := scanner.Err(); err != nil || ctx.Err() != nil || frame.Len() != 0 || finishReason == "" {
 		return transportFailure(ctx, err, hasOutput), nil
 	}
 	// Gemini 没有 [DONE]。确认结束原因及正常 EOF 后才提交条目，避免把半轮签名写入可回放历史。
-	return completeGemini(outputs, model, finish, usage, send)
+	return completeGemini(outputs, model, geminiFinished(finishReason, hasOutput), usage, send)
 }
 
 func (o *geminiOutput) item(model *commonv1.ModelRef, text string) *commonv1.ConversationItem {
@@ -143,13 +143,21 @@ func (o *geminiOutput) item(model *commonv1.ModelRef, text string) *commonv1.Con
 	}}
 }
 
-func completeGemini(outputs []*geminiOutput, model *commonv1.ModelRef, finish commonv1.FinishReason, usage *commonv1.TokenUsage, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
+func completeGemini(outputs []*geminiOutput, model *commonv1.ModelRef, finished *commonv1.RunFinished, usage *commonv1.TokenUsage, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
+	if finished.GetError().GetRetryable() {
+		// 保持条目未结束，由会话在重试时作废，或在最终失败时保存为未完成。
+		outputs = nil
+	}
 	var incomplete commonv1.IncompleteReason
-	switch finish {
+	switch finished.GetFinishReason() {
 	case commonv1.FinishReason_FINISH_REASON_LENGTH:
 		incomplete = commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT
 	case commonv1.FinishReason_FINISH_REASON_CONTENT_FILTER:
 		incomplete = commonv1.IncompleteReason_INCOMPLETE_REASON_CONTENT_FILTER
+	default:
+		if finished.GetError() != nil {
+			incomplete = commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR
+		}
 	}
 	for _, output := range outputs {
 		item := output.item(model, output.text.String())
@@ -173,23 +181,45 @@ func completeGemini(outputs []*geminiOutput, model *commonv1.ModelRef, finish co
 			return nil, err
 		}
 	}
-	return &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_COMPLETED, FinishReason: finish}, nil
+	return finished, nil
 }
 
-func geminiFinishReason(reason string) commonv1.FinishReason {
+func geminiFinished(reason string, hasOutput bool) *commonv1.RunFinished {
+	finish := commonv1.FinishReason_FINISH_REASON_OTHER
+	var code commonv1.ModelErrorCode
 	switch reason {
 	case "STOP":
-		return commonv1.FinishReason_FINISH_REASON_STOP
-	case "MAX_TOKENS":
-		return commonv1.FinishReason_FINISH_REASON_LENGTH
-	case "SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT",
-		"IMAGE_RECITATION", "MODEL_ARMOR":
-		return commonv1.FinishReason_FINISH_REASON_CONTENT_FILTER
+		finish = commonv1.FinishReason_FINISH_REASON_STOP
+	case "MAX_TOKENS", "CONTINUATION":
+		// 两者均已达到生成上限，保留截断内容。是否继续由用户决定。
+		finish = commonv1.FinishReason_FINISH_REASON_LENGTH
+	case "SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY", "IMAGE_PROHIBITED_CONTENT",
+		"IMAGE_RECITATION", "MODEL_ARMOR", "ESCALATION", "PUP_LIMITED_DISABLED":
+		finish = commonv1.FinishReason_FINISH_REASON_CONTENT_FILTER
+		code = commonv1.ModelErrorCode_MODEL_INVALID_REQUEST
 	case "MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "TOO_MANY_TOOL_CALLS":
-		return commonv1.FinishReason_FINISH_REASON_TOOL_CALLS
+		finish = commonv1.FinishReason_FINISH_REASON_TOOL_CALLS
+		code = commonv1.ModelErrorCode_MODEL_INVALID_REQUEST
+	case "MISSING_THOUGHT_SIGNATURE":
+		code = commonv1.ModelErrorCode_MODEL_INVALID_REQUEST
 	default:
-		return commonv1.FinishReason_FINISH_REASON_OTHER
+		// MALFORMED_RESPONSE、OTHER 等没有给出可确认完成的回答。
+		code = commonv1.ModelErrorCode_MODEL_SERVER_ERROR
 	}
+	if code == commonv1.ModelErrorCode_MODEL_ERROR_CODE_UNSPECIFIED {
+		return &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_COMPLETED, FinishReason: finish}
+	}
+	failed := modelFailure(code, hasOutput)
+	failed.FinishReason = finish
+	switch {
+	case reason == "MISSING_THOUGHT_SIGNATURE":
+		failed.Error.Message = "模型服务要求补充思考签名，请尝试新建会话"
+	case reason == "PUP_LIMITED_DISABLED":
+		failed.Error.Message = "模型服务限制或停用了当前账号，请检查账号状态"
+	case finish == commonv1.FinishReason_FINISH_REASON_CONTENT_FILTER:
+		failed.Error.Message = "模型服务拦截了本次内容，请调整提问后重试"
+	}
+	return failed
 }
 
 type geminiError struct {
@@ -201,11 +231,18 @@ type geminiError struct {
 	} `json:"details"`
 }
 
-func classifyGeminiResponse(response *http.Response) *commonv1.RunFinished {
+func classifyGeminiResponse(ctx context.Context, response *http.Response) *commonv1.RunFinished {
+	const maxErrorBytes = 64 << 10
+	payload, err := io.ReadAll(io.LimitReader(response.Body, maxErrorBytes+1))
+	if err != nil || ctx.Err() != nil {
+		return transportFailure(ctx, err, false)
+	}
 	var body struct {
 		Error geminiError `json:"error"`
 	}
-	_ = json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&body)
+	if len(payload) > maxErrorBytes || json.Unmarshal(payload, &body) != nil {
+		return geminiFailure(response.StatusCode, geminiError{}, response.Header, false)
+	}
 	return geminiFailure(response.StatusCode, body.Error, response.Header, false)
 }
 
