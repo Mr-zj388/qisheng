@@ -1,5 +1,5 @@
 import { exec, spawn } from "node:child_process";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -113,10 +113,28 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
             },
           },
         );
+        // 当前组合只登记第一个插件。两个源码目录都能被 Vite 发现。
+        for (const id of ["testplugin", "unloaded"]) {
+          const src = join(dir, "plugins", id, "web/src");
+          await mkdir(src, { recursive: true });
+          await writeFile(
+            join(src, "index.ts"),
+            'export { ItemPage } from "./ItemPage.tsx";\n',
+          );
+          await writeFile(
+            join(src, "ItemPage.tsx"),
+            "export function ItemPage() { return <h1>开发测试条目</h1>; }\n",
+          );
+        }
         const child = spawn(
           process.execPath,
           ["scripts/dev.mjs", devBinary, join(dir, "data")],
-          { cwd: dir, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+          {
+            cwd: dir,
+            env: { ...process.env, QISHENG_E2E_TEST_PAGES: "1" },
+            stdio: ["ignore", "pipe", "pipe"],
+            windowsHide: true,
+          },
         );
         const closed = new Promise<void>((done) =>
           child.once("close", () => done()),
@@ -158,7 +176,7 @@ function requestLabel(request: Request) {
   return `${request.method()} ${origin}${pathname}`;
 }
 
-test("通过奇胜登录并热更新外壳和 system 源码", async ({
+test("通过奇胜登录后加载插件页面并热更新外壳、插件页和网络设置", async ({
   development: { dir, url },
   page,
 }) => {
@@ -169,6 +187,12 @@ test("通过奇胜登录并热更新外壳和 system 源码", async ({
     page.getByRole("heading", { name: "工作台", exact: true }),
   ).toBeVisible({ timeout: 15_000 });
 
+  const pluginEntry = "/plugins/testplugin/dev/index.js";
+  const pluginSource =
+    "/plugins/shell/dev/plugins/testplugin/web/src/ItemPage.tsx";
+  for (const path of [pluginEntry, pluginSource + "?raw"]) {
+    expect((await page.request.get(url + path)).status()).toBe(401);
+  }
   const token = await issueLoginToken(page.request, url);
   const sockets: string[] = [];
   const loginRequests: string[] = [];
@@ -230,11 +254,35 @@ test("通过奇胜登录并热更新外壳和 system 源码", async ({
     200,
   );
   await page.getByRole("link", { name: "设置", exact: true }).click();
+  const network = page.getByRole("region", { name: "网络" });
   await expect(
-    page
-      .getByRole("region", { name: "网络" })
-      .getByRole("combobox", { name: "代理模式" }),
+    network.getByRole("combobox", { name: "代理模式" }),
   ).toBeVisible();
+  await editSource(
+    join(dir, "plugins/egress/web/src/NetworkSettings.tsx"),
+    'label="代理模式"',
+    'label="代理模式热更新"',
+  );
+  await expect(
+    network.getByRole("combobox", { name: "代理模式热更新" }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTime);
   expect(errors).toEqual([]);
   await expect(page.locator("html")).not.toHaveAttribute("data-csp-violation");
+
+  for (const path of [
+    "/plugins/unloaded/dev/index.js",
+    "/plugins/shell/dev/plugins/unloaded/web/src/ItemPage.tsx",
+    "/plugins/auth/dev/index.js",
+    "/plugins/shell/dev/plugins/testplugin/web/package.json",
+  ]) {
+    expect((await page.request.get(url + path)).status(), path).toBe(404);
+  }
+  const entry = await page.request.get(url + pluginEntry);
+  expect(entry.status()).toBe(200);
+  expect(await entry.text()).toContain(pluginSource);
+  await page.goto(url + "/testplugin/items/demo");
+  await expect(
+    page.getByRole("heading", { name: "开发测试条目" }),
+  ).toBeVisible();
 });

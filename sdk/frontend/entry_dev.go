@@ -1,12 +1,12 @@
 //go:build dev
 
-package system
+package frontend
 
 import "github.com/Mr-zj388/qisheng/internal/devweb"
 
-func frontendEntry(embedded string) string {
+func developmentEntry(id string) string {
 	if origin, _ := devweb.Origin(); origin != "" {
-		return devweb.SystemEntry
+		return devweb.PluginEntry(id)
 	}
-	return embedded
+	return ""
 }

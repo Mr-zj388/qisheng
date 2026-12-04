@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"embed"
 	"fmt"
 	"net/http"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/frontend"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 )
 
@@ -43,12 +45,16 @@ type pageProbe struct{}
 var pageProbeEntry = fmt.Sprintf("/plugins/testplugin/assets/pages-%x.js", sha256.Sum256([]byte(pageProbeModule)))
 
 func (pageProbe) Manifest() *kernelv1.Manifest {
+	entry := frontend.Entry("testplugin", embed.FS{})
+	if entry == "" {
+		entry = pageProbeEntry
+	}
 	return &kernelv1.Manifest{
 		Id:          "testplugin",
 		Version:     version,
 		DisplayName: "页面路由测试插件",
 		Web: &kernelv1.WebManifest{
-			Entry: pageProbeEntry,
+			Entry: entry,
 			Pages: []*kernelv1.WebPage{
 				{Route: "/testplugin/items/:itemId", ExportName: "ItemPage"},
 				{Route: "/testplugin/items/new", ExportName: "NewItemPage"},

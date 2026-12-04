@@ -76,6 +76,7 @@ func assertDevelopmentGuards(t *testing.T, ctx context.Context, client *http.Cli
 	t.Helper()
 	host := strings.TrimPrefix(url, "http://")
 	const api = "/api/shell/theme-preference"
+	const source = "/plugins/shell/dev/plugins/egress/web/src/NetworkSettings.tsx"
 	for _, tc := range []struct {
 		name, method, path, host, origin, upgrade, protocol, code string
 		status                                                    int
@@ -83,6 +84,7 @@ func assertDevelopmentGuards(t *testing.T, ctx context.Context, client *http.Cli
 		{name: "API Host", path: api, host: "localhost", status: 400, code: "INVALID_HOST"},
 		{name: "API 同机跨源写入", method: "PUT", path: api, origin: "http://127.0.0.1:1", status: 403, code: "CROSS_ORIGIN_REQUEST"},
 		{name: "API 未登录", path: api, status: 401, code: "UNAUTHORIZED"},
+		{name: "源码 Host", path: source, host: "localhost", status: 400, code: "INVALID_HOST"},
 		{name: "API WebSocket", path: api, origin: url, upgrade: "websocket", protocol: "vite-hmr", status: 400, code: "WEBSOCKET_UNSUPPORTED"},
 		{name: "HMR 拒绝其他来源", path: viteHMR, origin: "http://127.0.0.1:1", upgrade: "websocket", protocol: "vite-hmr", status: 400, code: "WEBSOCKET_UNSUPPORTED"},
 		{name: "HMR 拒绝其他协议", path: viteHMR, origin: url, upgrade: "websocket", protocol: "other", status: 400, code: "WEBSOCKET_UNSUPPORTED"},
@@ -114,8 +116,9 @@ func assertDevelopmentGuards(t *testing.T, ctx context.Context, client *http.Cli
 			assertGuardResponse(t, res, tc.status, tc.code, assertSecurityHeaders(t, res.Header), false)
 		})
 	}
-	for _, path := range []string{"/", viteClient, "/plugins/system/dev/index.js", "/plugins/egress/dev/index.js",
-		"/plugins/shell/dev/plugins/egress/web/src/index.ts"} {
+	for _, path := range []string{"/", viteClient, "/plugins/shell/dev/web/packages/ui-sdk/src/index.ts",
+		"/plugins/system/dev/index.js", "/plugins/egress/dev/index.js",
+		"/plugins/shell/dev/plugins/system/web/src/PluginListPage.tsx", source} {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+path, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -126,7 +129,7 @@ func assertDevelopmentGuards(t *testing.T, ctx context.Context, client *http.Cli
 		}
 		wantStatus := http.StatusUnauthorized
 		wantConnect := ""
-		if path == "/" || (path == viteClient && dev) {
+		if path == "/" || (dev && (path == viteClient || strings.HasPrefix(path, "/plugins/shell/dev/web/"))) {
 			wantStatus = http.StatusOK
 		}
 		if dev && path == "/" {
