@@ -4,7 +4,13 @@ import {
   IncompleteReason,
   ItemStatus,
 } from "@qisheng/proto/common/v1/conversation_item_pb";
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ConversationAnswer } from "./ConversationAnswer";
 import { ConversationThinking } from "./ConversationThinking";
 import type { Message } from "./useConversation";
@@ -27,9 +33,20 @@ export function ConversationMessages({
   const { csp } = useContext(ConfigProvider.ConfigContext);
   const scroll = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
+  const previousBottom = useRef(0);
   const previous = useRef(messages);
   const [hasNewContent, setHasNewContent] = useState(false);
+
+  const followLatest = useCallback((viewport: HTMLDivElement) => {
+    const bottom = viewport.scrollHeight - viewport.clientHeight;
+    // scroll 通知可能晚于渲染，直接用当前位置与上次布局的底部比较。
+    const wasAtBottom =
+      viewport.scrollTop >=
+      Math.min(previousBottom.current, bottom) - BOTTOM_TOLERANCE_PX;
+    previousBottom.current = bottom;
+    if (wasAtBottom) viewport.scrollTop = bottom;
+    return wasAtBottom;
+  }, []);
 
   useLayoutEffect(() => {
     const viewport = scroll.current;
@@ -37,19 +54,17 @@ export function ConversationMessages({
     if (!viewport || !list) return;
 
     // 高亮加载、窗口缩放等也可能改变高度。
-    const observer = new ResizeObserver(() => {
-      if (following.current) viewport.scrollTop = viewport.scrollHeight;
-    });
+    const observer = new ResizeObserver(() => followLatest(viewport));
     observer.observe(viewport);
     observer.observe(list);
     return () => observer.disconnect();
-  }, []);
+  }, [followLatest]);
 
   useLayoutEffect(() => {
     const viewport = scroll.current;
-    if (viewport && following.current) {
-      viewport.scrollTop = viewport.scrollHeight;
-    } else if (
+    if (
+      viewport &&
+      !followLatest(viewport) &&
       messages?.some((message, index) => {
         const old = previous.current?.[index];
         return message.id !== old?.id || message.text !== old.text;
@@ -58,7 +73,7 @@ export function ConversationMessages({
       setHasNewContent(true);
     }
     previous.current = messages;
-  }, [messages, pendingLabel, runNotice, hasActiveRun]);
+  }, [followLatest, messages, pendingLabel, runNotice, hasActiveRun]);
 
   return (
     <div className="conversation-messages">
@@ -72,9 +87,8 @@ export function ConversationMessages({
         ref={scroll}
         onScroll={(event) => {
           const { scrollHeight, clientHeight, scrollTop } = event.currentTarget;
-          following.current =
-            scrollHeight - clientHeight - scrollTop <= BOTTOM_TOLERANCE_PX;
-          if (following.current) setHasNewContent(false);
+          if (scrollHeight - clientHeight - scrollTop <= BOTTOM_TOLERANCE_PX)
+            setHasNewContent(false);
         }}
       >
         <Flex ref={content} vertical gap="middle">
@@ -159,8 +173,9 @@ export function ConversationMessages({
             onClick={() => {
               const viewport = scroll.current;
               if (!viewport) return;
-              following.current = true;
-              viewport.scrollTop = viewport.scrollHeight;
+              previousBottom.current =
+                viewport.scrollHeight - viewport.clientHeight;
+              viewport.scrollTop = previousBottom.current;
               viewport.focus({ preventScroll: true });
               setHasNewContent(false);
             }}

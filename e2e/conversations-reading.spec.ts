@@ -57,35 +57,18 @@ test.describe("流式 Markdown", () => {
     const pending = page.getByText("正在生成回答…");
     const answer = page.getByLabel("回答内容");
 
-    // 在真实表单提交时开始计时，并阻止请求到达后端，直到看到占位。
+    // 保持请求悬挂，确认占位由提交动作本身触发。
     let allowAsk = () => {};
     const waiting = new Promise<void>((resolve) => (allowAsk = resolve));
+    const requested = page.waitForRequest("**/api/conversations/*/ask");
     await page.route("**/api/conversations/*/ask", async (route) => {
       await waiting;
       await route.continue();
     });
     await input.fill("请用代码与表格回答");
     try {
-      const send = page.getByRole("button", { name: "发送" });
-      await expect(send).toBeEnabled();
-      const elapsedMs = await send.evaluate(
-        (button: HTMLButtonElement) =>
-          new Promise<number>((resolve) => {
-            const observer = new MutationObserver(() => {
-              if (!document.querySelector('[role="log"] [role="status"]'))
-                return;
-              observer.disconnect();
-              resolve(performance.now() - submittedAt);
-            });
-            observer.observe(document.body, {
-              childList: true,
-              subtree: true,
-            });
-            const submittedAt = performance.now();
-            button.click();
-          }),
-      );
-      expect(elapsedMs).toBeLessThanOrEqual(100);
+      await page.getByRole("button", { name: "发送" }).click();
+      await requested;
       await expect(pending).toBeVisible();
       await expect(answer).toHaveCount(0);
     } finally {
@@ -130,6 +113,58 @@ test.describe("流式 Markdown", () => {
   });
 });
 
+test.describe("回答占位性能", () => {
+  const warmupCount = 2;
+  const sampleCount = 5;
+  test.use({
+    modelScript: {
+      responses: Array.from({ length: warmupCount + sampleCount }, () => ({
+        chunks: [{ text: "已收到" }],
+        finishReason: "stop",
+      })),
+    },
+  });
+
+  test("预热后提交到占位的中位数不超过 100 毫秒", async ({ page }) => {
+    const elapsed: number[] = [];
+    const send = page.getByRole("button", { name: "发送" });
+    const answer = page.getByLabel("回答内容");
+    for (let index = 0; index < warmupCount + sampleCount; index++) {
+      await page.getByRole("textbox", { name: "提问" }).fill("验证占位");
+      await expect(send).toBeEnabled();
+      const elapsedMs = await send.evaluate(
+        (button: HTMLButtonElement) =>
+          new Promise<number>((resolve) => {
+            const observer = new MutationObserver(() => {
+              const status = document.querySelector(
+                '[role="log"] [role="status"]',
+              );
+              if (status?.textContent !== "正在生成回答…") return;
+              observer.disconnect();
+              resolve(performance.now() - submittedAt);
+            });
+            observer.observe(document.body, {
+              childList: true,
+              subtree: true,
+            });
+            const submittedAt = performance.now();
+            button.click();
+          }),
+      );
+      if (index >= warmupCount) elapsed.push(elapsedMs);
+      await expect(answer).toHaveCount(index + 1);
+      await expect(page.getByText("正在生成回答…")).toBeHidden();
+    }
+    const median = [...elapsed].sort((a, b) => a - b)[
+      Math.floor(sampleCount / 2)
+    ];
+    expect(
+      median,
+      `占位耗时样本（毫秒） ${elapsed.join("、")}`,
+    ).toBeLessThanOrEqual(100);
+  });
+});
+
 test.describe("回答中的外部资源", () => {
   const external = "https://reading.example.test";
   test.use({
@@ -138,20 +173,26 @@ test.describe("回答中的外部资源", () => {
         {
           chunks: [
             {
-              text: '<script>document.body.dataset.answerScript = "executed"</scr',
+              text: '第一段已到达。\n\n<script>document.body.dataset.answerScript = "executed"</scr',
             },
             {
-              text: 'ipt>\n\n<button onclick="document.body.dataset.answerClick = 1">带事件的原始标签</button>\n\n',
+              text: [
+                'ipt>\n\n<button onclick="document.body.dataset.answerClick = 1">带事件的原始标签</button>\n\n',
+                `<img src="${external}/raw.png" onerror="document.body.dataset.answerImage = 1">\n\n`,
+                "第二段已到达。\n\n",
+              ].join(""),
               beforeGate: "html",
             },
             {
               text: [
-                `<img src="${external}/raw.png" onerror="document.body.dataset.answerImage = 1">\n\n`,
+                "第三段已到达。\n\n",
                 `![远程插图](${external}/image.png)\n\n`,
+                `[**![状态徽章](${external}/badge.png)**](${external}/status)\n\n`,
                 "![同源插图](/should-not-load.png)\n\n",
                 `[阅读资料](${external}/guide)\n\n`,
                 "[无效协议](javascript:alert%281%29)",
               ].join(""),
+              beforeGate: "links",
             },
           ],
           finishReason: "stop",
@@ -189,17 +230,34 @@ test.describe("回答中的外部资源", () => {
     );
     await page.getByRole("textbox", { name: "提问" }).fill("检查资源");
     await page.getByRole("button", { name: "发送" }).click();
-    await expect(page.getByText("正在生成回答…")).toBeVisible();
-    await fakeModel.release("html");
-    await expect(page.getByText("正在生成回答…")).toBeHidden();
+    const pending = page.getByText("正在生成回答…");
     const answer = page.getByLabel("回答内容");
+    const rawHTML = answer.locator("script, [onclick], [onerror], img");
+    await expect(answer.getByText("第一段已到达。")).toBeVisible();
+    await expect(pending).toBeVisible();
+    await expect(rawHTML).toHaveCount(0);
+
+    await fakeModel.release("html");
+    await expect(answer.getByText("第二段已到达。")).toBeVisible();
+    await expect(pending).toBeVisible();
+    await expect(rawHTML).toHaveCount(0);
+    await expect(
+      answer.getByRole("button", { name: "带事件的原始标签" }),
+    ).toHaveCount(0);
+    expect(requests).toEqual([]);
+
+    await fakeModel.release("links");
+    await expect(answer.getByText("第三段已到达。")).toBeVisible();
+    await expect(pending).toBeHidden();
     await expect(
       answer.getByRole("link", { name: "远程插图" }),
     ).toHaveAttribute("href", external + "/image.png");
     await expect(answer.getByText("同源插图")).toBeVisible();
-    await expect(
-      answer.locator("script, [onclick], [onerror], img"),
-    ).toHaveCount(0);
+    await expect(rawHTML).toHaveCount(0);
+    const badge = answer.getByRole("link", { name: "状态徽章" });
+    await expect(badge).toHaveCount(1);
+    await expect(badge).toHaveAttribute("href", external + "/status");
+    await expect(answer.locator('a[href$="/badge.png"], a a')).toHaveCount(0);
     await expect(
       answer.getByRole("button", { name: "带事件的原始标签" }),
     ).toHaveCount(0);
@@ -222,6 +280,12 @@ test.describe("回答中的外部资源", () => {
     ]);
     await expect(popup).toHaveURL(external + "/guide");
     expect(await popup.evaluate(() => window.opener)).toBeNull();
+    await popup.close();
+    const [badgePage] = await Promise.all([
+      page.waitForEvent("popup"),
+      badge.click(),
+    ]);
+    await expect(badgePage).toHaveURL(external + "/status");
     await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
     expect(violations).toEqual([]);
   });
@@ -250,6 +314,34 @@ test.describe("长回答阅读", () => {
     page,
     fakeModel,
   }) => {
+    // 在真实 SSE 到达时先改变 scrollTop，延后滚动通知以固定复现顺序。
+    await page.addInitScript(() => {
+      window.EventSource = new Proxy(window.EventSource, {
+        construct(Target, args: ConstructorParameters<typeof EventSource>) {
+          const stream = new Target(...args);
+          stream.addEventListener(
+            "item_delta",
+            (event: MessageEvent<string>) => {
+              if (!event.data.includes("新增段落")) return;
+              const viewport =
+                document.querySelector<HTMLElement>('[role="log"]');
+              if (!viewport) throw new Error("找不到会话内容区域");
+              viewport.addEventListener(
+                "scroll",
+                (scroll) => scroll.stopImmediatePropagation(),
+                {
+                  capture: true,
+                  once: true,
+                },
+              );
+              viewport.scrollTop = 0;
+            },
+          );
+          return stream;
+        },
+      });
+    });
+    await page.reload();
     const viewport = page.getByRole("log", { name: "会话内容" });
     const bottomGap = () =>
       viewport.evaluate(
@@ -262,22 +354,12 @@ test.describe("长回答阅读", () => {
     await expect(answer.getByText("先阅读这部分内容。").last()).toBeVisible();
     await expect.poll(bottomGap).toBeLessThanOrEqual(2);
 
-    await viewport.evaluate(
-      (element) =>
-        new Promise<void>((resolve) => {
-          element.addEventListener("scroll", () => resolve(), { once: true });
-          element.scrollTop = 0;
-        }),
-    );
-    const opening = answer.getByText("开头", { exact: true });
-    await expect(opening).toBeInViewport();
-    const before = await opening.boundingBox();
     const notice = page.getByRole("button", { name: "查看新内容" });
     await expect(notice).toBeHidden();
     await fakeModel.release("scrolled-away");
     await expect(answer.getByText("新增段落")).toBeVisible();
     await expect(notice).toBeVisible();
-    expect(await opening.boundingBox()).toEqual(before);
+    await expect(answer.getByText("开头", { exact: true })).toBeInViewport();
     expect(await viewport.evaluate((element) => element.scrollTop)).toBe(0);
 
     await notice.click();

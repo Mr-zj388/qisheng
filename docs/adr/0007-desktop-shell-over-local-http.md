@@ -26,7 +26,7 @@ status: accepted
 - 以后开放手机访问时，再单独配置监听地址和访问控制，密码登录也到那时再做。
 - 本机命令行和 MCP 客户端不经过这个端口，而是经数据目录中的套接字连接（ADR-0014）。
 - `desktop` 依赖 `server.v1.HTTPService` 和 `shell.v1.ShellService`，在监听地址和外壳入口都可用后初始化 WebView2。初始化完成后，在导航到外壳前签发桌面令牌。内核关停时先释放桌面窗口，再停止它依赖的服务。
-- 页面使用常规链接请求打开新窗口。Wails v3.1.0 尚未公开 WebView2 的新窗口回调，`desktop` 在桌面页面捕获用户点击的外部新窗口链接，经窗口消息校验本机页面来源和目标的 HTTP 或 HTTPS 协议后交给系统浏览器。业务页面沿用浏览器链接语义。
+- 页面使用常规链接请求打开新窗口。Wails v3.1.0 没有公开 WebView2 的新窗口回调，构建时的本地补丁在首次创建和重建控制器时注册 `NewWindowRequested`。原生处理器同步取消默认弹窗，`desktop` 校验发起框架属于本机应用、目标为 HTTP 或 HTTPS，随后在窗口的 COM STA 线程交给系统浏览器。
 - `server` 根据监听器的网络类型启用 Host 和跨源检查。AF_UNIX 沿用同一套 HTTP 路由与响应头，连接权限由套接字监听器负责（ADR-0014）。
 - Windows 构建固定使用 Wails v3.1.0 和 `CGO_ENABLED=0`。桌面插件锁定自己的 OS 线程并初始化 COM STA，以运行 WebView2 和 Windows 消息循环。收到内核取消信号时先销毁窗口，再调用 Wails 的 `Quit`，让 `Run` 返回给插件。Wails 的应用对象在进程内只能运行一次，因此桌面组合对 `desktop` 启用 `stopOnRuntimeFailure`。窗口循环意外退出或必需依赖故障导致桌面需要卸载时，内核直接按依赖逆序关停，入口在清理完成后用消息框显示故障并以非零状态退出。
 - Wails 在 Windows 上依赖 WebView2，Windows 11 已自带。WebView2 的用户数据放在 `<数据目录>/webview2/`。首次关窗缩到托盘时，每次进程运行期间提示一次。

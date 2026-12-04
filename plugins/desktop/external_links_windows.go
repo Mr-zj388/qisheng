@@ -1,23 +1,14 @@
 package desktop
 
 import (
-	_ "embed"
 	"net/url"
-	"strings"
 
-	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/sys/windows"
 )
 
-//go:embed external_links.js
-var openExternalLinksScript string
-
-func openNewWindowRequest(origin string, source *application.OriginInfo, message string) error {
-	target, ok := strings.CutPrefix(message, "qisheng:open-external:")
-	if !ok || source == nil || source.Origin != source.TopOrigin {
-		return nil
-	}
-	page, err := url.Parse(source.Origin)
+// openNewWindowRequest 由已初始化 COM STA 的窗口线程调用。
+func openNewWindowRequest(origin, source, target string) error {
+	page, err := url.Parse(source)
 	if err != nil || page.Scheme+"://"+page.Host != origin {
 		return nil
 	}

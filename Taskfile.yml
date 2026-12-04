@@ -4,6 +4,9 @@ vars:
   VERSION: "0.0.0-dev"
   GO_TOOL: go tool -modfile=tools/go.mod
   PNPM: corepack pnpm
+  WAILS_WORKSPACE:
+    sh: node scripts/prepare-wails.mjs
+  APP_GO: 'GOWORK="{{.WAILS_WORKSPACE}}" go'
   PRETTIER: >-
     {{.PNPM}} exec prettier --no-error-on-unmatched-pattern
     "*.json" "*.mjs" "*.ts" "pnpm-workspace.yaml" "scripts/**/*.mjs"
@@ -19,12 +22,12 @@ tasks:
     cmds:
       - "{{.GO_TOOL}} buf generate"
       - "{{.GO_TOOL}} goimports -w gen/go"
-      - go run ./cmd/qisheng config-schema > config.schema.json
+      - '{{.APP_GO}} run ./cmd/qisheng config-schema > config.schema.json'
 
   fmt:
     desc: 格式化 Go、Protobuf 与前端文件
     cmds:
-      - "{{.GO_TOOL}} goimports -w ."
+      - node scripts/format-go.mjs -w
       - "{{.GO_TOOL}} buf format -w"
       - "{{.PRETTIER}} --write"
 
@@ -33,7 +36,7 @@ tasks:
     cmds:
       - |
         status=0
-        files=$({{.GO_TOOL}} goimports -l .) || exit $?
+        files=$(node scripts/format-go.mjs -l) || exit $?
         if [ -n "$files" ]; then
           printf '需要格式化的 Go 文件\n%s\n' "$files"
           status=1
@@ -46,25 +49,26 @@ tasks:
     desc: 检查 Go、Protobuf 与前端代码
     cmds:
       - go -C tools build -o ../bin/archlint.exe ./archlint
-      - 'GOFLAGS="${GOFLAGS} -tags=e2e" ./bin/archlint.exe ./...'
-      - 'GOFLAGS="${GOFLAGS} -tags=e2e,dev" ./bin/archlint.exe ./...'
-      - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e ./..."
-      - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e,dev ./..."
+      - 'GOWORK="{{.WAILS_WORKSPACE}}" GOFLAGS="${GOFLAGS} -tags=e2e" ./bin/archlint.exe ./...'
+      - 'GOWORK="{{.WAILS_WORKSPACE}}" GOFLAGS="${GOFLAGS} -tags=e2e,dev" ./bin/archlint.exe ./...'
+      - go -C tools build -o ../bin/golangci-lint.exe github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+      - 'GOWORK="{{.WAILS_WORKSPACE}}" ./bin/golangci-lint.exe run --build-tags=e2e ./...'
+      - 'GOWORK="{{.WAILS_WORKSPACE}}" ./bin/golangci-lint.exe run --build-tags=e2e,dev ./...'
       - "{{.GO_TOOL}} buf lint"
       - "{{.PNPM}} exec eslint ."
 
   typecheck:
     desc: 检查 Go 和 TypeScript 类型及常见错误
     cmds:
-      - go build ./...
-      - go vet -tags=e2e ./...
-      - go vet -tags=e2e,dev ./...
+      - '{{.APP_GO}} build ./...'
+      - '{{.APP_GO}} vet -tags=e2e ./...'
+      - '{{.APP_GO}} vet -tags=e2e,dev ./...'
       - "{{.PNPM}} exec tsc --noEmit"
 
   test:
     desc: 运行 Go 和 Vitest 测试
     cmds:
-      - go test ./...
+      - '{{.APP_GO}} test ./...'
       - go -C tools test ./archlint
       - "{{.PNPM}} exec vitest run"
 
@@ -73,24 +77,24 @@ tasks:
     run: once
     cmds:
       - '{{.PNPM}} --filter "./plugins/*/web" --fail-if-no-match build'
-      - go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
-      - go build -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw.exe ./cmd/qisheng
+      - '{{.APP_GO}} build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng'
+      - '{{.APP_GO}} build -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw.exe ./cmd/qisheng'
 
   dev:
     desc: 启动使用仓库 data/ 的控制台版和 Vite
     cmds:
-      - go build -tags=dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev.exe ./cmd/qisheng
+      - '{{.APP_GO}} build -tags=dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev.exe ./cmd/qisheng'
       - node scripts/dev.mjs ./bin/qisheng-dev.exe data
 
   e2e:
     desc: 运行控制台版、桌面版与 Chromium 端到端测试
     cmds:
       - task: build
-      - go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
-      - go build -tags=e2e -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw-e2e.exe ./cmd/qisheng
-      - go build -tags=e2e,dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev-e2e.exe ./cmd/qisheng
+      - '{{.APP_GO}} build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng'
+      - '{{.APP_GO}} build -tags=e2e -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw-e2e.exe ./cmd/qisheng'
+      - '{{.APP_GO}} build -tags=e2e,dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev-e2e.exe ./cmd/qisheng'
       - go build -o bin/fakemodel-e2e.exe ./cmd/fakemodel-e2e
-      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qishengw-bin=../bin/qishengw.exe -qishengw-e2e-bin=../bin/qishengw-e2e.exe -qisheng-version={{.VERSION}} -fakemodel-bin=../bin/fakemodel-e2e.exe
+      - '{{.APP_GO}} test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qishengw-bin=../bin/qishengw.exe -qishengw-e2e-bin=../bin/qishengw-e2e.exe -qisheng-version={{.VERSION}} -fakemodel-bin=../bin/fakemodel-e2e.exe'
       - "{{.PNPM}} exec playwright test"
 
   check:

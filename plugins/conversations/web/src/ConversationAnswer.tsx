@@ -2,6 +2,7 @@ import { CodeHighlighter } from "@ant-design/x";
 import {
   XMarkdown,
   type ComponentProps,
+  type Tokens,
   type XMarkdownProps,
 } from "@ant-design/x-markdown";
 import { Button, Flex } from "antd";
@@ -11,6 +12,29 @@ const markdownConfig: XMarkdownProps["config"] = {
   gfm: true,
   renderer: {
     html: () => "",
+    link(link) {
+      // 链接标签内的图片仅保留替代文字，包括加粗等行内标记中的图片。
+      const replaceImages = (
+        tokens: Tokens.Link["tokens"],
+      ): Tokens.Link["tokens"] =>
+        tokens.map((token) => {
+          if (token.type === "image") {
+            return {
+              type: "text",
+              raw: token.raw,
+              text: this.parser.parseInline(
+                token.tokens ?? [],
+                this.parser.textRenderer,
+              ),
+            };
+          }
+          return "tokens" in token && Array.isArray(token.tokens)
+            ? { ...token, tokens: replaceImages(token.tokens) }
+            : token;
+        });
+      link.tokens = replaceImages(link.tokens);
+      return false;
+    },
     image(image) {
       // 在解析阶段改成链接，任何阶段都不生成带 src 的图片节点。
       const { raw, href, title, text = "", tokens } = image;

@@ -39,7 +39,8 @@ go tool '-modfile=tools/go.mod' task check
 
 - `task gen` 用 buf 生成 `gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
-- `task build VERSION=v0.1.0` 按目录构建 `plugins/*/web` 的全部前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
+- `task build VERSION=v0.1.0` 按目录构建 `plugins/*/web` 的全部前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。
+- 编译应用的 Task 命令会用 `node scripts/prepare-wails.mjs` 在 `bin/.wails-build` 生成 Windows WebView2 新窗口补丁和临时 Go 工作区。直接调用 Go 工具编译或测试应用时，将脚本输出作为该命令的 `GOWORK`。缺少前端产物时会使用仓库内的提示页。
 - `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。
 - `task e2e` 同时构建 `bin/fakemodel-e2e.exe`。模型接入测试可用 [假模型剧本](../internal/fakemodel/README.md) 启动独立的本机服务。
 - HTTP 隧道和 Chromium 的正式构建行为验收使用额外构建的 `bin/qisheng-e2e.exe`。`e2e` 构建标签注册测试路由，提供可推进的登录时钟，并允许测试捕获 `open` 交给浏览器的地址。常规构建的 `bin/qisheng.exe` 用于控制台基础行为验收。开发模式验收用 `e2e,dev` 标签构建 `bin/qisheng-dev-e2e.exe`，覆盖代理、热更新和进程收尾。

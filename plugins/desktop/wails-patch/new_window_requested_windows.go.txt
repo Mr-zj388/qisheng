@@ -1,0 +1,107 @@
+//go:build windows
+
+package edge
+
+import (
+	"syscall"
+	"unsafe"
+
+	"github.com/wailsapp/wails/v3/internal/webview2/pkg/combridge"
+	"golang.org/x/sys/windows"
+)
+
+// 对应 WebView2 Win32 SDK 中的 EventArgs、EventArgs2 和 EventArgs3。
+// 保留继承的槽位，避免把派生接口的方法误当成紧跟 IUnknown。
+type newWindowRequestedArgs struct {
+	vtbl *struct {
+		_IUnknownVtbl
+		GetURI, PutNewWindow, GetNewWindow, PutHandled                 ComProc
+		GetHandled, GetIsUserInitiated, GetDeferral, GetWindowFeatures ComProc
+		GetName, GetOriginalSourceFrameInfo                            ComProc
+	}
+}
+
+type newWindowSourceFrame struct {
+	vtbl *struct {
+		_IUnknownVtbl
+		GetName, GetSource ComProc
+	}
+}
+
+var newWindowArgs3IID = windows.GUID{
+	Data1: 0x842bed3c, Data2: 0x6ad6, Data3: 0x4dd9,
+	Data4: [8]byte{0xb9, 0x38, 0x28, 0xc9, 0x66, 0x67, 0xad, 0x66},
+}
+
+type newWindowRequestedHandler func(*newWindowRequestedArgs) uintptr
+
+func init() {
+	combridge.RegisterVTable[combridge.IUnknown, newWindowRequestedHandler](
+		"{d4c185fe-c81c-4989-97af-2d3fa7ab5651}",
+		func(this uintptr, _ *ICoreWebView2, args *newWindowRequestedArgs) uintptr {
+			return combridge.Resolve[newWindowRequestedHandler](this)(args)
+		},
+	)
+}
+
+// HandleNewWindowRequests 在导航前接管当前控制器的弹窗。控制器关闭时释放订阅。
+func (e *Chromium) HandleNewWindowRequests(handle func(source, target string)) error {
+	callback := combridge.New[newWindowRequestedHandler](func(args *newWindowRequestedArgs) uintptr {
+		// 先同步取消默认弹窗，再读取请求数据。
+		hr, _, _ := args.vtbl.PutHandled.Call(uintptr(unsafe.Pointer(args)), 1)
+		if int32(hr) < 0 {
+			return hr
+		}
+
+		source := args.source()
+		if source == "" {
+			return 0
+		}
+		target := newWindowString(args.vtbl.GetURI, unsafe.Pointer(args))
+		if target != "" {
+			handle(source, target)
+		}
+		return 0
+	})
+	defer callback.Close()
+
+	var token _EventRegistrationToken
+	hr, _, _ := e.webview.vtbl.AddNewWindowRequested.Call(
+		uintptr(unsafe.Pointer(e.webview)), callback.Ref(), uintptr(unsafe.Pointer(&token)),
+	)
+	if int32(hr) < 0 {
+		return syscall.Errno(hr)
+	}
+	return nil
+}
+
+func (args *newWindowRequestedArgs) source() string {
+	var args3 *newWindowRequestedArgs
+	hr, _, _ := args.vtbl.QueryInterface.Call(
+		uintptr(unsafe.Pointer(args)), uintptr(unsafe.Pointer(&newWindowArgs3IID)), uintptr(unsafe.Pointer(&args3)),
+	)
+	if int32(hr) < 0 || args3 == nil {
+		return ""
+	}
+	defer args3.vtbl.Release.Call(uintptr(unsafe.Pointer(args3)))
+
+	var frame *newWindowSourceFrame
+	hr, _, _ = args3.vtbl.GetOriginalSourceFrameInfo.Call(
+		uintptr(unsafe.Pointer(args3)), uintptr(unsafe.Pointer(&frame)),
+	)
+	if int32(hr) < 0 || frame == nil {
+		return ""
+	}
+	defer frame.vtbl.Release.Call(uintptr(unsafe.Pointer(frame)))
+	return newWindowString(frame.vtbl.GetSource, unsafe.Pointer(frame))
+}
+
+func newWindowString(get ComProc, self unsafe.Pointer) string {
+	var value *uint16
+	hr, _, _ := get.Call(uintptr(self), uintptr(unsafe.Pointer(&value)))
+	if int32(hr) < 0 || value == nil {
+		return ""
+	}
+	defer windows.CoTaskMemFree(unsafe.Pointer(value))
+	return windows.UTF16PtrToString(value)
+}
