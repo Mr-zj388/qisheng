@@ -58,7 +58,14 @@ body {
 }
 
 .shell__settings {
+  display: grid;
+  gap: 1rem;
   max-inline-size: 38rem;
+}
+
+.shell__settings-title {
+  margin: 0;
+  font: inherit;
 }
 
 @media (max-width: 42rem) {

@@ -5,7 +5,7 @@ import { RouterProvider } from "react-router/dom";
 import { ShellLayout, WorkspacePage } from "./ShellLayout";
 import { SettingsPage } from "./SettingsPage";
 import { exchangeLoginToken } from "./login.api";
-import { createPluginRoutes } from "./plugin-routes";
+import { createPluginWeb } from "./plugin-web";
 import "./shell.css";
 
 async function startShell() {
@@ -27,7 +27,7 @@ async function startShell() {
   }
 
   const queryClient = new QueryClient();
-  const { navigation, patchRoutesOnNavigation } = createPluginRoutes();
+  const { navigation, settings, patchRoutesOnNavigation } = createPluginWeb();
   const router = createBrowserRouter(
     [
       {
@@ -37,7 +37,7 @@ async function startShell() {
         ),
         children: [
           { index: true, element: <WorkspacePage /> },
-          { path: "settings", element: <SettingsPage /> },
+          { path: "settings", element: <SettingsPage sections={settings} /> },
           { path: "*", element: <WorkspacePage /> },
         ],
       },

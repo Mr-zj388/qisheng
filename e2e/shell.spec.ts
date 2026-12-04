@@ -22,6 +22,7 @@ test("打开工作台，保存深色设置，跟随系统主题实时变化", as
 
   await page.getByRole("link", { name: "设置" }).click();
   await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["主题"]);
   await expect(page.getByRole("radio", { name: "跟随系统" })).toBeChecked();
   await page.getByText("深色", { exact: true }).click();
   await expect(main).toHaveCSS("color-scheme", "dark");
