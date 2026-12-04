@@ -26,6 +26,8 @@ interface Message {
   text: string;
   continued?: boolean;
   pending?: boolean;
+  thinking?: boolean;
+  streaming?: boolean;
   status?: ItemStatus;
   incompleteReason?: IncompleteReason;
 }
@@ -45,6 +47,18 @@ function toMessage(
   item: ConversationItem,
   continued = false,
 ): Message | undefined {
+  if (item.content.case === "thinking") {
+    return item.content.value.text
+      ? {
+          id: item.id,
+          user: false,
+          thinking: true,
+          text: item.content.value.text,
+          status: item.status,
+          incompleteReason: item.incompleteReason,
+        }
+      : undefined;
+  }
   if (item.content.case !== "message") return;
   return {
     id: item.id,
@@ -92,25 +106,48 @@ function applyEvent(
   if (record.content.case === "itemsSnapshot") {
     if (record.runId !== view.runId) return view;
     const messages = view.messages.filter((message) => !message.pending);
-    for (const item of record.content.value.items) {
+    const pending = record.content.value.items.flatMap((item) => {
       const message = toMessage(item);
-      if (message)
-        messages.push({ ...message, pending: true, status: undefined });
+      return message ? [message] : [];
+    });
+    const hasAnswer = pending.some(
+      (message) => !message.thinking && !message.user && !!message.text,
+    );
+    for (const message of pending) {
+      messages.push({
+        ...message,
+        pending: true,
+        status: undefined,
+        streaming: !!message.thinking && !hasAnswer,
+      });
     }
     return { ...view, messages, retry: record.content.value.activeRetry };
   }
   if (run?.case === "itemDelta") {
-    const { itemId, text } = run.value;
-    if (!text) return view;
-    const current = view.messages.find((item) => item.id === itemId);
+    const { itemId, text, thinking } = run.value;
+    const value = thinking || text;
+    if (!value) return view;
+    const hasItem = view.messages.some((item) => item.id === itemId);
+    const messages = view.messages.map((item) => {
+      if (item.id === itemId) return { ...item, text: item.text + value };
+      if (text && item.thinking && item.streaming)
+        return { ...item, streaming: false };
+      return item;
+    });
+    if (!hasItem) {
+      messages.push({
+        id: itemId,
+        user: false,
+        text: value,
+        pending: true,
+        thinking: !!thinking,
+        streaming: !!thinking,
+      });
+    }
     return {
       ...view,
       retry: undefined,
-      messages: current
-        ? view.messages.map((item) =>
-            item === current ? { ...item, text: item.text + text } : item,
-          )
-        : [...view.messages, { id: itemId, user: false, text, pending: true }],
+      messages,
     };
   }
   if (record.sequence <= view.sequence) return view;

@@ -23,6 +23,9 @@ func (h *handler) GetDefaultModel(ctx context.Context, _ *modelsv1.GetDefaultMod
 	if err != nil {
 		return nil, err
 	}
+	if err := h.service.resolveModelForChat(ctx, model); err != nil {
+		return nil, err
+	}
 	policy, err := readProviderRetryPolicy(ctx, h.service.db.Read, model.GetRef().GetProviderId())
 	if err != nil {
 		return nil, err
@@ -33,6 +36,9 @@ func (h *handler) GetDefaultModel(ctx context.Context, _ *modelsv1.GetDefaultMod
 func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelRequest) (*modelsv1.GetModelResponse, error) {
 	model, err := readModel(ctx, h.service.db.Read, request.GetRef())
 	if err != nil {
+		return nil, err
+	}
+	if err := h.service.resolveModelForChat(ctx, model); err != nil {
 		return nil, err
 	}
 	policy, err := readProviderRetryPolicy(ctx, h.service.db.Read, model.GetRef().GetProviderId())

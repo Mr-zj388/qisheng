@@ -22,6 +22,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import * as api from "./conversations.api";
+import { ConversationThinking } from "./ConversationThinking";
 import { conversationListKey, useConversation } from "./useConversation";
 
 export function ConversationPage() {
@@ -164,7 +165,21 @@ function ConversationPanel({
         aria-label="会话内容"
       >
         {view?.messages.map((message) =>
-          message.continued ? (
+          message.thinking ? (
+            <ConversationThinking
+              key={message.id}
+              text={message.text}
+              streaming={Boolean(view.runId && message.streaming)}
+              incomplete={
+                message.status !== ItemStatus.INCOMPLETE
+                  ? ""
+                  : message.incompleteReason ===
+                      IncompleteReason.PROCESS_INTERRUPTED
+                    ? "未完成 · 已中断"
+                    : "未完成"
+              }
+            />
+          ) : message.continued ? (
             <Typography.Text key={message.id} type="secondary">
               继续
             </Typography.Text>
@@ -259,7 +274,11 @@ function ConversationPanel({
                 onChange={setThinking}
                 options={[
                   { value: "", label: "默认思考档位" },
-                  ...view.thinkingLevels.map((value) => ({ value })),
+                  ...view.thinkingLevels.map((value) => ({
+                    value,
+                    label:
+                      value === "none" || value === "off" ? "关闭思考" : value,
+                  })),
                 ]}
               />
             )}

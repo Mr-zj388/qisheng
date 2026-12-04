@@ -39,7 +39,8 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 	responses := make([]fakemodel.Response, len(tests))
 	for i := range responses {
 		responses[i] = fakemodel.Response{
-			Chunks: []fakemodel.Chunk{{Text: answer, BeforeGate: fmt.Sprintf("prompt-%d", i)}},
+			Chunks:       []fakemodel.Chunk{{Text: answer, BeforeGate: fmt.Sprintf("prompt-%d", i)}},
+			FinishReason: "stop",
 		}
 	}
 	dataDir := filepath.Join(testpath.TempDir(t), "data")

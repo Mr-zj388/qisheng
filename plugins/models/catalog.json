@@ -8,9 +8,11 @@
         "baseUrl": "https://api.deepseek.com",
         "compatibility": {
           "supportsDeveloperRole": false,
+          "supportsReasoningEffort": true,
           "supportsUsageInStreaming": true,
           "supportsFinishReason": true,
           "maxTokensField": "max_tokens",
+          "requiresReasoningContentOnAssistantMessages": true,
           "thinkingFormat": "deepseek"
         }
       },
@@ -52,7 +54,7 @@
       ],
       "sources": [
         "https://api-docs.deepseek.com/quick_start/pricing/",
-        "https://api-docs.deepseek.com/guides/thinking_mode/",
+        "https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/",
         "https://api-docs.deepseek.com/api/create-chat-completion/"
       ],
       "verifiedOn": "2026-12-04"
@@ -183,6 +185,7 @@
           "supportsFinishReason": true,
           "supportsReasoningEffort": true,
           "maxTokensField": "max_completion_tokens",
+          "requiresReasoningContentOnAssistantMessages": true,
           "thinkingFormat": "openai"
         }
       },
@@ -207,7 +210,8 @@
       ],
       "sources": [
         "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart",
-        "https://platform.kimi.com/docs/guide/use-reasoning-effort"
+        "https://platform.kimi.com/docs/guide/use-reasoning-effort",
+        "https://platform.kimi.com/docs/api/chat"
       ],
       "verifiedOn": "2026-12-04"
     },
@@ -219,9 +223,11 @@
         "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
         "compatibility": {
           "supportsDeveloperRole": false,
-          "supportsUsageInStreaming": true,
+          "supportsReasoningEffort": true,
+          "supportsUsageInStreaming": false,
           "supportsFinishReason": true,
           "maxTokensField": "max_tokens",
+          "requiresReasoningContentOnAssistantMessages": true,
           "thinkingFormat": "zai"
         }
       },
@@ -243,7 +249,9 @@
         }
       ],
       "sources": [
-        "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.2"
+        "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.2",
+        "https://docs.bigmodel.cn/api-reference/%E6%A8%A1%E5%9E%8B-api/%E5%AF%B9%E8%AF%9D%E8%A1%A5%E5%85%A8",
+        "https://docs.bigmodel.cn/cn/guide/capabilities/thinking-mode"
       ],
       "verifiedOn": "2026-12-04"
     },
@@ -255,9 +263,10 @@
         "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
         "compatibility": {
           "supportsDeveloperRole": false,
+          "supportsReasoningEffort": true,
           "supportsUsageInStreaming": true,
           "supportsFinishReason": true,
-          "maxTokensField": "max_tokens",
+          "maxTokensField": "max_completion_tokens",
           "thinkingFormat": "qwen"
         }
       },
@@ -279,7 +288,7 @@
         }
       ],
       "sources": [
-        "https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope",
+        "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
         "https://www.alibabacloud.com/help/zh/model-studio/qwen3-8-flash",
         "https://www.alibabacloud.com/help/en/model-studio/text-generation-model"
       ],
@@ -293,7 +302,8 @@
         "baseUrl": "https://openrouter.ai/api/v1",
         "compatibility": {
           "supportsDeveloperRole": false,
-          "supportsUsageInStreaming": true,
+          "supportsReasoningEffort": false,
+          "supportsUsageInStreaming": false,
           "supportsFinishReason": true,
           "maxTokensField": "max_tokens",
           "thinkingFormat": "openrouter"
@@ -320,8 +330,10 @@
       ],
       "sources": [
         "https://openrouter.ai/docs/api/reference/overview",
+        "https://openrouter.ai/docs/api/reference/parameters",
         "https://openrouter.ai/deepseek/deepseek-v4-pro-20260813",
-        "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens"
+        "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens",
+        "https://openrouter.ai/docs/cookbook/administration/usage-accounting"
       ],
       "verifiedOn": "2026-12-04"
     }

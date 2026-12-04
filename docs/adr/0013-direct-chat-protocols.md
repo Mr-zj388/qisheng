@@ -24,6 +24,9 @@ M1 开工前，我们照 DSH 确定了协议的组织方式。每个模型服务
 - 模型服务的登记、模型目录和 API Key 由 `models` 保存，API Key 存在 `secrets` 中 `models` 的命名空间，每个服务使用各自的密钥名前缀（ADR-0020）。提供方插件不保存状态，每次调用由 `models` 带上服务配置和凭据，对齐 Codex 集中配置 `model_providers` 的做法。提供方特有的配置字段由提供方用 JSON Schema 声明，设置页据此渲染表单。
 - 同一协议下各家的差异由兼容开关表达，可以按服务和按模型设置，名称和含义照抄 pi-ai 的 compat。开关包括：系统提示用 `system` 还是 `developer` 角色，输出上限用 `max_tokens` 还是 `max_completion_tokens`，思考参数的格式（`thinkingFormat`），回放助手消息时是否带上 `reasoning_content`，流式输出是否返回用量和 `finish_reason` 等。各家思考内容的回传规则也由这些开关表达。
 - OpenAI 预设使用 Responses。请求通过 `instructions` 传系统提示，固定 `store: false` 并显式请求 `reasoning.encrypted_content`。支持思考的模型请求 `summary: "auto"`，显式选择 `none` 时省略摘要。兼容开关 `supportsMaxOutputTokens` 缺省为 `true`，设为 `false` 时省略 `max_output_tokens`。启用此字段时，按 OpenAI 的约定校验至少为 16 token。同一模型的推理回放保留完成条目的上游 ID、摘要和密文，并与同一轮由上游确认结束的可见回答一起发送（ADR-0012）。
+- Chat Completions 的空思考档位沿用上游默认值。显式关闭使用能力列表中的 `none` 或 `off`，由适配器映射到相应协议字段。支持独立开关的格式为具备思考能力的模型补充关闭档位。OpenRouter 的关闭能力由具体模型决定，通过模型自身的档位声明。
+- `supportsUsageInStreaming` 控制是否发送 `stream_options.include_usage`，上游主动返回的统计照常读取。`supportsFinishReason` 决定正常流结束时是否要求 `finish_reason`。缺省的结束原因只在关闭该开关时推断，传输中断仍标记为失败。
+- 思考和回答分别使用公共条目。回放时，思考与同一轮的助手消息重新组装，`requiresThinkingAsText` 按 pi-ai 的实现放入前置纯文本内容块。OpenRouter 的 `reasoning_details` 以及 Gemini 兼容接口的 `extra_content` 保存在对应条目的 `ProviderData` 中。流式推理详情按 pi-ai 的规则合并同一索引的相邻文本或摘要分片，密文和签名作为不透明数据回放。
 - 内置厂商目录给已知厂商预设以下默认值：地址、协议、模型及其能力（上下文长度、输出上限、看图、工具调用、思考档位），以及兼容开关。目录随版本发布，不在运行时联网更新。添加服务时选择预设即可自动填写。
 - 目录之外的服务由用户填写协议、地址和模型。模型列表可以经协议自带的列表接口拉取：Chat Completions 和 Responses 用 `GET {baseURL}/models`，Anthropic Messages 用 `GET /v1/models`，Gemini 用 `GET {baseURL}/models`。用户可以逐项覆盖模型能力；目录里没有的模型使用保守的默认值，并提示用户确认。
 - 保留 Chat Completions 是对 Codex 的有意偏离：Codex 只剩 Responses，而国内服务大多以 Chat Completions 提供兼容接口，DeepSeek、Kimi、智谱等还提供 Anthropic Messages 兼容接口。

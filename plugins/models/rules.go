@@ -3,6 +3,7 @@ package models
 import (
 	"net/textproto"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -154,6 +155,37 @@ func validateCompatibility(compatibility *structpb.Struct) error {
 			default:
 				return errInvalidCompatibility
 			}
+		case "chatTemplateKwargs", "chatTemplateArgs":
+			if value.GetStructValue() == nil {
+				return errInvalidCompatibility
+			}
+			for _, argument := range value.GetStructValue().GetFields() {
+				switch argument.GetKind().(type) {
+				case *structpb.Value_NullValue, *structpb.Value_BoolValue, *structpb.Value_NumberValue, *structpb.Value_StringValue:
+				case *structpb.Value_StructValue:
+					for name, value := range argument.GetStructValue().GetFields() {
+						switch name {
+						case "$var":
+							switch value.GetStringValue() {
+							case "thinking.enabled", "thinking.effort", "thinking.budget":
+							default:
+								return errInvalidCompatibility
+							}
+						case "omitWhenOff":
+							if _, ok := value.GetKind().(*structpb.Value_BoolValue); !ok {
+								return errInvalidCompatibility
+							}
+						default:
+							return errInvalidCompatibility
+						}
+					}
+					if argument.GetStructValue().GetFields()["$var"] == nil {
+						return errInvalidCompatibility
+					}
+				default:
+					return errInvalidCompatibility
+				}
+			}
 		default:
 			return errInvalidCompatibility
 		}
@@ -172,4 +204,20 @@ func resolveCompatibility(layers ...*structpb.Struct) *structpb.Struct {
 		return nil
 	}
 	return &structpb.Struct{Fields: fields}
+}
+
+func applyChatCompatibility(model *modelsv1.Model, config *modelsv1.ProviderConfig) {
+	model.Compatibility = resolveCompatibility(config.GetCompatibility(), model.GetCompatibility())
+	if config.GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS {
+		return
+	}
+	levels := model.GetCapabilities().GetThinkingLevels()
+	if len(levels) == 0 || slices.Contains(levels, "none") || slices.Contains(levels, "off") {
+		return
+	}
+	// 只有明确提供关闭参数的格式才能增加此档位。关闭全部思考能力的覆盖仍优先。
+	switch model.GetCompatibility().GetFields()["thinkingFormat"].GetStringValue() {
+	case "deepseek", "ant-ling", "zai", "qwen", "qwen-chat-template", "together", "string-thinking":
+		model.Capabilities.ThinkingLevels = append(levels, "none")
+	}
 }

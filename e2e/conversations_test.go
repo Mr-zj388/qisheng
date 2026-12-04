@@ -157,8 +157,8 @@ func TestConsoleConversationTracer(t *testing.T) {
 func TestConversationAskLatencyWithBusyIndex(t *testing.T) {
 	const samples = 5
 	script := filepath.Join(t.TempDir(), "latency.json")
-	responses := append([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "预热"}}}},
-		slices.Repeat([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "完成", BeforeGate: "measured"}}}}, samples)...)
+	responses := append([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "预热"}}, FinishReason: "stop"}},
+		slices.Repeat([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "完成", BeforeGate: "measured"}}, FinishReason: "stop"}}, samples)...)
 	data, err := json.Marshal(fakemodel.Script{Models: []string{"e2e-model"}, Responses: responses})
 	if err != nil {
 		t.Fatal(err)

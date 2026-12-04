@@ -39,6 +39,7 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 		return nil, err
 	}
 
+	applyChatCompatibility(model, provider.GetConfig())
 	capabilities := model.GetCapabilities()
 	outputLimit := request.GetMaxOutputTokens()
 	if (request.GetThinkingLevel() != "" && !slices.Contains(capabilities.GetThinkingLevels(), request.GetThinkingLevel())) ||
@@ -63,7 +64,6 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 			}
 		}
 	}
-	model.Compatibility = resolveCompatibility(provider.GetConfig().GetCompatibility(), model.GetCompatibility())
 	return &modelsv1.ProviderChatRequest{
 		Provider: provider, Model: model,
 		Chat: &modelsv1.ChatRequest{
@@ -85,8 +85,26 @@ func (s *service) openChat(ctx context.Context, input *modelsv1.ProviderChatRequ
 	return upstream, err
 }
 
-func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.ProviderCredentials, error) {
+func (s *service) resolveModelForChat(ctx context.Context, model *modelsv1.Model) error {
+	config, err := s.readProviderConfig(ctx, model.GetRef().GetProviderId())
+	if err != nil {
+		return err
+	}
+	applyChatCompatibility(model, config)
+	return nil
+}
+
+func (s *service) readProviderConfig(ctx context.Context, id string) (*modelsv1.ProviderConfig, error) {
 	config, err := readProvider(ctx, s.db.Read, id)
+	if err != nil {
+		return nil, err
+	}
+	config.Compatibility = resolveCompatibility(presets[config.GetPreset()].GetProvider().GetCompatibility(), config.GetCompatibility())
+	return config, nil
+}
+
+func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.ProviderCredentials, error) {
+	config, err := s.readProviderConfig(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +112,6 @@ func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.Pro
 	if err != nil {
 		return nil, err
 	}
-	config.Compatibility = resolveCompatibility(presets[config.GetPreset()].GetProvider().GetCompatibility(), config.GetCompatibility())
 	return &modelsv1.ProviderCredentials{Config: config, ApiKey: key}, nil
 }
 

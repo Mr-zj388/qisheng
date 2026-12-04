@@ -40,6 +40,11 @@ type responsesReasoning struct {
 	Summary string `json:"summary,omitempty"`
 }
 
+type responsesInputMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
 type responsesPart struct {
 	Type    string `json:"type"`
 	Text    string `json:"text"`
@@ -148,7 +153,7 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 			if role == "assistant" && content.Len() == 0 {
 				continue
 			}
-			payload.Input = append(payload.Input, chatMessage{Role: role, Content: content.String()})
+			payload.Input = append(payload.Input, responsesInputMessage{Role: role, Content: content.String()})
 		default:
 			return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 		}
