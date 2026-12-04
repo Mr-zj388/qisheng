@@ -26,28 +26,28 @@ func validateWebManifest(id string, web *kernelv1.WebManifest) error {
 			return fmt.Errorf("前端入口 %q 必须是本插件的 JavaScript 资源", entry)
 		}
 	}
-	routes := make(map[string]bool)
+	routes := make(map[string]string)
 	for _, page := range web.GetPages() {
 		route := page.GetRoute()
-		if err := validateWebPageRoute(id, route); err != nil {
+		normalized, err := normalizeWebPageRoute(id, route)
+		if err != nil {
 			return err
 		}
 		if !webExport.MatchString(page.GetExportName()) {
 			return fmt.Errorf("插件页面 %q 必须声明有效的命名导出", route)
 		}
-		if _, exists := routes[route]; exists {
-			return fmt.Errorf("插件页面路径 %q 重复", route)
+		if previous, exists := routes[normalized]; exists {
+			return fmt.Errorf("插件页面路径 %q 重复，与 %q 匹配相同的地址", route, previous)
 		}
-		routes[route] = strings.Contains(route, ":")
+		routes[normalized] = route
 	}
 	navigation := make(map[string]bool)
 	for _, item := range web.GetNavigation() {
 		route := item.GetRoute()
-		hasParams, exists := routes[route]
-		if hasParams {
+		if strings.Contains(route, ":") {
 			return fmt.Errorf("导航项 %q 不能指向带参数的页面", route)
 		}
-		if !exists || strings.TrimSpace(item.GetLabel()) == "" || navigation[route] {
+		if routes[route] == "" || strings.TrimSpace(item.GetLabel()) == "" || navigation[route] {
 			return fmt.Errorf("导航项 %q 必须有名称并指向唯一的已声明页面", route)
 		}
 		navigation[route] = true
@@ -64,22 +64,32 @@ func validateWebManifest(id string, web *kernelv1.WebManifest) error {
 	return nil
 }
 
-func validateWebPageRoute(id, route string) error {
-	if route == "/"+id {
-		return nil
+// normalizeWebPageRoute 校验页面路由并将参数段统一为冒号，供清单查重。
+func normalizeWebPageRoute(id, route string) (string, error) {
+	prefix := "/" + id
+	if route == prefix {
+		return route, nil
 	}
-	suffix, own := strings.CutPrefix(route, "/"+id+"/")
+	suffix, own := strings.CutPrefix(route, prefix+"/")
 	if !own {
-		return fmt.Errorf("插件页面 %q 必须位于 /%s 下", route, id)
+		return "", fmt.Errorf("插件页面 %q 必须位于 /%s 下", route, id)
 	}
-	for segment := range strings.SplitSeq(suffix, "/") {
+	segments := strings.Split(suffix, "/")
+	params := make(map[string]bool)
+	for i, segment := range segments {
 		if strings.Contains(segment, ":") {
 			if !webPageParam.MatchString(segment) {
-				return fmt.Errorf("插件页面 %q 的参数段 %q 无效，必须使用 :<名称>，名称以英文字母开头且只含英文字母和数字", route, segment)
+				return "", fmt.Errorf("插件页面 %q 的参数段 %q 无效，必须使用 :<名称>，名称以英文字母开头且只含英文字母和数字", route, segment)
 			}
+			name := segment[1:]
+			if params[name] {
+				return "", fmt.Errorf("插件页面 %q 的参数名 %q 重复", route, name)
+			}
+			params[name] = true
+			segments[i] = ":"
 		} else if !webPageSegment.MatchString(segment) {
-			return fmt.Errorf("插件页面 %q 必须位于 /%s 下，固定段 %q 只能包含英文字母、数字、短横线和下划线且不能为空", route, id, segment)
+			return "", fmt.Errorf("插件页面 %q 必须位于 /%s 下，固定段 %q 只能包含英文字母、数字、短横线和下划线且不能为空", route, id, segment)
 		}
 	}
-	return nil
+	return prefix + "/" + strings.Join(segments, "/"), nil
 }

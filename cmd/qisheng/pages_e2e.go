@@ -29,7 +29,8 @@ func init() {
 		if err != nil || name != "headless" {
 			return selection, err
 		}
-		return append(selection, profiles.Plugin{ID: "testplugin"}), nil
+		// 让浏览器夹具等到页面的 RouteProvider 发布后再发起请求。
+		return append(selection, profiles.Plugin{ID: "testplugin", Critical: true}), nil
 	}
 	builtins := builtinPlugins
 	builtinPlugins = func(dataDir string, instance *datadir.Instance) []sdk.Plugin {

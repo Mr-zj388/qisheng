@@ -213,6 +213,8 @@ func TestKernelRejectsInvalidSecretNamePrefixes(t *testing.T) {
 func TestKernelRejectsInvalidWebContributions(t *testing.T) {
 	page := &kernelv1.WebPage{Route: "/alpha/plugins", ExportName: "PluginsPage"}
 	item := &kernelv1.WebPage{Route: "/alpha/items/:itemId", ExportName: "ItemPage"}
+	slug := &kernelv1.WebPage{Route: "/alpha/items/:slug", ExportName: "SlugPage"}
+	repeatedParam := &kernelv1.WebPage{Route: "/alpha/:id/items/:id", ExportName: "ItemPage"}
 	for _, tc := range []struct {
 		name string
 		web  *kernelv1.WebManifest
@@ -222,6 +224,8 @@ func TestKernelRejectsInvalidWebContributions(t *testing.T) {
 		{"跨插件页面", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{{Route: "/alpha/../settings", ExportName: "SettingsPage"}}}, "必须位于 /alpha 下"},
 		{"页面没有导出", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{{Route: page.GetRoute()}}}, "有效的命名导出"},
 		{"路由重复", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{page, page}}, "路径 \"/alpha/plugins\" 重复"},
+		{"路由只差参数名", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{item, slug}}, `路径 "/alpha/items/:slug" 重复，与 "/alpha/items/:itemId" 匹配相同的地址`},
+		{"同一路由内参数重名", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{repeatedParam}}, `页面 "/alpha/:id/items/:id" 的参数名 "id" 重复`},
 		{"导航指向未声明的页面", &kernelv1.WebManifest{Navigation: []*kernelv1.WebNavigationItem{{Route: page.GetRoute(), Label: "插件"}}}, "唯一的已声明页面"},
 		{"导航指向带参数的页面", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{item}, Navigation: []*kernelv1.WebNavigationItem{{Route: item.GetRoute(), Label: "详情"}}}, "不能指向带参数的页面"},
 		{"设置分区没有名称", &kernelv1.WebManifest{Settings: []*kernelv1.WebSettingsSection{{Id: "theme", ExportName: "ThemeSection"}}}, "设置分区"},
