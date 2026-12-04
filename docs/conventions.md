@@ -2,7 +2,7 @@
 
 本文写明本项目实际采用的约定，没有安装 modular-development skill 的开发者和 agent 也能照做。规则来自 modular-development skill，与它不同的地方写明了原因。
 
-> M0 工程骨架已提供 Go、Protobuf 和前端的检查与构建，端到端测试覆盖控制台版和 Chromium。下表也列出了 M0 后续阶段接入的命令能力。
+> M0 已提供 Go、Protobuf 和前端的检查与构建。端到端测试覆盖控制台版、无窗口桌面版与 Chromium。
 
 ## 语言
 
@@ -13,10 +13,10 @@
 | 命令 | 作用 |
 |---|---|
 | `task gen` | 由 `proto/` 生成契约代码（buf generate），由内置插件清单生成 `config.schema.json`，修改契约或配置结构后运行 |
-| `task fmt` | 格式化：gofmt 与 goimports、Prettier、buf format |
-| `task lint` | golangci-lint、archlint（依赖规则）、ESLint（含 boundaries 规则）、buf lint |
-| `task typecheck` | `go build ./...`、`go vet ./...`、`tsc --noEmit` |
-| `task test` | `go test ./...`、Vitest |
+| `task fmt` | 用 goimports、buf format 和 Prettier 格式化 Go、Protobuf 与前端文件 |
+| `task lint` | archlint 和 golangci-lint 分别检查 `e2e`、`e2e,dev` 构建；同时运行 buf lint 和 ESLint（含 boundaries 规则） |
+| `task typecheck` | `go build ./...`，分别用 `e2e`、`e2e,dev` 构建标签运行 `go vet ./...`，再运行 `tsc --noEmit` |
+| `task test` | `go test ./...`、`go -C tools test ./archlint`、Vitest |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
 | `task e2e` | 运行 Go 控制台版、无窗口桌面版端到端测试和 Playwright Chromium 测试 |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
@@ -39,9 +39,9 @@ go tool '-modfile=tools/go.mod' task check
 
 - `task gen` 用 buf 生成 `gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
-- `task build VERSION=v0.1.0` 先用 Vite 构建外壳，再嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
+- `task build VERSION=v0.1.0` 先用 Vite 构建 `shell` 和 `system` 的前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
 - `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。
-- HTTP 隧道和浏览器登录验收使用额外构建的 `bin/qisheng-e2e.exe`。`e2e` 构建标签注册测试路由，提供可推进的登录时钟，并允许测试捕获 `open` 交给浏览器的地址。常规构建的 `bin/qisheng.exe` 用于控制台基础行为验收。
+- HTTP 隧道和 Chromium 的正式构建行为验收使用额外构建的 `bin/qisheng-e2e.exe`。`e2e` 构建标签注册测试路由，提供可推进的登录时钟，并允许测试捕获 `open` 交给浏览器的地址。常规构建的 `bin/qisheng.exe` 用于控制台基础行为验收。开发模式验收用 `e2e,dev` 标签构建 `bin/qisheng-dev-e2e.exe`，覆盖代理、热更新和进程收尾。
 - `serve` 默认加载内置的 `headless` 组合。`qishengw.exe` 启动 `desktop` 组合。组合文件的 `plugins` 列表按条目填写 `id`，可用 `critical: true` 标记关键插件，省略时默认为非关键。数据目录依次从 `--data-dir`、`QISHENG_DATA_DIR`、`%LOCALAPPDATA%\Qisheng` 取值，启动时创建目录。
 
 ### 前端开发
@@ -162,7 +162,7 @@ go tool '-modfile=tools/go.mod' task dev
 ## 错误、日志与配置
 
 - **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
-- **跨插件写操作**：会改变其他插件状态的操作，把待投递的事件和业务数据写在同一个事务里（SDK 的事务性发件箱），由投递器送达；处理其他插件发来的领域事件时，按事件 ID 去重（SDK 的 `inbox` 表）；同一实体的事件带递增的版本号，比已处理版本旧的直接丢弃。
+- **跨插件写操作**。M0 的内存广播用于允许丢失的通知。M5 接入事务性发件箱后，会改变其他插件状态的领域事件与业务数据写入同一事务，由投递器送达。接收方通过 SDK 的 `inbox` 表按事件 ID 去重，并按实体版本号丢弃过期事件。
 - **日志**。只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志按本地日期以 JSON 行写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`。启动及换日后的首次写入会清理归档，保留当天及之前 13 个自然日。控制台版同时向标准错误输出文本。日志不记录密钥和会话正文。
 - 进程内 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。
 - HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。

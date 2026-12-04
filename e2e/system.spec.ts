@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { test, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
@@ -142,37 +144,84 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
 
 test("非关键插件失败时显示真实失败原因和状态变化时间", async ({ browser }) => {
   const invalidField = "e2eUnknownSetting";
-  await withConsole(async ({ url }) => {
-    const page = await browser.newPage({ baseURL: url });
-    try {
-      await loginAndWaitForSystem(page);
-      await page.getByRole("link", { name: "插件", exact: true }).click();
-      const failed = page.getByRole("row").filter({
-        has: page
-          .locator("td:first-child code")
-          .and(page.getByText("secrets", { exact: true })),
-      });
-      await expect(
-        failed.getByRole("cell", { name: "失败", exact: true }),
-      ).toBeVisible();
-      await expect(
-        failed
-          .getByText(invalidField, { exact: false })
-          .filter({ visible: true }),
-      ).toBeVisible();
-      await failed.getByText("状态记录", { exact: true }).click();
-      const change = failed
-        .getByRole("listitem")
-        .filter({ hasText: invalidField });
-      await expect(change.getByText("失败", { exact: true })).toBeVisible();
-      const time = change.locator("time");
-      await expect(time).toBeVisible();
-      await expect(time).toHaveAttribute(
-        "datetime",
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
-      );
-    } finally {
-      await page.close();
-    }
-  }, `plugins:\n  secrets:\n    ${invalidField}: true\n`);
+  await withConsole(
+    async ({ url }) => {
+      const page = await browser.newPage({ baseURL: url });
+      try {
+        await loginAndWaitForSystem(page);
+        await page.getByRole("link", { name: "插件", exact: true }).click();
+        const failed = page.getByRole("row").filter({
+          has: page
+            .locator("td:first-child code")
+            .and(page.getByText("secrets", { exact: true })),
+        });
+        await expect(
+          failed.getByRole("cell", { name: "失败", exact: true }),
+        ).toBeVisible();
+        await expect(
+          failed
+            .getByText(invalidField, { exact: false })
+            .filter({ visible: true }),
+        ).toBeVisible();
+        await failed.getByText("状态记录", { exact: true }).click();
+        const change = failed
+          .getByRole("listitem")
+          .filter({ hasText: invalidField });
+        await expect(change.getByText("失败", { exact: true })).toBeVisible();
+        const time = change.locator("time");
+        await expect(time).toBeVisible();
+        await expect(time).toHaveAttribute(
+          "datetime",
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+        );
+      } finally {
+        await page.close();
+      }
+    },
+    { config: `plugins:\n  secrets:\n    ${invalidField}: true\n` },
+  );
+});
+
+test("非关键插件运行故障后自动重启，并在插件页保留失败原因", async ({
+  browser,
+}) => {
+  const triggerName = "e2e-secrets-failure";
+  await withConsole(
+    async ({ url, dataDir }) => {
+      const page = await browser.newPage({ baseURL: url });
+      try {
+        await loginAndWaitForSystem(page);
+        await page.getByRole("link", { name: "插件", exact: true }).click();
+        const row = page.getByRole("row").filter({
+          has: page
+            .locator("td:first-child code")
+            .and(page.getByText("secrets", { exact: true })),
+        });
+        const running = row.getByRole("cell", { name: "运行中", exact: true });
+        await expect(running).toBeVisible();
+        await row.getByText("状态记录", { exact: true }).click();
+        await writeFile(join(dataDir, triggerName), "", { flag: "wx" });
+
+        const failure = row.getByRole("listitem").filter({
+          hasText: "测试密钥插件运行故障",
+        });
+        await expect(failure.getByText("失败", { exact: true })).toBeVisible();
+        await expect(failure.locator("time")).toBeVisible();
+        await expect(
+          row.getByRole("listitem").filter({
+            hasText: "上次失败后退避 1s，自动重启",
+          }),
+        ).toBeVisible();
+        await expect(running).toBeVisible();
+        expect((await page.request.get("/readyz")).status()).toBe(200);
+      } finally {
+        await page.close();
+      }
+    },
+    {
+      environment: (dataDir) => ({
+        QISHENG_E2E_SECRETS_FAILURE_FILE: join(dataDir, triggerName),
+      }),
+    },
+  );
 });

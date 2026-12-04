@@ -21,6 +21,19 @@ import (
 
 const stopKernelTestDataDir = "QISHENG_TEST_STOP_KERNEL_DATA_DIR"
 
+func TestBuiltinRequesterPermission(t *testing.T) {
+	var authorized []string
+	for _, plugin := range builtinPlugins(t.TempDir(), nil) {
+		manifest := plugin.Manifest()
+		if manifest.GetPermissions().GetSetRequester() {
+			authorized = append(authorized, manifest.GetId())
+		}
+	}
+	if !slices.Equal(authorized, []string{"server"}) {
+		t.Fatalf("内置插件中只有 server 可声明设定请求者，实际声明者为 %v", authorized)
+	}
+}
+
 // 测试子进程走真实 serve 命令和 server 插件，由测试插件发起内核 RPC。
 func TestServeExitsAfterStopKernel(t *testing.T) {
 	if dataDir := os.Getenv(stopKernelTestDataDir); dataDir != "" {

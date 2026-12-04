@@ -51,9 +51,14 @@ interface ConsoleInstance {
   stderr: () => string;
 }
 
+interface ConsoleOptions {
+  config?: string;
+  environment?: (dataDir: string) => NodeJS.ProcessEnv;
+}
+
 export async function withConsole(
   use: (instance: ConsoleInstance) => Promise<void>,
-  config?: string,
+  { config, environment }: ConsoleOptions = {},
 ) {
   const directory = await mkdtemp(join(tmpdir(), "qs-"));
   const dataDir = join(directory, "data");
@@ -62,7 +67,7 @@ export async function withConsole(
       await mkdir(dataDir);
       await writeFile(join(dataDir, "config.yaml"), config, "utf8");
     }
-    await runConsole(directory, dataDir, use);
+    await runConsole(directory, dataDir, use, environment?.(dataDir));
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -72,11 +77,17 @@ async function runConsole(
   directory: string,
   dataDir: string,
   use: (instance: ConsoleInstance) => Promise<void>,
+  environment?: NodeJS.ProcessEnv,
 ) {
   const child = spawn(
     resolve("bin/qisheng-e2e.exe"),
     ["serve", "--profile", "headless", "--data-dir", dataDir],
-    { cwd: directory, stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
+    {
+      cwd: directory,
+      env: { ...process.env, ...environment },
+      stdio: ["ignore", "ignore", "pipe"],
+      windowsHide: true,
+    },
   );
   const closed = new Promise<void>((done) => child.once("close", () => done()));
   let logs = "";

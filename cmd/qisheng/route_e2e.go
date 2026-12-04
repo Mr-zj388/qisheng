@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -16,6 +17,7 @@ import (
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/plugins/auth"
+	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/server"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
@@ -39,12 +41,49 @@ func init() {
 			return now().Add(time.Duration(authClockOffset.Load()))
 		})
 	}
+	if trigger := os.Getenv("QISHENG_E2E_SECRETS_FAILURE_FILE"); trigger != "" {
+		newSecrets = func(version string) sdk.Plugin {
+			return runtimeFailureProbe{Plugin: secrets.New(version), trigger: trigger}
+		}
+	}
 	if os.Getenv("QISHENG_E2E_CAPTURE_BROWSER_URL") == "1" {
 		openBrowser = func(target string) error {
 			_, err := fmt.Fprintln(os.Stdout, target)
 			return err
 		}
 	}
+}
+
+// runtimeFailureProbe 只消费一次故障信号，让下一次启动恢复真实插件。
+type runtimeFailureProbe struct {
+	sdk.Plugin
+	trigger string
+}
+
+func (p runtimeFailureProbe) Start(ctx context.Context, host sdk.Host) error {
+	if err := p.Plugin.Start(ctx, host); err != nil {
+		return err
+	}
+	host.Go(func(ctx context.Context) error {
+		ticker := time.NewTicker(20 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-ticker.C:
+				err := os.Remove(p.trigger)
+				if errors.Is(err, os.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return fmt.Errorf("消费测试故障信号: %w", err)
+				}
+				return errors.New("测试密钥插件运行故障")
+			}
+		}
+	})
+	return nil
 }
 
 // routeProbe 为现有 headless 组合提供一条仅在端到端测试构建中可用的路由。

@@ -4,7 +4,7 @@ status: accepted
 
 # 前端包、HTTP 路由和界面贡献在插件清单中静态声明
 
-架构原本把 `shell.v1.UIContribution` 和 `server.v1.RouteProvider` 都列为扩展点，没有说清插件是在运行时通过调用返回自己的界面贡献和路由，还是在清单里声明。我们选择静态声明：清单的 `web` 部分写前端包入口和界面贡献（导航项、页面路由与对应的导出名、设置分区），`http` 部分写是否提供接口、哪些路径不需要登录。外壳经内核的 `kernel.v1.PluginService` 读取全部清单，生成 import map 和导航；插件的前端包在它的页面第一次打开时才加载。`server` 按清单建路由表。
+架构原本把 `shell.v1.UIContribution` 和 `server.v1.RouteProvider` 都列为扩展点，没有说清插件是在运行时通过调用返回自己的界面贡献和路由，还是在清单里声明。我们选择静态声明：清单的 `web` 部分写前端包入口和界面贡献（导航项、页面路由与对应的导出名、设置分区），`http` 部分写是否提供接口、哪些路径不需要登录。外壳经内核的 `kernel.v1.PluginService` 读取全部清单，生成 import map 和导航；插件的前端包在它的页面第一次打开时才加载。`server` 根据清单判断路由归属。
 
 ## Considered Options
 
@@ -16,9 +16,9 @@ status: accepted
 - `shell.v1.UIContribution` 不再是 RPC 扩展点。运行时才知道的状态（如未读数）由插件的前端包自己调接口获取。
 - `server.v1.RouteProvider` 仍是扩展点，只承担 HTTP 隧道（ADR-0016）。
 - `http.enabled` 启用 `/api/<插件>/`，声明提供 `RouteProvider` 的插件可经 `/plugins/<插件>/` 提供静态文件和缓存响应头。插件处理器收到包含命名空间和插件 ID 的完整路径。`http.publicPaths` 声明免登录规则，按所属路由下的完整转义路径精确匹配，查询串不参与匹配。
-- `/healthz`、`/readyz` 和登录兑换 `POST /login` 由 `server` 直接提供，`/api` 和 `/plugins` 保留给插件路由，其他页面路径经隧道交给 `shell`。`shell` 在清单声明首页、设置页、插件包入口和嵌入的哈希资源为免登录路径。外壳入口随请求渲染 CSP nonce，使用 `Cache-Control: no-store`。带内容哈希的外壳资源使用一年不可变缓存。
+- `server` 直接提供 `/healthz`、`/readyz`、登录兑换 `POST /login` 和仅限本机套接字的 `GET /api/server/status`。其他 `/api` 和 `/plugins` 路径用于插件路由，页面路径经隧道交给 `shell`。`shell` 在清单声明首页、设置页、自身入口 HTML 和嵌入的哈希资源为免登录路径。外壳入口随请求渲染 CSP nonce，使用 `Cache-Control: no-store`。带内容哈希的外壳资源使用一年不可变缓存。
 - `server` 在请求到达时读取最新清单，并从宿主取得当前提供方。路由已声明但提供方暂不可用时返回 `503` 和 `SERVICE_UNAVAILABLE`。
-- M0 的页面使用插件命名空间下的固定路径。内核检查入口 URL 的归属、页面路径和导出名，并拒绝重复路由、重复设置分区和指向未声明页面的导航。设置分区可声明 ID、名称和组件导出名，M0 的设置页提供已有的主题设置。
+- M0 的插件页面使用插件命名空间下的固定路径。内核检查入口 URL 的归属、页面路径和导出名，并拒绝重复路由、重复设置分区和指向未声明页面的导航。设置分区可声明 ID、名称和组件导出名。M0 的设置页只渲染主题设置，插件设置分区的渲染入口留待后续实现。
 - 外壳启动时通过 `PluginService` 读取静态界面贡献。Vite 从同一次构建生成带内容哈希的共享 ESM 入口及其映射，外壳合入 `@qisheng/plugin-<插件>` 条目，将映射放在页面模块入口之前并使用当次响应的 CSP nonce。浏览器访问插件页时才补入路由并导入对应模块。
 - `system` 的静态资源沿用插件路由鉴权，成功的哈希资源响应缓存一年。前端尚未构建时允许 Go 编译和服务启动，外壳显示对应的未构建提示。
 - 开发时沿用清单和 import map。外壳经隧道负责 HTML 渲染，`server` 将开发资源和专用热更新连接转给本机的 Vite，`system` 仍按登录会话保护其模块。具体启动命令与 CSP 例外见[开发规范](../conventions.md#前端开发)。
