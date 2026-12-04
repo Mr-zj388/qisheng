@@ -1,0 +1,162 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	"github.com/Mr-zj388/qisheng/internal/fakemodel"
+	"github.com/Mr-zj388/qisheng/internal/testpath"
+)
+
+func TestConsoleConversationCrashRecovery(t *testing.T) {
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	command, process, origin := startDataConsoleBinary(t, ctx, dataDir, *probePath)
+	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+	loginWithProbe(t, ctx, client, origin)
+	api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+	api.waitReady(conversationsAPI, http.StatusOK)
+	path := api.create()
+	upstream := startFakeModelWithScript(t, fakemodel.Script{
+		Models:       []string{"e2e-model"},
+		SnapshotFile: conversationLogPath(t, dataDir, strings.TrimPrefix(path, conversationsAPI+"/")),
+		Responses: []fakemodel.Response{
+			{Chunks: []fakemodel.Chunk{
+				{Text: "检查点"},
+				{Text: "里的半截回答", BeforeGate: "checkpoint-tail"},
+				{Text: "未输出", BeforeGate: "crash-tail"},
+			}},
+			{Chunks: []fakemodel.Chunk{
+				{Text: "写在只读日志的回答"},
+				{Text: "未输出", BeforeGate: "readonly-tail"},
+			}},
+			{Chunks: []fakemodel.Chunk{{Text: "继续生成的回答", BeforeGate: "recovered-first"}}, FinishReason: "stop"},
+		},
+	})
+	api.registerModel(upstream)
+	stream := api.subscribe(path)
+	defer stream.close()
+	runID := api.ask(path, "请在重启后继续")
+	waitForConversationDelta(t, stream, runID, "检查点")
+	readOnly := api.create()
+	readOnlyStream := api.subscribe(readOnly)
+	defer readOnlyStream.close()
+	readOnlyRunID := api.ask(readOnly, "请在只读日志中恢复")
+	waitForConversationDelta(t, readOnlyStream, readOnlyRunID, "写在只读日志的回答")
+	waitForCommittedCheckpoint(t, ctx, process.logPath, runID, 1)
+	waitForCommittedCheckpoint(t, ctx, process.logPath, readOnlyRunID, 1)
+	api.releaseGate(upstream, "checkpoint-tail")
+	waitForConversationDelta(t, stream, runID, "里的半截回答")
+	waitForCommittedCheckpoint(t, ctx, process.logPath, runID, 2)
+
+	if output, err := exec.CommandContext(ctx, "taskkill", "/F", "/PID", strconv.Itoa(command.Process.Pid)).CombinedOutput(); err != nil {
+		t.Fatalf("强制结束控制台进程失败：%v，%s", err, output)
+	}
+	select {
+	case <-process.exited:
+	case <-ctx.Done():
+		t.Fatal("taskkill 后控制台进程仍未退出")
+	}
+	stream.close()
+	readOnlyStream.close()
+	readOnlyLog := conversationLogPath(t, dataDir, strings.TrimPrefix(readOnly, conversationsAPI+"/"))
+	if err := os.Chmod(readOnlyLog, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(readOnlyLog, 0o600) }()
+
+	// 连续启动两次，第二次读取同一份日志时也只能看到一个恢复条目和一个终态。
+	for attempt := range 2 {
+		testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+			loginWithProbe(t, ctx, client, origin)
+			api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+			api.waitReady(conversationsAPI, http.StatusOK)
+			assertConversationEnded(api, dataDir, path, runID, "检查点里的半截回答",
+				commonv1.RunStatus_RUN_STATUS_INTERRUPTED, commonv1.IncompleteReason_INCOMPLETE_REASON_PROCESS_INTERRUPTED)
+			if attempt == 0 {
+				status, body := api.send(http.MethodGet, readOnly, "")
+				if status != http.StatusServiceUnavailable || !strings.Contains(string(body), "CONVERSATION_RECOVERY_FAILED") {
+					t.Fatalf("只读会话应明确返回恢复失败：HTTP %d %s", status, body)
+				}
+				return
+			}
+			assertConversationEnded(api, dataDir, readOnly, readOnlyRunID, "写在只读日志的回答",
+				commonv1.RunStatus_RUN_STATUS_INTERRUPTED, commonv1.IncompleteReason_INCOMPLETE_REASON_PROCESS_INTERRUPTED)
+			api.waitForAdapter()
+			const settingsPath = "/api/agents/default"
+			const prompt = "请直接从上一段的末尾接着写。"
+			api.waitReady(settingsPath, http.StatusOK)
+			api.json(http.MethodPut, settingsPath, fmt.Sprintf(`{"systemPrompt":%q}`, prompt), http.StatusOK, nil)
+			stream := api.subscribe(path)
+			defer stream.close()
+			continued := api.continueRun(path)
+			question := stream.until("question").GetQuestion()
+			if question.GetType() != conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
+				t.Fatalf("续写没有记录为继续提问：%v", question)
+			}
+			records := api.assertUpstreamContext(upstream, path, continued, 3,
+				"user:请在重启后继续", "assistant:检查点里的半截回答", interruptedContext, "user:从中断处接着写")
+			var change, start *conversationsv1.ConversationEvent
+			for _, record := range records {
+				if record.GetRunId() != continued {
+					continue
+				}
+				if record.GetSystemPromptChanged() != nil {
+					if change != nil {
+						t.Fatal("继续运行重复记录了系统提示变化")
+					}
+					change = record
+				}
+				if record.GetRun().GetRunStarted() != nil {
+					start = record
+				}
+			}
+			started := start.GetRun().GetRunStarted()
+			if change.GetSystemPromptChanged().GetSystemPrompt() != prompt || started.GetSystemPrompt() != prompt ||
+				change.GetSystemPromptChanged().GetAgentId() != started.GetAgentId() ||
+				change.GetSequence()+1 != start.GetSequence() || change.GetId() != start.GetParentId() {
+				t.Fatalf("继续请求进入假模型时，系统提示变化和运行开始快照不符：%v，%v", change, start)
+			}
+			api.releaseGate(upstream, "recovered-first")
+			api.waitForAnswer(path, "继续生成的回答")
+		})
+		if attempt == 0 {
+			if err := os.Chmod(readOnlyLog, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func waitForCommittedCheckpoint(t *testing.T, ctx context.Context, logPath, runID string, checkpoint int) {
+	t.Helper()
+	marker := fmt.Sprintf(" event=run_checkpoint_saved run_id=%s checkpoint=%d", runID, checkpoint)
+	tick := time.NewTicker(30 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		for line := range strings.SplitSeq(readConsoleLog(t, logPath), "\n") {
+			if strings.HasSuffix(strings.TrimSpace(line), marker) {
+				return
+			}
+		}
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			t.Fatalf("运行 %s 的第 %d 个检查点未确认提交", runID, checkpoint)
+		}
+	}
+}

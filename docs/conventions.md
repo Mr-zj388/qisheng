@@ -141,7 +141,7 @@ go tool '-modfile=tools/go.mod' task dev
 
 ## 接口约定（本项目取值）
 
-- **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/stop`。
+- **路径**：`/api/<插件>/...`，小写短横线。插件的主资源直接挂在前缀下（如 `/api/notes/{id}`），其他资源用子路径（如 `/api/knowledge/bases/{id}/documents`）；无法映射为增删改查的动作用 `POST` 子路径，如 `POST /api/conversations/{id}/runs/{runId}/stop`。
 - **路径分配**：`/api/<插件>/…` 为插件接口；`/plugins/<插件>/…` 为插件前端包的静态文件（文件名带内容哈希，长期缓存）；`/healthz`（进程存活）和 `/readyz`（关键插件都已运行）免登录、不含细节；其余路径交给外壳的单页应用，插件页面按插件 ID 分区（如 `/system/plugins`），外壳使用 `/` 和 `/settings`。
 - `POST /login` 接收公共消息 `common.v1.LoginToken`，成功时设置登录 Cookie，响应的 `data` 为 `null`。受保护的 TCP 请求在登录会话缺失或失效时返回 `401 UNAUTHORIZED`。经本机套接字且未提供 `Authorization` 的请求，以用户本人和命令行客户端进入插件处理器。认证系统可在读取请求中刷新登录活动时间。
 - 本机套接字要求两端属于同一 Windows 用户且提权状态一致。客户端校验运行目录后先比对实例记录中的 `elevated`，连接建立后双方用对端进程令牌核验实际身份与权限。出现权限差异时，以已有实例的运行权限重新执行 `qisheng status`、`qisheng open` 或启动桌面版（ADR-0014）。

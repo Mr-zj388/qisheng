@@ -848,14 +848,16 @@ func (x *CreateConversationResponse) GetConversation() *Conversation {
 }
 
 type GetConversationResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Conversation  *Conversation          `protobuf:"bytes,1,opt,name=conversation,proto3" json:"conversation,omitempty"`
-	Items         []*v1.ConversationItem `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
-	ActiveRunId   string                 `protobuf:"bytes,3,opt,name=active_run_id,json=activeRunId,proto3" json:"active_run_id,omitempty"`
-	LastRun       *v1.RunFinished        `protobuf:"bytes,4,opt,name=last_run,json=lastRun,proto3" json:"last_run,omitempty"`
-	LastSequence  int64                  `protobuf:"varint,5,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Conversation *Conversation          `protobuf:"bytes,1,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	Items        []*v1.ConversationItem `protobuf:"bytes,2,rep,name=items,proto3" json:"items,omitempty"`
+	ActiveRunId  string                 `protobuf:"bytes,3,opt,name=active_run_id,json=activeRunId,proto3" json:"active_run_id,omitempty"`
+	LastRun      *v1.RunFinished        `protobuf:"bytes,4,opt,name=last_run,json=lastRun,proto3" json:"last_run,omitempty"`
+	LastSequence int64                  `protobuf:"varint,5,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
+	// 继续指令在会话中显示为标记。
+	ContinuationItemIds []string `protobuf:"bytes,6,rep,name=continuation_item_ids,json=continuationItemIds,proto3" json:"continuation_item_ids,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetConversationResponse) Reset() {
@@ -921,6 +923,13 @@ func (x *GetConversationResponse) GetLastSequence() int64 {
 		return x.LastSequence
 	}
 	return 0
+}
+
+func (x *GetConversationResponse) GetContinuationItemIds() []string {
+	if x != nil {
+		return x.ContinuationItemIds
+	}
+	return nil
 }
 
 type AskRequest struct {
@@ -1019,6 +1028,58 @@ func (x *AskResponse) GetEventsUrl() string {
 	return ""
 }
 
+type ContinueResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	EventsUrl     string                 `protobuf:"bytes,2,opt,name=events_url,json=eventsUrl,proto3" json:"events_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContinueResponse) Reset() {
+	*x = ContinueResponse{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContinueResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContinueResponse) ProtoMessage() {}
+
+func (x *ContinueResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContinueResponse.ProtoReflect.Descriptor instead.
+func (*ContinueResponse) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *ContinueResponse) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ContinueResponse) GetEventsUrl() string {
+	if x != nil {
+		return x.EventsUrl
+	}
+	return ""
+}
+
 var File_conversations_v1_conversations_proto protoreflect.FileDescriptor
 
 const file_conversations_v1_conversations_proto_rawDesc = "" +
@@ -1077,17 +1138,22 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
 	"nextCursor\"`\n" +
 	"\x1aCreateConversationResponse\x12B\n" +
-	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\"\x8c\x02\n" +
+	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\"\xc0\x02\n" +
 	"\x17GetConversationResponse\x12B\n" +
 	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12\"\n" +
 	"\ractive_run_id\x18\x03 \x01(\tR\vactiveRunId\x121\n" +
 	"\blast_run\x18\x04 \x01(\v2\x16.common.v1.RunFinishedR\alastRun\x12#\n" +
-	"\rlast_sequence\x18\x05 \x01(\x03R\flastSequence\" \n" +
+	"\rlast_sequence\x18\x05 \x01(\x03R\flastSequence\x122\n" +
+	"\x15continuation_item_ids\x18\x06 \x03(\tR\x13continuationItemIds\" \n" +
 	"\n" +
 	"AskRequest\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"C\n" +
 	"\vAskResponse\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
+	"\n" +
+	"events_url\x18\x02 \x01(\tR\teventsUrl\"H\n" +
+	"\x10ContinueResponse\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +
 	"events_url\x18\x02 \x01(\tR\teventsUrl*\xbb\x01\n" +
@@ -1120,7 +1186,7 @@ func file_conversations_v1_conversations_proto_rawDescGZIP() []byte {
 }
 
 var file_conversations_v1_conversations_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_conversations_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_conversations_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_conversations_v1_conversations_proto_goTypes = []any{
 	(ConversationType)(0),              // 0: conversations.v1.ConversationType
 	(QuestionType)(0),                  // 1: conversations.v1.QuestionType
@@ -1137,29 +1203,30 @@ var file_conversations_v1_conversations_proto_goTypes = []any{
 	(*GetConversationResponse)(nil),    // 12: conversations.v1.GetConversationResponse
 	(*AskRequest)(nil),                 // 13: conversations.v1.AskRequest
 	(*AskResponse)(nil),                // 14: conversations.v1.AskResponse
-	(*v1.ConversationItem)(nil),        // 15: common.v1.ConversationItem
-	(*v1.Requester)(nil),               // 16: common.v1.Requester
-	(*v1.RunEvent)(nil),                // 17: common.v1.RunEvent
-	(*v1.RunFinished)(nil),             // 18: common.v1.RunFinished
+	(*ContinueResponse)(nil),           // 15: conversations.v1.ContinueResponse
+	(*v1.ConversationItem)(nil),        // 16: common.v1.ConversationItem
+	(*v1.Requester)(nil),               // 17: common.v1.Requester
+	(*v1.RunEvent)(nil),                // 18: common.v1.RunEvent
+	(*v1.RunFinished)(nil),             // 19: common.v1.RunFinished
 }
 var file_conversations_v1_conversations_proto_depIdxs = []int32{
 	0,  // 0: conversations.v1.ConversationMetadata.type:type_name -> conversations.v1.ConversationType
 	3,  // 1: conversations.v1.Conversation.metadata:type_name -> conversations.v1.ConversationMetadata
 	1,  // 2: conversations.v1.Question.type:type_name -> conversations.v1.QuestionType
-	15, // 3: conversations.v1.Question.item:type_name -> common.v1.ConversationItem
-	16, // 4: conversations.v1.Question.requester:type_name -> common.v1.Requester
+	16, // 3: conversations.v1.Question.item:type_name -> common.v1.ConversationItem
+	17, // 4: conversations.v1.Question.requester:type_name -> common.v1.Requester
 	2,  // 5: conversations.v1.TitleSet.source:type_name -> conversations.v1.TitleSource
 	3,  // 6: conversations.v1.ConversationEvent.metadata:type_name -> conversations.v1.ConversationMetadata
 	5,  // 7: conversations.v1.ConversationEvent.question:type_name -> conversations.v1.Question
-	17, // 8: conversations.v1.ConversationEvent.run:type_name -> common.v1.RunEvent
+	18, // 8: conversations.v1.ConversationEvent.run:type_name -> common.v1.RunEvent
 	6,  // 9: conversations.v1.ConversationEvent.title_set:type_name -> conversations.v1.TitleSet
 	7,  // 10: conversations.v1.ConversationEvent.system_prompt_changed:type_name -> conversations.v1.SystemPromptChanged
 	8,  // 11: conversations.v1.ConversationEvent.approval_decided:type_name -> conversations.v1.ApprovalDecided
 	4,  // 12: conversations.v1.ListConversationsResponse.items:type_name -> conversations.v1.Conversation
 	4,  // 13: conversations.v1.CreateConversationResponse.conversation:type_name -> conversations.v1.Conversation
 	4,  // 14: conversations.v1.GetConversationResponse.conversation:type_name -> conversations.v1.Conversation
-	15, // 15: conversations.v1.GetConversationResponse.items:type_name -> common.v1.ConversationItem
-	18, // 16: conversations.v1.GetConversationResponse.last_run:type_name -> common.v1.RunFinished
+	16, // 15: conversations.v1.GetConversationResponse.items:type_name -> common.v1.ConversationItem
+	19, // 16: conversations.v1.GetConversationResponse.last_run:type_name -> common.v1.RunFinished
 	17, // [17:17] is the sub-list for method output_type
 	17, // [17:17] is the sub-list for method input_type
 	17, // [17:17] is the sub-list for extension type_name
@@ -1187,7 +1254,7 @@ func file_conversations_v1_conversations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversations_v1_conversations_proto_rawDesc), len(file_conversations_v1_conversations_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

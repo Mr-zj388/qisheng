@@ -63,6 +63,8 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	runPath, hasRun := strings.CutPrefix(action, "runs/")
+	stopID, hasStop := strings.CutSuffix(runPath, "/stop")
 	switch {
 	case !hasAction:
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -83,10 +85,29 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 		if strings.TrimSpace(request.GetText()) == "" {
 			return errInvalidQuestion
 		}
-		runID, err := h.service.ask(r.Context(), current, request.GetText())
+		runID, err := h.service.ask(r.Context(), current, conversationsv1.QuestionType_QUESTION_TYPE_NORMAL, request.GetText())
 		return writeData(w, http.StatusAccepted, &conversationsv1.AskResponse{
 			RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
 		}, err)
+	case action == "continue":
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			return errMethodNotAllowed
+		}
+		runID, err := h.service.ask(r.Context(), current, conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE, "")
+		return writeData(w, http.StatusAccepted, &conversationsv1.ContinueResponse{
+			RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
+		}, err)
+	case hasRun && hasStop:
+		runID, err := uuid.Parse(stopID)
+		if err != nil {
+			return errNotFound
+		}
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			return errMethodNotAllowed
+		}
+		return writeData(w, http.StatusOK, nil, h.service.stopRun(r.Context(), current, runID.String()))
 	case action == "events":
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")

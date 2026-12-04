@@ -342,7 +342,7 @@ func (a conversationRequests) waitForModelRequest(upstream string, count int) ([
 	}
 }
 
-func (a conversationRequests) assertUpstreamContext(upstream, path, runID string, count int, want ...string) {
+func (a conversationRequests) assertUpstreamContext(upstream, path, runID string, count int, want ...string) []*conversationsv1.ConversationEvent {
 	a.t.Helper()
 	sent, records := a.waitForModelRequest(upstream, count)
 	var logged []string
@@ -355,6 +355,8 @@ func (a conversationRequests) assertUpstreamContext(upstream, path, runID string
 			logged = append(logged, "user:"+event.GetQuestion().GetItem().GetMessage().GetContent()[0].GetText().GetText())
 		case event.GetRun().GetItemCompleted() != nil:
 			logged = append(logged, "assistant:"+event.GetRun().GetItemCompleted().GetMessage().GetContent()[0].GetText().GetText())
+		case event.GetRun().GetRunFinished().GetStatus() == commonv1.RunStatus_RUN_STATUS_INTERRUPTED:
+			logged = append(logged, interruptedContext)
 		}
 	}
 	if prompt == "" || !slices.Equal(logged, want) || !slices.Equal(sent, append([]string{"system:" + prompt}, logged...)) {
@@ -365,6 +367,7 @@ func (a conversationRequests) assertUpstreamContext(upstream, path, runID string
 	if detail.GetActiveRunId() != runID || detail.GetLastRun() != nil {
 		a.t.Fatalf("上游仍在首块闸门等待时应已返回运行 ID：%v", &detail)
 	}
+	return records
 }
 
 type conversationRequests struct {

@@ -1,0 +1,50 @@
+package conversations
+
+import (
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+)
+
+const (
+	continueInstruction = "从中断处接着写"
+	userStoppedMarker   = "<turn_aborted>\nThe user interrupted the previous turn on purpose.\n</turn_aborted>"
+	interruptedMarker   = "<turn_aborted>\nThe previous turn was interrupted because the process exited.\n</turn_aborted>"
+)
+
+func canContinue(status commonv1.RunStatus) bool {
+	return status == commonv1.RunStatus_RUN_STATUS_STOPPED || status == commonv1.RunStatus_RUN_STATUS_INTERRUPTED
+}
+
+func appendContext(items []*commonv1.ConversationItem, record *conversationsv1.ConversationEvent) []*commonv1.ConversationItem {
+	switch {
+	case record.GetQuestion().GetItem() != nil:
+		return append(items, record.GetQuestion().GetItem())
+	case record.GetRun().GetItemCompleted() != nil:
+		item := record.GetRun().GetItemCompleted()
+		if item.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR {
+			return append(items, item)
+		}
+	case record.GetRun().GetRunFinished() != nil:
+		// 终态紧跟未完成条目。没有输出时，仍让模型知道上一轮为何结束。
+		switch record.GetRun().GetRunFinished().GetStatus() {
+		case commonv1.RunStatus_RUN_STATUS_STOPPED:
+			return append(items, userMessage(record.GetId(), userStoppedMarker))
+		case commonv1.RunStatus_RUN_STATUS_INTERRUPTED:
+			return append(items, userMessage(record.GetId(), interruptedMarker))
+		}
+	}
+	return items
+}
+
+func userMessage(id, text string) *commonv1.ConversationItem {
+	return &commonv1.ConversationItem{
+		Id: id, Status: commonv1.ItemStatus_ITEM_STATUS_COMPLETED,
+		Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+			Role: commonv1.MessageRole_MESSAGE_ROLE_USER, Content: []*commonv1.MessageContent{textContent(text)},
+		}},
+	}
+}
+
+func textContent(text string) *commonv1.MessageContent {
+	return &commonv1.MessageContent{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: text}}}
+}

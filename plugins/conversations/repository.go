@@ -64,6 +64,14 @@ func updateIndex(ctx context.Context, db *sqlite.DB, state *conversationsv1.Conv
 			ON CONFLICT (id) DO UPDATE SET status = excluded.status`, id, metadata.GetId(), status); err != nil {
 			return fmt.Errorf("写入运行索引: %w", err)
 		}
+		switch status {
+		case commonv1.RunStatus_RUN_STATUS_COMPLETED, commonv1.RunStatus_RUN_STATUS_FAILED,
+			commonv1.RunStatus_RUN_STATUS_STOPPED, commonv1.RunStatus_RUN_STATUS_INTERRUPTED:
+			// 终态在日志刷盘后才进入此事务，检查点才可丢弃。
+			if _, err := tx.ExecContext(ctx, "DELETE FROM run_checkpoints WHERE run_id = ?", id); err != nil {
+				return fmt.Errorf("清除已结束运行的检查点: %w", err)
+			}
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("提交会话索引: %w", err)

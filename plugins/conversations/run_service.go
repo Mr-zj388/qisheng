@@ -1,0 +1,276 @@
+package conversations
+
+import (
+	"context"
+	"errors"
+	"io"
+	"slices"
+	"strings"
+
+	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	"github.com/Mr-zj388/qisheng/sdk/errs"
+	"google.golang.org/protobuf/proto"
+)
+
+type activeRun struct {
+	id       string
+	cancel   context.CancelFunc
+	stopping bool // 由会话锁保护，与运行终态的写入互斥。
+	done     chan struct{}
+	err      error // 关闭 done 后读取。
+}
+
+func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
+	current.mu.Lock()
+	run := current.activeRun
+	if run == nil || run.id != runID {
+		current.mu.Unlock()
+		return errRunNotActive
+	}
+	run.stopping = true
+	run.cancel()
+	current.mu.Unlock()
+
+	select {
+	case <-run.done:
+		return run.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (s *service) run(ctx context.Context, current *session, run *activeRun) error {
+	model, preparationErr := s.models.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
+	var agent *agentsv1.GetDefaultAgentResponse
+	if preparationErr == nil {
+		agent, preparationErr = s.agents.GetDefaultAgent(ctx, &agentsv1.GetDefaultAgentRequest{})
+	}
+	request := &agentsv1.AdvanceRunRequest{RunId: run.id, Model: model.GetModel().GetRef(), Agent: agent.GetAgent()}
+	start := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_RunStarted{RunStarted: &commonv1.RunStarted{
+		Model: request.Model, AgentId: request.GetAgent().GetId(), SystemPrompt: request.GetAgent().GetSystemPrompt(),
+	}}}
+	startRecord := runRecord("run_started", start)
+	current.mu.Lock()
+	if run.stopping {
+		current.mu.Unlock()
+		return s.finishRun(ctx, current, run, nil, nil, nil)
+	}
+	var err error
+	if preparationErr == nil {
+		err = s.appendSystemPromptChange(current, run.id, request.GetAgent())
+	}
+	if err == nil {
+		err = s.append(current, startRecord, false)
+	}
+	if err == nil && preparationErr == nil {
+		if start.GetRunStarted().GetAgentId() != "" {
+			// 使用已落盘事件推导出的系统提示词。
+			request.Agent.SystemPrompt = *current.systemPrompt
+		}
+		preparationErr = s.readSession(current, func(record *conversationsv1.ConversationEvent) {
+			request.Items = appendContext(request.Items, record)
+		})
+	}
+	current.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if preparationErr != nil {
+		return s.finishRun(ctx, current, run, nil, nil, preparationErr)
+	}
+	return s.advanceRun(ctx, current, run, request, startRecord)
+}
+
+func (s *service) advanceRun(ctx context.Context, current *session, run *activeRun,
+	request *agentsv1.AdvanceRunRequest, start *conversationsv1.ConversationEvent) error {
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stream, err := s.agents.AdvanceRun(streamCtx, request)
+	if err != nil {
+		return s.finishRun(ctx, current, run, nil, nil, err)
+	}
+	type received struct {
+		event *commonv1.RunEvent
+		err   error
+	}
+	events := make(chan received)
+	readerDone := make(chan struct{})
+	go func() {
+		defer close(readerDone)
+		for {
+			response, err := stream.Recv()
+			select {
+			case events <- received{event: response.GetEvent(), err: err}:
+			case <-streamCtx.Done():
+				return
+			}
+			if err != nil || response.GetEvent().GetRunFinished() != nil {
+				return
+			}
+		}
+	}()
+	defer func() {
+		cancel()
+		<-readerDone
+	}()
+
+	var output runOutput
+	checkpoints := s.startRunCheckpoints(ctx, current, run.id, &output)
+	defer checkpoints.stop()
+	finish := func(finished *commonv1.RunFinished, cause error) error {
+		checkpoints.stop()
+		return s.finishRun(ctx, current, run, output.snapshots(), finished, cause)
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return finish(nil, ctx.Err())
+		case result := <-events:
+			if result.err != nil || result.event.GetRunFinished() != nil {
+				cause := result.err
+				if cause == io.EOF {
+					cause = errors.New("智能体未返回运行结束事件")
+				}
+				return finish(result.event.GetRunFinished(), cause)
+			}
+			if err := s.applyRunEvent(ctx, current, start, &output, result.event); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+type runOutput struct {
+	items []*pendingItem
+	chunk int64
+	dirty bool
+}
+
+type pendingItem struct {
+	item *commonv1.ConversationItem
+	text strings.Builder
+}
+
+func (s *service) applyRunEvent(ctx context.Context, current *session, start *conversationsv1.ConversationEvent,
+	output *runOutput, event *commonv1.RunEvent) error {
+	current.mu.Lock()
+	defer current.mu.Unlock()
+	if ctx.Err() != nil {
+		return nil
+	}
+	switch {
+	case event.GetItemStarted() != nil:
+		output.items = append(output.items, &pendingItem{item: proto.CloneOf(event.GetItemStarted())})
+		output.chunk++
+		current.broadcastTransient(start, output.chunk, "item_started", event)
+	case event.GetItemDelta() != nil:
+		delta := event.GetItemDelta()
+		for _, item := range output.items {
+			if item.item.GetId() == delta.GetItemId() {
+				item.text.WriteString(delta.GetText())
+				item.text.WriteString(delta.GetThinking())
+				output.dirty = true
+				break
+			}
+		}
+		output.chunk++
+		current.broadcastTransient(start, output.chunk, "item_delta", event)
+	case event.GetItemCompleted() != nil:
+		if err := s.append(current, runRecord("item_completed", event), false); err != nil {
+			return err
+		}
+		index := slices.IndexFunc(output.items, func(item *pendingItem) bool {
+			return item.item.GetId() == event.GetItemCompleted().GetId()
+		})
+		if index >= 0 {
+			output.items = slices.Delete(output.items, index, index+1)
+			output.dirty = true
+		}
+	case event.GetUsage() != nil:
+		return s.append(current, runRecord("usage", event), false)
+	}
+	return nil
+}
+
+func (output *runOutput) snapshots() []*commonv1.ConversationItem {
+	var items []*commonv1.ConversationItem
+	for _, pending := range output.items {
+		if item := pending.snapshot(); item != nil {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+func (pending *pendingItem) snapshot() *commonv1.ConversationItem {
+	if pending.text.Len() == 0 {
+		return nil
+	}
+	item := proto.CloneOf(pending.item)
+	switch {
+	case item.GetMessage() != nil:
+		item.GetMessage().Content = []*commonv1.MessageContent{textContent(pending.text.String())}
+	case item.GetThinking() != nil:
+		item.GetThinking().Text += pending.text.String()
+	default:
+		return nil
+	}
+	return item
+}
+
+func (s *service) finishRun(ctx context.Context, current *session, run *activeRun, partials []*commonv1.ConversationItem,
+	finished *commonv1.RunFinished, cause error) error {
+	current.mu.Lock()
+	defer current.mu.Unlock()
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	reason := commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR
+	if run.stopping {
+		finished = &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_STOPPED}
+		cause = nil
+		reason = commonv1.IncompleteReason_INCOMPLETE_REASON_USER_STOPPED
+	} else if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		cause = errRunTimeout
+	}
+	if cause != nil {
+		failure := &commonv1.RunError{Code: "INTERNAL_ERROR", Message: "生成回答时发生错误，请稍后再试"}
+		if appErr, ok := errs.FromGRPC(cause); ok {
+			failure.Code, failure.Message = appErr.Code, appErr.Message
+		} else {
+			s.logger.ErrorContext(ctx, "运行未能获得模型结果", "run_id", run.id, "error", cause)
+		}
+		finished = &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_FAILED, Error: failure}
+	}
+	for _, item := range partials {
+		if err := s.append(current, incompleteItem(run.id, item, reason), false); err != nil {
+			return err
+		}
+	}
+	if failure := finished.GetError(); failure != nil {
+		if err := s.append(current, runRecord("error", &commonv1.RunEvent{RunId: run.id,
+			Event: &commonv1.RunEvent_Error{Error: failure}}), false); err != nil {
+			return err
+		}
+	}
+	if err := s.append(current, finishedRun(run.id, finished), false); err != nil {
+		return err
+	}
+	current.activeRun = nil
+	return nil
+}
+
+func incompleteItem(runID string, item *commonv1.ConversationItem, reason commonv1.IncompleteReason) *conversationsv1.ConversationEvent {
+	item.Status = commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE
+	item.IncompleteReason = reason
+	return runRecord("item_completed", &commonv1.RunEvent{RunId: runID,
+		Event: &commonv1.RunEvent_ItemCompleted{ItemCompleted: item}})
+}
+
+func finishedRun(runID string, finished *commonv1.RunFinished) *conversationsv1.ConversationEvent {
+	return runRecord("run_finished", &commonv1.RunEvent{RunId: runID,
+		Event: &commonv1.RunEvent_RunFinished{RunFinished: finished}})
+}
