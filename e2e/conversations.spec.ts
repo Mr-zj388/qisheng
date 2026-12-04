@@ -62,7 +62,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         },
         {
           chunks: [
-            { text: "第一次作废的内容" },
+            { reasoning: "第一次作废的思考", text: "第一次作废的内容" },
             { text: "第一处断流", beforeGate: "disconnect-first" },
           ],
           fault: { kind: "disconnect", afterChunks: 2 },
@@ -401,6 +401,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await input.fill("请在两次断流后重试");
       await send.click();
       await expect(answer.last()).toHaveText("第一次作废的内容");
+      await expect(thoughts.last()).toHaveText("第一次作废的思考");
       const path = await journalPath();
       const beforeRetry = await readFile(path, "utf8");
       expect(beforeRetry.match(/"type":"system_prompt_changed"/g)).toHaveLength(
@@ -412,6 +413,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         page.getByRole("status").filter({ hasText: "重新连接 1/5" }),
       ).toBeVisible();
       await expect(answer).toHaveCount(3);
+      await expect(thoughts).toHaveCount(1);
       expect((await setPrompt(nextPrompt)).status()).toBe(200);
       await release("retry-first");
       await expect(answer.last()).toHaveText("第二次作废的内容");
@@ -436,7 +438,8 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       ).toBeHidden();
       const journal = await readFile(path, "utf8");
       expect(journal.match(/"type":"retry_scheduled"/g)).toHaveLength(2);
-      expect(journal.match(/"type":"item_invalidated"/g)).toHaveLength(2);
+      // 首次尝试作废思考和回答，第二次只作废回答。
+      expect(journal.match(/"type":"item_invalidated"/g)).toHaveLength(3);
       expect(journal.match(/"type":"system_prompt_changed"/g)).toHaveLength(1);
       expect(journal).not.toContain(nextPrompt);
       expect(journal).not.toContain("作废的内容");
