@@ -1,0 +1,47 @@
+diff --git a/es/theme/useToken.js b/es/theme/useToken.js
+index a26b654309c4ad968d892083f40f5e573022f71f..2f2609a4cc4c526f94ad85983d3ac05468ce392d 100644
+--- a/es/theme/useToken.js
++++ b/es/theme/useToken.js
+@@ -1,5 +1,5 @@
+ import { createTheme, useCacheToken } from '@ant-design/cssinjs';
+-import { theme as antdTheme } from 'antd';
++import { ConfigProvider, theme as antdTheme } from 'antd';
+ import React from 'react';
+ import version from "../version";
+ import formatToken from "./util/alias";
+@@ -78,6 +78,7 @@ export const getComputedToken = (originToken, overrideToken, theme) => {
+   return mergedDerivativeToken;
+ };
+ export function useInternalToken() {
++  const { csp } = React.useContext(ConfigProvider.ConfigContext);
+   const {
+     token: rootDesignToken,
+     hashed,
+@@ -93,6 +94,7 @@ export function useInternalToken() {
+   const mergedTheme = theme || defaultTheme;
+   const [token, hashId, realToken] = useCacheToken(mergedTheme, [antdTheme.defaultSeed, rootDesignToken], {
+     salt: `${version}-${hashed || ''}`,
++    nonce: csp?.nonce,
+     override,
+     getComputedToken,
+     cssVar: {
+diff --git a/lib/theme/useToken.js b/lib/theme/useToken.js
+index a4415a2f0def3ee5302b1460dad1d905a345ef57..2ab9cdcb2e583d28de74a3cb7365cce8eb61fb6a 100644
+--- a/lib/theme/useToken.js
++++ b/lib/theme/useToken.js
+@@ -88,6 +88,7 @@ const getComputedToken = (originToken, overrideToken, theme) => {
+ };
+ exports.getComputedToken = getComputedToken;
+ function useInternalToken() {
++  const { csp } = _react.default.useContext(_antd.ConfigProvider.ConfigContext);
+   const {
+     token: rootDesignToken,
+     hashed,
+@@ -103,6 +104,7 @@ function useInternalToken() {
+   const mergedTheme = theme || defaultTheme;
+   const [token, hashId, realToken] = (0, _cssinjs.useCacheToken)(mergedTheme, [_antd.theme.defaultSeed, rootDesignToken], {
+     salt: `${_version.default}-${hashed || ''}`,
++    nonce: csp?.nonce,
+     override,
+     getComputedToken,
+     cssVar: {

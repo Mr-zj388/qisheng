@@ -1,0 +1,347 @@
+import { expect, type Page } from "@playwright/test";
+import { test } from "./fakemodel.fixture";
+import { issueLoginToken } from "./login.fixture";
+
+async function newConversation(page: Page) {
+  const previous = page.url();
+  await page.getByRole("button", { name: "新建会话" }).click();
+  await expect(page).not.toHaveURL(previous);
+  await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
+  await expect(page.getByRole("log", { name: "会话内容" })).toBeVisible();
+  await expect(page.getByText("正在读取会话…")).toBeHidden();
+  return new URL(page.url()).pathname;
+}
+
+test.beforeEach(async ({ page, fakeModel }) => {
+  const token = await issueLoginToken(page.request);
+  expect((await page.request.post("/login", { data: { token } })).ok()).toBe(
+    true,
+  );
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/conversations$/);
+  await fakeModel.register(page.request);
+  await newConversation(page);
+});
+
+test.describe("流式 Markdown", () => {
+  const code = 'const answer = "' + "长代码行".repeat(90) + '";';
+  test.use({
+    modelScript: {
+      responses: [
+        {
+          chunks: [
+            { text: "# 示例\n\n```javascript\n" + code, beforeGate: "code" },
+            {
+              text: "\n```\n\n表格如下。\n\n| 名称 | 值 |\n",
+              beforeGate: "table",
+            },
+            {
+              text: "| --- | --- |\n| 答案 | 42 |\n\n- [x] 已核对\n- [ ] 待核对",
+              beforeGate: "finish",
+            },
+          ],
+          finishReason: "stop",
+        },
+      ],
+    },
+  });
+
+  test("显示即时占位，保持未闭合代码和表格的布局，完成后高亮并可复制", async ({
+    context,
+    page,
+    fakeModel,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const viewport = page.getByRole("log", { name: "会话内容" });
+    const input = page.getByRole("textbox", { name: "提问" });
+    const pending = page.getByText("正在生成回答…");
+    const answer = page.getByLabel("回答内容");
+
+    // 在真实表单提交时开始计时，并阻止请求到达后端，直到看到占位。
+    let allowAsk = () => {};
+    const waiting = new Promise<void>((resolve) => (allowAsk = resolve));
+    await page.route("**/api/conversations/*/ask", async (route) => {
+      await waiting;
+      await route.continue();
+    });
+    await input.fill("请用代码与表格回答");
+    try {
+      const send = page.getByRole("button", { name: "发送" });
+      await expect(send).toBeEnabled();
+      const elapsedMs = await send.evaluate(
+        (button: HTMLButtonElement) =>
+          new Promise<number>((resolve) => {
+            const observer = new MutationObserver(() => {
+              if (!document.querySelector('[role="log"] [role="status"]'))
+                return;
+              observer.disconnect();
+              resolve(performance.now() - submittedAt);
+            });
+            observer.observe(document.body, {
+              childList: true,
+              subtree: true,
+            });
+            const submittedAt = performance.now();
+            button.click();
+          }),
+      );
+      expect(elapsedMs).toBeLessThanOrEqual(100);
+      await expect(pending).toBeVisible();
+      await expect(answer).toHaveCount(0);
+    } finally {
+      allowAsk();
+    }
+
+    await fakeModel.release("code");
+    await expect(answer.getByRole("heading", { name: "示例" })).toBeVisible();
+    const codeBlock = answer.locator("pre code");
+    await expect(codeBlock).toHaveText(code);
+    expect(
+      await viewport.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    await expect(input).toBeInViewport();
+
+    await fakeModel.release("table");
+    await expect(answer.getByText("表格如下。")).toBeVisible();
+    await expect(answer.getByRole("table")).toHaveCount(0);
+    await expect(codeBlock).toHaveText(code);
+    await expect(input).toBeInViewport();
+
+    await fakeModel.release("finish");
+    await expect(pending).toBeHidden();
+    await expect(
+      answer.getByRole("columnheader", { name: "名称" }),
+    ).toBeVisible();
+    await expect(answer.getByRole("cell", { name: "42" })).toBeVisible();
+    const tasks = answer.getByRole("checkbox");
+    await expect(tasks).toHaveCount(2);
+    await expect(tasks.first()).toBeChecked();
+    await expect(tasks.last()).not.toBeChecked();
+    await expect(tasks.first()).toBeDisabled();
+    const keyword = codeBlock.getByText("const", { exact: true });
+    await expect(keyword).toHaveCSS("color", "rgb(124, 50, 148)");
+    await answer.getByRole("button", { name: "复制代码" }).click();
+    await expect(answer.getByRole("button", { name: "已复制" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      code,
+    );
+  });
+});
+
+test.describe("回答中的外部资源", () => {
+  const external = "https://reading.example.test";
+  test.use({
+    modelScript: {
+      responses: [
+        {
+          chunks: [
+            {
+              text: '<script>document.body.dataset.answerScript = "executed"</scr',
+            },
+            {
+              text: 'ipt>\n\n<button onclick="document.body.dataset.answerClick = 1">带事件的原始标签</button>\n\n',
+              beforeGate: "html",
+            },
+            {
+              text: [
+                `<img src="${external}/raw.png" onerror="document.body.dataset.answerImage = 1">\n\n`,
+                `![远程插图](${external}/image.png)\n\n`,
+                "![同源插图](/should-not-load.png)\n\n",
+                `[阅读资料](${external}/guide)\n\n`,
+                "[无效协议](javascript:alert%281%29)",
+              ].join(""),
+            },
+          ],
+          finishReason: "stop",
+        },
+      ],
+    },
+  });
+
+  test("过滤原始 HTML，图片仅显示链接，外链在新标签页打开且样式符合 CSP", async ({
+    context,
+    page,
+    fakeModel,
+  }) => {
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() === "image") requests.push(request.url());
+    });
+    const violations: string[] = [];
+    await page.exposeFunction("recordReadingCspViolation", (value: string) => {
+      violations.push(value);
+    });
+    // 在读取历史的真实页面中也检查动态样式与资源策略。
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (event) => {
+        void (
+          window as unknown as {
+            recordReadingCspViolation: (value: string) => Promise<void>;
+          }
+        ).recordReadingCspViolation(event.effectiveDirective);
+      });
+    });
+    await page.reload();
+    await context.route(external + "/**", (route) =>
+      route.fulfill({ body: "外部资料" }),
+    );
+    await page.getByRole("textbox", { name: "提问" }).fill("检查资源");
+    await page.getByRole("button", { name: "发送" }).click();
+    await expect(page.getByText("正在生成回答…")).toBeVisible();
+    await fakeModel.release("html");
+    await expect(page.getByText("正在生成回答…")).toBeHidden();
+    const answer = page.getByLabel("回答内容");
+    await expect(
+      answer.getByRole("link", { name: "远程插图" }),
+    ).toHaveAttribute("href", external + "/image.png");
+    await expect(answer.getByText("同源插图")).toBeVisible();
+    await expect(
+      answer.locator("script, [onclick], [onerror], img"),
+    ).toHaveCount(0);
+    await expect(
+      answer.getByRole("button", { name: "带事件的原始标签" }),
+    ).toHaveCount(0);
+    await expect(answer.getByRole("link", { name: "无效协议" })).toHaveCount(0);
+    expect(
+      await page.locator("body").getAttribute("data-answer-script"),
+    ).toBeNull();
+    expect(
+      await page.locator("body").getAttribute("data-answer-click"),
+    ).toBeNull();
+    expect(
+      await page.locator("body").getAttribute("data-answer-image"),
+    ).toBeNull();
+    expect(requests).toEqual([]);
+
+    const link = answer.getByRole("link", { name: "阅读资料" });
+    const [popup] = await Promise.all([
+      page.waitForEvent("popup"),
+      link.click(),
+    ]);
+    await expect(popup).toHaveURL(external + "/guide");
+    expect(await popup.evaluate(() => window.opener)).toBeNull();
+    await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
+    expect(violations).toEqual([]);
+  });
+});
+
+test.describe("长回答阅读", () => {
+  test.use({
+    modelScript: {
+      responses: [
+        {
+          chunks: [
+            { text: "开头\n\n" + "先阅读这部分内容。\n\n".repeat(45) },
+            { text: "新增段落\n\n", beforeGate: "scrolled-away" },
+            {
+              text: "末尾\n\n" + "接下来的内容。\n\n".repeat(20),
+              beforeGate: "following",
+            },
+          ],
+          finishReason: "stop",
+        },
+      ],
+    },
+  });
+
+  test("离开底部时保留阅读位置，提示新内容，返回底部后恢复跟随", async ({
+    page,
+    fakeModel,
+  }) => {
+    const viewport = page.getByRole("log", { name: "会话内容" });
+    const bottomGap = () =>
+      viewport.evaluate(
+        (element) =>
+          element.scrollHeight - element.clientHeight - element.scrollTop,
+      );
+    await page.getByRole("textbox", { name: "提问" }).fill("请给出长回答");
+    await page.getByRole("button", { name: "发送" }).click();
+    const answer = page.getByLabel("回答内容");
+    await expect(answer.getByText("先阅读这部分内容。").last()).toBeVisible();
+    await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+
+    await viewport.evaluate(
+      (element) =>
+        new Promise<void>((resolve) => {
+          element.addEventListener("scroll", () => resolve(), { once: true });
+          element.scrollTop = 0;
+        }),
+    );
+    const opening = answer.getByText("开头", { exact: true });
+    await expect(opening).toBeInViewport();
+    const before = await opening.boundingBox();
+    const notice = page.getByRole("button", { name: "查看新内容" });
+    await expect(notice).toBeHidden();
+    await fakeModel.release("scrolled-away");
+    await expect(answer.getByText("新增段落")).toBeVisible();
+    await expect(notice).toBeVisible();
+    expect(await opening.boundingBox()).toEqual(before);
+    expect(await viewport.evaluate((element) => element.scrollTop)).toBe(0);
+
+    await notice.click();
+    await expect(notice).toBeHidden();
+    await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+    await fakeModel.release("following");
+    await expect(answer.getByText("末尾", { exact: true })).toBeVisible();
+    await expect(page.getByText("正在生成回答…")).toBeHidden();
+    await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+    await expect(notice).toBeHidden();
+  });
+});
+
+test.describe("并行会话", () => {
+  test.use({
+    modelScript: {
+      responses: [
+        {
+          chunks: [
+            { text: "甲会话首段" },
+            { text: "，甲会话末段", beforeGate: "first-answer" },
+          ],
+          finishReason: "stop",
+        },
+        {
+          chunks: [
+            { text: "乙会话首段" },
+            { text: "，乙会话末段", beforeGate: "second-answer" },
+          ],
+          finishReason: "stop",
+        },
+      ],
+    },
+  });
+
+  test("切换会话可继续提问，两条运行独立完成", async ({ page, fakeModel }) => {
+    const first = new URL(page.url()).pathname;
+    const input = page.getByRole("textbox", { name: "提问" });
+    const send = page.getByRole("button", { name: "发送" });
+    const answer = page.getByLabel("回答内容");
+    const pending = page.getByText("正在生成回答…");
+    await input.fill("甲会话提问");
+    await send.click();
+    await expect(answer).toHaveText("甲会话首段");
+    await expect(pending).toBeVisible();
+
+    const second = await newConversation(page);
+    expect(second).not.toBe(first);
+    await input.fill("乙会话提问");
+    await send.click();
+    await expect(answer).toHaveText("乙会话首段");
+    await expect(pending).toBeVisible();
+
+    const list = page.getByRole("navigation", { name: "会话列表" });
+    await list.locator(`a[href="${first}"]`).click();
+    await expect(pending).toBeVisible();
+    await fakeModel.release("first-answer");
+    await expect(answer).toHaveText("甲会话首段，甲会话末段");
+    await expect(pending).toBeHidden();
+
+    await list.locator(`a[href="${second}"]`).click();
+    await expect(pending).toBeVisible();
+    await fakeModel.release("second-answer");
+    await expect(answer).toHaveText("乙会话首段，乙会话末段");
+    await expect(pending).toBeHidden();
+  });
+});

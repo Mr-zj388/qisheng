@@ -7,5 +7,6 @@
 *.json text eol=lf
 *.css text eol=lf
 *.html text eol=lf
+*.patch text eol=lf
 pnpm-workspace.yaml text eol=lf
 pnpm-lock.yaml text eol=lf

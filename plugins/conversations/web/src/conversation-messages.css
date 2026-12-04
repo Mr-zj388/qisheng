@@ -1,0 +1,77 @@
+.conversation-messages {
+  position: relative;
+}
+
+.conversation-messages__viewport {
+  block-size: clamp(12rem, 54dvh, 48rem);
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 0.25rem;
+}
+
+.conversation-messages__question {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.conversation-messages__new-content {
+  position: absolute;
+  inset-block-end: 0.75rem;
+  inset-inline: 0;
+  text-align: center;
+  pointer-events: none;
+}
+
+.conversation-messages__new-content button {
+  pointer-events: auto;
+}
+
+.conversation-messages .x-markdown {
+  overflow-wrap: anywhere;
+}
+
+.conversation-messages .x-markdown th,
+.conversation-messages .x-markdown td {
+  border: 1px solid light-dark(#d9d9d9, #424242);
+}
+
+.conversation-messages .x-markdown th,
+.conversation-messages .x-markdown :not(pre) > code {
+  background: light-dark(#f5f5f5, #292929);
+}
+
+.conversation-messages__code {
+  min-inline-size: 0;
+}
+
+.conversation-messages__code-header {
+  padding: 0.375rem 0.75rem;
+  background: light-dark(#f5f5f5, #292929);
+}
+
+.conversation-messages__code pre {
+  overflow-wrap: normal;
+  overflow-x: auto;
+}
+
+.conversation-messages__code .token.comment {
+  color: light-dark(#5c6370, #a4a9b2);
+}
+
+.conversation-messages__code .token.keyword,
+.conversation-messages__code .token.boolean {
+  color: light-dark(#7c3294, #d9a0f6);
+}
+
+.conversation-messages__code .token.string,
+.conversation-messages__code .token.attr-value {
+  color: light-dark(#207447, #9ed48a);
+}
+
+.conversation-messages__code .token.function,
+.conversation-messages__code .token.number,
+.conversation-messages__code .token.property,
+.conversation-messages__code .token.tag {
+  color: light-dark(#1359a5, #91caff);
+}

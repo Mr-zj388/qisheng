@@ -1,5 +1,6 @@
 import { Tag, theme } from "antd";
 import { useState } from "react";
+import { ConversationAnswer } from "./ConversationAnswer";
 
 interface ConversationThinkingProps {
   text: string;
@@ -40,12 +41,7 @@ export function ConversationThinking({
           </Tag>
         )}
       </summary>
-      <div
-        aria-label="思考内容"
-        style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
-      >
-        {text}
-      </div>
+      <ConversationAnswer text={text} streaming={streaming} label="思考内容" />
     </details>
   );
 }

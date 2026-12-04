@@ -2,3 +2,5 @@ packages:
   - web/packages/ui-sdk
   - plugins/*/web
   - gen/ts
+patchedDependencies:
+  "@ant-design/x@2.10.0": plugins/conversations/web/patches/@ant-design__x@2.10.0.patch

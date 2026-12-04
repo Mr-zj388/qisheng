@@ -47,6 +47,13 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 	app := application.New(application.Options{
 		Name: "奇胜", Logger: options.logger, ErrorHandler: showError,
 		DisableDefaultSignalHandler: true,
+		RawMessageHandler: func(_ application.Window, message string, source *application.OriginInfo) {
+			if ctx.Err() == nil {
+				if err := openNewWindowRequest(options.origin, source, message); err != nil {
+					showError(fmt.Errorf("打开系统浏览器: %w", err))
+				}
+			}
+		},
 		Windows: application.WindowsOptions{
 			WebviewUserDataPath:           options.dataPath,
 			DisableQuitOnLastWindowClosed: true,
@@ -79,7 +86,9 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 				return
 			}
 			window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-				Title: "奇胜", URL: "about:blank", Width: 1200, Height: 800, Hidden: true,
+				Title: "奇胜", Width: 1200, Height: 800, Hidden: true,
+				// Wails 在加载初始 HTML 时为随后导航的文档登记脚本。
+				HTML: "<!doctype html>", JS: openExternalLinksScript,
 			})
 			hwnd = uintptr(window.NativeWindow())
 			var hint sync.Once

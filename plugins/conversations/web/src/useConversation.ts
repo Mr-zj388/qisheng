@@ -20,7 +20,7 @@ import * as api from "./conversations.api";
 
 export const conversationListKey = ["conversations", "list"];
 
-interface Message {
+export interface Message {
   id: string;
   user: boolean;
   text: string;

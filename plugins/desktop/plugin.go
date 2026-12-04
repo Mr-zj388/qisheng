@@ -30,6 +30,7 @@ type plugin struct {
 
 type windowOptions struct {
 	loginURL func(context.Context) (string, error)
+	origin   string
 	dataPath string
 	logger   *slog.Logger
 	ready    chan<- struct{}
@@ -100,6 +101,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	stop := kernelv1.NewKernelServiceClient(kernelConn)
 	issuer := authv1.NewLoginTokenServiceClient(authConn)
 	options := windowOptions{
+		origin: origin.GetOrigin(),
 		loginURL: func(ctx context.Context) (string, error) {
 			token, err := issuer.IssueLoginToken(ctx, &authv1.IssueLoginTokenRequest{Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP})
 			if err != nil {
