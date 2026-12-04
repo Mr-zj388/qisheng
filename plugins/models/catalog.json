@@ -324,6 +324,206 @@
         "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens"
       ],
       "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "anthropic-messages",
+        "name": "Anthropic（Messages）",
+        "protocol": "MODEL_PROTOCOL_ANTHROPIC_MESSAGES",
+        "baseUrl": "https://api.anthropic.com",
+        "compatibility": {
+          "forceAdaptiveThinking": true
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "claude-haiku-5-5"
+          },
+          "name": "Claude Haiku 5.5",
+          "capabilities": {
+            "contextWindowTokens": 1000000,
+            "maxOutputTokens": 128000,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        },
+        {
+          "ref": {
+            "modelId": "claude-sonnet-5-5"
+          },
+          "name": "Claude Sonnet 5.5",
+          "capabilities": {
+            "contextWindowTokens": 1000000,
+            "maxOutputTokens": 128000,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        },
+        {
+          "ref": {
+            "modelId": "claude-opus-5-5"
+          },
+          "name": "Claude Opus 5.5",
+          "capabilities": {
+            "contextWindowTokens": 1000000,
+            "maxOutputTokens": 128000,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "https://platform.claude.com/docs/en/build-with-claude/thinking",
+        "https://platform.claude.com/docs/en/build-with-claude/effort"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "deepseek-anthropic",
+        "name": "DeepSeek（Anthropic 兼容）",
+        "protocol": "MODEL_PROTOCOL_ANTHROPIC_MESSAGES",
+        "baseUrl": "https://api.deepseek.com/anthropic",
+        "compatibility": {
+          "forceAdaptiveThinking": true
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "deepseek-flash"
+          },
+          "name": "DeepSeek Flash",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 393216,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        },
+        {
+          "ref": {
+            "modelId": "deepseek-v4-pro"
+          },
+          "name": "DeepSeek V4 Pro",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 393216,
+            "supportsImageInput": false,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://api-docs.deepseek.com/guides/anthropic_api/",
+        "https://api-docs.deepseek.com/zh-cn/api/list-models/",
+        "https://api-docs.deepseek.com/guides/thinking_mode/",
+        "https://api-docs.deepseek.com/quick_start/pricing/"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "kimi-anthropic",
+        "name": "Kimi（Anthropic 兼容）",
+        "protocol": "MODEL_PROTOCOL_ANTHROPIC_MESSAGES",
+        "baseUrl": "https://api.moonshot.cn/anthropic",
+        "compatibility": {
+          "allowEmptySignature": false
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "kimi-k3.1-pro"
+          },
+          "name": "Kimi K3.1 Pro",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 1048576,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://platform.kimi.com/docs/api/messages",
+        "https://platform.kimi.com/docs/api/list-models",
+        "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "zhipu-anthropic",
+        "name": "智谱（Anthropic 兼容）",
+        "protocol": "MODEL_PROTOCOL_ANTHROPIC_MESSAGES",
+        "baseUrl": "https://open.bigmodel.cn/api/anthropic",
+        "compatibility": {
+          "allowEmptySignature": false
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "glm-5.2"
+          },
+          "name": "GLM-5.2",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 131072,
+            "supportsImageInput": false,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "high",
+              "max"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://docs.bigmodel.cn/cn/guide/develop/claude",
+        "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.2"
+      ],
+      "verifiedOn": "2026-12-04"
     }
   ]
 }

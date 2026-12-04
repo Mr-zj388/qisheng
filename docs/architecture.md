@@ -197,7 +197,7 @@ headless 和 desktop 组合均将首页设为 `/conversations`，并加载 `mode
 
 设置页的“模型服务”分区经 `/api/models/` 管理服务、模型与默认模型。可从内置厂商目录添加，也可手动配置并拉取远端列表。各服务卡片展示熔断状态，编辑服务时可设置输出前后的重试上限。API Key 写到 `secrets` 的 `providers/<服务 ID>/api-key`，响应只返回是否已设置。登记时保存目录能力，目录外的模型使用 32K 上下文、4K 输出、仅文本、关闭工具与思考的默认能力，设置页提示核对。
 
-`GetDefaultModel` 返回默认模型，`GetModel` 读取单个模型的有效能力，两者都返回该模型所属服务的重试策略。`Chat` 校验有效能力，再按协议选取已就绪的 `Provider`，兼容开关按预设、服务、模型逐层覆盖。当前 `llmapi` 经出网 SDK 提供 Chat Completions 和 Responses 流、远端模型列表和连接诊断。OpenAI 预设使用 Responses。模型失败作为运行结束事件返回，保留原因码、可重试性、是否已输出以及适用的 `Retry-After` 毫秒值。
+`GetDefaultModel` 返回默认模型，`GetModel` 读取单个模型的有效能力，两者都返回该模型所属服务的重试策略。`Chat` 校验有效能力，再按协议选取已就绪的 `Provider`，兼容开关按预设、服务、模型逐层覆盖。当前 `llmapi` 经出网 SDK 提供 Chat Completions、Responses 和 Anthropic Messages 的流式对话、远端模型列表和连接诊断。OpenAI 预设使用 Responses。模型失败作为运行结束事件返回，保留原因码、可重试性、是否已输出以及适用的 `Retry-After` 毫秒值。
 
 - 职责：模型服务与模型目录（能力：工具调用、看图、思考过程、上下文长度）；对话、向量化、重排的统一调用入口；发布用量事件。具体接入由提供方插件实现（[ADR-0013](adr/0013-direct-chat-protocols.md)）：
   - `llmapi`：通用提供方，直接实现 Chat Completions、Responses、Anthropic Messages、Gemini 四种流式协议。每个模型服务声明自己用哪种协议，同一协议下各家的差异用兼容开关表达。
