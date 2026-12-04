@@ -203,6 +203,10 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 		browser := client
 		desktop := &http.Client{Transport: browser.Transport, Timeout: browser.Timeout}
 		loginClientWithProbe(t, ctx, desktop, origin, "desktop")
+		assertThemeResponse(t, ctx, desktop, origin, themeExchange{
+			method: http.MethodGet, status: http.StatusOK,
+			data: `{"preference":"system","client":"CLIENT_KIND_DESKTOP"}`,
+		})
 		for _, tc := range []struct {
 			client *http.Client
 			method string
