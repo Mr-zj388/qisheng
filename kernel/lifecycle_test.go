@@ -183,6 +183,33 @@ func TestRejectsInvalidLifecycleManifests(t *testing.T) {
 	}
 }
 
+func TestKernelRejectsInvalidSecretNamePrefixes(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		prefix string
+		want   string
+	}{
+		{"空前缀", "", "不能为空"},
+		{"缺少结尾斜杠", "providers", "以 / 结尾"},
+		{"大写字母", "Providers/", "只允许小写字母"},
+		{"非 ASCII 字符", "服务/", "只允许小写字母"},
+		{"通配符", "providers/*/", "只允许小写字母"},
+		{"空格", "providers /", "只允许小写字母"},
+		{"重复前缀", "providers/", "重复"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"alpha"}}, testPlugin{
+				id: "alpha", secretNamePrefixes: []string{"providers/", tc.prefix}, start: unexpectedStart,
+			})
+			for _, want := range []string{`插件 "alpha"`, "secret_name_prefixes[1]", tc.want} {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("启动失败应提示 %q，实际错误 %v", want, err)
+				}
+			}
+		})
+	}
+}
+
 func TestKernelRejectsInvalidWebContributions(t *testing.T) {
 	page := &kernelv1.WebPage{Route: "/alpha/plugins", ExportName: "PluginsPage"}
 	for _, tc := range []struct {

@@ -118,7 +118,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - **配置**：入口从组合文件和数据目录的 `config.yaml` 读取本次运行的配置。内核只为组合选中的插件合并配置，并按清单中的 JSON Schema 校验。插件在 `Start` 中用 `host.Config` 将已校验的快照解码到自己的结构体。配置校验失败时记录字段路径，插件停在失败状态，必需依赖它的插件继续等待。配置错误不触发退避重启，关键插件的配置错误沿用启动失败退出规则。修正文件后重启程序会重新读取并校验。
 - **加载器**：内置插件在 `cmd/qisheng` 中登记。进程外运行、外部插件静态清单发现、权限确认与安全模式按后续里程碑推进（ADR-0010）。
 - **内核服务**：内核以 gRPC 向插件提供 `kernel.v1.PluginService`（插件、清单、状态和依赖，以及状态变化的订阅）和 `kernel.v1.KernelService`（`StopKernel` 整体关闭），与插件契约走同一套传输，在清单中声明依赖后才能使用。
-- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务。清单的 `permissions` 声明要用的密钥名及是否可设定请求者，M1 起还可以声明密钥名前缀（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。权限判断看调用方，审批判断看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。插件用 `sdk.Requester(ctx)` 读取请求者及客户端，声明 `permissions.set_requester` 后可用 `host.WithRequester` 设定请求者。M0 的内置插件中只有 `server` 声明这项权限。内核在一元和流式 RPC 中传递可信身份，无请求者的新上下文按系统处理。
+- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务。清单的 `permissions` 声明密钥名 `secret_names`、密钥名前缀 `secret_name_prefixes` 及是否可设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。内核加载清单时要求每个密钥名前缀非空、以 `/` 结尾、只含小写字母、数字、`-`、`_` 和 `/`，且在同一清单内不重复。权限判断看调用方，审批判断看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。插件用 `sdk.Requester(ctx)` 读取请求者及客户端，声明 `permissions.set_requester` 后可用 `host.WithRequester` 设定请求者。M0 的内置插件中只有 `server` 声明这项权限。内核在一元和流式 RPC 中传递可信身份，无请求者的新上下文按系统处理。
 
 ## 插件之间的通信
 
@@ -139,7 +139,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 存储（storage） | 两个组合中的关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。备份协调在 M8 实现 | `storage.v1.StorageService.GetPaths` |
 | HTTP 服务（server） | 两个组合中的关键插件。监听 127.0.0.1 的随机端口和 `<数据目录>/run/qisheng.sock`。按当前清单和提供方转发插件 API 与静态资源。负责 Host 校验、跨站请求拦截、鉴权、设定请求者、安全响应头、统一错误响应和访问日志（ADR-0007、ADR-0014、ADR-0016、ADR-0017、ADR-0019） | `server.v1.HTTPService.GetOrigin` 返回监听地址。扩展点 `server.v1.RouteProvider` 承载 HTTP 隧道。直接提供 `GET /healthz`、`GET /readyz`、`POST /login` 和仅限本机套接字的 `GET /api/server/status` |
 | 登录鉴权（auth） | 两个组合中的关键插件。签发 30 秒内可用一次的登录令牌并记下客户端，在 SQLite 中原子消费令牌并创建登录会话。两种凭据均按 SHA-256 哈希标识，会话按最近活动时间在 30 天后失效。访问令牌在 M6 实现，密码登录在开放其他设备访问时实现 | `auth.v1.LoginTokenService` 签发，`auth.v1.LoginSessionService` 兑换与校验，经本机套接字提供 `POST /api/auth/login-token` |
-| 密钥（secrets） | 两个组合中的非关键插件，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 核对 `permissions.secret_names`。列表只返回已保存且仍获声明的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
+| 密钥（secrets） | 两个组合中的非关键插件，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 取得声明。密钥名须精确匹配 `permissions.secret_names` 中的名称，或以 `permissions.secret_name_prefixes` 中的前缀开头，匹配区分大小写。列表只返回本命名空间内已保存且仍在声明范围内的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
 | 前端外壳（shell） | 两个组合中的关键插件。读取插件清单中的前端声明，生成 import map 和导航，需要渲染插件页面或设置分区时才加载前端包。主题偏好保存在当前数据目录的 `shell` 数据库中，浏览器和桌面窗口通过同源接口读写 | `shell.v1.ShellService.GetEntryPath` 返回入口路径 `/`。外壳提供首页 `/`、设置页 `/settings` 和插件页面的 HTML 入口。`/settings` 渲染主题卡片和插件声明的设置分区，`GET` 和 `PUT /api/shell/theme-preference` 读写主题偏好（ADR-0017） |
 | 系统（system） | `headless` 和 `desktop` 组合中的非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
 | 桌面（desktop） | 只在 `desktop` 组合中作为关键插件加载。在本插件的 goroutine 中运行 Wails 窗口和托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘。托盘的“退出”调用 `kernel.v1.KernelService.StopKernel`。WebView2 用户数据放在 `<数据目录>/webview2/` | `POST /api/desktop/activate` 经本机套接字激活已有窗口 |

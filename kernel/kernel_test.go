@@ -28,6 +28,7 @@ type testPlugin struct {
 	subscribes           []string
 	startupTimeoutMS     int32
 	setRequester         bool
+	secretNamePrefixes   []string
 	configSchema         *structpb.Struct
 	web                  *kernelv1.WebManifest
 	start                func(context.Context, sdk.Host) error
@@ -39,8 +40,10 @@ func (p testPlugin) Manifest() *kernelv1.Manifest {
 		Publishes: p.publishes, Subscribes: p.subscribes,
 		ConfigSchema: p.configSchema, Web: p.web,
 	}
-	if p.setRequester {
-		manifest.Permissions = &kernelv1.Permissions{SetRequester: true}
+	if p.setRequester || len(p.secretNamePrefixes) > 0 {
+		manifest.Permissions = &kernelv1.Permissions{
+			SetRequester: p.setRequester, SecretNamePrefixes: p.secretNamePrefixes,
+		}
 	}
 	for _, name := range p.provides {
 		manifest.Provides = append(manifest.Provides, &kernelv1.ServiceProvision{ServiceName: name})

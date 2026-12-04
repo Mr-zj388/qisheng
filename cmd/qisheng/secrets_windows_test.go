@@ -21,9 +21,10 @@ import (
 )
 
 type consumer struct {
-	id     string
-	names  []string
-	client secretsv1.SecretServiceClient
+	id       string
+	names    []string
+	prefixes []string
+	client   secretsv1.SecretServiceClient
 }
 
 func (p *consumer) Manifest() *kernelv1.Manifest {
@@ -31,8 +32,10 @@ func (p *consumer) Manifest() *kernelv1.Manifest {
 		Id:           p.id,
 		Dependencies: []*kernelv1.ServiceDependency{{ServiceName: secretsv1.SecretService_ServiceDesc.ServiceName}},
 	}
-	if len(p.names) > 0 {
-		manifest.Permissions = &kernelv1.Permissions{SecretNames: p.names}
+	if len(p.names) > 0 || len(p.prefixes) > 0 {
+		manifest.Permissions = &kernelv1.Permissions{
+			SecretNames: p.names, SecretNamePrefixes: p.prefixes,
+		}
 	}
 	return manifest
 }
@@ -156,22 +159,79 @@ func TestSecretNamespaceAndListing(t *testing.T) {
 	}
 }
 
+func TestSecretNamePrefixCRUDAndIsolation(t *testing.T) {
+	const name = "providers/a/api-key"
+	a := &consumer{id: "notes", prefixes: []string{"providers/"}}
+	b := &consumer{id: "todos", prefixes: []string{"providers/"}}
+	startSecrets(t, t.TempDir(), nil, a, b)
+	valueA, valueB := []byte("test-notes-key"), []byte("test-todos-key")
+	createSecret(t, b.client, name, valueB)
+	ctx := metadata.AppendToOutgoingContext(t.Context(), "caller-id", b.id)
+
+	assertSecretNames(t, a.client)
+	_, err := a.client.GetSecret(ctx, &secretsv1.GetSecretRequest{Name: name})
+	assertSecretError(t, err, codes.NotFound, "SECRET_NOT_FOUND")
+	_, err = a.client.UpdateSecret(ctx, &secretsv1.UpdateSecretRequest{Name: name, Value: valueA})
+	assertSecretError(t, err, codes.NotFound, "SECRET_NOT_FOUND")
+	_, err = a.client.DeleteSecret(ctx, &secretsv1.DeleteSecretRequest{Name: name})
+	assertSecretError(t, err, codes.NotFound, "SECRET_NOT_FOUND")
+
+	createSecret(t, a.client, name, valueA)
+	assertSecretValue(t, a.client, ctx, name, valueA)
+	assertSecretNames(t, a.client, name)
+	updated := []byte("test-notes-key-updated")
+	if _, err := a.client.UpdateSecret(ctx, &secretsv1.UpdateSecretRequest{Name: name, Value: updated}); err != nil {
+		t.Fatalf("更新前缀范围内的密钥失败：%v", err)
+	}
+	assertSecretValue(t, a.client, ctx, name, updated)
+	assertSecretNames(t, a.client, name)
+	if _, err := a.client.DeleteSecret(ctx, &secretsv1.DeleteSecretRequest{Name: name}); err != nil {
+		t.Fatalf("删除前缀范围内的密钥失败：%v", err)
+	}
+	_, err = a.client.GetSecret(ctx, &secretsv1.GetSecretRequest{Name: name})
+	assertSecretError(t, err, codes.NotFound, "SECRET_NOT_FOUND")
+	assertSecretNames(t, a.client)
+	assertSecretValue(t, b.client, t.Context(), name, valueB)
+	assertSecretNames(t, b.client, name)
+
+	for _, name := range []string{"providers", "providers-other/a/api-key", "Providers/a/api-key"} {
+		t.Run(name, func(t *testing.T) {
+			_, err := a.client.CreateSecret(ctx, &secretsv1.CreateSecretRequest{Name: name, Value: valueA})
+			assertSecretError(t, err, codes.PermissionDenied, "SECRET_NAME_NOT_DECLARED")
+			_, err = a.client.GetSecret(ctx, &secretsv1.GetSecretRequest{Name: name})
+			assertSecretError(t, err, codes.PermissionDenied, "SECRET_NAME_NOT_DECLARED")
+			_, err = a.client.UpdateSecret(ctx, &secretsv1.UpdateSecretRequest{Name: name, Value: valueA})
+			assertSecretError(t, err, codes.PermissionDenied, "SECRET_NAME_NOT_DECLARED")
+			_, err = a.client.DeleteSecret(ctx, &secretsv1.DeleteSecretRequest{Name: name})
+			assertSecretError(t, err, codes.PermissionDenied, "SECRET_NAME_NOT_DECLARED")
+		})
+	}
+}
+
 func TestSecretDPAPIRoundTripAcrossRestart(t *testing.T) {
 	dir := t.TempDir()
 	value := []byte{0x00, 0xff, 0x01, 0x80}
+	const retainedPrefix = "providers/team_2-a/"
+	const retainedName = retainedPrefix + "api-key"
+	const retiredName = "providers/b/api-key"
 	t.Run("保存密钥", func(t *testing.T) {
-		p := &consumer{id: "notes", names: []string{"密钥", "retired"}}
+		p := &consumer{id: "notes", names: []string{"密钥", "retired"}, prefixes: []string{"providers/"}}
 		startSecrets(t, dir, nil, p)
 		createSecret(t, p.client, "密钥", value)
 		createSecret(t, p.client, "retired", value)
+		createSecret(t, p.client, retainedName, value)
+		createSecret(t, p.client, retiredName, value)
 	})
 	t.Run("重启后按新清单读取", func(t *testing.T) {
-		p := &consumer{id: "notes", names: []string{"密钥"}}
+		p := &consumer{id: "notes", names: []string{"密钥"}, prefixes: []string{retainedPrefix}}
 		startSecrets(t, dir, nil, p)
 		assertSecretValue(t, p.client, t.Context(), "密钥", value)
-		assertSecretNames(t, p.client, "密钥")
-		_, err := p.client.GetSecret(t.Context(), &secretsv1.GetSecretRequest{Name: "retired"})
-		assertSecretError(t, err, codes.PermissionDenied, "SECRET_NAME_NOT_DECLARED")
+		assertSecretValue(t, p.client, t.Context(), retainedName, value)
+		assertSecretNames(t, p.client, retainedName, "密钥")
+		for _, name := range []string{"retired", retiredName} {
+			_, err := p.client.GetSecret(t.Context(), &secretsv1.GetSecretRequest{Name: name})
+			assertSecretError(t, err, codes.PermissionDenied, "SECRET_NAME_NOT_DECLARED")
+		}
 	})
 }
 

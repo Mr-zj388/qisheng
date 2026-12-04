@@ -31,7 +31,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// SecretService 只允许调用方操作自己清单中声明的密钥。
+// SecretService 只允许调用方操作本插件命名空间内匹配清单声明的密钥名或密钥名前缀的密钥。
 // 名称区分大小写，必须为非空的有效 UTF-8 且不含空字符。
 type SecretServiceClient interface {
 	// 新增密钥。名称已存在时返回 ALREADY_EXISTS。
@@ -42,7 +42,7 @@ type SecretServiceClient interface {
 	UpdateSecret(ctx context.Context, in *UpdateSecretRequest, opts ...grpc.CallOption) (*UpdateSecretResponse, error)
 	// 删除密钥。名称未保存时返回 NOT_FOUND。
 	DeleteSecret(ctx context.Context, in *DeleteSecretRequest, opts ...grpc.CallOption) (*DeleteSecretResponse, error)
-	// 按名称排序，仅列出调用方已声明且已保存的密钥名。
+	// 按名称排序，仅列出已保存且仍在调用方清单声明范围内的密钥名。
 	ListSecrets(ctx context.Context, in *ListSecretsRequest, opts ...grpc.CallOption) (*ListSecretsResponse, error)
 }
 
@@ -108,7 +108,7 @@ func (c *secretServiceClient) ListSecrets(ctx context.Context, in *ListSecretsRe
 // All implementations must embed UnimplementedSecretServiceServer
 // for forward compatibility.
 //
-// SecretService 只允许调用方操作自己清单中声明的密钥。
+// SecretService 只允许调用方操作本插件命名空间内匹配清单声明的密钥名或密钥名前缀的密钥。
 // 名称区分大小写，必须为非空的有效 UTF-8 且不含空字符。
 type SecretServiceServer interface {
 	// 新增密钥。名称已存在时返回 ALREADY_EXISTS。
@@ -119,7 +119,7 @@ type SecretServiceServer interface {
 	UpdateSecret(context.Context, *UpdateSecretRequest) (*UpdateSecretResponse, error)
 	// 删除密钥。名称未保存时返回 NOT_FOUND。
 	DeleteSecret(context.Context, *DeleteSecretRequest) (*DeleteSecretResponse, error)
-	// 按名称排序，仅列出调用方已声明且已保存的密钥名。
+	// 按名称排序，仅列出已保存且仍在调用方清单声明范围内的密钥名。
 	ListSecrets(context.Context, *ListSecretsRequest) (*ListSecretsResponse, error)
 	mustEmbedUnimplementedSecretServiceServer()
 }

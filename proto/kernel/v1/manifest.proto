@@ -55,6 +55,9 @@ message Permissions {
   bool set_requester = 1;
   // 可在本插件命名空间中访问的密钥名，按原样精确匹配。
   repeated string secret_names = 2;
+  // 可在本插件命名空间中访问的密钥名前缀，按原样匹配。
+  // 每项非空，以 / 结尾，只含小写字母、数字、-、_ 和 /，且不得重复。
+  repeated string secret_name_prefixes = 3;
 }
 
 message HTTPManifest {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -26,7 +27,7 @@ func (k secretKey) entropy() []byte {
 	return []byte(k.pluginID + "\x00" + k.name)
 }
 
-func (s service) callerPermissions(ctx context.Context) (string, []string, error) {
+func (s service) callerPermissions(ctx context.Context) (string, *kernelv1.Permissions, error) {
 	id := sdk.CallerID(ctx)
 	if id == "" {
 		return "", nil, errCallerRequired
@@ -38,15 +39,22 @@ func (s service) callerPermissions(ctx context.Context) (string, []string, error
 	if err != nil {
 		return "", nil, fmt.Errorf("读取密钥调用方清单: %w", err)
 	}
-	return id, response.GetManifest().GetPermissions().GetSecretNames(), nil
+	return id, response.GetManifest().GetPermissions(), nil
+}
+
+func canAccessSecret(permissions *kernelv1.Permissions, name string) bool {
+	return slices.Contains(permissions.GetSecretNames(), name) ||
+		slices.ContainsFunc(permissions.GetSecretNamePrefixes(), func(prefix string) bool {
+			return strings.HasPrefix(name, prefix)
+		})
 }
 
 func (s service) authorizeSecret(ctx context.Context, name string) (secretKey, error) {
-	id, names, err := s.callerPermissions(ctx)
+	id, permissions, err := s.callerPermissions(ctx)
 	if err != nil {
 		return secretKey{}, err
 	}
-	if !slices.Contains(names, name) {
+	if !canAccessSecret(permissions, name) {
 		return secretKey{}, errNameNotDeclared
 	}
 	return secretKey{pluginID: id, name: name}, nil
@@ -92,13 +100,16 @@ func (s service) deleteSecret(ctx context.Context, name string) error {
 }
 
 func (s service) listSecrets(ctx context.Context) ([]string, error) {
-	id, allowed, err := s.callerPermissions(ctx)
-	if err != nil || len(allowed) == 0 {
+	id, permissions, err := s.callerPermissions(ctx)
+	if err != nil {
 		return nil, err
+	}
+	if len(permissions.GetSecretNames()) == 0 && len(permissions.GetSecretNamePrefixes()) == 0 {
+		return nil, nil
 	}
 	names, err := s.repo.findSecretNames(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(names, func(name string) bool { return !slices.Contains(allowed, name) }), nil
+	return slices.DeleteFunc(names, func(name string) bool { return !canAccessSecret(permissions, name) }), nil
 }

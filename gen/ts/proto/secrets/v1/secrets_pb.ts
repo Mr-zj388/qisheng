@@ -279,7 +279,7 @@ export const ListSecretsResponseSchema: GenMessage<ListSecretsResponse, {jsonTyp
   messageDesc(file_secrets_v1_secrets, 9);
 
 /**
- * SecretService 只允许调用方操作自己清单中声明的密钥。
+ * SecretService 只允许调用方操作本插件命名空间内匹配清单声明的密钥名或密钥名前缀的密钥。
  * 名称区分大小写，必须为非空的有效 UTF-8 且不含空字符。
  *
  * @generated from service secrets.v1.SecretService
@@ -326,7 +326,7 @@ export const SecretService: GenService<{
     output: typeof DeleteSecretResponseSchema;
   },
   /**
-   * 按名称排序，仅列出调用方已声明且已保存的密钥名。
+   * 按名称排序，仅列出已保存且仍在调用方清单声明范围内的密钥名。
    *
    * @generated from rpc secrets.v1.SecretService.ListSecrets
    */

@@ -455,9 +455,12 @@ type Permissions struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	SetRequester bool                   `protobuf:"varint,1,opt,name=set_requester,json=setRequester,proto3" json:"set_requester,omitempty"`
 	// 可在本插件命名空间中访问的密钥名，按原样精确匹配。
-	SecretNames   []string `protobuf:"bytes,2,rep,name=secret_names,json=secretNames,proto3" json:"secret_names,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SecretNames []string `protobuf:"bytes,2,rep,name=secret_names,json=secretNames,proto3" json:"secret_names,omitempty"`
+	// 可在本插件命名空间中访问的密钥名前缀，按原样匹配。
+	// 每项非空，以 / 结尾，只含小写字母、数字、-、_ 和 /，且不得重复。
+	SecretNamePrefixes []string `protobuf:"bytes,3,rep,name=secret_name_prefixes,json=secretNamePrefixes,proto3" json:"secret_name_prefixes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Permissions) Reset() {
@@ -500,6 +503,13 @@ func (x *Permissions) GetSetRequester() bool {
 func (x *Permissions) GetSecretNames() []string {
 	if x != nil {
 		return x.SecretNames
+	}
+	return nil
+}
+
+func (x *Permissions) GetSecretNamePrefixes() []string {
+	if x != nil {
+		return x.SecretNamePrefixes
 	}
 	return nil
 }
@@ -729,10 +739,11 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x1f\n" +
 	"\vexport_name\x18\x03 \x01(\tR\n" +
-	"exportName\"U\n" +
+	"exportName\"\x87\x01\n" +
 	"\vPermissions\x12#\n" +
 	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\x12!\n" +
-	"\fsecret_names\x18\x02 \x03(\tR\vsecretNames\"y\n" +
+	"\fsecret_names\x18\x02 \x03(\tR\vsecretNames\x120\n" +
+	"\x14secret_name_prefixes\x18\x03 \x03(\tR\x12secretNamePrefixes\"y\n" +
 	"\fHTTPManifest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fpublic_paths\x18\x02 \x03(\tR\vpublicPaths\x12,\n" +
