@@ -53,6 +53,7 @@ type session struct {
 	writeFailed       bool
 	pendingIndex      map[string]commonv1.RunStatus
 	indexedSequence   int64
+	indexedListEntry  conversationListEntry
 	indexing          bool
 	subscribers       eventSubscribers[sessionEvent]
 	storageFailure    *conversationsv1.ConversationEvent
@@ -112,6 +113,7 @@ func (s *service) loadSessions(ctx context.Context) error {
 		}
 		current.pendingIndex = nil
 		current.indexedSequence = current.sequence
+		current.indexedListEntry = listEntry(current.state)
 		s.sessions[id] = current
 		return nil
 	})
@@ -152,6 +154,7 @@ func (s *service) createConversation(ctx context.Context) (*conversationsv1.Conv
 		current.pendingListEvents = append(current.pendingListEvents, created)
 	} else {
 		current.indexedSequence = current.sequence
+		current.indexedListEntry = listEntry(current.state)
 		current.pendingIndex = nil
 	}
 	result := proto.CloneOf(current.state)
@@ -178,9 +181,16 @@ func (s *service) findSession(id string) (*session, error) {
 }
 
 func (s *service) readSession(current *session, visit func(*conversationsv1.ConversationEvent)) error {
-	return readJournal(current.path, func(line int) {
-		s.logger.Warn("跳过无法解析的会话日志行", "file", filepath.Base(current.path), "line", line)
-	}, visit)
+	return readJournal(context.Background(), current.path, 0, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent) error {
+		visit(record)
+		return nil
+	})
+}
+
+func (s *service) warnJournalLine(path string) func(int) {
+	return func(line int) {
+		s.logger.Warn("跳过无法解析的会话日志行", "file", filepath.Base(path), "line", line)
+	}
 }
 
 func (s *service) getConversation(ctx context.Context, current *session) (*conversationsv1.GetConversationResponse, error) {

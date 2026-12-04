@@ -1,7 +1,7 @@
 package conversations
 
 import (
-	"slices"
+	"context"
 	"time"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
@@ -49,35 +49,31 @@ func (c *session) publishTransient(run *activeRun, kind string, event *commonv1.
 	c.subscribers.publish(frame)
 }
 
-// replayEvents 与订阅登记共用会话锁，补发和实时推送之间不会漏事件。
-func (s *service) replayEvents(current *session, cursor eventCursor, hasCursor, resume bool) ([]sessionEvent, error) {
-	if cursor.sequence > current.sequence {
-		return nil, errInvalidEventCursor
-	}
-	var replay []sessionEvent
+type sessionReplay struct {
+	path    string
+	after   int64
+	through int64
+	pending []sessionEvent
+}
+
+// captureReplay 与订阅登记共用会话锁，只固定日志边界和内存中的事件。
+func (current *session) captureReplay(cursor eventCursor, hasCursor, resume bool) sessionReplay {
+	replay := sessionReplay{}
 	if hasCursor && cursor.sequence < current.sequence {
-		err := s.readSession(current, func(record *conversationsv1.ConversationEvent) {
-			if record.GetSequence() > cursor.sequence {
-				replay = append(replay, sessionEvent{cursor: eventCursor{sequence: record.GetSequence()}, record: record})
-			}
-		})
-		if err != nil {
-			return nil, err
-		}
+		replay.path, replay.after, replay.through = current.path, cursor.sequence, current.sequence
 	}
 	if run := current.activeRun; run != nil {
 		expired := run.buffer.droppedThrough.compare(cursor) > 0
 		// 只收到日志补发就再次断开时，持久游标无法确认前面的增量已到达。
 		needsSnapshot := cursor.chunk == 0 && run.firstSequence != 0 && run.firstSequence < cursor.sequence
 		if resume && !expired && !needsSnapshot {
-			replay = append(replay, run.buffer.after(cursor)...)
-			slices.SortFunc(replay, func(a, b sessionEvent) int { return a.cursor.compare(b.cursor) })
+			replay.pending = run.buffer.after(cursor)
 		} else if run.cursor.chunk != 0 {
 			position := eventCursor{sequence: current.sequence}
 			if run.cursor.sequence == current.sequence {
 				position = run.cursor
 			}
-			replay = append(replay, sessionEvent{cursor: position, record: &conversationsv1.ConversationEvent{
+			replay.pending = append(replay.pending, sessionEvent{cursor: position, record: &conversationsv1.ConversationEvent{
 				Type: "items_snapshot", Sequence: position.sequence, RunId: run.id,
 				Content: &conversationsv1.ConversationEvent_ItemsSnapshot{ItemsSnapshot: &conversationsv1.ItemsSnapshot{
 					Items: run.output.snapshots(), ActiveRetry: run.retry,
@@ -86,7 +82,36 @@ func (s *service) replayEvents(current *session, cursor eventCursor, hasCursor, 
 		}
 	}
 	if current.storageFailure != nil {
-		replay = append(replay, sessionEvent{record: current.storageFailure})
+		replay.pending = append(replay.pending, sessionEvent{record: current.storageFailure})
 	}
-	return replay, nil
+	return replay
+}
+
+// writeReplay 在锁外按游标归并日志和缓冲区，逐条发送，无需持有整份历史。
+func (s *service) writeReplay(ctx context.Context, replay sessionReplay, write func(sessionEvent) error) error {
+	pending := replay.pending
+	if replay.through != 0 {
+		err := readJournal(ctx, replay.path, replay.through, s.warnJournalLine(replay.path), func(record *conversationsv1.ConversationEvent) error {
+			if record.GetSequence() <= replay.after {
+				return nil
+			}
+			cursor := eventCursor{sequence: record.GetSequence()}
+			for len(pending) != 0 && pending[0].cursor.sequence != 0 && pending[0].cursor.compare(cursor) < 0 {
+				if err := write(pending[0]); err != nil {
+					return err
+				}
+				pending = pending[1:]
+			}
+			return write(sessionEvent{cursor: cursor, record: record})
+		})
+		if err != nil {
+			return err
+		}
+	}
+	for _, event := range pending {
+		if err := write(event); err != nil {
+			return err
+		}
+	}
+	return nil
 }

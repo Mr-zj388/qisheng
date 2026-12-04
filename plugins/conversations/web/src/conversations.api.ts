@@ -2,10 +2,10 @@ import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import {
   AskResponseSchema,
   ConversationEventSchema,
+  ConversationListEventSchema,
   ContinueResponseSchema,
   CreateConversationResponseSchema,
   GetConversationResponseSchema,
-  ConversationListEventSchema,
   ListConversationsResponseSchema,
   type AskRequestJson,
   type ContinueRequestJson,
@@ -75,9 +75,12 @@ export function continueRun(id: string, data: ContinueRequestJson) {
 export function subscribeConversation(
   id: string,
   after: bigint,
-  onOpen: () => void,
-  onEvent: (event: ConversationEvent) => void,
-  onDisconnect: () => void,
+  callbacks: {
+    onOpen: () => void;
+    onEvent: (event: ConversationEvent) => void;
+    onDisconnect: () => void;
+    onListChange: () => void;
+  },
 ) {
   return subscribeEvents({
     url: (lastId) =>
@@ -97,13 +100,19 @@ export function subscribeConversation(
       "items_snapshot",
       "run_finished",
       "run_storage_failed",
+      "conversation_list_changed",
     ],
-    onOpen,
-    onDisconnect,
-    onData: (data) =>
-      onEvent(
+    onOpen: callbacks.onOpen,
+    onDisconnect: callbacks.onDisconnect,
+    onData: (type, data) => {
+      if (type === "conversation_list_changed") {
+        readListChange(data, callbacks.onListChange);
+        return;
+      }
+      callbacks.onEvent(
         fromJson(ConversationEventSchema, data, { ignoreUnknownFields: true }),
-      ),
+      );
+    },
   });
 }
 
@@ -112,13 +121,13 @@ export function subscribeConversationList(onChange: () => void) {
     url: () => path + "/events",
     names: ["conversation_list_changed"],
     onOpen: onChange,
-    onData: (data) => {
-      fromJson(ConversationListEventSchema, data, {
-        ignoreUnknownFields: true,
-      });
-      onChange();
-    },
+    onData: (_, data) => readListChange(data, onChange),
   });
+}
+
+function readListChange(data: JsonValue, onChange: () => void) {
+  fromJson(ConversationListEventSchema, data, { ignoreUnknownFields: true });
+  onChange();
 }
 
 interface EventSubscription {
@@ -126,7 +135,7 @@ interface EventSubscription {
   names: string[];
   onOpen: () => void;
   onDisconnect?: () => void;
-  onData: (data: JsonValue) => void;
+  onData: (type: string, data: JsonValue) => void;
 }
 
 function subscribeEvents(subscription: EventSubscription) {
@@ -149,7 +158,7 @@ function subscribeEvents(subscription: EventSubscription) {
     };
     const receive = (event: MessageEvent<string>) => {
       try {
-        subscription.onData(JSON.parse(event.data));
+        subscription.onData(event.type, JSON.parse(event.data));
         if (event.lastEventId) lastId = event.lastEventId;
       } catch {
         subscription.onDisconnect?.();

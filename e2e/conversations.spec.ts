@@ -172,10 +172,61 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await peerList.getByRole("link").click();
     const peerAnswer = peer.getByLabel("回答内容");
     await expect(peer).toHaveURL(proxy.origin + new URL(page.url()).pathname);
+    const sameOriginPages =
+      await test.step("同源三个详情页同时订阅时，列表和新建请求可完成", async () => {
+        const detail = page.url();
+        const views = await Promise.all(
+          [0, 1].map(async () => {
+            const view = await page.context().newPage();
+            const connected = view.waitForResponse(
+              (response) =>
+                new URL(response.url()).pathname ===
+                  "/api" + new URL(detail).pathname + "/events" &&
+                response.ok(),
+              { timeout: 5000 },
+            );
+            await view.goto(detail);
+            await connected;
+            return view;
+          }),
+        );
+        expect(
+          await page.evaluate(async () => {
+            const response = await fetch("/api/conversations", {
+              signal: AbortSignal.timeout(5000),
+            });
+            return response.status;
+          }),
+        ).toBe(200);
+        const third = views[1];
+        const nextDetail = third.waitForResponse(
+          (response) =>
+            /^\/api\/conversations\/[^/]+\/events$/.test(
+              new URL(response.url()).pathname,
+            ) &&
+            new URL(response.url()).pathname !==
+              "/api" + new URL(detail).pathname + "/events" &&
+            response.ok(),
+          { timeout: 5000 },
+        );
+        await third.getByRole("button", { name: "新建会话" }).click();
+        await expect(third).not.toHaveURL(detail, { timeout: 5000 });
+        await nextDetail;
+        await expect(peerList.getByRole("link")).toHaveCount(2, {
+          timeout: 5000,
+        });
+        return views;
+      });
     const input = page.getByRole("textbox", { name: "提问" });
     const send = page.getByRole("button", { name: "发送" });
     await input.fill("请分三块回答");
+    const asked = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/ask") && response.status() === 202,
+      { timeout: 5000 },
+    );
     await send.click();
+    await asked;
     const answer = page.getByLabel("回答内容");
     await expect(answer).toHaveText("第一块文字");
     await expect(peerAnswer).toHaveText("第一块文字");
@@ -242,11 +293,17 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await input.fill("请写一段可以停止的回答");
       await send.click();
       await expect(answer.last()).toHaveText("需要保留的半截回答");
+      const stopped = page.waitForResponse(
+        (response) => response.url().endsWith("/stop") && response.ok(),
+        { timeout: 5000 },
+      );
       await page.getByRole("button", { name: "停止", exact: true }).click();
+      await stopped;
       const history = page.getByRole("log", { name: "会话内容" });
       await expect(history.getByText("未完成", { exact: true })).toBeVisible();
       await expect(answer.last()).toHaveText("需要保留的半截回答");
       await expect(page.getByText("正在生成回答…")).toBeHidden();
+      await Promise.all(sameOriginPages.map((view) => view.close()));
 
       await page.reload();
       await expect(answer.last()).toHaveText("需要保留的半截回答");

@@ -165,7 +165,7 @@ type ConversationAction =
   | { kind: "stop"; runId: string }
   | { kind: "continue"; thinkingLevel: string };
 
-export function useConversation(id: string) {
+export function useConversation(id: string, onListChange: () => void) {
   const [view, setView] = useState<ConversationView>();
   const [loadError, setLoadError] = useState("");
   const [disconnected, setDisconnected] = useState(false);
@@ -233,14 +233,16 @@ export function useConversation(id: string) {
       .then((snapshot) => {
         if (abort.signal.aborted) return;
         setView(fromSnapshot(snapshot));
-        unsubscribe = api.subscribeConversation(
-          id,
-          snapshot.lastSequence,
-          () => setDisconnected(false),
-          (event) =>
+        unsubscribe = api.subscribeConversation(id, snapshot.lastSequence, {
+          onOpen: () => {
+            setDisconnected(false);
+            onListChange();
+          },
+          onEvent: (event) =>
             setView((current) => current && applyEvent(current, event)),
-          () => setDisconnected(true),
-        );
+          onDisconnect: () => setDisconnected(true),
+          onListChange,
+        });
       })
       .catch((error: unknown) => {
         if (!abort.signal.aborted) {
@@ -254,7 +256,7 @@ export function useConversation(id: string) {
       window.removeEventListener("focus", refreshCapabilities);
       unsubscribe?.();
     };
-  }, [id, refreshCapabilities]);
+  }, [id, onListChange, refreshCapabilities]);
 
   return { view, loadError, disconnected, mutation };
 }

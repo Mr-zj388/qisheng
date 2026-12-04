@@ -27,14 +27,14 @@ func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *s
 		}
 	}
 	if r.Method == http.MethodHead {
-		return serveEventStream(w, r, h.service.ctx, nil, nil, writeSessionEvent)
+		return h.serveEventStream(w, r, streamSubscription{})
 	}
 	current.mu.Lock()
-	replay, err := h.service.replayEvents(current, cursor, value != "", resume)
-	if err != nil {
+	if cursor.sequence > current.sequence {
 		current.mu.Unlock()
-		return err
+		return errInvalidEventCursor
 	}
+	replay := current.captureReplay(cursor, value != "", resume)
 	events := current.subscribers.subscribe()
 	current.mu.Unlock()
 	defer func() {
@@ -42,38 +42,27 @@ func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *s
 		delete(current.subscribers, events)
 		current.mu.Unlock()
 	}()
-	return serveEventStream(w, r, h.service.ctx, replay, events, writeSessionEvent)
-}
-
-func writeSessionEvent(stream *httpx.SSEWriter, event sessionEvent) error {
-	id := ""
-	if event.cursor.sequence != 0 {
-		id = event.cursor.String()
-	}
-	return stream.WriteEvent(id, event.record.GetType(), sessionEventForBrowser(event.record))
+	listEvents, unsubscribe := h.service.listEvents.subscribe()
+	defer unsubscribe()
+	return h.serveEventStream(w, r, streamSubscription{events: events, list: listEvents, replay: replay})
 }
 
 func (h *handler) serveListEvents(w http.ResponseWriter, r *http.Request) error {
-	write := func(stream *httpx.SSEWriter, event *conversationsv1.ConversationListEvent) error {
-		return stream.WriteEvent("", "conversation_list_changed", event)
-	}
 	if r.Method == http.MethodHead {
-		return serveEventStream(w, r, h.service.ctx, nil, nil, write)
+		return h.serveEventStream(w, r, streamSubscription{})
 	}
-	list := &h.service.listEvents
-	list.mu.Lock()
-	events := list.subscribers.subscribe()
-	list.mu.Unlock()
-	defer func() {
-		list.mu.Lock()
-		delete(list.subscribers, events)
-		list.mu.Unlock()
-	}()
-	return serveEventStream(w, r, h.service.ctx, nil, events, write)
+	events, unsubscribe := h.service.listEvents.subscribe()
+	defer unsubscribe()
+	return h.serveEventStream(w, r, streamSubscription{list: events})
 }
 
-func serveEventStream[T any](w http.ResponseWriter, r *http.Request, pluginCtx context.Context, replay []T,
-	events <-chan T, write func(*httpx.SSEWriter, T) error) error {
+type streamSubscription struct {
+	events <-chan sessionEvent
+	list   <-chan *conversationsv1.ConversationListEvent
+	replay sessionReplay
+}
+
+func (h *handler) serveEventStream(w http.ResponseWriter, r *http.Request, subscription streamSubscription) error {
 	stream, err := httpx.NewSSEWriter(w, r)
 	if errors.Is(err, httpx.ErrSSEHead) {
 		return nil
@@ -82,22 +71,38 @@ func serveEventStream[T any](w http.ResponseWriter, r *http.Request, pluginCtx c
 		return err
 	}
 	defer stream.Close()
-	for _, event := range replay {
-		if err := write(stream, event); err != nil {
-			return err
+	lastID := ""
+	if subscription.events != nil {
+		lastID = httpx.LastEventID(r)
+	}
+	write := func(event sessionEvent) error {
+		if event.cursor.sequence != 0 {
+			lastID = event.cursor.String()
 		}
+		return stream.WriteEvent(lastID, event.record.GetType(), sessionEventForBrowser(event.record))
+	}
+	if err := h.service.writeReplay(stream.Context(), subscription.replay, write); err != nil {
+		return err
 	}
 	for {
 		select {
 		case <-stream.Context().Done():
 			return context.Cause(stream.Context())
-		case <-pluginCtx.Done():
+		case <-h.service.ctx.Done():
 			return nil
-		case event, open := <-events:
+		case event, open := <-subscription.events:
 			if !open {
 				return errors.New("会话事件流客户端读取过慢")
 			}
-			if err := write(stream, event); err != nil {
+			if err := write(event); err != nil {
+				return err
+			}
+		case event, open := <-subscription.list:
+			if !open {
+				return errors.New("会话列表事件流客户端读取过慢")
+			}
+			// 同一连接上的列表通知沿用当前详情游标。
+			if err := stream.WriteEvent(lastID, "conversation_list_changed", event); err != nil {
 				return err
 			}
 		}

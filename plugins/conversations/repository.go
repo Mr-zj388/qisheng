@@ -48,13 +48,14 @@ func updateIndex(ctx context.Context, db *sqlite.DB, state *conversationsv1.Conv
 	defer func() { _ = tx.Rollback() }()
 	metadata := state.GetMetadata()
 	_, err = tx.ExecContext(ctx, `
-		INSERT INTO conversations (id, type, project_id, project_directory, title, created_at, updated_at, branch_leaf_event_id, last_sequence)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO conversations (id, type, project_id, project_directory, title, created_at, updated_at, branch_leaf_event_id, last_sequence, deleted_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))
 		ON CONFLICT (id) DO UPDATE SET
 			title = excluded.title, updated_at = excluded.updated_at,
-			branch_leaf_event_id = excluded.branch_leaf_event_id, last_sequence = excluded.last_sequence`,
+			branch_leaf_event_id = excluded.branch_leaf_event_id, last_sequence = excluded.last_sequence,
+			deleted_at = excluded.deleted_at`,
 		metadata.GetId(), metadata.GetType(), metadata.GetProjectId(), metadata.GetProjectDirectory(),
-		state.GetTitle(), state.GetCreatedAt(), state.GetUpdatedAt(), state.GetBranchLeafEventId(), sequence)
+		state.GetTitle(), state.GetCreatedAt(), state.GetUpdatedAt(), state.GetBranchLeafEventId(), sequence, state.GetDeletedAt())
 	if err != nil {
 		return fmt.Errorf("写入会话索引: %w", err)
 	}

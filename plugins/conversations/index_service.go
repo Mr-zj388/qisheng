@@ -3,7 +3,6 @@ package conversations
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -29,8 +28,7 @@ func (s *service) flushIndex(current *session) error {
 		current.mu.Lock()
 		if err == nil {
 			current.indexedSequence = sequence
-			s.listEvents.publish(current.pendingListEvents[:listEventCount]...)
-			current.pendingListEvents = slices.Delete(current.pendingListEvents, 0, listEventCount)
+			s.publishIndexedListChanges(current, state, listEventCount)
 			current.mu.Unlock()
 			continue
 		}

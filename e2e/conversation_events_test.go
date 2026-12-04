@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
@@ -56,6 +57,12 @@ func TestConsoleConversationResume(t *testing.T) {
 		if event := observer.next(); snapshotText(event) != prefix {
 			t.Fatalf("加入正在运行的会话时未获得当前内容：%v", event)
 		}
+		api.json(http.MethodPost, conversationsAPI, "", http.StatusCreated, &created)
+		if id, name, data := observer.frame(); id != firstID || name != "conversation_list_changed" ||
+			!strings.Contains(data, created.GetConversation().GetMetadata().GetId()) {
+			t.Fatalf("详情的列表通知改变了续传游标或缺少新会话：%q %q %s", id, name, data)
+		}
+		assertListEvent(t, list, created.GetConversation().GetMetadata().GetId(), "", commonv1.RunStatus_RUN_STATUS_UNSPECIFIED)
 		api.releaseGate(upstream, "middle")
 		middle := observer.next().GetRun().GetItemDelta().GetText()
 		if middle != "中段" {
@@ -118,15 +125,7 @@ func TestConsoleConversationExpiredCursor(t *testing.T) {
 				stream.close()
 				api.releaseGate(upstream, "bulk")
 
-				// 首次订阅可读取当前内容，据此等待批量增量抵达，尾块仍在闸门处。
-				for {
-					observer := api.subscribe(path)
-					content := snapshotText(observer.next())
-					observer.close()
-					if content == current {
-						break
-					}
-				}
+				waitForItemsSnapshot(api, path, current)
 				resumed := api.openEvents(path+"/events", cursor)
 				defer resumed.close()
 				if snapshot := resumed.next(); snapshot.GetRunId() != run || snapshotText(snapshot) != current {
@@ -141,6 +140,42 @@ func TestConsoleConversationExpiredCursor(t *testing.T) {
 				resumed.until("run_finished")
 			})
 		})
+	}
+}
+
+func waitForItemsSnapshot(api conversationRequests, path, want string) {
+	api.t.Helper()
+	ctx, cancel := context.WithTimeout(api.ctx, 8*time.Second)
+	defer cancel()
+	api.ctx = ctx
+	var lastType string
+	var lastBytes int
+	for {
+		observer, err := api.tryOpenEvents(path+"/events", "")
+		if err == nil {
+			var name, data string
+			_, name, data, err = observer.readFrame()
+			observer.close()
+			if err == nil {
+				var event conversationsv1.ConversationEvent
+				if err := protojson.Unmarshal([]byte(data), &event); err != nil {
+					api.t.Fatalf("等待快照时收到无法解析的 %s 事件：%v", name, err)
+				}
+				content := snapshotText(&event)
+				lastType, lastBytes = name, len(content)
+				if content == want {
+					return
+				}
+			}
+		}
+		if err != nil && ctx.Err() == nil {
+			api.t.Fatalf("读取会话快照失败：%v，最后事件 %q，共 %d 字节", err, lastType, lastBytes)
+		}
+		select {
+		case <-ctx.Done():
+			api.t.Fatalf("等待 %d 字节会话快照超时，最后事件 %q，共 %d 字节：%v", len(want), lastType, lastBytes, ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }
 
