@@ -101,7 +101,7 @@ func (s *Server) serveChatCompletion(w http.ResponseWriter, r *http.Request, mod
 	}
 }
 
-func writeChatEvent(w http.ResponseWriter, controller *http.ResponseController, frame chatChunk) {
+func writeChatEvent(w http.ResponseWriter, controller *http.ResponseController, frame any) {
 	payload, err := json.Marshal(frame)
 	if err != nil {
 		panic(err)

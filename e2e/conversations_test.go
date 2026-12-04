@@ -70,7 +70,7 @@ func TestConsoleConversationTracer(t *testing.T) {
 			},
 		})
 		for _, body := range []string{
-			`{"name":"不支持的协议","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_GEMINI","baseUrl":"https://example.test"}`,
+			`{"name":"不支持的协议","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_UNSPECIFIED","baseUrl":"https://example.test"}`,
 			`{"name":"地址含口令","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":"https://user:password@example.test"}`,
 		} {
 			api.json(http.MethodPost, modelProvidersAPI, body, http.StatusUnprocessableEntity, nil)

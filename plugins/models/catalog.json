@@ -137,15 +137,8 @@
       "provider": {
         "id": "google",
         "name": "Google Gemini",
-        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
-        "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
-        "compatibility": {
-          "supportsDeveloperRole": false,
-          "supportsUsageInStreaming": true,
-          "supportsFinishReason": true,
-          "supportsReasoningEffort": true,
-          "thinkingFormat": "openai"
-        }
+        "protocol": "MODEL_PROTOCOL_GEMINI",
+        "baseUrl": "https://generativelanguage.googleapis.com/v1beta"
       },
       "models": [
         {
@@ -161,14 +154,13 @@
             "thinkingLevels": [
               "low",
               "medium",
-              "high",
-              "xhigh"
+              "high"
             ]
           }
         }
       ],
       "sources": [
-        "https://aistudio.google.com/docs/openai",
+        "https://aistudio.google.com/api-reference/generate-content/stream-generate-content",
         "https://aistudio.google.com/docs/models/gemini-4-hydrogen"
       ],
       "verifiedOn": "2026-12-04"

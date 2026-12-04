@@ -49,6 +49,8 @@ func TestChatIdleDeadlineUsesDataEvents(t *testing.T) {
 		{"Chat Completions 数据事件延长时限", modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, "data: {\"choices\":[]}\n\n", 480 * time.Second},
 		{"Responses 只有注释心跳", modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, ": heartbeat\n\n", 300 * time.Second},
 		{"Responses 数据事件延长时限", modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, "data: {\"type\":\"response.in_progress\"}\n\n", 480 * time.Second},
+		{"Gemini 只有注释心跳", modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI, ": heartbeat\n\n", 300 * time.Second},
+		{"Gemini 数据事件延长时限", modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI, "data: {\"candidates\":[]}\n\n", 480 * time.Second},
 	} {
 		t.Run(example.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

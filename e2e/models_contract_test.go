@@ -23,6 +23,7 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 type settingsProbe struct {
@@ -58,7 +59,9 @@ func (p *providerProbe) Start(_ context.Context, host sdk.Host) error {
 }
 
 func (*providerProbe) Describe(context.Context, *modelsv1.DescribeRequest) (*modelsv1.DescribeResponse, error) {
-	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS}}, nil
+	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{
+		modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI,
+	}}, nil
 }
 
 func (p *providerProbe) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
@@ -127,7 +130,9 @@ func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
 	client := modelsv1.NewModelServiceClient(conn)
 	chat := func(request *modelsv1.ChatRequest) *commonv1.RunFinished {
 		t.Helper()
-		request.Model = ref
+		if request.Model == nil {
+			request.Model = ref
+		}
 		stream, err := client.Chat(ctx, request)
 		if err != nil {
 			t.Fatal(err)
@@ -173,4 +178,47 @@ func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
 		t.Fatalf("无效请求到达提供方：%v", request.GetChat())
 	default:
 	}
+
+	t.Run("Gemini 更换模型后过滤思考与签名", func(t *testing.T) {
+		data := httpCall(http.MethodPost, collection, `{"preset":"google"}`, http.StatusCreated)
+		var provider modelsv1.CreateProviderResponse
+		if err := protojson.Unmarshal(data, &provider); err != nil {
+			t.Fatal(err)
+		}
+		original := provider.GetModel().GetRef()
+		changed := &commonv1.ModelRef{ProviderId: original.GetProviderId(), ModelId: "gemini-other"}
+		httpCall(http.MethodPost, collection+"/"+original.GetProviderId()+"/models", `{"modelIds":["gemini-other"]}`, http.StatusCreated)
+		status := commonv1.ItemStatus_ITEM_STATUS_COMPLETED
+		private := &commonv1.ProviderData{Model: original, Data: []byte(`[{"text":"回答","thoughtSignature":"AQI="}]`)}
+		answer := &commonv1.ConversationItem{
+			Id: "answer", Status: status, Model: original, ProviderData: private,
+			Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+				Role: commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
+				Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{
+					Text: &commonv1.TextContent{Text: "回答"},
+				}}},
+			}},
+		}
+		thought := &commonv1.ConversationItem{
+			Id: "thought", Status: status, Model: original,
+			Content: &commonv1.ConversationItem_Thinking{Thinking: &commonv1.ThinkingItem{Text: "思考"}},
+		}
+		items := []*commonv1.ConversationItem{thought, answer}
+		if result := chat(&modelsv1.ChatRequest{Model: original, Items: items}); result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("同模型请求失败：%v", result)
+		}
+		same := (<-adapter.calls).GetChat().GetItems()
+		if len(same) != 2 || !proto.Equal(same[0], thought) || !proto.Equal(same[1], answer) {
+			t.Fatalf("同模型应保留思考及签名：%v", same)
+		}
+		if result := chat(&modelsv1.ChatRequest{Model: changed, Items: items}); result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("换模型请求失败：%v", result)
+		}
+		next := (<-adapter.calls).GetChat().GetItems()
+		want := proto.CloneOf(answer)
+		want.ProviderData = nil
+		if len(next) != 1 || !proto.Equal(next[0], want) {
+			t.Fatalf("换模型应只传去掉签名的回答：%v", next)
+		}
+	})
 }
