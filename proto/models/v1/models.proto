@@ -130,6 +130,8 @@ message ProviderSettings {
   ProviderConfig provider = 1;
   bool has_api_key = 2;
   repeated Model models = 3;
+  // 每次保存服务设置后递增，包括只替换 API Key 的保存。
+  int64 revision = 4;
 }
 
 message ListProvidersResponse {

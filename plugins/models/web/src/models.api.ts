@@ -17,7 +17,9 @@ const path = "/api/models";
 const providerPath = (id: string) =>
   path + "/providers/" + encodeURIComponent(id);
 const modelPath = (ref: ModelRef) =>
-  providerPath(ref.providerId) + "/models/" + encodeURIComponent(ref.modelId);
+  providerPath(ref.providerId) +
+  "/models?" +
+  new URLSearchParams({ modelId: ref.modelId });
 
 function json(method: string, data: unknown) {
   return {

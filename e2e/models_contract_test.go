@@ -97,6 +97,9 @@ func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
 		return envelope.Data
 	}
 	const collection = "/api/models/providers"
+	for _, header := range []string{"Authorization", "Proxy-Authorization", "Cookie", "x-aPi-KeY", "Api-Key", "x-GOoG-API-keY", "X-AUTH-Token", "ocp-apim-subscription-key"} {
+		httpCall(http.MethodPost, collection, `{"preset":"deepseek","headers":{"`+header+`":"test-provider-secret"}}`, http.StatusUnprocessableEntity)
+	}
 	var added modelsv1.CreateProviderResponse
 	data := httpCall(http.MethodPost, collection, `{
 		"preset":"deepseek","apiKey":"test-provider-secret","headers":{"X-Route":"configured"},
@@ -106,7 +109,12 @@ func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := added.GetModel().GetRef()
-	item := collection + "/" + ref.GetProviderId() + "/models/" + ref.GetModelId()
+	providerPath := collection + "/" + ref.GetProviderId()
+	httpCall(http.MethodPut, providerPath, `{"name":"DeepSeek","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":"https://api.deepseek.com","headers":{"X-Goog-Api-Key":"test-provider-secret"}}`, http.StatusUnprocessableEntity)
+	item := providerPath + "/models?modelId=" + ref.GetModelId()
+	httpCall(http.MethodDelete, providerPath+"/models?modelId=", "", http.StatusUnprocessableEntity)
+	httpCall(http.MethodDelete, item+"&modelId=..", "", http.StatusUnprocessableEntity)
+	httpCall(http.MethodDelete, item+"&modelId=%gg", "", http.StatusUnprocessableEntity)
 	httpCall(http.MethodPut, item, `{
 		"name":"能力已调整","isEnabled":true,"capabilityOverrides":{"maxOutputTokens":256,"supportsImageInput":false,"supportsTools":false,"thinking":{}},
 		"compatibility":{"maxTokensField":"max_completion_tokens","supportsDeveloperRole":true}

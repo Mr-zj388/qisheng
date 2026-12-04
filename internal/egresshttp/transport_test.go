@@ -14,6 +14,35 @@ import (
 	"time"
 )
 
+func TestTransportClassifiesProxyDialFailure(t *testing.T) {
+	refused := errors.New("测试拨号失败")
+	for _, proxy := range []*url.URL{nil, {Scheme: "http", Host: "proxy.test:8080"}} {
+		transport := transportWithDial(proxy, time.Second, func(_ context.Context, _, address string) (net.Conn, error) {
+			want := "origin.test:443"
+			if proxy != nil {
+				want = proxy.Host
+			}
+			if address != want {
+				t.Errorf("拨号地址为 %q，期望 %q", address, want)
+			}
+			return nil, refused
+		})
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://origin.test", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response, err := transport.RoundTrip(request)
+		transport.CloseIdleConnections()
+		if err == nil {
+			_ = response.Body.Close()
+			t.Fatal("拨号失败仍成功建立了连接")
+		}
+		if !errors.Is(err, refused) || errors.Is(err, ErrProxyUnavailable) != (proxy != nil) {
+			t.Fatalf("代理 %v 的拨号错误分类不正确：%v", proxy, err)
+		}
+	}
+}
+
 func TestTransportClosesStalledHandshakes(t *testing.T) {
 	for _, scheme := range []string{"", "http", "https", "socks5"} {
 		name := scheme

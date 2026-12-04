@@ -15,7 +15,7 @@ var (
 	errInvalidJSON          = errs.New("INVALID_JSON", http.StatusBadRequest, codes.InvalidArgument, "请求须包含有效的模型服务 JSON")
 	errInvalidProvider      = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请填写服务名称并选择 Chat Completions 协议")
 	errInvalidAddress       = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请填写有效的 HTTP(S) 服务地址，地址不能包含凭据、查询参数或片段")
-	errInvalidHeaders       = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "附加请求头无效，请检查名称、内容和重复项，API Key 请填在专用字段")
+	errInvalidHeaders       = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "附加请求头无效或包含认证字段，请将 API Key 填在专用字段")
 	errUnknownPreset        = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "所选厂商预设不存在")
 	errInvalidModelID       = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请填写有效的模型 ID")
 	errInvalidModel         = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请填写模型显示名和有效的排序")

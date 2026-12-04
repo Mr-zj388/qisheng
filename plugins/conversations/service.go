@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -233,6 +234,17 @@ func (s *service) ask(ctx context.Context, current *session, kind conversationsv
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	model := current.model
+	if thinkingLevel != "" {
+		configured, err := s.conversationModel(ctx, model)
+		if err != nil {
+			return "", err
+		}
+		if !slices.Contains(configured.GetCapabilities().GetThinkingLevels(), thinkingLevel) {
+			return "", errInvalidThinking
+		}
+		model = configured.GetRef()
+	}
 	runID, err := uuid.NewV7()
 	if err != nil {
 		return "", fmt.Errorf("生成运行 ID: %w", err)
@@ -252,7 +264,7 @@ func (s *service) ask(ctx context.Context, current *session, kind conversationsv
 	// 保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
 	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.runTimeout)
 	stop := context.AfterFunc(s.ctx, cancel)
-	run := &activeRun{id: runID.String(), cancel: cancel, done: make(chan struct{}), model: current.model, thinkingLevel: thinkingLevel}
+	run := &activeRun{id: runID.String(), cancel: cancel, done: make(chan struct{}), model: model, thinkingLevel: thinkingLevel}
 	current.activeRun = run
 	s.runs.Go(func() {
 		run.err = s.run(runCtx, current, run)

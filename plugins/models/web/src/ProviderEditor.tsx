@@ -37,7 +37,7 @@ export function ProviderEditor({
   settings?: ProviderSettings;
   presets: ProviderPreset[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
 }) {
   const [form] = Form.useForm<ProviderFields>();
   const provider = settings?.provider;
@@ -171,7 +171,7 @@ export function ProviderEditor({
           <Form.Item
             label="附加请求头"
             name="headers"
-            extra="填写由请求头名称及其文本值组成的 JSON 对象。"
+            extra="填写非认证请求头的 JSON 对象。请勿填写密钥、令牌或其他凭据。"
           >
             <Input.TextArea rows={2} />
           </Form.Item>

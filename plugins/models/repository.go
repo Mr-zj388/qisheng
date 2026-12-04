@@ -77,13 +77,19 @@ func storeProvider(ctx context.Context, tx *sql.Tx, provider *modelsv1.ProviderC
 	if err != nil {
 		return err
 	}
-	query := "UPDATE providers SET name = ?, protocol = ?, base_url = ?, preset = ?, headers = ?, compatibility = ? WHERE id = ?"
+	query := "UPDATE providers SET name = ?, protocol = ?, base_url = ?, preset = ?, headers = ?, compatibility = ?, revision = revision + 1 WHERE id = ?"
 	if create {
 		query = "INSERT INTO providers (name, protocol, base_url, preset, headers, compatibility, id) VALUES (?, ?, ?, ?, ?, ?, ?)"
 	}
 	_, err = tx.ExecContext(ctx, query, provider.GetName(), provider.GetProtocol(), provider.GetBaseUrl(),
 		provider.GetPreset(), string(headers), compatibility, provider.GetId())
 	return err
+}
+
+func readProviderRevision(ctx context.Context, q queries, id string) (int64, error) {
+	var revision int64
+	err := q.QueryRowContext(ctx, "SELECT revision FROM providers WHERE id = ?", id).Scan(&revision)
+	return revision, err
 }
 
 func scanModel(row scanner) (*modelsv1.Model, error) {

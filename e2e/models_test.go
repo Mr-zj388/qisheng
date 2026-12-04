@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -70,16 +69,22 @@ func TestConsoleModelSettings(t *testing.T) {
 		}
 		stream.until("run_finished")
 
-		modelPath := modelProvidersAPI + "/" + first.GetRef().GetProviderId() + "/models/deepseek-flash"
+		modelPath := modelProvidersAPI + "/" + first.GetRef().GetProviderId() + "/models?modelId=deepseek-flash"
 		api.json(http.MethodPut, modelPath, `{"name":"DeepSeek Flash","isEnabled":true,"capabilityOverrides":{"maxOutputTokens":16,"thinking":{}}}`, http.StatusOK, nil)
 		var current conversationsv1.GetConversationResponse
 		api.json(http.MethodGet, originalConversation, "", http.StatusOK, &current)
 		if len(current.GetThinkingLevels()) != 0 {
 			t.Fatalf("已经关闭的思考档位仍会展示：%v", current.GetThinkingLevels())
 		}
-		api.json(http.MethodPost, originalConversation+"/ask", `{"text":"不能发到上游","thinkingLevel":"high"}`, http.StatusAccepted, nil)
-		if failure := stream.until("run_finished").GetRun().GetRunFinished().GetError(); failure.GetCode() != "MODEL_INVALID_REQUEST" {
-			t.Fatalf("关闭思考后仍接受了思考档位：%v", failure)
+		journal := conversationLogPath(t, dataDir, current.GetConversation().GetMetadata().GetId())
+		before, err := os.ReadFile(journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		api.json(http.MethodPost, originalConversation+"/ask", `{"text":"不能落盘","thinkingLevel":"high"}`, http.StatusUnprocessableEntity, nil)
+		after, err := os.ReadFile(journal)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("校验失败的提问改写了会话日志：%v", err)
 		}
 		manualPath, selected = addUnknownModel(t, api, upstream)
 		api.json(http.MethodPut, defaultModelAPI, fmt.Sprintf(`{"ref":{"providerId":%q,"modelId":%q}}`, selected.GetProviderId(), selected.GetModelId()), http.StatusOK, nil)
@@ -107,7 +112,7 @@ func TestConsoleModelSettings(t *testing.T) {
 			t.Fatalf("新会话没有使用新的默认模型：%v", item)
 		}
 		stream.until("run_finished")
-		modelPath := manualPath + "/models/" + url.PathEscape(selected.GetModelId())
+		modelPath := manualPath + "/models?modelId=" + url.QueryEscape(selected.GetModelId())
 		api.json(http.MethodDelete, modelPath, "", http.StatusOK, nil)
 		api.json(http.MethodGet, modelPath, "", http.StatusNotFound, nil)
 		api.json(http.MethodDelete, manualPath, "", http.StatusOK, nil)
@@ -174,7 +179,7 @@ func addUnknownModel(t *testing.T, api conversationRequests, baseURL string) (st
 		t.Fatal("未拉取到远端模型")
 	}
 	api.json(http.MethodPost, path+"/models", `{"modelIds":["custom/unknown:latest"]}`, http.StatusCreated, nil)
-	modelPath := path + "/models/" + url.PathEscape(ref.GetModelId())
+	modelPath := path + "/models?modelId=" + url.QueryEscape(ref.GetModelId())
 	api.json(http.MethodPut, modelPath, `{"name":"无效","isEnabled":true,"capabilityOverrides":{"contextWindowTokens":128}}`, http.StatusUnprocessableEntity, nil)
 	api.json(http.MethodPut, modelPath, `{"name":"已确认模型","isEnabled":true,"confirmCapabilities":true,"capabilityOverrides":{"maxOutputTokens":512},"compatibility":{"supportsDeveloperRole":false}}`, http.StatusOK, nil)
 	var model modelsv1.GetModelResponse
@@ -209,15 +214,16 @@ func TestConsoleModelConnectionDiagnostics(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":[{"id":"remote"}]}`))
 	}))
 	defer upstream.Close()
-	// 保留本机端口但不 accept 并不能稳定模拟拒连，因此关闭测试监听器。
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	deadProxy := "http://" + listener.Addr().String()
-	if err := listener.Close(); err != nil {
-		t.Fatal(err)
-	}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect || r.Host != "model-diagnostics.test:443" {
+			t.Errorf("代理收到意外的握手：%s %s", r.Method, r.Host)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Proxy-Authenticate", `Basic realm="model-probe"`)
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
 
 	testConsoleServeInDataDir(t, *probePath, filepath.Join(testpath.TempDir(t), "data"), false, func(ctx context.Context, client *http.Client, origin string) {
 		loginWithProbe(t, ctx, client, origin)
@@ -260,8 +266,8 @@ func TestConsoleModelConnectionDiagnostics(t *testing.T) {
 		if detail.GetHasApiKey() {
 			t.Fatal("显式清除后仍然报告已设置 API Key")
 		}
-		api.json(http.MethodPut, networkSettings, fmt.Sprintf(`{"mode":"PROXY_MODE_MANUAL","proxyAddress":%q}`, deadProxy), http.StatusOK, nil)
-		put("http://model-diagnostics.test", "")
-		check("MODEL_TRANSPORT_ERROR", "无法连接代理")
+		api.json(http.MethodPut, networkSettings, fmt.Sprintf(`{"mode":"PROXY_MODE_MANUAL","proxyAddress":%q}`, proxy.URL), http.StatusOK, nil)
+		put("https://model-diagnostics.test", "")
+		check("MODEL_TRANSPORT_ERROR", "代理要求认证")
 	})
 }

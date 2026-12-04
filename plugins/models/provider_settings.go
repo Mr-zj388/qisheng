@@ -216,8 +216,12 @@ func (s *service) providerSettings(ctx context.Context, id string, cursor string
 		if err != nil {
 			return nil, err
 		}
+		revision, err := readProviderRevision(ctx, tx, provider.GetId())
+		if err != nil {
+			return nil, err
+		}
 		result.Items = append(result.Items, &modelsv1.ProviderSettings{
-			Provider: provider, Models: models, HasApiKey: names[secretName(provider.GetId())],
+			Provider: provider, Models: models, HasApiKey: names[secretName(provider.GetId())], Revision: revision,
 		})
 	}
 	return result, nil

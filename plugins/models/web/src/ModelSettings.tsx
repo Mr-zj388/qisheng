@@ -29,7 +29,11 @@ const providerKey = ["models", "providers"];
 const defaultKey = ["models", "default"];
 
 type Editor =
-  | { kind: "provider"; settings?: ProviderSettings }
+  | {
+      kind: "provider";
+      settings?: ProviderSettings;
+      resetConnection?: () => void;
+    }
   | { kind: "model"; model: Model; ref: ModelRef }
   | { kind: "remote"; settings: ProviderSettings; id: string };
 
@@ -98,7 +102,7 @@ export function ModelSettings() {
         (settings) =>
           settings.provider && (
             <ProviderCard
-              key={settings.provider.id}
+              key={settings.provider.id + ":" + settings.revision}
               settings={settings}
               id={settings.provider.id}
               defaultRef={defaultRef}
@@ -120,7 +124,11 @@ export function ModelSettings() {
           settings={editor.settings}
           presets={presets.data?.items ?? []}
           onClose={close}
-          onSaved={saved}
+          onSaved={async () => {
+            editor.resetConnection?.();
+            await refresh();
+            close();
+          }}
         />
       )}
       {editor?.kind === "model" && (
@@ -171,8 +179,11 @@ function ProviderCard({
   });
   const actionError =
     removeProvider.error ?? removeModel.error ?? setDefault.error;
-  const connectionError =
-    connection.data?.error?.message ?? connection.error?.message;
+  const result =
+    connection.data?.revision === settings.revision
+      ? connection.data
+      : undefined;
+  const connectionError = result?.error?.message ?? connection.error?.message;
   const isWorking =
     removeProvider.isPending || removeModel.isPending || setDefault.isPending;
   return (
@@ -195,7 +206,13 @@ function ProviderCard({
         <Flex gap="small" wrap>
           <Button
             disabled={isWorking}
-            onClick={() => open({ kind: "provider", settings })}
+            onClick={() =>
+              open({
+                kind: "provider",
+                settings,
+                resetConnection: connection.reset,
+              })
+            }
           >
             编辑服务
           </Button>
@@ -225,7 +242,7 @@ function ProviderCard({
           </Popconfirm>
         </Flex>
         {connectionError && <Alert type="error" title={connectionError} />}
-        {connection.isSuccess && !connectionError && (
+        {result && !connectionError && (
           <Alert type="success" title="连接成功" />
         )}
         {actionError && <Alert type="error" title={actionError.message} />}

@@ -149,6 +149,16 @@ func (h *handler) providerResource(w http.ResponseWriter, r *http.Request, metho
 		data, err := h.service.testConnection(ctx, id)
 		return data, http.StatusOK, err
 	case "models":
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			return nil, 0, errInvalidModelID
+		}
+		if modelID, present := query["modelId"]; present {
+			if len(modelID) != 1 || !validModelID(modelID[0]) {
+				return nil, 0, errInvalidModelID
+			}
+			return h.modelResource(w, r, method, &commonv1.ModelRef{ProviderId: id, ModelId: modelID[0]})
+		}
 		if method != http.MethodPost {
 			return nil, 0, methodNotAllowed(w, "POST")
 		}
@@ -159,12 +169,7 @@ func (h *handler) providerResource(w http.ResponseWriter, r *http.Request, metho
 		data, err := h.service.createModels(ctx, id, &request)
 		return data, http.StatusCreated, err
 	default:
-		escapedID, ok := strings.CutPrefix(resource, "models/")
-		modelID, err := url.PathUnescape(escapedID)
-		if !ok || err != nil || !validModelID(modelID) {
-			return nil, 0, errRouteNotFound
-		}
-		return h.modelResource(w, r, method, &commonv1.ModelRef{ProviderId: id, ModelId: modelID})
+		return nil, 0, errRouteNotFound
 	}
 }
 

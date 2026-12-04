@@ -11,7 +11,8 @@ import {
 } from "@qisheng/proto/common/v1/conversation_item_pb";
 import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { ApiError } from "@qisheng/ui-sdk";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./conversations.api";
 
 export const conversationListKey = ["conversations", "list"];
@@ -138,6 +139,25 @@ export function useConversation(id: string) {
   const [view, setView] = useState<ConversationView>();
   const [loadError, setLoadError] = useState("");
   const [disconnected, setDisconnected] = useState(false);
+  const refreshRequest = useRef<AbortController>(null);
+  const refreshCapabilities = useCallback(async () => {
+    refreshRequest.current?.abort();
+    const abort = new AbortController();
+    refreshRequest.current = abort;
+    try {
+      const { thinkingLevels, modelName } = await api.getConversation(
+        id,
+        abort.signal,
+      );
+      if (!abort.signal.aborted) {
+        setView(
+          (current) => current && { ...current, thinkingLevels, modelName },
+        );
+      }
+    } catch {
+      // 保留已载入的会话。下次聚焦或提交失败时重新读取能力。
+    }
+  }, [id]);
   const mutation = useMutation({
     mutationFn: async (action: ConversationAction) => {
       switch (action.kind) {
@@ -162,6 +182,15 @@ export function useConversation(id: string) {
         case "continue":
           await api.continueRun(id, { thinkingLevel: action.thinkingLevel });
           break;
+      }
+    },
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        error.status === 422 &&
+        error.errorCode === "MODEL_INVALID_REQUEST"
+      ) {
+        void refreshCapabilities();
       }
     },
   });
@@ -203,11 +232,14 @@ export function useConversation(id: string) {
         load();
       },
     );
+    window.addEventListener("focus", refreshCapabilities);
     return () => {
       abort.abort();
+      refreshRequest.current?.abort();
+      window.removeEventListener("focus", refreshCapabilities);
       unsubscribe();
     };
-  }, [client, id]);
+  }, [client, id, refreshCapabilities]);
 
   return { view, loadError, disconnected, mutation };
 }

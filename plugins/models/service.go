@@ -108,7 +108,7 @@ func (s *service) resolveProvider(ctx context.Context, protocol modelsv1.ModelPr
 	return nil, errProviderUnavailable
 }
 
-func (s *service) registeredAdapter(ctx context.Context, id string) (modelsv1.ProviderClient, *modelsv1.ProviderCredentials, error) {
+func (s *service) listRemoteModels(ctx context.Context, id string) (*modelsv1.ListModelsResponse, *commonv1.RunError, error) {
 	s.credentialsMu.RLock()
 	provider, err := s.readCredentials(ctx, id)
 	s.credentialsMu.RUnlock()
@@ -116,11 +116,6 @@ func (s *service) registeredAdapter(ctx context.Context, id string) (modelsv1.Pr
 		return nil, nil, err
 	}
 	client, err := s.resolveProvider(ctx, provider.GetConfig().GetProtocol())
-	return client, provider, err
-}
-
-func (s *service) listRemoteModels(ctx context.Context, id string) (*modelsv1.ListModelsResponse, *commonv1.RunError, error) {
-	client, provider, err := s.registeredAdapter(ctx, id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -136,11 +131,26 @@ func (s *service) listRemoteModels(ctx context.Context, id string) (*modelsv1.Li
 }
 
 func (s *service) testConnection(ctx context.Context, id string) (*modelsv1.TestConnectionResponse, error) {
-	client, provider, err := s.registeredAdapter(ctx, id)
+	s.credentialsMu.RLock()
+	provider, err := s.readCredentials(ctx, id)
+	var revision int64
+	if err == nil {
+		revision, err = readProviderRevision(ctx, s.db.Read, id)
+	}
+	s.credentialsMu.RUnlock()
 	if err != nil {
 		return nil, err
 	}
-	return client.TestConnection(ctx, &modelsv1.TestConnectionRequest{Provider: provider})
+	client, err := s.resolveProvider(ctx, provider.GetConfig().GetProtocol())
+	if err != nil {
+		return nil, err
+	}
+	result, err := client.TestConnection(ctx, &modelsv1.TestConnectionRequest{Provider: provider})
+	if err != nil {
+		return nil, err
+	}
+	result.Revision = revision
+	return result, nil
 }
 
 func secretName(id string) string { return secretPrefix + id + "/api-key" }

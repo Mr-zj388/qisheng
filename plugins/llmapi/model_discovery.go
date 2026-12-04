@@ -19,6 +19,7 @@ import (
 const (
 	discoveryTimeout  = 10 * time.Second
 	maxModelListBytes = 8 << 20
+	proxyAuthMessage  = "代理要求认证，请检查网络设置中的代理凭据"
 )
 
 func (h *handler) ListRemoteModels(ctx context.Context, request *modelsv1.ListRemoteModelsRequest) (*modelsv1.ListRemoteModelsResponse, error) {
@@ -105,6 +106,8 @@ func (h *handler) discoveryRequest(ctx context.Context, provider *modelsv1.Provi
 		}
 		failure := transportFailure(ctx, err, false).GetError()
 		switch {
+		case errors.Is(err, egress.ErrProxyAuthRequired):
+			failure.Message = proxyAuthMessage
 		case errors.Is(err, egress.ErrProxyUnavailable):
 			failure.Message = "无法连接代理，请检查网络设置中的代理地址和端口"
 		case errors.As(err, new(*net.DNSError)):
@@ -121,7 +124,7 @@ func (h *handler) discoveryRequest(ctx context.Context, provider *modelsv1.Provi
 	switch response.StatusCode {
 	case http.StatusProxyAuthRequired:
 		failure := modelFailure(commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR, false).GetError()
-		failure.Message = "代理要求认证，请检查网络设置中的代理凭据"
+		failure.Message = proxyAuthMessage
 		return nil, failure, nil
 	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusMovedPermanently, http.StatusFound,
 		http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:

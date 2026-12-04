@@ -1062,10 +1062,12 @@ func (x *CreateProviderResponse) GetModels() []*Model {
 }
 
 type ProviderSettings struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Provider      *ProviderConfig        `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	HasApiKey     bool                   `protobuf:"varint,2,opt,name=has_api_key,json=hasApiKey,proto3" json:"has_api_key,omitempty"`
-	Models        []*Model               `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Provider  *ProviderConfig        `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	HasApiKey bool                   `protobuf:"varint,2,opt,name=has_api_key,json=hasApiKey,proto3" json:"has_api_key,omitempty"`
+	Models    []*Model               `protobuf:"bytes,3,rep,name=models,proto3" json:"models,omitempty"`
+	// 每次保存服务设置后递增，包括只替换 API Key 的保存。
+	Revision      int64 `protobuf:"varint,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1119,6 +1121,13 @@ func (x *ProviderSettings) GetModels() []*Model {
 		return x.Models
 	}
 	return nil
+}
+
+func (x *ProviderSettings) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type ListProvidersResponse struct {
@@ -1669,11 +1678,12 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\v2\x19.models.v1.ProviderConfigR\bprovider\x12&\n" +
 	"\x05model\x18\x02 \x01(\v2\x10.models.v1.ModelR\x05model\x12\x1e\n" +
 	"\vhas_api_key\x18\x03 \x01(\bR\thasApiKey\x12(\n" +
-	"\x06models\x18\x04 \x03(\v2\x10.models.v1.ModelR\x06models\"\x93\x01\n" +
+	"\x06models\x18\x04 \x03(\v2\x10.models.v1.ModelR\x06models\"\xaf\x01\n" +
 	"\x10ProviderSettings\x125\n" +
 	"\bprovider\x18\x01 \x01(\v2\x19.models.v1.ProviderConfigR\bprovider\x12\x1e\n" +
 	"\vhas_api_key\x18\x02 \x01(\bR\thasApiKey\x12(\n" +
-	"\x06models\x18\x03 \x03(\v2\x10.models.v1.ModelR\x06models\"k\n" +
+	"\x06models\x18\x03 \x03(\v2\x10.models.v1.ModelR\x06models\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\x03R\brevision\"k\n" +
 	"\x15ListProvidersResponse\x121\n" +
 	"\x05items\x18\x01 \x03(\v2\x1b.models.v1.ProviderSettingsR\x05items\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +

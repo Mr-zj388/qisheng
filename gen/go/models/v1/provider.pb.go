@@ -418,8 +418,10 @@ func (x *TestConnectionRequest) GetModelId() string {
 }
 
 type TestConnectionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Error         *v1.RunError           `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Error *v1.RunError           `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
+	// 由 models 在返回设置接口时填写，是探测所用的服务设置版本。
+	Revision      int64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -461,6 +463,13 @@ func (x *TestConnectionResponse) GetError() *v1.RunError {
 	return nil
 }
 
+func (x *TestConnectionResponse) GetRevision() int64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
 var File_models_v1_provider_proto protoreflect.FileDescriptor
 
 const file_models_v1_provider_proto_rawDesc = "" +
@@ -486,9 +495,10 @@ const file_models_v1_provider_proto_rawDesc = "" +
 	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"n\n" +
 	"\x15TestConnectionRequest\x12:\n" +
 	"\bprovider\x18\x01 \x01(\v2\x1e.models.v1.ProviderCredentialsR\bprovider\x12\x19\n" +
-	"\bmodel_id\x18\x02 \x01(\tR\amodelId\"C\n" +
+	"\bmodel_id\x18\x02 \x01(\tR\amodelId\"_\n" +
 	"\x16TestConnectionResponse\x12)\n" +
-	"\x05error\x18\x01 \x01(\v2\x13.common.v1.RunErrorR\x05error2\xd4\x02\n" +
+	"\x05error\x18\x01 \x01(\v2\x13.common.v1.RunErrorR\x05error\x12\x1a\n" +
+	"\brevision\x18\x02 \x01(\x03R\brevision2\xd4\x02\n" +
 	"\bProvider\x12C\n" +
 	"\bDescribe\x12\x1a.models.v1.DescribeRequest\x1a\x1b.models.v1.DescribeResponse\x12[\n" +
 	"\x10ListRemoteModels\x12\".models.v1.ListRemoteModelsRequest\x1a#.models.v1.ListRemoteModelsResponse\x12I\n" +

@@ -37,7 +37,12 @@ func normalizeProvider(config *modelsv1.ProviderConfig) error {
 		}
 		name = textproto.CanonicalMIMEHeaderKey(name)
 		switch name {
-		case "Authorization", "Proxy-Authorization", "X-Api-Key", "Api-Key", "Cookie", "Host", "Connection", "Content-Length", "Transfer-Encoding", "Accept", "Content-Type":
+		case "Authorization", "Proxy-Authorization", "Cookie", "Cookie2", "Set-Cookie",
+			"Api-Key", "X-Api-Key", "X-Goog-Api-Key", "X-Auth-Token", "X-Access-Token", "X-Session-Token",
+			"X-Amz-Security-Token", "Ocp-Apim-Subscription-Key", "Cf-Access-Client-Id", "Cf-Access-Client-Secret",
+			"X-Openrouter-Api-Key", "X-Litellm-Api-Key", "X-Helicone-Auth", "Helicone-Auth",
+			"X-Portkey-Api-Key", "X-Portkey-Virtual-Key", "X-Forwarded-Authorization", "X-Authorization",
+			"Host", "Connection", "Content-Length", "Transfer-Encoding", "Accept", "Content-Type":
 			return errInvalidHeaders
 		}
 		if _, exists := headers[name]; exists {

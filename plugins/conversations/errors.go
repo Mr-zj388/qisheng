@@ -13,6 +13,7 @@ var (
 	errMethodNotAllowed  = errs.New("METHOD_NOT_ALLOWED", http.StatusMethodNotAllowed, codes.Unimplemented, "请求方法不受支持")
 	errInvalidJSON       = errs.New("INVALID_JSON", http.StatusBadRequest, codes.InvalidArgument, "请求须包含有效的提问 JSON")
 	errInvalidQuestion   = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请输入内容后再发送")
+	errInvalidThinking   = errs.New("MODEL_INVALID_REQUEST", http.StatusUnprocessableEntity, codes.InvalidArgument, "当前模型不支持所选思考档位，请重新选择")
 	errInvalidPagination = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "会话列表的游标或每页数量无效")
 	errStorage           = errs.New("CONVERSATION_STORAGE_FAILED", http.StatusInternalServerError, codes.Internal, "无法保存会话，请检查存储空间和数据目录。")
 	errRecoveryFailed    = errs.New("CONVERSATION_RECOVERY_FAILED", http.StatusServiceUnavailable, codes.Unavailable, "会话恢复失败，请检查会话日志的写入权限和存储空间，再重启应用。")
