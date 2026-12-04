@@ -101,6 +101,8 @@ message GetConversationResponse {
   string active_run_id = 3;
   common.v1.RunFinished last_run = 4;
   int64 last_sequence = 5;
+  // 继续指令在会话中显示为标记。
+  repeated string continuation_item_ids = 6;
 }
 
 message AskRequest {
@@ -108,6 +110,11 @@ message AskRequest {
 }
 
 message AskResponse {
+  string run_id = 1;
+  string events_url = 2;
+}
+
+message ContinueResponse {
   string run_id = 1;
   string events_url = 2;
 }

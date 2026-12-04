@@ -25,6 +25,17 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
         { fault: { kind: "http", status: 401 } },
         {
           chunks: [
+            { text: "需要保留的半截回答" },
+            { text: "不能出现在会话里的文字", beforeGate: "stop-tail" },
+          ],
+          finishReason: "stop",
+        },
+        {
+          chunks: [{ text: "从原处续写的回答", beforeGate: "continue-first" }],
+          finishReason: "stop",
+        },
+        {
+          chunks: [
             { text: "即将保存的回答" },
             { text: "。", beforeGate: "storage-tail" },
           ],
@@ -114,6 +125,34 @@ test("首页进入会话页，新建会话后逐块显示回答，并提示 API 
       "模型服务拒绝了 API Key",
     );
     await expect(page.getByRole("alert")).toContainText("请检查模型服务的配置");
+
+    await test.step("停止后保留未完成回答，继续时在原回答下方续写", async () => {
+      await input.fill("请写一段可以停止的回答");
+      await send.click();
+      await expect(answer.last()).toHaveText("需要保留的半截回答");
+      await page.getByRole("button", { name: "停止", exact: true }).click();
+      const history = page.getByRole("log", { name: "会话内容" });
+      await expect(history.getByText("未完成", { exact: true })).toBeVisible();
+      await expect(answer.last()).toHaveText("需要保留的半截回答");
+      await expect(page.getByText("正在生成回答…")).toBeHidden();
+
+      await page.reload();
+      await expect(answer.last()).toHaveText("需要保留的半截回答");
+      await expect(history.getByText("未完成", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "继续", exact: true }).click();
+      await expect(history.getByText("继续", { exact: true })).toBeVisible();
+      await release("continue-first");
+      await expect(answer).toHaveText([
+        "第一块文字，第二块文字",
+        "需要保留的半截回答",
+        "从原处续写的回答",
+      ]);
+      await expect(page.getByText("正在生成回答…")).toBeHidden();
+      await page.reload();
+      await expect(history.getByText("继续", { exact: true })).toBeVisible();
+      await expect(answer.last()).toHaveText("从原处续写的回答");
+      await expect(history.getByText("从中断处接着写")).toHaveCount(0);
+    });
 
     await test.step("已受理运行写入失败时退出等待并提示存储问题", async () => {
       await input.fill("验证保存失败");

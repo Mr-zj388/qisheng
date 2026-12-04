@@ -2,6 +2,7 @@ import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import {
   AskResponseSchema,
   ConversationEventSchema,
+  ContinueResponseSchema,
   CreateConversationResponseSchema,
   GetConversationResponseSchema,
   ListConversationsResponseSchema,
@@ -40,6 +41,27 @@ export function ask(id: string, text: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
     },
+  );
+}
+
+export function stopRun(id: string, runId: string) {
+  return request(
+    path +
+      "/" +
+      encodeURIComponent(id) +
+      "/runs/" +
+      encodeURIComponent(runId) +
+      "/stop",
+    null,
+    { method: "POST" },
+  );
+}
+
+export function continueRun(id: string) {
+  return request(
+    path + "/" + encodeURIComponent(id) + "/continue",
+    ContinueResponseSchema,
+    { method: "POST" },
   );
 }
 

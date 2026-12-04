@@ -1,0 +1,49 @@
+package conversations
+
+import (
+	"context"
+
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+)
+
+// 每个会话只会为当前运行写检查点。回放时同时记录已经落盘的条目，
+// 以便在最后一个检查点之后或恢复途中再次崩溃时跳过它们。
+type interruptedRun struct {
+	id        string
+	completed map[string]bool
+}
+
+func (run *interruptedRun) apply(record *conversationsv1.ConversationEvent) {
+	switch {
+	case record.GetQuestion() != nil || record.GetRun().GetRunStarted() != nil:
+		if run.id != record.GetRunId() {
+			*run = interruptedRun{id: record.GetRunId(), completed: make(map[string]bool)}
+		}
+	case run.id == "" || run.id != record.GetRunId():
+		return
+	case record.GetRun().GetRunFinished() != nil:
+		*run = interruptedRun{}
+	case record.GetRun().GetItemCompleted() != nil:
+		run.completed[record.GetRun().GetItemCompleted().GetId()] = true
+	}
+}
+
+func (s *service) recoverRun(ctx context.Context, current *session, run interruptedRun) error {
+	items, err := findCheckpoint(ctx, s.db, run.id)
+	if err != nil {
+		return err
+	}
+	for _, item := range items {
+		if run.completed[item.GetId()] {
+			continue
+		}
+		record := incompleteItem(run.id, item, commonv1.IncompleteReason_INCOMPLETE_REASON_PROCESS_INTERRUPTED)
+		if err := s.appendJournal(current, record, false); err != nil {
+			return err
+		}
+	}
+	return s.appendJournal(current, finishedRun(run.id, &commonv1.RunFinished{
+		Status: commonv1.RunStatus_RUN_STATUS_INTERRUPTED,
+	}), false)
+}

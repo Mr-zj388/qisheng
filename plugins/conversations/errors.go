@@ -17,4 +17,6 @@ var (
 	errStorage           = errs.New("CONVERSATION_STORAGE_FAILED", http.StatusInternalServerError, codes.Internal, "无法保存会话，请检查存储空间和数据目录。")
 	errRunTimeout        = errs.New("CONVERSATION_RUN_TIMEOUT", http.StatusGatewayTimeout, codes.DeadlineExceeded, "本次运行已超过时长上限。")
 	errRunActive         = errs.New("CONVERSATION_RUN_ACTIVE", http.StatusConflict, codes.AlreadyExists, "会话正在生成回答")
+	errRunNotActive      = errs.New("CONVERSATION_RUN_NOT_ACTIVE", http.StatusConflict, codes.FailedPrecondition, "这次运行已经结束或不在当前会话中")
+	errCannotContinue    = errs.New("CONVERSATION_CANNOT_CONTINUE", http.StatusConflict, codes.FailedPrecondition, "只有已停止或已中断的回答可以继续")
 )

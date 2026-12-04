@@ -355,6 +355,8 @@ func (a conversationRequests) assertUpstreamContext(upstream, path, runID string
 			logged = append(logged, "user:"+event.GetQuestion().GetItem().GetMessage().GetContent()[0].GetText().GetText())
 		case event.GetRun().GetItemCompleted() != nil:
 			logged = append(logged, "assistant:"+event.GetRun().GetItemCompleted().GetMessage().GetContent()[0].GetText().GetText())
+		case event.GetRun().GetRunFinished().GetStatus() == commonv1.RunStatus_RUN_STATUS_INTERRUPTED:
+			logged = append(logged, interruptedContext)
 		}
 	}
 	if prompt == "" || !slices.Equal(logged, want) || !slices.Equal(sent, append([]string{"system:" + prompt}, logged...)) {

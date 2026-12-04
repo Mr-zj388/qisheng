@@ -18,10 +18,15 @@ func (*handler) Describe(context.Context, *modelsv1.DescribeRequest) (*modelsv1.
 }
 
 func (h *handler) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
+	ctx := stream.Context()
 	send := func(event *commonv1.RunEvent) error {
-		return stream.Send(&modelsv1.ProviderChatResponse{Event: event})
+		err := stream.Send(&modelsv1.ProviderChatResponse{Event: event})
+		if err != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return err
 	}
-	finished, err := h.chatCompletions(stream.Context(), request, send)
+	finished, err := h.chatCompletions(ctx, request, send)
 	if err != nil {
 		return err
 	}

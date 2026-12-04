@@ -1,11 +1,15 @@
-import type {
-  ConversationEvent,
-  GetConversationResponse,
+import {
+  QuestionType,
+  type ConversationEvent,
+  type GetConversationResponse,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import {
+  IncompleteReason,
+  ItemStatus,
   MessageRole,
   type ConversationItem,
 } from "@qisheng/proto/common/v1/conversation_item_pb";
+import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import * as api from "./conversations.api";
@@ -16,20 +20,30 @@ interface Message {
   id: string;
   user: boolean;
   text: string;
+  continued?: boolean;
+  status?: ItemStatus;
+  incompleteReason?: IncompleteReason;
 }
 
 interface ConversationView {
   sequence: bigint;
   messages: Message[];
   runId: string;
+  lastRunStatus: RunStatus;
   error: string;
 }
 
-function toMessage(item: ConversationItem): Message | undefined {
+function toMessage(
+  item: ConversationItem,
+  continued = false,
+): Message | undefined {
   if (item.content.case !== "message") return;
   return {
     id: item.id,
     user: item.content.value.role === MessageRole.USER,
+    continued,
+    status: item.status,
+    incompleteReason: item.incompleteReason,
     text: item.content.value.content
       .map(({ content }) => (content.case === "text" ? content.value.text : ""))
       .join(""),
@@ -37,13 +51,15 @@ function toMessage(item: ConversationItem): Message | undefined {
 }
 
 function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
+  const continuationIds = new Set(snapshot.continuationItemIds);
   return {
     sequence: snapshot.lastSequence,
     messages: snapshot.items.flatMap((item) => {
-      const message = toMessage(item);
+      const message = toMessage(item, continuationIds.has(item.id));
       return message ? [message] : [];
     }),
     runId: snapshot.activeRunId,
+    lastRunStatus: snapshot.lastRun?.status ?? RunStatus.UNSPECIFIED,
     error: snapshot.lastRun?.error?.message ?? "",
   };
 }
@@ -75,6 +91,7 @@ function applyEvent(
   const next = { ...view, sequence: record.sequence };
   if (record.content.case === "question" || run?.case === "runStarted") {
     next.runId = record.runId;
+    next.lastRunStatus = RunStatus.UNSPECIFIED;
     next.error = "";
   }
   const item =
@@ -83,7 +100,13 @@ function applyEvent(
       : run?.case === "itemCompleted"
         ? run.value
         : undefined;
-  const message = item && toMessage(item);
+  const message =
+    item &&
+    toMessage(
+      item,
+      record.content.case === "question" &&
+        record.content.value.type === QuestionType.CONTINUE,
+    );
   if (message) {
     const index = next.messages.findIndex((entry) => entry.id === message.id);
     next.messages =
@@ -95,10 +118,16 @@ function applyEvent(
   }
   if (run?.case === "runFinished") {
     next.runId = "";
+    next.lastRunStatus = run.value.status;
     next.error = run.value.error?.message ?? "";
   }
   return next;
 }
+
+type ConversationAction =
+  | { kind: "ask"; text: string }
+  | { kind: "stop"; runId: string }
+  | { kind: "continue" };
 
 export function useConversation(id: string) {
   const client = useQueryClient();
@@ -106,7 +135,19 @@ export function useConversation(id: string) {
   const [loadError, setLoadError] = useState("");
   const [disconnected, setDisconnected] = useState(false);
   const mutation = useMutation({
-    mutationFn: (text: string) => api.ask(id, text),
+    mutationFn: async (action: ConversationAction) => {
+      switch (action.kind) {
+        case "ask":
+          await api.ask(id, action.text);
+          break;
+        case "stop":
+          await api.stopRun(id, action.runId);
+          break;
+        case "continue":
+          await api.continueRun(id);
+          break;
+      }
+    },
   });
 
   useEffect(() => {

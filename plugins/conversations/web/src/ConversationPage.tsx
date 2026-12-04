@@ -1,4 +1,9 @@
-import { Alert, Button, Card, Flex, Input, Typography, theme } from "antd";
+import { Alert, Button, Card, Flex, Input, Tag, Typography, theme } from "antd";
+import {
+  IncompleteReason,
+  ItemStatus,
+} from "@qisheng/proto/common/v1/conversation_item_pb";
+import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
 import {
   useInfiniteQuery,
   useMutation,
@@ -108,6 +113,10 @@ function ConversationPanel({ id }: { id: string }) {
   const { view, loadError, disconnected, mutation } = useConversation(id);
   const [text, setText] = useState("");
   const pending = mutation.isPending || Boolean(view?.runId);
+  const stopping = mutation.isPending && mutation.variables?.kind === "stop";
+  const canContinue =
+    view?.lastRunStatus === RunStatus.STOPPED ||
+    view?.lastRunStatus === RunStatus.INTERRUPTED;
 
   if (loadError) return <Alert type="error" title={loadError} />;
 
@@ -120,24 +129,38 @@ function ConversationPanel({ id }: { id: string }) {
         aria-live="off"
         aria-label="会话内容"
       >
-        {view?.messages.map((message) => (
-          <Card
-            key={message.id}
-            size="small"
-            title={message.user ? "提问" : "通用助手"}
-            style={{
-              alignSelf: message.user ? "flex-end" : "stretch",
-              maxWidth: "100%",
-            }}
-          >
-            <div
-              aria-label={message.user ? "提问内容" : "回答内容"}
-              style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+        {view?.messages.map((message) =>
+          message.continued ? (
+            <Typography.Text key={message.id} type="secondary">
+              继续
+            </Typography.Text>
+          ) : (
+            <Card
+              key={message.id}
+              size="small"
+              title={message.user ? "提问" : "通用助手"}
+              style={{
+                alignSelf: message.user ? "flex-end" : "stretch",
+                maxWidth: "100%",
+              }}
             >
-              {message.text}
-            </div>
-          </Card>
-        ))}
+              <div
+                aria-label={message.user ? "提问内容" : "回答内容"}
+                style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+              >
+                {message.text}
+              </div>
+              {message.status === ItemStatus.INCOMPLETE && (
+                <Tag color="warning">
+                  {message.incompleteReason ===
+                  IncompleteReason.PROCESS_INTERRUPTED
+                    ? "未完成 · 已中断"
+                    : "未完成"}
+                </Tag>
+              )}
+            </Card>
+          ),
+        )}
         {pending && (
           <Typography.Text type="secondary" role="status">
             正在生成回答…
@@ -146,6 +169,14 @@ function ConversationPanel({ id }: { id: string }) {
         {!view && (
           <Typography.Text role="status">正在读取会话…</Typography.Text>
         )}
+        {canContinue &&
+          view.messages.at(-1)?.status !== ItemStatus.INCOMPLETE && (
+            <Typography.Text type="secondary" role="status">
+              {view.lastRunStatus === RunStatus.INTERRUPTED
+                ? "已中断"
+                : "已停止"}
+            </Typography.Text>
+          )}
       </Flex>
       {(mutation.error?.message || view?.error || disconnected) && (
         <Alert
@@ -162,7 +193,10 @@ function ConversationPanel({ id }: { id: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (!view || pending || disconnected || !text.trim()) return;
-          mutation.mutate(text, { onSuccess: () => setText("") });
+          mutation.mutate(
+            { kind: "ask", text },
+            { onSuccess: () => setText("") },
+          );
         }}
       >
         <Flex vertical gap="small" align="flex-end">
@@ -174,14 +208,37 @@ function ConversationPanel({ id }: { id: string }) {
             rows={3}
             disabled={pending}
           />
-          <Button
-            htmlType="submit"
-            autoInsertSpace={false}
-            type="primary"
-            disabled={!view || pending || disconnected || !text.trim()}
-          >
-            发送
-          </Button>
+          <Flex gap="small">
+            {canContinue && !pending && !disconnected && (
+              <Button
+                autoInsertSpace={false}
+                onClick={() => mutation.mutate({ kind: "continue" })}
+              >
+                继续
+              </Button>
+            )}
+            {view?.runId ? (
+              <Button
+                autoInsertSpace={false}
+                loading={stopping}
+                disabled={mutation.isPending || disconnected}
+                onClick={() =>
+                  mutation.mutate({ kind: "stop", runId: view.runId })
+                }
+              >
+                停止
+              </Button>
+            ) : (
+              <Button
+                htmlType="submit"
+                autoInsertSpace={false}
+                type="primary"
+                disabled={!view || pending || disconnected || !text.trim()}
+              >
+                发送
+              </Button>
+            )}
+          </Flex>
         </Flex>
       </form>
     </Flex>

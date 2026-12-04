@@ -1,0 +1,172 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	"github.com/Mr-zj388/qisheng/internal/fakemodel"
+	"github.com/Mr-zj388/qisheng/internal/testpath"
+	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+func TestConsoleConversationStop(t *testing.T) {
+	fake, err := fakemodel.New(fakemodel.Script{
+		Models: []string{"e2e-model"},
+		Responses: []fakemodel.Response{
+			{Chunks: []fakemodel.Chunk{{Text: "保留这段"}, {Text: "不会到达", BeforeGate: "stop-tail"}}},
+			{Chunks: []fakemodel.Chunk{{Text: "接着写完", BeforeGate: "continue-first"}}, FinishReason: "stop"},
+		},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canceled := make(chan struct{}, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if r.Context().Err() == context.Canceled {
+				canceled <- struct{}{}
+			}
+		}()
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.registerModel(upstream.URL)
+		path := api.create()
+		api.json(http.MethodPost, path+"/continue", "", http.StatusConflict, nil)
+		stream := api.subscribe(path)
+		defer stream.close()
+
+		runID := api.ask(path, "请写一段")
+		waitForConversationDelta(t, stream, runID, "保留这段")
+		api.json(http.MethodPost, path+"/continue", "", http.StatusConflict, nil)
+		api.json(http.MethodPost, path+"/runs/"+uuid.NewString()+"/stop", "", http.StatusConflict, nil)
+		api.json(http.MethodPost, path+"/runs/"+runID+"/stop", "", http.StatusOK, nil)
+		partial := stream.until("item_completed").GetRun().GetItemCompleted()
+		finished := stream.until("run_finished")
+		if finished.GetRunId() != runID {
+			t.Fatalf("停止返回了其他运行的终态：%v", finished)
+		}
+		select {
+		case <-canceled:
+		case <-ctx.Done():
+			t.Fatal("闸门仍关闭时，上游请求没有因停止而取消")
+		}
+		assertConversationEnded(api, dataDir, path, runID, "保留这段",
+			commonv1.RunStatus_RUN_STATUS_STOPPED, commonv1.IncompleteReason_INCOMPLETE_REASON_USER_STOPPED)
+		if partial.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_USER_STOPPED {
+			t.Fatalf("SSE 条目未标记为用户停止：%v", partial)
+		}
+
+		continued := api.continueRun(path)
+		if continued == runID {
+			t.Fatal("继续应创建新运行")
+		}
+		api.json(http.MethodPost, path+"/runs/"+runID+"/stop", "", http.StatusConflict, nil)
+		if !fake.ReleaseGate("continue-first") {
+			t.Fatal("假模型找不到续写闸门")
+		}
+		api.waitForAnswer(path, "接着写完")
+		requests := fake.Requests()
+		if len(requests) != 2 {
+			t.Fatalf("模型收到 %d 次请求，期望 2 次", len(requests))
+		}
+		messages := conversationModelMessages(t, requests[1].Body)
+		want := []string{"user:请写一段", "assistant:保留这段", stoppedContext, "user:从中断处接着写"}
+		if len(messages) == 0 || !slices.Equal(messages[1:], want) {
+			t.Fatalf("继续使用的上下文不符：%v", messages)
+		}
+	})
+}
+
+func conversationModelMessages(t *testing.T, data []byte) []string {
+	t.Helper()
+	var request struct {
+		Messages []struct{ Role, Content string }
+	}
+	if err := json.Unmarshal(data, &request); err != nil {
+		t.Fatal(err)
+	}
+	var messages []string
+	for _, message := range request.Messages {
+		messages = append(messages, message.Role+":"+message.Content)
+	}
+	return messages
+}
+
+const (
+	stoppedContext     = "user:<turn_aborted>\nThe user interrupted the previous turn on purpose.\n</turn_aborted>"
+	interruptedContext = "user:<turn_aborted>\nThe previous turn was interrupted because the process exited.\n</turn_aborted>"
+)
+
+func (a conversationRequests) continueRun(path string) string {
+	a.t.Helper()
+	var result conversationsv1.ContinueResponse
+	a.json(http.MethodPost, path+"/continue", "", http.StatusAccepted, &result)
+	if id, err := uuid.Parse(result.GetRunId()); err != nil || id.Version() != 7 || result.GetEventsUrl() != path+"/events" {
+		a.t.Fatalf("继续未返回有效运行 ID 和事件地址：%v", &result)
+	}
+	return result.GetRunId()
+}
+
+func waitForConversationDelta(t *testing.T, stream *conversationStream, runID, text string) {
+	t.Helper()
+	delta := stream.until("item_delta")
+	if delta.GetRunId() != runID || delta.GetRun().GetItemDelta().GetText() != text {
+		t.Fatalf("运行 %s 的增量应为 %q，实际 %v", runID, text, delta)
+	}
+}
+
+func assertConversationEnded(api conversationRequests, dataDir, path, runID, text string,
+	status commonv1.RunStatus, reason commonv1.IncompleteReason) {
+	api.t.Helper()
+	var detail conversationsv1.GetConversationResponse
+	api.json(http.MethodGet, path, "", http.StatusOK, &detail)
+	items := detail.GetItems()
+	if detail.GetActiveRunId() != "" || detail.GetLastRun().GetStatus() != status ||
+		len(items) != 2 || items[1].GetStatus() != commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE ||
+		items[1].GetIncompleteReason() != reason || items[1].GetMessage().GetContent()[0].GetText().GetText() != text {
+		api.t.Fatalf("会话读取结果未保留正确的未完成回答及终态：%v", &detail)
+	}
+	data, err := os.ReadFile(conversationLogPath(api.t, dataDir, strings.TrimPrefix(path, conversationsAPI+"/")))
+	if err != nil {
+		api.t.Fatal(err)
+	}
+	var events []string
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		var event conversationsv1.ConversationEvent
+		if err := protojson.Unmarshal([]byte(line), &event); err != nil {
+			api.t.Fatal(err)
+		}
+		if event.GetRunId() != runID {
+			continue
+		}
+		events = append(events, event.GetType())
+		if item := event.GetRun().GetItemCompleted(); item != nil && !proto.Equal(item, items[1]) {
+			api.t.Fatalf("落盘的未完成条目与接口不一致：%v，%v", item, items[1])
+		}
+		if finish := event.GetRun().GetRunFinished(); finish != nil && !proto.Equal(finish, detail.GetLastRun()) {
+			api.t.Fatalf("落盘的终态与接口不一致：%v，%v", finish, detail.GetLastRun())
+		}
+	}
+	if !slices.Equal(events, []string{"question", "run_started", "item_completed", "run_finished"}) {
+		api.t.Fatalf("停止或恢复后的日志事件顺序不符：%v", events)
+	}
+}
