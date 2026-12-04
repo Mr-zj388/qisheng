@@ -196,7 +196,7 @@ func TestHTTPRouteSSEHeartbeat(t *testing.T) {
 		if err := plugintest.Start(t, plugintest.Options{}, serverUnderTest, sessionProbe(), probe); err != nil {
 			t.Fatal(err)
 		}
-		client := &http.Client{Timeout: time.Minute, Transport: &http.Transport{DialContext: listener.dial}}
+		client := &http.Client{Timeout: time.Minute, Transport: &http.Transport{DialContext: listener.dial}} //egress:exempt 测试通过内存连接驱动隧道。
 		t.Cleanup(client.CloseIdleConnections)
 		ctx, disconnect := context.WithCancel(t.Context())
 		defer disconnect()
