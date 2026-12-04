@@ -365,10 +365,12 @@ type TestConnectionResponse struct {
 	// 空字符串表示直连，代理地址不含认证信息。
 	ProxyAddress string `protobuf:"bytes,1,opt,name=proxy_address,json=proxyAddress,proto3" json:"proxy_address,omitempty"`
 	Reachable    bool   `protobuf:"varint,2,opt,name=reachable,proto3" json:"reachable,omitempty"`
-	// 成功收到目标响应时给出首跳状态，不跟随重定向。
-	StatusCode    int32 `protobuf:"varint,3,opt,name=status_code,json=statusCode,proto3" json:"status_code,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// 收到 HTTP 响应时给出状态，不跟随重定向。
+	StatusCode int32 `protobuf:"varint,3,opt,name=status_code,json=statusCode,proto3" json:"status_code,omitempty"`
+	// 正向代理返回网关错误，且响应无法说明错误来自何处。
+	ProxyResponseUnconfirmed bool `protobuf:"varint,4,opt,name=proxy_response_unconfirmed,json=proxyResponseUnconfirmed,proto3" json:"proxy_response_unconfirmed,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *TestConnectionResponse) Reset() {
@@ -422,6 +424,13 @@ func (x *TestConnectionResponse) GetStatusCode() int32 {
 	return 0
 }
 
+func (x *TestConnectionResponse) GetProxyResponseUnconfirmed() bool {
+	if x != nil {
+		return x.ProxyResponseUnconfirmed
+	}
+	return false
+}
+
 var File_egress_v1_egress_proto protoreflect.FileDescriptor
 
 const file_egress_v1_egress_proto_rawDesc = "" +
@@ -449,12 +458,13 @@ const file_egress_v1_egress_proto_rawDesc = "" +
 	"exceptionsB\x11\n" +
 	"\x0f_proxy_password\")\n" +
 	"\x15TestConnectionRequest\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"|\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\"\xba\x01\n" +
 	"\x16TestConnectionResponse\x12#\n" +
 	"\rproxy_address\x18\x01 \x01(\tR\fproxyAddress\x12\x1c\n" +
 	"\treachable\x18\x02 \x01(\bR\treachable\x12\x1f\n" +
 	"\vstatus_code\x18\x03 \x01(\x05R\n" +
-	"statusCode*l\n" +
+	"statusCode\x12<\n" +
+	"\x1aproxy_response_unconfirmed\x18\x04 \x01(\bR\x18proxyResponseUnconfirmed*l\n" +
 	"\tProxyMode\x12\x1a\n" +
 	"\x16PROXY_MODE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11PROXY_MODE_SYSTEM\x10\x01\x12\x15\n" +

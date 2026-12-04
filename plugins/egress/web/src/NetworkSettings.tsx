@@ -166,9 +166,12 @@ function ConnectionTest() {
           type={test.data.reachable ? "success" : "warning"}
           showIcon
           title={
-            test.data.reachable
-              ? `可连通（HTTP ${test.data.statusCode}）`
-              : "无法连通"
+            (test.data.proxyResponseUnconfirmed
+              ? "代理已响应，无法确认目标连通"
+              : test.data.reachable
+                ? "可连通"
+                : "无法连通") +
+            (test.data.statusCode ? `（HTTP ${test.data.statusCode}）` : "")
           }
           description={
             test.data.proxyAddress ? `代理 ${test.data.proxyAddress}` : "直连"

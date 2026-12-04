@@ -50,6 +50,8 @@ message TestConnectionResponse {
   // 空字符串表示直连，代理地址不含认证信息。
   string proxy_address = 1;
   bool reachable = 2;
-  // 成功收到目标响应时给出首跳状态，不跟随重定向。
+  // 收到 HTTP 响应时给出状态，不跟随重定向。
   int32 status_code = 3;
+  // 正向代理返回网关错误，且响应无法说明错误来自何处。
+  bool proxy_response_unconfirmed = 4;
 }

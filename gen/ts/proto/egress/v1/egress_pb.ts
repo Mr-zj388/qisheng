@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file egress/v1/egress.proto.
  */
 export const file_egress_v1_egress: GenFile = /*@__PURE__*/
-  fileDesc("ChZlZ3Jlc3MvdjEvZWdyZXNzLnByb3RvEgllZ3Jlc3MudjEiIgoTUmVzb2x2ZVJvdXRlUmVxdWVzdBILCgN1cmwYASABKAkiKQoUUmVzb2x2ZVJvdXRlUmVzcG9uc2USEQoJcHJveHlfdXJsGAEgASgJIpgBChNHZXRTZXR0aW5nc1Jlc3BvbnNlEiIKBG1vZGUYASABKA4yFC5lZ3Jlc3MudjEuUHJveHlNb2RlEhUKDXByb3h5X2FkZHJlc3MYAiABKAkSFgoOcHJveHlfdXNlcm5hbWUYAyABKAkSGgoSaGFzX3Byb3h5X3Bhc3N3b3JkGAQgASgIEhIKCmV4Y2VwdGlvbnMYBSABKAkirgEKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIiCgRtb2RlGAEgASgOMhQuZWdyZXNzLnYxLlByb3h5TW9kZRIVCg1wcm94eV9hZGRyZXNzGAIgASgJEhYKDnByb3h5X3VzZXJuYW1lGAMgASgJEhsKDnByb3h5X3Bhc3N3b3JkGAQgASgJSACIAQESEgoKZXhjZXB0aW9ucxgFIAEoCUIRCg9fcHJveHlfcGFzc3dvcmQiJAoVVGVzdENvbm5lY3Rpb25SZXF1ZXN0EgsKA3VybBgBIAEoCSJXChZUZXN0Q29ubmVjdGlvblJlc3BvbnNlEhUKDXByb3h5X2FkZHJlc3MYASABKAkSEQoJcmVhY2hhYmxlGAIgASgIEhMKC3N0YXR1c19jb2RlGAMgASgFKmwKCVByb3h5TW9kZRIaChZQUk9YWV9NT0RFX1VOU1BFQ0lGSUVEEAASFQoRUFJPWFlfTU9ERV9TWVNURU0QARIVChFQUk9YWV9NT0RFX01BTlVBTBACEhUKEVBST1hZX01PREVfRElSRUNUEAMyYAoNRWdyZXNzU2VydmljZRJPCgxSZXNvbHZlUm91dGUSHi5lZ3Jlc3MudjEuUmVzb2x2ZVJvdXRlUmVxdWVzdBofLmVncmVzcy52MS5SZXNvbHZlUm91dGVSZXNwb25zZUI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2VncmVzcy92MTtlZ3Jlc3N2MWIGcHJvdG8z");
+  fileDesc("ChZlZ3Jlc3MvdjEvZWdyZXNzLnByb3RvEgllZ3Jlc3MudjEiIgoTUmVzb2x2ZVJvdXRlUmVxdWVzdBILCgN1cmwYASABKAkiKQoUUmVzb2x2ZVJvdXRlUmVzcG9uc2USEQoJcHJveHlfdXJsGAEgASgJIpgBChNHZXRTZXR0aW5nc1Jlc3BvbnNlEiIKBG1vZGUYASABKA4yFC5lZ3Jlc3MudjEuUHJveHlNb2RlEhUKDXByb3h5X2FkZHJlc3MYAiABKAkSFgoOcHJveHlfdXNlcm5hbWUYAyABKAkSGgoSaGFzX3Byb3h5X3Bhc3N3b3JkGAQgASgIEhIKCmV4Y2VwdGlvbnMYBSABKAkirgEKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIiCgRtb2RlGAEgASgOMhQuZWdyZXNzLnYxLlByb3h5TW9kZRIVCg1wcm94eV9hZGRyZXNzGAIgASgJEhYKDnByb3h5X3VzZXJuYW1lGAMgASgJEhsKDnByb3h5X3Bhc3N3b3JkGAQgASgJSACIAQESEgoKZXhjZXB0aW9ucxgFIAEoCUIRCg9fcHJveHlfcGFzc3dvcmQiJAoVVGVzdENvbm5lY3Rpb25SZXF1ZXN0EgsKA3VybBgBIAEoCSJ7ChZUZXN0Q29ubmVjdGlvblJlc3BvbnNlEhUKDXByb3h5X2FkZHJlc3MYASABKAkSEQoJcmVhY2hhYmxlGAIgASgIEhMKC3N0YXR1c19jb2RlGAMgASgFEiIKGnByb3h5X3Jlc3BvbnNlX3VuY29uZmlybWVkGAQgASgIKmwKCVByb3h5TW9kZRIaChZQUk9YWV9NT0RFX1VOU1BFQ0lGSUVEEAASFQoRUFJPWFlfTU9ERV9TWVNURU0QARIVChFQUk9YWV9NT0RFX01BTlVBTBACEhUKEVBST1hZX01PREVfRElSRUNUEAMyYAoNRWdyZXNzU2VydmljZRJPCgxSZXNvbHZlUm91dGUSHi5lZ3Jlc3MudjEuUmVzb2x2ZVJvdXRlUmVxdWVzdBofLmVncmVzcy52MS5SZXNvbHZlUm91dGVSZXNwb25zZUI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2VncmVzcy92MTtlZ3Jlc3N2MWIGcHJvdG8z");
 
 /**
  * @generated from message egress.v1.ResolveRouteRequest
@@ -252,11 +252,18 @@ export type TestConnectionResponse = Message<"egress.v1.TestConnectionResponse">
   reachable: boolean;
 
   /**
-   * 成功收到目标响应时给出首跳状态，不跟随重定向。
+   * 收到 HTTP 响应时给出状态，不跟随重定向。
    *
    * @generated from field: int32 status_code = 3;
    */
   statusCode: number;
+
+  /**
+   * 正向代理返回网关错误，且响应无法说明错误来自何处。
+   *
+   * @generated from field: bool proxy_response_unconfirmed = 4;
+   */
+  proxyResponseUnconfirmed: boolean;
 };
 
 /**
@@ -276,11 +283,18 @@ export type TestConnectionResponseJson = {
   reachable?: boolean;
 
   /**
-   * 成功收到目标响应时给出首跳状态，不跟随重定向。
+   * 收到 HTTP 响应时给出状态，不跟随重定向。
    *
    * @generated from field: int32 status_code = 3;
    */
   statusCode?: number;
+
+  /**
+   * 正向代理返回网关错误，且响应无法说明错误来自何处。
+   *
+   * @generated from field: bool proxy_response_unconfirmed = 4;
+   */
+  proxyResponseUnconfirmed?: boolean;
 };
 
 /**

@@ -2,18 +2,76 @@
 package egresshttp
 
 import (
+	"context"
+	"crypto/tls"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"net/url"
+	"sync"
 	"time"
 )
 
-// NewTransport 保留 Windows 的系统证书验证和标准库的按路由复用。
-// Proxy 由调用方设置。空闲连接回收不限制请求或响应流的持续时间。
-func NewTransport() *http.Transport {
-	return &http.Transport{
-		DialContext:       (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext,
+const (
+	connectTimeout = 30 * time.Second
+	// IdleConnTimeout 同时用于连接和 SDK 路由池的空闲回收。
+	IdleConnTimeout = 90 * time.Second
+)
+
+// Transport 在连接交给请求前限制建连时长，保留标准 HTTP/2 和 Windows 系统证书验证。
+type Transport struct {
+	*http.Transport
+}
+
+// NewTransport 创建固定使用指定代理的传输。nil 代理表示直连。
+func NewTransport(proxy *url.URL) *Transport {
+	return newTransport(proxy, connectTimeout)
+}
+
+func newTransport(proxy *url.URL, timeout time.Duration) *Transport {
+	dialer := &net.Dialer{KeepAlive: 30 * time.Second}
+	return &Transport{&http.Transport{
+		Proxy: http.ProxyURL(proxy),
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			// net/http 为了保留可复用连接，把拨号与原请求的取消分开。
+			ctx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			deadline, _ := ctx.Deadline()
+			conn, err := dialer.DialContext(ctx, network, address)
+			if err != nil {
+				return nil, err
+			}
+			if err := conn.SetDeadline(deadline); err != nil {
+				_ = conn.Close()
+				return nil, err
+			}
+			return &connectingConn{Conn: conn}, nil
+		},
 		ForceAttemptHTTP2: true,
 		MaxIdleConns:      100,
-		IdleConnTimeout:   90 * time.Second,
-	}
+		IdleConnTimeout:   IdleConnTimeout,
+	}}
+}
+
+func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		conn := info.Conn
+		// HTTPS 代理可以先建立代理 TLS，再在隧道内建立目标 TLS。
+		for {
+			wrapped, ok := conn.(*tls.Conn)
+			if !ok {
+				break
+			}
+			conn = wrapped.NetConn()
+		}
+		if conn, ok := conn.(*connectingConn); ok {
+			conn.established.Do(func() { _ = conn.SetDeadline(time.Time{}) })
+		}
+	}}
+	return t.Transport.RoundTrip(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
+}
+
+type connectingConn struct {
+	net.Conn
+	established sync.Once
 }

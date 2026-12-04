@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	errUserRequired            = errs.New("UNAUTHORIZED", http.StatusUnauthorized, codes.Unauthenticated, "网络设置需要用户登录")
 	errInvalidMode             = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请选择跟随系统、手动代理或直连")
 	errInvalidProxy            = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请输入带端口的 http、https 或 socks5 代理地址，并在单独字段填写凭据")
 	errInvalidCredentials      = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "保存代理密码需要填写用户名。SOCKS5 凭据各最多 255 字节")

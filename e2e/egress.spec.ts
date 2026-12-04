@@ -9,6 +9,22 @@ test("网络分区保存代理配置并显示实际连通结果", async ({ page 
       res.writeHead(407).end();
       return;
     }
+    if (req.url === "http://upstream.test/proxy-error") {
+      res
+        .writeHead(502, {
+          "Proxy-Status": "example-proxy; error=connection_refused",
+        })
+        .end();
+      return;
+    }
+    if (req.url === "http://upstream.test/ambiguous") {
+      res
+        .writeHead(504, {
+          "Proxy-Status": 'example-proxy; details="message; error=ignored"',
+        })
+        .end();
+      return;
+    }
     res.writeHead(204).end();
   });
   try {
@@ -21,7 +37,15 @@ test("网络分区保存代理配置并显示实际连通结果", async ({ page 
       });
     });
     const token = await issueLoginToken(page.request);
-    await page.goto(`/settings#login=${token}`);
+    expect(
+      (await page.request.post("/login", { data: { token } })).status(),
+    ).toBe(200);
+    await expect
+      .poll(async () =>
+        (await page.request.get("/api/egress/settings")).status(),
+      )
+      .toBe(200);
+    await page.goto("/settings");
     const network = page.getByRole("region", { name: "网络" });
     const mode = network.getByRole("combobox", { name: "代理模式" });
     await expect(network.getByText("跟随系统", { exact: true })).toBeVisible();
@@ -61,11 +85,21 @@ test("网络分区保存代理配置并显示实际连通结果", async ({ page 
     await expect(network.getByText("可连通（HTTP 204）")).toBeVisible();
     await expect(network.getByText(`代理 ${address}`)).toBeVisible();
 
+    await testURL.fill("http://upstream.test/proxy-error");
+    await probe.click();
+    await expect(network.getByText("无法连通（HTTP 502）")).toBeVisible();
+
+    await testURL.fill("http://upstream.test/ambiguous");
+    await probe.click();
+    await expect(
+      network.getByText("代理已响应，无法确认目标连通（HTTP 504）"),
+    ).toBeVisible();
+
     await network.getByRole("checkbox", { name: "清除已保存的密码" }).check();
     await network.getByRole("button", { name: "保存网络设置" }).click();
     await expect(network.getByPlaceholder("选填")).toBeVisible();
     await probe.click();
-    await expect(network.getByText("无法连通")).toBeVisible();
+    await expect(network.getByText("无法连通（HTTP 407）")).toBeVisible();
     await expect(network.getByText(`代理 ${address}`)).toBeVisible();
 
     await testURL.fill(page.url().split("/settings")[0] + "/healthz");

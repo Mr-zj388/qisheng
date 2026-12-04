@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
@@ -29,6 +30,27 @@ type egressConsumer struct {
 	host   sdk.Host
 	route  egressv1.EgressServiceClient
 	client *http.Client
+	server *egressTestServer
+}
+
+type egressTestServer struct{ host sdk.Host }
+
+func (*egressTestServer) Manifest() *kernelv1.Manifest {
+	return &kernelv1.Manifest{Id: "server", Version: "0.0.0",
+		Permissions:  &kernelv1.Permissions{SetRequester: true},
+		Dependencies: []*kernelv1.ServiceDependency{{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
+	}
+}
+
+func (s *egressTestServer) Start(_ context.Context, host sdk.Host) error {
+	s.host = host
+	return nil
+}
+
+func (s *egressTestServer) userContext(ctx context.Context) context.Context {
+	return s.host.WithRequester(ctx, &commonv1.Requester{
+		Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: commonv1.ClientKind_CLIENT_KIND_BROWSER,
+	})
 }
 
 func (*egressConsumer) Manifest() *kernelv1.Manifest {
@@ -56,9 +78,9 @@ func (p *egressConsumer) Start(_ context.Context, host sdk.Host) error {
 
 func startEgress(t *testing.T) *egressConsumer {
 	t.Helper()
-	consumer := &egressConsumer{}
-	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"networkprobe"}},
-		storage.New("0.0.0", t.TempDir()), secrets.New("0.0.0"), egress.New("0.0.0"), consumer,
+	consumer := &egressConsumer{server: &egressTestServer{}}
+	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"networkprobe", "server"}},
+		storage.New("0.0.0", t.TempDir()), secrets.New("0.0.0"), egress.New("0.0.0"), consumer, consumer.server,
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -67,17 +89,48 @@ func startEgress(t *testing.T) *egressConsumer {
 
 func (p *egressConsumer) save(t *testing.T, mode, address, exceptions, credentials string) {
 	t.Helper()
-	providers, err := p.host.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
-	if err != nil || len(providers) != 1 || providers[0].PluginID != "egress" {
-		t.Fatalf("取得出网 HTTP 隧道：%v，%v", providers, err)
-	}
-	h := httpx.RouteHandler(serverv1.NewRouteProviderClient(providers[0].Conn), slog.New(slog.DiscardHandler))
+	h := egressSettingsHandler(t, p.server.host)
 	body := fmt.Sprintf(`{"mode":%q,"proxyAddress":%q,"exceptions":%q%s}`, mode, address, exceptions, credentials)
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/egress/settings", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(p.server.userContext(t.Context()), http.MethodPut, "/api/egress/settings", strings.NewReader(body))
 	writer := httptest.NewRecorder()
 	h.ServeHTTP(writer, req)
 	if writer.Code != http.StatusOK {
 		t.Fatalf("保存网络设置返回 HTTP %d：%s", writer.Code, writer.Body)
+	}
+}
+
+func egressSettingsHandler(t *testing.T, host sdk.Host) http.Handler {
+	t.Helper()
+	providers, err := host.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
+	if err != nil || len(providers) != 1 || providers[0].PluginID != "egress" {
+		t.Fatalf("取得出网 HTTP 隧道：%v，%v", providers, err)
+	}
+	return httpx.RouteHandler(serverv1.NewRouteProviderClient(providers[0].Conn), slog.New(slog.DiscardHandler))
+}
+
+func TestEgressSettingsRejectOtherPlugin(t *testing.T) {
+	p := startEgress(t)
+	for _, caller := range []struct {
+		name string
+		host sdk.Host
+		ctx  context.Context
+	}{
+		{"其他插件转发用户请求", p.host, p.server.userContext(t.Context())},
+		{"server 发出的系统请求", p.server.host, t.Context()},
+	} {
+		h := egressSettingsHandler(t, caller.host)
+		for _, tc := range []struct{ method, path, body string }{
+			{http.MethodGet, "/api/egress/settings", ""},
+			{http.MethodPut, "/api/egress/settings", `{"mode":"PROXY_MODE_DIRECT"}`},
+			{http.MethodPost, "/api/egress/settings/test", `{"url":"http://127.0.0.1:1/"}`},
+		} {
+			request := httptest.NewRequestWithContext(caller.ctx, tc.method, tc.path, strings.NewReader(tc.body))
+			response := httptest.NewRecorder()
+			h.ServeHTTP(response, request)
+			if response.Code != http.StatusUnauthorized {
+				t.Errorf("%s %s %s 得到 HTTP %d，期望 401", caller.name, tc.method, tc.path, response.Code)
+			}
+		}
 	}
 }
 
@@ -201,14 +254,14 @@ func TestEgressClientKeepsStreamsWhileSwitchingRoutes(t *testing.T) {
 	defer proxy.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	// 只给测试域名固定一个拨号结果，无需修改 hosts 或依赖外部 DNS。
-	dialer := &net.Dialer{}
-	p.client.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address == "origin.test:80" {
-			address = strings.TrimPrefix(direct.URL, "http://")
+	alternate := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !r.URL.IsAbs() || r.URL.Host != "origin.test" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
 		}
-		return dialer.DialContext(ctx, network, address)
-	}
+		_, _ = io.WriteString(w, "新 HTTP 代理")
+	}))
+	defer alternate.Close()
 	p.save(t, "PROXY_MODE_MANUAL", proxy.URL, "", `,"proxyUsername":"u","proxyPassword":"p"`)
 	assertEgressBody(t, ctx, p.client, "http://origin.test/", "HTTP 代理")
 	assertEgressBody(t, ctx, p.client, direct.URL, "直连")
@@ -220,8 +273,8 @@ func TestEgressClientKeepsStreamsWhileSwitchingRoutes(t *testing.T) {
 	if line, err := reader.ReadString('\n'); err != nil || line != "data: 开始\n" {
 		t.Fatalf("首条流式消息：%q，%v", line, err)
 	}
-	p.save(t, "PROXY_MODE_MANUAL", proxy.URL, "origin.test", `,"proxyUsername":"u"`)
-	assertEgressBody(t, ctx, p.client, "http://origin.test/", "直连")
+	p.save(t, "PROXY_MODE_MANUAL", alternate.URL, "", "")
+	assertEgressBody(t, ctx, p.client, "http://origin.test/", "新 HTTP 代理")
 	close(streamDone)
 	if remaining, err := io.ReadAll(reader); err != nil || string(remaining) != "\ndata: 结束\n\n" {
 		t.Fatalf("更改设置后原流的剩余响应：%q，%v", remaining, err)
@@ -229,7 +282,7 @@ func TestEgressClientKeepsStreamsWhileSwitchingRoutes(t *testing.T) {
 	p.save(t, "PROXY_MODE_MANUAL", proxy.URL, "", `,"proxyUsername":"u"`)
 	assertEgressBody(t, ctx, p.client, "http://origin.test/", "HTTP 代理")
 	p.save(t, "PROXY_MODE_DIRECT", proxy.URL, "", "")
-	assertEgressBody(t, ctx, p.client, "http://origin.test/", "直连")
+	assertEgressRoute(t, p.route, "http://origin.test/", "")
 }
 
 func TestEgressClientUsesSOCKS5(t *testing.T) {

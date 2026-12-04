@@ -8,15 +8,21 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
 	"github.com/Mr-zj388/qisheng/internal/egresshttp"
+	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"google.golang.org/protobuf/proto"
 )
+
+// 跳过带引号的字段值，避免把 details 里的描述当成 RFC 9209 的 error 参数。
+var proxyStatusParameter = regexp.MustCompile(`"(?:[^"\\]|\\.)*"|;[ \t]*error=[a-zA-Z*][a-zA-Z0-9_.*:/-]*`)
 
 const (
 	settingsPath          = "/api/egress/settings"
@@ -51,6 +57,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var data proto.Message
 	var err error
 	switch {
+	case sdk.CallerID(r.Context()) != "server" || sdk.Requester(r.Context()).GetKind() != commonv1.RequesterKind_REQUESTER_KIND_USER:
+		err = errUserRequired
 	case r.URL.Path == settingsPath:
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
@@ -127,9 +135,8 @@ func (h *handler) testConnection(w http.ResponseWriter, r *http.Request) (*egres
 		result.ProxyAddress = (&url.URL{Scheme: proxy.Scheme, Host: proxy.Host}).String()
 	}
 	// 只探测首跳的响应头，显示的路由与实际连接一致。
-	transport := egresshttp.NewTransport()
+	transport := egresshttp.NewTransport(proxy)
 	defer transport.CloseIdleConnections()
-	transport.Proxy = http.ProxyURL(proxy)
 	probe := &http.Request{
 		Method: http.MethodGet, URL: target,
 		Header: make(http.Header),
@@ -141,11 +148,25 @@ func (h *handler) testConnection(w http.ResponseWriter, r *http.Request) (*egres
 		return result, nil
 	}
 	defer func() { _ = response.Body.Close() }()
-	if proxy != nil && response.StatusCode == http.StatusProxyAuthRequired {
-		return result, nil
+	result.StatusCode = int32(response.StatusCode)
+	if proxy != nil && target.Scheme == "http" && (proxy.Scheme == "http" || proxy.Scheme == "https") {
+		if response.StatusCode == http.StatusProxyAuthRequired {
+			return result, nil
+		}
+		for _, value := range response.Header.Values("Proxy-Status") {
+			for _, field := range proxyStatusParameter.FindAllString(value, -1) {
+				if strings.HasPrefix(field, ";") {
+					return result, nil
+				}
+			}
+		}
+		switch response.StatusCode {
+		case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			result.ProxyResponseUnconfirmed = true
+			return result, nil
+		}
 	}
 	result.Reachable = true
-	result.StatusCode = int32(response.StatusCode)
 	return result, nil
 }
 
