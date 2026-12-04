@@ -1,0 +1,115 @@
+package fakemodel
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+)
+
+type Request struct {
+	Method string
+	Path   string
+	Header http.Header
+	Body   []byte
+}
+
+// Server 按收到完整聊天请求的顺序分配响应。流的播放可以并行进行。
+type Server struct {
+	script Script
+	wait   func(context.Context, time.Duration) error
+
+	mu       sync.Mutex
+	requests []Request
+	next     int
+}
+
+// New 校验并保存剧本快照。wait 为 nil 时使用真实时钟，自定义等待应响应上下文取消。
+func New(script Script, wait func(context.Context, time.Duration) error) (*Server, error) {
+	snapshot, err := snapshotScript(script)
+	if err != nil {
+		return nil, err
+	}
+	if wait == nil {
+		wait = func(ctx context.Context, delay time.Duration) error {
+			timer := time.NewTimer(delay)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-timer.C:
+				return nil
+			}
+		}
+	}
+	return &Server{script: snapshot, wait: wait}, nil
+}
+
+// Requests 返回已收到的请求快照。Path 是包括查询串的请求目标。
+func (s *Server) Requests() []Request {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	requests := slices.Clone(s.requests)
+	for i := range requests {
+		requests[i].Header = requests[i].Header.Clone()
+		requests[i].Body = slices.Clone(requests[i].Body)
+	}
+	return requests
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeChatError(w, chatError{status: http.StatusBadRequest, message: "无法读取请求体", kind: "invalid_request_error"})
+		return
+	}
+	header := r.Header.Clone()
+	header.Set("Host", r.Host)
+	record := Request{Method: r.Method, Path: r.URL.RequestURI(), Header: header, Body: body}
+	chat := r.URL.Path == "/chat/completions" && r.Method == http.MethodPost
+
+	var input struct {
+		Model string `json:"model"`
+	}
+	if chat {
+		err = json.Unmarshal(body, &input)
+	}
+	// 请求记录与响应分配一起更新，测试可以在接收首块时读到对应的请求。
+	s.mu.Lock()
+	s.requests = append(s.requests, record)
+	index := s.next
+	if chat && err == nil && input.Model != "" && index < len(s.script.Responses) {
+		s.next++
+	}
+	s.mu.Unlock()
+
+	switch r.URL.Path {
+	case "/models":
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			s.listChatModels(w)
+			return
+		}
+		w.Header().Set("Allow", "GET, HEAD")
+	case "/chat/completions":
+		if chat {
+			if err != nil || input.Model == "" {
+				writeChatError(w, chatError{status: http.StatusBadRequest, message: "请求体必须是含 model 的 JSON 对象", kind: "invalid_request_error", param: "model"})
+				return
+			}
+			if index == len(s.script.Responses) {
+				writeChatError(w, chatError{status: http.StatusInternalServerError, message: "假模型剧本已用完", kind: "server_error", code: "script_exhausted"})
+				return
+			}
+			s.serveChatCompletion(w, r, input.Model, index)
+			return
+		}
+		w.Header().Set("Allow", "POST")
+	default:
+		writeChatError(w, chatError{status: http.StatusNotFound, message: "未知的假模型路径", kind: "invalid_request_error"})
+		return
+	}
+	writeChatError(w, chatError{status: http.StatusMethodNotAllowed, message: "假模型不支持此请求方法", kind: "invalid_request_error"})
+}
