@@ -87,6 +87,7 @@ go tool '-modfile=tools/go.mod' task dev
 - 在清单中依赖 `egress.v1.EgressService`，通过 `sdk/egress.NewClient(host)` 创建可复用的 HTTP 客户端。每个请求先解析路由，再从该路由独立的 HTTP 传输借用连接。HTTP/2 流仍走原路由，无进行中请求的传输进入空闲回收。客户端沿用 Windows 证书库，TCP、TLS 和代理协商共用 30 秒的建连预算，其余请求时限由调用方控制。
 - `archlint` 检查 `plugins/` 下的 `http.DefaultClient`、`http.DefaultTransport`、`http.Get`、`http.Head`、`http.Post`、`http.PostForm`、`http.Transport` 的构造和隐式沿用默认传输的 `http.Client`。确需自管传输时，在用法所在行或上一行写 `//egress:exempt <原因>`。
 - “网络”通过 `GET`、`PUT /api/egress/settings` 读写设置，通过 `POST /api/egress/settings/test` 用已保存的策略探测首跳。接口只接受 `server` 转发的用户请求。设置读接口只返回密码是否存在，测试的代理地址去掉凭据。写入时省略密码保留原值，空字符串清除。正向代理返回网关错误且无法确定响应来源时，显示代理已响应、目标连通性未确认。
+- 设置读接口的 `systemProxy` 提供当前用户的只读 PAC 地址和按 HTTP、HTTPS 区分的系统手动代理地址。展示时省略地址中的用户名和密码，以及 PAC 地址的查询参数和片段。无法读取系统配置时省略 `systemProxy`，插件日志只记录错误码。
 
 ## 命名
 

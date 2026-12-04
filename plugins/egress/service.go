@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"sync"
@@ -19,9 +20,11 @@ import (
 const settingsWriteTimeout = 10 * time.Second
 
 type service struct {
-	db      *sqlite.DB
-	secrets secretsv1.SecretServiceClient
-	system  systemProxySource
+	db              *sqlite.DB
+	secrets         secretsv1.SecretServiceClient
+	system          cachedSystemProxy
+	readSystemProxy func() (SystemProxyConfig, error)
+	logger          *slog.Logger
 	// 设置和密钥分属两个插件，路由只读取一次完整的设置变更结果。
 	mu sync.RWMutex
 }
@@ -74,6 +77,11 @@ func (s *service) getSettings(ctx context.Context) (*egressv1.GetSettingsRespons
 	if current.proxy != nil {
 		response.ProxyAddress = current.proxy.String()
 	}
+	if config, err := s.readSystemProxy(); err == nil {
+		response.SystemProxy = systemProxySettings(config)
+	} else {
+		s.logger.WarnContext(ctx, "读取系统代理配置失败", "error_code", systemProxyErrorCode(err, "SYSTEM_PROXY_CONFIG_READ_FAILED"))
+	}
 	return response, nil
 }
 
@@ -113,6 +121,7 @@ func (s *service) updateSettings(ctx context.Context, settings settings, passwor
 		defer cancel()
 		return errors.Join(fmt.Errorf("提交出网设置: %w", err), s.writePassword(recoveryCtx, newPassword, oldPassword))
 	}
+	s.system.clear()
 	return nil
 }
 

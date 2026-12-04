@@ -4,6 +4,8 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"net/url"
+	"time"
 
 	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
@@ -27,11 +29,36 @@ var site embed.FS
 const assetPrefix = "/plugins/egress/"
 const passwordName = "proxy/password"
 
-type plugin struct{ version string }
+type plugin struct {
+	version string
+	proxy   SystemProxyOptions
+}
+
+// SystemProxyOptions 可替换系统配置读取、自动代理解析和缓存时钟。
+// 自动代理解析必须在上下文取消时结束。读取和解析可能由不同来源并发调用。
+type SystemProxyOptions struct {
+	ReadConfig       func() (SystemProxyConfig, error)
+	ResolveAutomatic func(context.Context, *url.URL, string) (*url.URL, error)
+	Now              func() time.Time
+}
 
 // New 创建提供全局出网策略与网络设置的插件。
 func New(version string) sdk.Plugin {
-	return &plugin{version: version}
+	return NewWithSystemProxy(version, SystemProxyOptions{})
+}
+
+// NewWithSystemProxy 创建使用指定系统代理来源的出网插件，省略的选项使用系统默认值。
+func NewWithSystemProxy(version string, options SystemProxyOptions) sdk.Plugin {
+	if options.ReadConfig == nil {
+		options.ReadConfig = readSystemProxyConfig
+	}
+	if options.ResolveAutomatic == nil {
+		options.ResolveAutomatic = resolveAutomaticProxy
+	}
+	if options.Now == nil {
+		options.Now = time.Now
+	}
+	return &plugin{version: version, proxy: options}
 }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
@@ -68,10 +95,21 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("打开出网设置数据库: %w", err)
 	}
-	h := &handler{
-		service: &service{db: db, secrets: secretsv1.NewSecretServiceClient(conn), system: environmentProxy{}},
-		logger:  host.Logger(),
+	logger := host.Logger()
+	s := &service{
+		db:              db,
+		secrets:         secretsv1.NewSecretServiceClient(conn),
+		readSystemProxy: p.proxy.ReadConfig,
+		logger:          logger,
+		system: cachedSystemProxy{
+			source:  platformProxy{readConfig: p.proxy.ReadConfig, automatic: p.proxy.ResolveAutomatic},
+			now:     p.proxy.Now,
+			logger:  logger,
+			results: make(map[proxyOrigin]systemProxyResult),
+			pending: make(map[proxyOrigin]chan struct{}),
+		},
 	}
+	h := &handler{service: s, logger: logger}
 	egressv1.RegisterEgressServiceServer(host, h)
 	httpx.RegisterRouteProvider(host, h)
 	return nil

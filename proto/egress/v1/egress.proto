@@ -31,6 +31,14 @@ message GetSettingsResponse {
   string proxy_username = 3;
   bool has_proxy_password = 4;
   string exceptions = 5;
+  SystemProxySettings system_proxy = 6;
+}
+
+// 当前用户的只读系统代理配置。地址不含登录凭据。
+message SystemProxySettings {
+  string pac_url = 1;
+  string http_proxy_address = 2;
+  string https_proxy_address = 3;
 }
 
 message UpdateSettingsRequest {

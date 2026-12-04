@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file egress/v1/egress.proto.
  */
 export const file_egress_v1_egress: GenFile = /*@__PURE__*/
-  fileDesc("ChZlZ3Jlc3MvdjEvZWdyZXNzLnByb3RvEgllZ3Jlc3MudjEiIgoTUmVzb2x2ZVJvdXRlUmVxdWVzdBILCgN1cmwYASABKAkiKQoUUmVzb2x2ZVJvdXRlUmVzcG9uc2USEQoJcHJveHlfdXJsGAEgASgJIpgBChNHZXRTZXR0aW5nc1Jlc3BvbnNlEiIKBG1vZGUYASABKA4yFC5lZ3Jlc3MudjEuUHJveHlNb2RlEhUKDXByb3h5X2FkZHJlc3MYAiABKAkSFgoOcHJveHlfdXNlcm5hbWUYAyABKAkSGgoSaGFzX3Byb3h5X3Bhc3N3b3JkGAQgASgIEhIKCmV4Y2VwdGlvbnMYBSABKAkirgEKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIiCgRtb2RlGAEgASgOMhQuZWdyZXNzLnYxLlByb3h5TW9kZRIVCg1wcm94eV9hZGRyZXNzGAIgASgJEhYKDnByb3h5X3VzZXJuYW1lGAMgASgJEhsKDnByb3h5X3Bhc3N3b3JkGAQgASgJSACIAQESEgoKZXhjZXB0aW9ucxgFIAEoCUIRCg9fcHJveHlfcGFzc3dvcmQiJAoVVGVzdENvbm5lY3Rpb25SZXF1ZXN0EgsKA3VybBgBIAEoCSJ7ChZUZXN0Q29ubmVjdGlvblJlc3BvbnNlEhUKDXByb3h5X2FkZHJlc3MYASABKAkSEQoJcmVhY2hhYmxlGAIgASgIEhMKC3N0YXR1c19jb2RlGAMgASgFEiIKGnByb3h5X3Jlc3BvbnNlX3VuY29uZmlybWVkGAQgASgIKmwKCVByb3h5TW9kZRIaChZQUk9YWV9NT0RFX1VOU1BFQ0lGSUVEEAASFQoRUFJPWFlfTU9ERV9TWVNURU0QARIVChFQUk9YWV9NT0RFX01BTlVBTBACEhUKEVBST1hZX01PREVfRElSRUNUEAMyYAoNRWdyZXNzU2VydmljZRJPCgxSZXNvbHZlUm91dGUSHi5lZ3Jlc3MudjEuUmVzb2x2ZVJvdXRlUmVxdWVzdBofLmVncmVzcy52MS5SZXNvbHZlUm91dGVSZXNwb25zZUI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2VncmVzcy92MTtlZ3Jlc3N2MWIGcHJvdG8z");
+  fileDesc("ChZlZ3Jlc3MvdjEvZWdyZXNzLnByb3RvEgllZ3Jlc3MudjEiIgoTUmVzb2x2ZVJvdXRlUmVxdWVzdBILCgN1cmwYASABKAkiKQoUUmVzb2x2ZVJvdXRlUmVzcG9uc2USEQoJcHJveHlfdXJsGAEgASgJIs4BChNHZXRTZXR0aW5nc1Jlc3BvbnNlEiIKBG1vZGUYASABKA4yFC5lZ3Jlc3MudjEuUHJveHlNb2RlEhUKDXByb3h5X2FkZHJlc3MYAiABKAkSFgoOcHJveHlfdXNlcm5hbWUYAyABKAkSGgoSaGFzX3Byb3h5X3Bhc3N3b3JkGAQgASgIEhIKCmV4Y2VwdGlvbnMYBSABKAkSNAoMc3lzdGVtX3Byb3h5GAYgASgLMh4uZWdyZXNzLnYxLlN5c3RlbVByb3h5U2V0dGluZ3MiXwoTU3lzdGVtUHJveHlTZXR0aW5ncxIPCgdwYWNfdXJsGAEgASgJEhoKEmh0dHBfcHJveHlfYWRkcmVzcxgCIAEoCRIbChNodHRwc19wcm94eV9hZGRyZXNzGAMgASgJIq4BChVVcGRhdGVTZXR0aW5nc1JlcXVlc3QSIgoEbW9kZRgBIAEoDjIULmVncmVzcy52MS5Qcm94eU1vZGUSFQoNcHJveHlfYWRkcmVzcxgCIAEoCRIWCg5wcm94eV91c2VybmFtZRgDIAEoCRIbCg5wcm94eV9wYXNzd29yZBgEIAEoCUgAiAEBEhIKCmV4Y2VwdGlvbnMYBSABKAlCEQoPX3Byb3h5X3Bhc3N3b3JkIiQKFVRlc3RDb25uZWN0aW9uUmVxdWVzdBILCgN1cmwYASABKAkiewoWVGVzdENvbm5lY3Rpb25SZXNwb25zZRIVCg1wcm94eV9hZGRyZXNzGAEgASgJEhEKCXJlYWNoYWJsZRgCIAEoCBITCgtzdGF0dXNfY29kZRgDIAEoBRIiChpwcm94eV9yZXNwb25zZV91bmNvbmZpcm1lZBgEIAEoCCpsCglQcm94eU1vZGUSGgoWUFJPWFlfTU9ERV9VTlNQRUNJRklFRBAAEhUKEVBST1hZX01PREVfU1lTVEVNEAESFQoRUFJPWFlfTU9ERV9NQU5VQUwQAhIVChFQUk9YWV9NT0RFX0RJUkVDVBADMmAKDUVncmVzc1NlcnZpY2USTwoMUmVzb2x2ZVJvdXRlEh4uZWdyZXNzLnYxLlJlc29sdmVSb3V0ZVJlcXVlc3QaHy5lZ3Jlc3MudjEuUmVzb2x2ZVJvdXRlUmVzcG9uc2VCN1o1Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL2dlbi9nby9lZ3Jlc3MvdjE7ZWdyZXNzdjFiBnByb3RvMw");
 
 /**
  * @generated from message egress.v1.ResolveRouteRequest
@@ -98,6 +98,11 @@ export type GetSettingsResponse = Message<"egress.v1.GetSettingsResponse"> & {
    * @generated from field: string exceptions = 5;
    */
   exceptions: string;
+
+  /**
+   * @generated from field: egress.v1.SystemProxySettings system_proxy = 6;
+   */
+  systemProxy?: SystemProxySettings | undefined;
 };
 
 /**
@@ -128,6 +133,11 @@ export type GetSettingsResponseJson = {
    * @generated from field: string exceptions = 5;
    */
   exceptions?: string;
+
+  /**
+   * @generated from field: egress.v1.SystemProxySettings system_proxy = 6;
+   */
+  systemProxy?: SystemProxySettingsJson;
 };
 
 /**
@@ -136,6 +146,57 @@ export type GetSettingsResponseJson = {
  */
 export const GetSettingsResponseSchema: GenMessage<GetSettingsResponse, {jsonType: GetSettingsResponseJson}> = /*@__PURE__*/
   messageDesc(file_egress_v1_egress, 2);
+
+/**
+ * 当前用户的只读系统代理配置。地址不含登录凭据。
+ *
+ * @generated from message egress.v1.SystemProxySettings
+ */
+export type SystemProxySettings = Message<"egress.v1.SystemProxySettings"> & {
+  /**
+   * @generated from field: string pac_url = 1;
+   */
+  pacUrl: string;
+
+  /**
+   * @generated from field: string http_proxy_address = 2;
+   */
+  httpProxyAddress: string;
+
+  /**
+   * @generated from field: string https_proxy_address = 3;
+   */
+  httpsProxyAddress: string;
+};
+
+/**
+ * 当前用户的只读系统代理配置。地址不含登录凭据。
+ *
+ * @generated from message egress.v1.SystemProxySettings
+ */
+export type SystemProxySettingsJson = {
+  /**
+   * @generated from field: string pac_url = 1;
+   */
+  pacUrl?: string;
+
+  /**
+   * @generated from field: string http_proxy_address = 2;
+   */
+  httpProxyAddress?: string;
+
+  /**
+   * @generated from field: string https_proxy_address = 3;
+   */
+  httpsProxyAddress?: string;
+};
+
+/**
+ * Describes the message egress.v1.SystemProxySettings.
+ * Use `create(SystemProxySettingsSchema)` to create a new message.
+ */
+export const SystemProxySettingsSchema: GenMessage<SystemProxySettings, {jsonType: SystemProxySettingsJson}> = /*@__PURE__*/
+  messageDesc(file_egress_v1_egress, 3);
 
 /**
  * @generated from message egress.v1.UpdateSettingsRequest
@@ -206,7 +267,7 @@ export type UpdateSettingsRequestJson = {
  * Use `create(UpdateSettingsRequestSchema)` to create a new message.
  */
 export const UpdateSettingsRequestSchema: GenMessage<UpdateSettingsRequest, {jsonType: UpdateSettingsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_egress_v1_egress, 3);
+  messageDesc(file_egress_v1_egress, 4);
 
 /**
  * @generated from message egress.v1.TestConnectionRequest
@@ -233,7 +294,7 @@ export type TestConnectionRequestJson = {
  * Use `create(TestConnectionRequestSchema)` to create a new message.
  */
 export const TestConnectionRequestSchema: GenMessage<TestConnectionRequest, {jsonType: TestConnectionRequestJson}> = /*@__PURE__*/
-  messageDesc(file_egress_v1_egress, 4);
+  messageDesc(file_egress_v1_egress, 5);
 
 /**
  * @generated from message egress.v1.TestConnectionResponse
@@ -302,7 +363,7 @@ export type TestConnectionResponseJson = {
  * Use `create(TestConnectionResponseSchema)` to create a new message.
  */
 export const TestConnectionResponseSchema: GenMessage<TestConnectionResponse, {jsonType: TestConnectionResponseJson}> = /*@__PURE__*/
-  messageDesc(file_egress_v1_egress, 5);
+  messageDesc(file_egress_v1_egress, 6);
 
 /**
  * @generated from enum egress.v1.ProxyMode

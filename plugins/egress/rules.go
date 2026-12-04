@@ -96,13 +96,7 @@ func isLoopback(host string) bool {
 
 func bypassesProxy(list string, target *url.URL) bool {
 	host := normalizedHost(target.Hostname())
-	port := target.Port()
-	if port == "" {
-		port = "80"
-		if target.Scheme == "https" {
-			port = "443"
-		}
-	}
+	port := targetPort(target)
 	for entry := range strings.FieldsFuncSeq(list, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
 		if entry == "*" {
 			return true
@@ -120,6 +114,16 @@ func bypassesProxy(list string, target *url.URL) bool {
 		}
 	}
 	return false
+}
+
+func targetPort(target *url.URL) string {
+	if port := target.Port(); port != "" {
+		return port
+	}
+	if target.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 func splitException(entry string) (host, port string) {
