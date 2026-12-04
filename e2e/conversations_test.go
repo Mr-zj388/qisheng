@@ -558,7 +558,7 @@ func (s *conversationStream) next() *conversationsv1.ConversationEvent {
 	}
 	baseID := fmt.Sprint(record.GetSequence())
 	switch event {
-	case "item_started", "item_delta", "item_invalidated":
+	case "item_started", "item_delta":
 		if !strings.HasPrefix(id, baseID+".") {
 			s.t.Fatalf("SSE 增量 ID 不符：%s %s %v", id, event, &record)
 		}

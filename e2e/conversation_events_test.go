@@ -19,11 +19,11 @@ import (
 )
 
 func TestConsoleConversationResume(t *testing.T) {
-	testConversationEvents(t, []fakemodel.Chunk{
+	testConversationEvents(t, []fakemodel.Response{{FinishReason: "stop", Chunks: []fakemodel.Chunk{
 		{Text: "首段", BeforeGate: "first"},
 		{Text: "中段", BeforeGate: "middle"},
 		{Text: "末段", BeforeGate: "tail"},
-	}, func(api conversationRequests, upstream, path string) {
+	}}}, func(api conversationRequests, upstream, path string) {
 		const global = conversationsAPI + "/events"
 		api.json(http.MethodPost, global, "", http.StatusMethodNotAllowed, nil)
 		api.json(http.MethodGet, path+"/events?after=1.0", "", http.StatusUnprocessableEntity, nil)
@@ -113,7 +113,7 @@ func TestConsoleConversationExpiredCursor(t *testing.T) {
 			chunks[1].BeforeGate = "bulk"
 			chunks = append(chunks, fakemodel.Chunk{Text: "闸门之前"}, fakemodel.Chunk{Text: "结尾", BeforeGate: "tail"})
 			current := "开头" + strings.Repeat(chunk, tc.n) + "闸门之前"
-			testConversationEvents(t, chunks, func(api conversationRequests, upstream, path string) {
+			testConversationEvents(t, []fakemodel.Response{{Chunks: chunks, FinishReason: "stop"}}, func(api conversationRequests, upstream, path string) {
 				stream := api.subscribe(path)
 				defer stream.close()
 				run := api.ask(path, "请生成长回答")
@@ -141,6 +141,73 @@ func TestConsoleConversationExpiredCursor(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestConsoleConversationResumeAfterItemInvalidation(t *testing.T) {
+	const bulkCount = 8193
+	chunks := []fakemodel.Chunk{{Text: "作废开头", BeforeGate: "first"}}
+	for range bulkCount {
+		chunks = append(chunks, fakemodel.Chunk{Text: "x"})
+	}
+	chunks[1].BeforeGate = "bulk"
+	chunks = append(chunks, fakemodel.Chunk{Text: "作废尾段", BeforeGate: "disconnect"})
+	const final = "重试后的完整回答"
+	testConversationEvents(t, []fakemodel.Response{
+		{Chunks: chunks, Fault: &fakemodel.Fault{Kind: fakemodel.FaultDisconnect, AfterChunks: len(chunks)}},
+		{Chunks: []fakemodel.Chunk{{Text: final, BeforeGate: "retry"}}, FinishReason: "stop"},
+	}, func(api conversationRequests, upstream, path string) {
+		initial := api.subscribe(path)
+		api.ask(path, "请在上游断流后重试")
+		api.releaseGate(upstream, "first")
+		discarded := initial.until("item_delta").GetRun().GetItemDelta()
+		expiredCursor := initial.id
+		initial.close()
+		api.releaseGate(upstream, "bulk")
+		want := "作废开头" + strings.Repeat("x", bulkCount)
+		waitForItemsSnapshot(api, path, want)
+
+		observer := api.subscribe(path)
+		defer observer.close()
+		if snapshot := observer.next(); snapshotText(snapshot) != want {
+			t.Fatalf("断流前应已收到当前回答，共 %d 字节", len(snapshotText(snapshot)))
+		}
+		retainedCursor := observer.id
+		api.releaseGate(upstream, "disconnect")
+		if delta := observer.next().GetRun().GetItemDelta(); delta.GetText() != "作废尾段" {
+			t.Fatalf("实时订阅未收到断流前的最后增量：%v", delta)
+		}
+		observer.until("retry_scheduled")
+
+		expired := api.openEvents(path+"/events", expiredCursor)
+		defer expired.close()
+		retained := api.openEvents(path+"/events", retainedCursor)
+		defer retained.close()
+		for _, stream := range []*conversationStream{expired, retained} {
+			if event := stream.next(); event.GetRun().GetItemInvalidated().GetItemId() != discarded.GetItemId() {
+				t.Fatalf("续传应先收到作废事件，收到 %s，ID %s", event.GetType(), stream.id)
+			}
+			if retry := stream.next().GetRun().GetRetryScheduled(); retry.GetAttempt() != 1 || retry.GetMaxAttempts() != 5 {
+				t.Fatalf("续传重试进度不符：%v", retry)
+			}
+		}
+		snapshot := expired.next().GetItemsSnapshot()
+		if snapshot == nil || len(snapshot.GetItems()) != 0 || snapshot.GetActiveRetry().GetAttempt() != 1 {
+			t.Fatal("过期游标的快照应保留重试进度，且没有已作废条目")
+		}
+		api.releaseGate(upstream, "retry")
+		for _, stream := range []*conversationStream{expired, retained} {
+			if started := stream.next(); started.GetType() != "item_started" {
+				t.Fatalf("作废后应从新条目开始出流，收到 %s，ID %s", started.GetType(), stream.id)
+			}
+			if delta := stream.next().GetRun().GetItemDelta(); delta.GetText() != final || delta.GetItemId() == discarded.GetItemId() {
+				t.Fatalf("续传收到错误的重试增量：%v", delta)
+			}
+			if completed := stream.next().GetRun().GetItemCompleted(); itemText(completed) != final {
+				t.Fatal("完成条目应只有重试后的回答")
+			}
+			stream.until("run_finished")
+		}
+	})
 }
 
 func waitForItemsSnapshot(api conversationRequests, path, want string) {
@@ -179,7 +246,7 @@ func waitForItemsSnapshot(api conversationRequests, path, want string) {
 	}
 }
 
-func testConversationEvents(t *testing.T, chunks []fakemodel.Chunk, verify func(conversationRequests, string, string)) {
+func testConversationEvents(t *testing.T, responses []fakemodel.Response, verify func(conversationRequests, string, string)) {
 	t.Helper()
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
 	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
@@ -192,7 +259,7 @@ func testConversationEvents(t *testing.T, chunks []fakemodel.Chunk, verify func(
 		id := result.GetConversation().GetMetadata().GetId()
 		upstream := startFakeModelWithScript(t, fakemodel.Script{
 			Models: []string{"e2e-model"}, SnapshotFile: conversationLogPath(t, dataDir, id),
-			Responses: []fakemodel.Response{{Chunks: chunks, FinishReason: "stop"}},
+			Responses: responses,
 		})
 		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(
 			`{"name":"假模型","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":%q}`, upstream,
