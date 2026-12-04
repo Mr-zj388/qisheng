@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	ModelService_GetDefaultModel_FullMethodName = "/models.v1.ModelService/GetDefaultModel"
+	ModelService_GetModel_FullMethodName        = "/models.v1.ModelService/GetModel"
 	ModelService_Chat_FullMethodName            = "/models.v1.ModelService/Chat"
 )
 
@@ -29,6 +30,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type ModelServiceClient interface {
 	GetDefaultModel(ctx context.Context, in *GetDefaultModelRequest, opts ...grpc.CallOption) (*GetDefaultModelResponse, error)
+	GetModel(ctx context.Context, in *GetModelRequest, opts ...grpc.CallOption) (*GetModelResponse, error)
 	// 每次只请求模型服务一次。预期的模型失败随流中的结束事件返回。
 	Chat(ctx context.Context, in *ChatRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ChatResponse], error)
 }
@@ -45,6 +47,16 @@ func (c *modelServiceClient) GetDefaultModel(ctx context.Context, in *GetDefault
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetDefaultModelResponse)
 	err := c.cc.Invoke(ctx, ModelService_GetDefaultModel_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *modelServiceClient) GetModel(ctx context.Context, in *GetModelRequest, opts ...grpc.CallOption) (*GetModelResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetModelResponse)
+	err := c.cc.Invoke(ctx, ModelService_GetModel_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +87,7 @@ type ModelService_ChatClient = grpc.ServerStreamingClient[ChatResponse]
 // for forward compatibility.
 type ModelServiceServer interface {
 	GetDefaultModel(context.Context, *GetDefaultModelRequest) (*GetDefaultModelResponse, error)
+	GetModel(context.Context, *GetModelRequest) (*GetModelResponse, error)
 	// 每次只请求模型服务一次。预期的模型失败随流中的结束事件返回。
 	Chat(*ChatRequest, grpc.ServerStreamingServer[ChatResponse]) error
 	mustEmbedUnimplementedModelServiceServer()
@@ -89,6 +102,9 @@ type UnimplementedModelServiceServer struct{}
 
 func (UnimplementedModelServiceServer) GetDefaultModel(context.Context, *GetDefaultModelRequest) (*GetDefaultModelResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDefaultModel not implemented")
+}
+func (UnimplementedModelServiceServer) GetModel(context.Context, *GetModelRequest) (*GetModelResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetModel not implemented")
 }
 func (UnimplementedModelServiceServer) Chat(*ChatRequest, grpc.ServerStreamingServer[ChatResponse]) error {
 	return status.Error(codes.Unimplemented, "method Chat not implemented")
@@ -132,6 +148,24 @@ func _ModelService_GetDefaultModel_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ModelService_GetModel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetModelRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ModelServiceServer).GetModel(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ModelService_GetModel_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ModelServiceServer).GetModel(ctx, req.(*GetModelRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ModelService_Chat_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(ChatRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -153,6 +187,10 @@ var ModelService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDefaultModel",
 			Handler:    _ModelService_GetDefaultModel_Handler,
+		},
+		{
+			MethodName: "GetModel",
+			Handler:    _ModelService_GetModel_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

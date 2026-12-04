@@ -1,0 +1,331 @@
+{
+  "items": [
+    {
+      "provider": {
+        "id": "deepseek",
+        "name": "DeepSeek",
+        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "baseUrl": "https://api.deepseek.com",
+        "compatibility": {
+          "supportsDeveloperRole": false,
+          "supportsUsageInStreaming": true,
+          "supportsFinishReason": true,
+          "maxTokensField": "max_tokens",
+          "thinkingFormat": "deepseek"
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "deepseek-flash"
+          },
+          "name": "DeepSeek Flash",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 393216,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        },
+        {
+          "ref": {
+            "modelId": "deepseek-v4-pro"
+          },
+          "name": "DeepSeek V4 Pro",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 393216,
+            "supportsImageInput": false,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://api-docs.deepseek.com/quick_start/pricing/",
+        "https://api-docs.deepseek.com/guides/thinking_mode/",
+        "https://api-docs.deepseek.com/api/create-chat-completion/"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "openai",
+        "name": "OpenAI",
+        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "baseUrl": "https://api.openai.com/v1",
+        "compatibility": {
+          "supportsDeveloperRole": true,
+          "supportsUsageInStreaming": true,
+          "supportsFinishReason": true,
+          "maxTokensField": "max_completion_tokens"
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "gpt-6.1-terra"
+          },
+          "name": "GPT-6.1 Terra",
+          "capabilities": {
+            "contextWindowTokens": 1050000,
+            "maxOutputTokens": 128000,
+            "supportsImageInput": true,
+            "supportsTools": false,
+            "thinkingLevels": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+        "https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "anthropic",
+        "name": "Anthropic",
+        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "baseUrl": "https://api.anthropic.com/v1",
+        "compatibility": {
+          "supportsDeveloperRole": false,
+          "supportsUsageInStreaming": true,
+          "supportsFinishReason": true,
+          "supportsReasoningEffort": false,
+          "maxTokensField": "max_completion_tokens"
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "claude-haiku-5-5"
+          },
+          "name": "Claude Haiku 5.5",
+          "capabilities": {
+            "contextWindowTokens": 1000000,
+            "maxOutputTokens": 128000,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": []
+          }
+        }
+      ],
+      "sources": [
+        "https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk",
+        "https://platform.claude.com/docs/en/models/haiku-5-5/overview"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "google",
+        "name": "Google Gemini",
+        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "compatibility": {
+          "supportsDeveloperRole": false,
+          "supportsUsageInStreaming": true,
+          "supportsFinishReason": true,
+          "supportsReasoningEffort": true,
+          "thinkingFormat": "openai"
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "gemini-4-hydrogen"
+          },
+          "name": "Gemini 4 Hydrogen",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 65536,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://aistudio.google.com/docs/openai",
+        "https://aistudio.google.com/docs/models/gemini-4-hydrogen"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "kimi",
+        "name": "Kimi",
+        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "baseUrl": "https://api.moonshot.cn/v1",
+        "compatibility": {
+          "supportsDeveloperRole": false,
+          "supportsUsageInStreaming": true,
+          "supportsFinishReason": true,
+          "supportsReasoningEffort": true,
+          "maxTokensField": "max_completion_tokens",
+          "thinkingFormat": "openai"
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "kimi-k3.1-pro"
+          },
+          "name": "Kimi K3.1 Pro",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 1048576,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart",
+        "https://platform.kimi.com/docs/guide/use-reasoning-effort"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "zhipu",
+        "name": "智谱",
+        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+        "compatibility": {
+          "supportsDeveloperRole": false,
+          "supportsUsageInStreaming": true,
+          "supportsFinishReason": true,
+          "maxTokensField": "max_tokens",
+          "thinkingFormat": "zai"
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "glm-5.2"
+          },
+          "name": "GLM-5.2",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 131072,
+            "supportsImageInput": false,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "enabled"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://docs.bigmodel.cn/cn/guide/models/text/glm-5.2"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "qwen",
+        "name": "通义",
+        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "compatibility": {
+          "supportsDeveloperRole": false,
+          "supportsUsageInStreaming": true,
+          "supportsFinishReason": true,
+          "maxTokensField": "max_tokens",
+          "thinkingFormat": "qwen"
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "qwen3.8-flash"
+          },
+          "name": "Qwen3.8 Flash",
+          "capabilities": {
+            "contextWindowTokens": 1000000,
+            "maxOutputTokens": 131072,
+            "supportsImageInput": true,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "enabled"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope",
+        "https://www.alibabacloud.com/help/zh/model-studio/qwen3-8-flash",
+        "https://www.alibabacloud.com/help/en/model-studio/text-generation-model"
+      ],
+      "verifiedOn": "2026-12-04"
+    },
+    {
+      "provider": {
+        "id": "openrouter",
+        "name": "OpenRouter",
+        "protocol": "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        "baseUrl": "https://openrouter.ai/api/v1",
+        "compatibility": {
+          "supportsDeveloperRole": false,
+          "supportsUsageInStreaming": true,
+          "supportsFinishReason": true,
+          "maxTokensField": "max_tokens",
+          "thinkingFormat": "openrouter"
+        }
+      },
+      "models": [
+        {
+          "ref": {
+            "modelId": "deepseek/deepseek-v4-pro-20260813"
+          },
+          "name": "DeepSeek V4 Pro 0813",
+          "capabilities": {
+            "contextWindowTokens": 1048576,
+            "maxOutputTokens": 393216,
+            "supportsImageInput": false,
+            "supportsTools": true,
+            "thinkingLevels": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        }
+      ],
+      "sources": [
+        "https://openrouter.ai/docs/api/reference/overview",
+        "https://openrouter.ai/deepseek/deepseek-v4-pro-20260813",
+        "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens"
+      ],
+      "verifiedOn": "2026-12-04"
+    }
+  ]
+}

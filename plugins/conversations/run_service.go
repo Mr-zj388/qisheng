@@ -16,11 +16,13 @@ import (
 )
 
 type activeRun struct {
-	id       string
-	cancel   context.CancelFunc
-	stopping bool // 由会话锁保护，与运行终态的写入互斥。
-	done     chan struct{}
-	err      error // 关闭 done 后读取。
+	id            string
+	model         *commonv1.ModelRef
+	thinkingLevel string
+	cancel        context.CancelFunc
+	stopping      bool // 由会话锁保护，与运行终态的写入互斥。
+	done          chan struct{}
+	err           error // 关闭 done 后读取。
 }
 
 func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
@@ -43,14 +45,19 @@ func (s *service) stopRun(ctx context.Context, current *session, runID string) e
 }
 
 func (s *service) run(ctx context.Context, current *session, run *activeRun) error {
-	model, preparationErr := s.models.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
+	ref := run.model
+	var preparationErr error
+	if ref == nil {
+		model, err := s.models.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
+		ref, preparationErr = model.GetModel().GetRef(), err
+	}
 	var agent *agentsv1.GetDefaultAgentResponse
 	if preparationErr == nil {
 		agent, preparationErr = s.agents.GetDefaultAgent(ctx, &agentsv1.GetDefaultAgentRequest{})
 	}
-	request := &agentsv1.AdvanceRunRequest{RunId: run.id, Model: model.GetModel().GetRef(), Agent: agent.GetAgent()}
+	request := &agentsv1.AdvanceRunRequest{RunId: run.id, Model: ref, Agent: agent.GetAgent(), ThinkingLevel: run.thinkingLevel}
 	start := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_RunStarted{RunStarted: &commonv1.RunStarted{
-		Model: request.Model, AgentId: request.GetAgent().GetId(), SystemPrompt: request.GetAgent().GetSystemPrompt(),
+		Model: request.Model, AgentId: request.GetAgent().GetId(), SystemPrompt: request.GetAgent().GetSystemPrompt(), ThinkingLevel: request.GetThinkingLevel(),
 	}}}
 	startRecord := runRecord("run_started", start)
 	current.mu.Lock()

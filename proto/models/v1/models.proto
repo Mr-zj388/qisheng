@@ -10,6 +10,7 @@ option go_package = "github.com/Mr-zj388/qisheng/gen/go/models/v1;modelsv1";
 
 service ModelService {
   rpc GetDefaultModel(GetDefaultModelRequest) returns (GetDefaultModelResponse);
+  rpc GetModel(GetModelRequest) returns (GetModelResponse);
   // 每次只请求模型服务一次。预期的模型失败随流中的结束事件返回。
   rpc Chat(ChatRequest) returns (stream ChatResponse);
 }
@@ -61,6 +62,30 @@ message Model {
   google.protobuf.Struct compatibility = 4;
   bool is_enabled = 5;
   int32 sort_order = 6;
+  ModelCapabilities base_capabilities = 7;
+  CapabilityOverrides capability_overrides = 8;
+  bool needs_capability_confirmation = 9;
+}
+
+message CapabilityOverrides {
+  optional int32 context_window_tokens = 1;
+  optional int32 max_output_tokens = 2;
+  optional bool supports_image_input = 3;
+  optional bool supports_tools = 4;
+  // 空列表明确关闭思考，省略则继承目录能力。
+  ThinkingLevels thinking = 5;
+}
+
+message ThinkingLevels {
+  repeated string levels = 1;
+}
+
+message GetModelRequest {
+  common.v1.ModelRef ref = 1;
+}
+
+message GetModelResponse {
+  Model model = 1;
 }
 
 message GetDefaultModelRequest {}
@@ -82,17 +107,76 @@ message ChatResponse {
   common.v1.RunEvent event = 1;
 }
 
-// HTTP POST /api/models/providers，登记服务及其第一个模型。首次登记设为默认。
+// HTTP POST /api/models/providers。预设补齐省略的服务字段和初始模型。
 message CreateProviderRequest {
   string name = 1;
   ModelProtocol protocol = 2;
   string base_url = 3;
   string api_key = 4;
   string model_id = 5;
+  string preset = 6;
+  map<string, string> headers = 7;
+  google.protobuf.Struct compatibility = 8;
 }
 
 message CreateProviderResponse {
   ProviderConfig provider = 1;
   Model model = 2;
   bool has_api_key = 3;
+  repeated Model models = 4;
+}
+
+message ProviderSettings {
+  ProviderConfig provider = 1;
+  bool has_api_key = 2;
+  repeated Model models = 3;
+  // 每次保存服务设置后递增，包括只替换 API Key 的保存。
+  int64 revision = 4;
+}
+
+message ListProvidersResponse {
+  repeated ProviderSettings items = 1;
+  string next_cursor = 2;
+}
+
+message UpdateProviderRequest {
+  string name = 1;
+  ModelProtocol protocol = 2;
+  string base_url = 3;
+  // 省略时保留现有密钥，空字符串清除。
+  optional string api_key = 4;
+  map<string, string> headers = 5;
+  google.protobuf.Struct compatibility = 6;
+}
+
+message CreateModelsRequest {
+  repeated string model_ids = 1;
+}
+
+message ListModelsResponse {
+  repeated Model items = 1;
+}
+
+message UpdateModelRequest {
+  string name = 1;
+  CapabilityOverrides capability_overrides = 2;
+  google.protobuf.Struct compatibility = 3;
+  bool is_enabled = 4;
+  int32 sort_order = 5;
+  bool confirm_capabilities = 6;
+}
+
+message SetDefaultModelRequest {
+  common.v1.ModelRef ref = 1;
+}
+
+message ProviderPreset {
+  ProviderConfig provider = 1;
+  repeated Model models = 2;
+  repeated string sources = 3;
+  string verified_on = 4;
+}
+
+message ListPresetsResponse {
+  repeated ProviderPreset items = 1;
 }

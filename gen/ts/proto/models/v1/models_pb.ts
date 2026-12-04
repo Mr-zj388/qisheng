@@ -16,7 +16,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file models/v1/models.proto.
  */
 export const file_models_v1_models: GenFile = /*@__PURE__*/
-  fileDesc("ChZtb2RlbHMvdjEvbW9kZWxzLnByb3RvEgltb2RlbHMudjEinAEKEU1vZGVsQ2FwYWJpbGl0aWVzEh0KFWNvbnRleHRfd2luZG93X3Rva2VucxgBIAEoBRIZChFtYXhfb3V0cHV0X3Rva2VucxgCIAEoBRIcChRzdXBwb3J0c19pbWFnZV9pbnB1dBgDIAEoCBIWCg5zdXBwb3J0c190b29scxgEIAEoCBIXCg90aGlua2luZ19sZXZlbHMYBSADKAkiVAoLUmV0cnlQb2xpY3kSIgoabWF4X2F0dGVtcHRzX2JlZm9yZV9vdXRwdXQYASABKAUSIQoZbWF4X2F0dGVtcHRzX2FmdGVyX291dHB1dBgCIAEoBSLpAgoOUHJvdmlkZXJDb25maWcSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIqCghwcm90b2NvbBgDIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAQgASgJEg4KBnByZXNldBgFIAEoCRI3CgdoZWFkZXJzGAYgAygLMiYubW9kZWxzLnYxLlByb3ZpZGVyQ29uZmlnLkhlYWRlcnNFbnRyeRIuCg1jb21wYXRpYmlsaXR5GAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIsCgxyZXRyeV9wb2xpY3kYCCABKAsyFi5tb2RlbHMudjEuUmV0cnlQb2xpY3kSKAoHb3B0aW9ucxgJIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiwwEKBU1vZGVsEiAKA3JlZhgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIMCgRuYW1lGAIgASgJEjIKDGNhcGFiaWxpdGllcxgDIAEoCzIcLm1vZGVscy52MS5Nb2RlbENhcGFiaWxpdGllcxIuCg1jb21wYXRpYmlsaXR5GAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBISCgppc19lbmFibGVkGAUgASgIEhIKCnNvcnRfb3JkZXIYBiABKAUiGAoWR2V0RGVmYXVsdE1vZGVsUmVxdWVzdCI6ChdHZXREZWZhdWx0TW9kZWxSZXNwb25zZRIfCgVtb2RlbBgBIAEoCzIQLm1vZGVscy52MS5Nb2RlbCLQAQoLQ2hhdFJlcXVlc3QSIgoFbW9kZWwYASABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSKgoFaXRlbXMYAiADKAsyGy5jb21tb24udjEuQ29udmVyc2F0aW9uSXRlbRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJEhYKDnRoaW5raW5nX2xldmVsGAQgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAUgASgFEicKB3B1cnBvc2UYBiABKA4yFi5tb2RlbHMudjEuQ2hhdFB1cnBvc2UiMgoMQ2hhdFJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50IoYBChVDcmVhdGVQcm92aWRlclJlcXVlc3QSDAoEbmFtZRgBIAEoCRIqCghwcm90b2NvbBgCIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAMgASgJEg8KB2FwaV9rZXkYBCABKAkSEAoIbW9kZWxfaWQYBSABKAkiewoWQ3JlYXRlUHJvdmlkZXJSZXNwb25zZRIrCghwcm92aWRlchgBIAEoCzIZLm1vZGVscy52MS5Qcm92aWRlckNvbmZpZxIfCgVtb2RlbBgCIAEoCzIQLm1vZGVscy52MS5Nb2RlbBITCgtoYXNfYXBpX2tleRgDIAEoCCq0AQoNTW9kZWxQcm90b2NvbBIeChpNT0RFTF9QUk9UT0NPTF9VTlNQRUNJRklFRBAAEiMKH01PREVMX1BST1RPQ09MX0NIQVRfQ09NUExFVElPTlMQARIcChhNT0RFTF9QUk9UT0NPTF9SRVNQT05TRVMQAhIlCiFNT0RFTF9QUk9UT0NPTF9BTlRIUk9QSUNfTUVTU0FHRVMQAxIZChVNT0RFTF9QUk9UT0NPTF9HRU1JTkkQBCp/CgtDaGF0UHVycG9zZRIcChhDSEFUX1BVUlBPU0VfVU5TUEVDSUZJRUQQABIdChlDSEFUX1BVUlBPU0VfQ09OVkVSU0FUSU9OEAESFgoSQ0hBVF9QVVJQT1NFX1RJVExFEAISGwoXQ0hBVF9QVVJQT1NFX0NPTVBBQ1RJT04QAzKjAQoMTW9kZWxTZXJ2aWNlElgKD0dldERlZmF1bHRNb2RlbBIhLm1vZGVscy52MS5HZXREZWZhdWx0TW9kZWxSZXF1ZXN0GiIubW9kZWxzLnYxLkdldERlZmF1bHRNb2RlbFJlc3BvbnNlEjkKBENoYXQSFi5tb2RlbHMudjEuQ2hhdFJlcXVlc3QaFy5tb2RlbHMudjEuQ2hhdFJlc3BvbnNlMAFCN1o1Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL2dlbi9nby9tb2RlbHMvdjE7bW9kZWxzdjFiBnByb3RvMw", [file_common_v1_conversation_item, file_common_v1_run_event, file_google_protobuf_struct]);
+  fileDesc("ChZtb2RlbHMvdjEvbW9kZWxzLnByb3RvEgltb2RlbHMudjEinAEKEU1vZGVsQ2FwYWJpbGl0aWVzEh0KFWNvbnRleHRfd2luZG93X3Rva2VucxgBIAEoBRIZChFtYXhfb3V0cHV0X3Rva2VucxgCIAEoBRIcChRzdXBwb3J0c19pbWFnZV9pbnB1dBgDIAEoCBIWCg5zdXBwb3J0c190b29scxgEIAEoCBIXCg90aGlua2luZ19sZXZlbHMYBSADKAkiVAoLUmV0cnlQb2xpY3kSIgoabWF4X2F0dGVtcHRzX2JlZm9yZV9vdXRwdXQYASABKAUSIQoZbWF4X2F0dGVtcHRzX2FmdGVyX291dHB1dBgCIAEoBSLpAgoOUHJvdmlkZXJDb25maWcSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIqCghwcm90b2NvbBgDIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAQgASgJEg4KBnByZXNldBgFIAEoCRI3CgdoZWFkZXJzGAYgAygLMiYubW9kZWxzLnYxLlByb3ZpZGVyQ29uZmlnLkhlYWRlcnNFbnRyeRIuCg1jb21wYXRpYmlsaXR5GAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIsCgxyZXRyeV9wb2xpY3kYCCABKAsyFi5tb2RlbHMudjEuUmV0cnlQb2xpY3kSKAoHb3B0aW9ucxgJIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEi4QIKBU1vZGVsEiAKA3JlZhgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIMCgRuYW1lGAIgASgJEjIKDGNhcGFiaWxpdGllcxgDIAEoCzIcLm1vZGVscy52MS5Nb2RlbENhcGFiaWxpdGllcxIuCg1jb21wYXRpYmlsaXR5GAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBISCgppc19lbmFibGVkGAUgASgIEhIKCnNvcnRfb3JkZXIYBiABKAUSNwoRYmFzZV9jYXBhYmlsaXRpZXMYByABKAsyHC5tb2RlbHMudjEuTW9kZWxDYXBhYmlsaXRpZXMSPAoUY2FwYWJpbGl0eV9vdmVycmlkZXMYCCABKAsyHi5tb2RlbHMudjEuQ2FwYWJpbGl0eU92ZXJyaWRlcxIlCh1uZWVkc19jYXBhYmlsaXR5X2NvbmZpcm1hdGlvbhgJIAEoCCKiAgoTQ2FwYWJpbGl0eU92ZXJyaWRlcxIiChVjb250ZXh0X3dpbmRvd190b2tlbnMYASABKAVIAIgBARIeChFtYXhfb3V0cHV0X3Rva2VucxgCIAEoBUgBiAEBEiEKFHN1cHBvcnRzX2ltYWdlX2lucHV0GAMgASgISAKIAQESGwoOc3VwcG9ydHNfdG9vbHMYBCABKAhIA4gBARIrCgh0aGlua2luZxgFIAEoCzIZLm1vZGVscy52MS5UaGlua2luZ0xldmVsc0IYChZfY29udGV4dF93aW5kb3dfdG9rZW5zQhQKEl9tYXhfb3V0cHV0X3Rva2Vuc0IXChVfc3VwcG9ydHNfaW1hZ2VfaW5wdXRCEQoPX3N1cHBvcnRzX3Rvb2xzIiAKDlRoaW5raW5nTGV2ZWxzEg4KBmxldmVscxgBIAMoCSIzCg9HZXRNb2RlbFJlcXVlc3QSIAoDcmVmGAEgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmIjMKEEdldE1vZGVsUmVzcG9uc2USHwoFbW9kZWwYASABKAsyEC5tb2RlbHMudjEuTW9kZWwiGAoWR2V0RGVmYXVsdE1vZGVsUmVxdWVzdCI6ChdHZXREZWZhdWx0TW9kZWxSZXNwb25zZRIfCgVtb2RlbBgBIAEoCzIQLm1vZGVscy52MS5Nb2RlbCLQAQoLQ2hhdFJlcXVlc3QSIgoFbW9kZWwYASABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSKgoFaXRlbXMYAiADKAsyGy5jb21tb24udjEuQ29udmVyc2F0aW9uSXRlbRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJEhYKDnRoaW5raW5nX2xldmVsGAQgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAUgASgFEicKB3B1cnBvc2UYBiABKA4yFi5tb2RlbHMudjEuQ2hhdFB1cnBvc2UiMgoMQ2hhdFJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50IrYCChVDcmVhdGVQcm92aWRlclJlcXVlc3QSDAoEbmFtZRgBIAEoCRIqCghwcm90b2NvbBgCIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAMgASgJEg8KB2FwaV9rZXkYBCABKAkSEAoIbW9kZWxfaWQYBSABKAkSDgoGcHJlc2V0GAYgASgJEj4KB2hlYWRlcnMYByADKAsyLS5tb2RlbHMudjEuQ3JlYXRlUHJvdmlkZXJSZXF1ZXN0LkhlYWRlcnNFbnRyeRIuCg1jb21wYXRpYmlsaXR5GAggASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKdAQoWQ3JlYXRlUHJvdmlkZXJSZXNwb25zZRIrCghwcm92aWRlchgBIAEoCzIZLm1vZGVscy52MS5Qcm92aWRlckNvbmZpZxIfCgVtb2RlbBgCIAEoCzIQLm1vZGVscy52MS5Nb2RlbBITCgtoYXNfYXBpX2tleRgDIAEoCBIgCgZtb2RlbHMYBCADKAsyEC5tb2RlbHMudjEuTW9kZWwiiAEKEFByb3ZpZGVyU2V0dGluZ3MSKwoIcHJvdmlkZXIYASABKAsyGS5tb2RlbHMudjEuUHJvdmlkZXJDb25maWcSEwoLaGFzX2FwaV9rZXkYAiABKAgSIAoGbW9kZWxzGAMgAygLMhAubW9kZWxzLnYxLk1vZGVsEhAKCHJldmlzaW9uGAQgASgDIlgKFUxpc3RQcm92aWRlcnNSZXNwb25zZRIqCgVpdGVtcxgBIAMoCzIbLm1vZGVscy52MS5Qcm92aWRlclNldHRpbmdzEhMKC25leHRfY3Vyc29yGAIgASgJIqUCChVVcGRhdGVQcm92aWRlclJlcXVlc3QSDAoEbmFtZRgBIAEoCRIqCghwcm90b2NvbBgCIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAMgASgJEhQKB2FwaV9rZXkYBCABKAlIAIgBARI+CgdoZWFkZXJzGAUgAygLMi0ubW9kZWxzLnYxLlVwZGF0ZVByb3ZpZGVyUmVxdWVzdC5IZWFkZXJzRW50cnkSLgoNY29tcGF0aWJpbGl0eRgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCCgoIX2FwaV9rZXkiKAoTQ3JlYXRlTW9kZWxzUmVxdWVzdBIRCgltb2RlbF9pZHMYASADKAkiNQoSTGlzdE1vZGVsc1Jlc3BvbnNlEh8KBWl0ZW1zGAEgAygLMhAubW9kZWxzLnYxLk1vZGVsItYBChJVcGRhdGVNb2RlbFJlcXVlc3QSDAoEbmFtZRgBIAEoCRI8ChRjYXBhYmlsaXR5X292ZXJyaWRlcxgCIAEoCzIeLm1vZGVscy52MS5DYXBhYmlsaXR5T3ZlcnJpZGVzEi4KDWNvbXBhdGliaWxpdHkYAyABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhIKCmlzX2VuYWJsZWQYBCABKAgSEgoKc29ydF9vcmRlchgFIAEoBRIcChRjb25maXJtX2NhcGFiaWxpdGllcxgGIAEoCCI6ChZTZXREZWZhdWx0TW9kZWxSZXF1ZXN0EiAKA3JlZhgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZiKFAQoOUHJvdmlkZXJQcmVzZXQSKwoIcHJvdmlkZXIYASABKAsyGS5tb2RlbHMudjEuUHJvdmlkZXJDb25maWcSIAoGbW9kZWxzGAIgAygLMhAubW9kZWxzLnYxLk1vZGVsEg8KB3NvdXJjZXMYAyADKAkSEwoLdmVyaWZpZWRfb24YBCABKAkiPwoTTGlzdFByZXNldHNSZXNwb25zZRIoCgVpdGVtcxgBIAMoCzIZLm1vZGVscy52MS5Qcm92aWRlclByZXNldCq0AQoNTW9kZWxQcm90b2NvbBIeChpNT0RFTF9QUk9UT0NPTF9VTlNQRUNJRklFRBAAEiMKH01PREVMX1BST1RPQ09MX0NIQVRfQ09NUExFVElPTlMQARIcChhNT0RFTF9QUk9UT0NPTF9SRVNQT05TRVMQAhIlCiFNT0RFTF9QUk9UT0NPTF9BTlRIUk9QSUNfTUVTU0FHRVMQAxIZChVNT0RFTF9QUk9UT0NPTF9HRU1JTkkQBCp/CgtDaGF0UHVycG9zZRIcChhDSEFUX1BVUlBPU0VfVU5TUEVDSUZJRUQQABIdChlDSEFUX1BVUlBPU0VfQ09OVkVSU0FUSU9OEAESFgoSQ0hBVF9QVVJQT1NFX1RJVExFEAISGwoXQ0hBVF9QVVJQT1NFX0NPTVBBQ1RJT04QAzLoAQoMTW9kZWxTZXJ2aWNlElgKD0dldERlZmF1bHRNb2RlbBIhLm1vZGVscy52MS5HZXREZWZhdWx0TW9kZWxSZXF1ZXN0GiIubW9kZWxzLnYxLkdldERlZmF1bHRNb2RlbFJlc3BvbnNlEkMKCEdldE1vZGVsEhoubW9kZWxzLnYxLkdldE1vZGVsUmVxdWVzdBobLm1vZGVscy52MS5HZXRNb2RlbFJlc3BvbnNlEjkKBENoYXQSFi5tb2RlbHMudjEuQ2hhdFJlcXVlc3QaFy5tb2RlbHMudjEuQ2hhdFJlc3BvbnNlMAFCN1o1Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL2dlbi9nby9tb2RlbHMvdjE7bW9kZWxzdjFiBnByb3RvMw", [file_common_v1_conversation_item, file_common_v1_run_event, file_google_protobuf_struct]);
 
 /**
  * @generated from message models.v1.ModelCapabilities
@@ -262,6 +262,21 @@ export type Model = Message<"models.v1.Model"> & {
    * @generated from field: int32 sort_order = 6;
    */
   sortOrder: number;
+
+  /**
+   * @generated from field: models.v1.ModelCapabilities base_capabilities = 7;
+   */
+  baseCapabilities?: ModelCapabilities | undefined;
+
+  /**
+   * @generated from field: models.v1.CapabilityOverrides capability_overrides = 8;
+   */
+  capabilityOverrides?: CapabilityOverrides | undefined;
+
+  /**
+   * @generated from field: bool needs_capability_confirmation = 9;
+   */
+  needsCapabilityConfirmation: boolean;
 };
 
 /**
@@ -297,6 +312,21 @@ export type ModelJson = {
    * @generated from field: int32 sort_order = 6;
    */
   sortOrder?: number;
+
+  /**
+   * @generated from field: models.v1.ModelCapabilities base_capabilities = 7;
+   */
+  baseCapabilities?: ModelCapabilitiesJson;
+
+  /**
+   * @generated from field: models.v1.CapabilityOverrides capability_overrides = 8;
+   */
+  capabilityOverrides?: CapabilityOverridesJson;
+
+  /**
+   * @generated from field: bool needs_capability_confirmation = 9;
+   */
+  needsCapabilityConfirmation?: boolean;
 };
 
 /**
@@ -305,6 +335,158 @@ export type ModelJson = {
  */
 export const ModelSchema: GenMessage<Model, {jsonType: ModelJson}> = /*@__PURE__*/
   messageDesc(file_models_v1_models, 3);
+
+/**
+ * @generated from message models.v1.CapabilityOverrides
+ */
+export type CapabilityOverrides = Message<"models.v1.CapabilityOverrides"> & {
+  /**
+   * @generated from field: optional int32 context_window_tokens = 1;
+   */
+  contextWindowTokens?: number | undefined;
+
+  /**
+   * @generated from field: optional int32 max_output_tokens = 2;
+   */
+  maxOutputTokens?: number | undefined;
+
+  /**
+   * @generated from field: optional bool supports_image_input = 3;
+   */
+  supportsImageInput?: boolean | undefined;
+
+  /**
+   * @generated from field: optional bool supports_tools = 4;
+   */
+  supportsTools?: boolean | undefined;
+
+  /**
+   * 空列表明确关闭思考，省略则继承目录能力。
+   *
+   * @generated from field: models.v1.ThinkingLevels thinking = 5;
+   */
+  thinking?: ThinkingLevels | undefined;
+};
+
+/**
+ * @generated from message models.v1.CapabilityOverrides
+ */
+export type CapabilityOverridesJson = {
+  /**
+   * @generated from field: optional int32 context_window_tokens = 1;
+   */
+  contextWindowTokens?: number;
+
+  /**
+   * @generated from field: optional int32 max_output_tokens = 2;
+   */
+  maxOutputTokens?: number;
+
+  /**
+   * @generated from field: optional bool supports_image_input = 3;
+   */
+  supportsImageInput?: boolean;
+
+  /**
+   * @generated from field: optional bool supports_tools = 4;
+   */
+  supportsTools?: boolean;
+
+  /**
+   * 空列表明确关闭思考，省略则继承目录能力。
+   *
+   * @generated from field: models.v1.ThinkingLevels thinking = 5;
+   */
+  thinking?: ThinkingLevelsJson;
+};
+
+/**
+ * Describes the message models.v1.CapabilityOverrides.
+ * Use `create(CapabilityOverridesSchema)` to create a new message.
+ */
+export const CapabilityOverridesSchema: GenMessage<CapabilityOverrides, {jsonType: CapabilityOverridesJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 4);
+
+/**
+ * @generated from message models.v1.ThinkingLevels
+ */
+export type ThinkingLevels = Message<"models.v1.ThinkingLevels"> & {
+  /**
+   * @generated from field: repeated string levels = 1;
+   */
+  levels: string[];
+};
+
+/**
+ * @generated from message models.v1.ThinkingLevels
+ */
+export type ThinkingLevelsJson = {
+  /**
+   * @generated from field: repeated string levels = 1;
+   */
+  levels?: string[];
+};
+
+/**
+ * Describes the message models.v1.ThinkingLevels.
+ * Use `create(ThinkingLevelsSchema)` to create a new message.
+ */
+export const ThinkingLevelsSchema: GenMessage<ThinkingLevels, {jsonType: ThinkingLevelsJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 5);
+
+/**
+ * @generated from message models.v1.GetModelRequest
+ */
+export type GetModelRequest = Message<"models.v1.GetModelRequest"> & {
+  /**
+   * @generated from field: common.v1.ModelRef ref = 1;
+   */
+  ref?: ModelRef | undefined;
+};
+
+/**
+ * @generated from message models.v1.GetModelRequest
+ */
+export type GetModelRequestJson = {
+  /**
+   * @generated from field: common.v1.ModelRef ref = 1;
+   */
+  ref?: ModelRefJson;
+};
+
+/**
+ * Describes the message models.v1.GetModelRequest.
+ * Use `create(GetModelRequestSchema)` to create a new message.
+ */
+export const GetModelRequestSchema: GenMessage<GetModelRequest, {jsonType: GetModelRequestJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 6);
+
+/**
+ * @generated from message models.v1.GetModelResponse
+ */
+export type GetModelResponse = Message<"models.v1.GetModelResponse"> & {
+  /**
+   * @generated from field: models.v1.Model model = 1;
+   */
+  model?: Model | undefined;
+};
+
+/**
+ * @generated from message models.v1.GetModelResponse
+ */
+export type GetModelResponseJson = {
+  /**
+   * @generated from field: models.v1.Model model = 1;
+   */
+  model?: ModelJson;
+};
+
+/**
+ * Describes the message models.v1.GetModelResponse.
+ * Use `create(GetModelResponseSchema)` to create a new message.
+ */
+export const GetModelResponseSchema: GenMessage<GetModelResponse, {jsonType: GetModelResponseJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 7);
 
 /**
  * @generated from message models.v1.GetDefaultModelRequest
@@ -323,7 +505,7 @@ export type GetDefaultModelRequestJson = {
  * Use `create(GetDefaultModelRequestSchema)` to create a new message.
  */
 export const GetDefaultModelRequestSchema: GenMessage<GetDefaultModelRequest, {jsonType: GetDefaultModelRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 4);
+  messageDesc(file_models_v1_models, 8);
 
 /**
  * @generated from message models.v1.GetDefaultModelResponse
@@ -350,7 +532,7 @@ export type GetDefaultModelResponseJson = {
  * Use `create(GetDefaultModelResponseSchema)` to create a new message.
  */
 export const GetDefaultModelResponseSchema: GenMessage<GetDefaultModelResponse, {jsonType: GetDefaultModelResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 5);
+  messageDesc(file_models_v1_models, 9);
 
 /**
  * @generated from message models.v1.ChatRequest
@@ -427,7 +609,7 @@ export type ChatRequestJson = {
  * Use `create(ChatRequestSchema)` to create a new message.
  */
 export const ChatRequestSchema: GenMessage<ChatRequest, {jsonType: ChatRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 6);
+  messageDesc(file_models_v1_models, 10);
 
 /**
  * @generated from message models.v1.ChatResponse
@@ -454,10 +636,10 @@ export type ChatResponseJson = {
  * Use `create(ChatResponseSchema)` to create a new message.
  */
 export const ChatResponseSchema: GenMessage<ChatResponse, {jsonType: ChatResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 7);
+  messageDesc(file_models_v1_models, 11);
 
 /**
- * HTTP POST /api/models/providers，登记服务及其第一个模型。首次登记设为默认。
+ * HTTP POST /api/models/providers。预设补齐省略的服务字段和初始模型。
  *
  * @generated from message models.v1.CreateProviderRequest
  */
@@ -486,10 +668,25 @@ export type CreateProviderRequest = Message<"models.v1.CreateProviderRequest"> &
    * @generated from field: string model_id = 5;
    */
   modelId: string;
+
+  /**
+   * @generated from field: string preset = 6;
+   */
+  preset: string;
+
+  /**
+   * @generated from field: map<string, string> headers = 7;
+   */
+  headers: { [key: string]: string };
+
+  /**
+   * @generated from field: google.protobuf.Struct compatibility = 8;
+   */
+  compatibility?: JsonObject | undefined;
 };
 
 /**
- * HTTP POST /api/models/providers，登记服务及其第一个模型。首次登记设为默认。
+ * HTTP POST /api/models/providers。预设补齐省略的服务字段和初始模型。
  *
  * @generated from message models.v1.CreateProviderRequest
  */
@@ -518,6 +715,21 @@ export type CreateProviderRequestJson = {
    * @generated from field: string model_id = 5;
    */
   modelId?: string;
+
+  /**
+   * @generated from field: string preset = 6;
+   */
+  preset?: string;
+
+  /**
+   * @generated from field: map<string, string> headers = 7;
+   */
+  headers?: { [key: string]: string };
+
+  /**
+   * @generated from field: google.protobuf.Struct compatibility = 8;
+   */
+  compatibility?: StructJson;
 };
 
 /**
@@ -525,7 +737,7 @@ export type CreateProviderRequestJson = {
  * Use `create(CreateProviderRequestSchema)` to create a new message.
  */
 export const CreateProviderRequestSchema: GenMessage<CreateProviderRequest, {jsonType: CreateProviderRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 8);
+  messageDesc(file_models_v1_models, 12);
 
 /**
  * @generated from message models.v1.CreateProviderResponse
@@ -545,6 +757,11 @@ export type CreateProviderResponse = Message<"models.v1.CreateProviderResponse">
    * @generated from field: bool has_api_key = 3;
    */
   hasApiKey: boolean;
+
+  /**
+   * @generated from field: repeated models.v1.Model models = 4;
+   */
+  models: Model[];
 };
 
 /**
@@ -565,6 +782,11 @@ export type CreateProviderResponseJson = {
    * @generated from field: bool has_api_key = 3;
    */
   hasApiKey?: boolean;
+
+  /**
+   * @generated from field: repeated models.v1.Model models = 4;
+   */
+  models?: ModelJson[];
 };
 
 /**
@@ -572,7 +794,428 @@ export type CreateProviderResponseJson = {
  * Use `create(CreateProviderResponseSchema)` to create a new message.
  */
 export const CreateProviderResponseSchema: GenMessage<CreateProviderResponse, {jsonType: CreateProviderResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 9);
+  messageDesc(file_models_v1_models, 13);
+
+/**
+ * @generated from message models.v1.ProviderSettings
+ */
+export type ProviderSettings = Message<"models.v1.ProviderSettings"> & {
+  /**
+   * @generated from field: models.v1.ProviderConfig provider = 1;
+   */
+  provider?: ProviderConfig | undefined;
+
+  /**
+   * @generated from field: bool has_api_key = 2;
+   */
+  hasApiKey: boolean;
+
+  /**
+   * @generated from field: repeated models.v1.Model models = 3;
+   */
+  models: Model[];
+
+  /**
+   * 每次保存服务设置后递增，包括只替换 API Key 的保存。
+   *
+   * @generated from field: int64 revision = 4;
+   */
+  revision: bigint;
+};
+
+/**
+ * @generated from message models.v1.ProviderSettings
+ */
+export type ProviderSettingsJson = {
+  /**
+   * @generated from field: models.v1.ProviderConfig provider = 1;
+   */
+  provider?: ProviderConfigJson;
+
+  /**
+   * @generated from field: bool has_api_key = 2;
+   */
+  hasApiKey?: boolean;
+
+  /**
+   * @generated from field: repeated models.v1.Model models = 3;
+   */
+  models?: ModelJson[];
+
+  /**
+   * 每次保存服务设置后递增，包括只替换 API Key 的保存。
+   *
+   * @generated from field: int64 revision = 4;
+   */
+  revision?: string;
+};
+
+/**
+ * Describes the message models.v1.ProviderSettings.
+ * Use `create(ProviderSettingsSchema)` to create a new message.
+ */
+export const ProviderSettingsSchema: GenMessage<ProviderSettings, {jsonType: ProviderSettingsJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 14);
+
+/**
+ * @generated from message models.v1.ListProvidersResponse
+ */
+export type ListProvidersResponse = Message<"models.v1.ListProvidersResponse"> & {
+  /**
+   * @generated from field: repeated models.v1.ProviderSettings items = 1;
+   */
+  items: ProviderSettings[];
+
+  /**
+   * @generated from field: string next_cursor = 2;
+   */
+  nextCursor: string;
+};
+
+/**
+ * @generated from message models.v1.ListProvidersResponse
+ */
+export type ListProvidersResponseJson = {
+  /**
+   * @generated from field: repeated models.v1.ProviderSettings items = 1;
+   */
+  items?: ProviderSettingsJson[];
+
+  /**
+   * @generated from field: string next_cursor = 2;
+   */
+  nextCursor?: string;
+};
+
+/**
+ * Describes the message models.v1.ListProvidersResponse.
+ * Use `create(ListProvidersResponseSchema)` to create a new message.
+ */
+export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse, {jsonType: ListProvidersResponseJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 15);
+
+/**
+ * @generated from message models.v1.UpdateProviderRequest
+ */
+export type UpdateProviderRequest = Message<"models.v1.UpdateProviderRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: models.v1.ModelProtocol protocol = 2;
+   */
+  protocol: ModelProtocol;
+
+  /**
+   * @generated from field: string base_url = 3;
+   */
+  baseUrl: string;
+
+  /**
+   * 省略时保留现有密钥，空字符串清除。
+   *
+   * @generated from field: optional string api_key = 4;
+   */
+  apiKey?: string | undefined;
+
+  /**
+   * @generated from field: map<string, string> headers = 5;
+   */
+  headers: { [key: string]: string };
+
+  /**
+   * @generated from field: google.protobuf.Struct compatibility = 6;
+   */
+  compatibility?: JsonObject | undefined;
+};
+
+/**
+ * @generated from message models.v1.UpdateProviderRequest
+ */
+export type UpdateProviderRequestJson = {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name?: string;
+
+  /**
+   * @generated from field: models.v1.ModelProtocol protocol = 2;
+   */
+  protocol?: ModelProtocolJson;
+
+  /**
+   * @generated from field: string base_url = 3;
+   */
+  baseUrl?: string;
+
+  /**
+   * 省略时保留现有密钥，空字符串清除。
+   *
+   * @generated from field: optional string api_key = 4;
+   */
+  apiKey?: string;
+
+  /**
+   * @generated from field: map<string, string> headers = 5;
+   */
+  headers?: { [key: string]: string };
+
+  /**
+   * @generated from field: google.protobuf.Struct compatibility = 6;
+   */
+  compatibility?: StructJson;
+};
+
+/**
+ * Describes the message models.v1.UpdateProviderRequest.
+ * Use `create(UpdateProviderRequestSchema)` to create a new message.
+ */
+export const UpdateProviderRequestSchema: GenMessage<UpdateProviderRequest, {jsonType: UpdateProviderRequestJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 16);
+
+/**
+ * @generated from message models.v1.CreateModelsRequest
+ */
+export type CreateModelsRequest = Message<"models.v1.CreateModelsRequest"> & {
+  /**
+   * @generated from field: repeated string model_ids = 1;
+   */
+  modelIds: string[];
+};
+
+/**
+ * @generated from message models.v1.CreateModelsRequest
+ */
+export type CreateModelsRequestJson = {
+  /**
+   * @generated from field: repeated string model_ids = 1;
+   */
+  modelIds?: string[];
+};
+
+/**
+ * Describes the message models.v1.CreateModelsRequest.
+ * Use `create(CreateModelsRequestSchema)` to create a new message.
+ */
+export const CreateModelsRequestSchema: GenMessage<CreateModelsRequest, {jsonType: CreateModelsRequestJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 17);
+
+/**
+ * @generated from message models.v1.ListModelsResponse
+ */
+export type ListModelsResponse = Message<"models.v1.ListModelsResponse"> & {
+  /**
+   * @generated from field: repeated models.v1.Model items = 1;
+   */
+  items: Model[];
+};
+
+/**
+ * @generated from message models.v1.ListModelsResponse
+ */
+export type ListModelsResponseJson = {
+  /**
+   * @generated from field: repeated models.v1.Model items = 1;
+   */
+  items?: ModelJson[];
+};
+
+/**
+ * Describes the message models.v1.ListModelsResponse.
+ * Use `create(ListModelsResponseSchema)` to create a new message.
+ */
+export const ListModelsResponseSchema: GenMessage<ListModelsResponse, {jsonType: ListModelsResponseJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 18);
+
+/**
+ * @generated from message models.v1.UpdateModelRequest
+ */
+export type UpdateModelRequest = Message<"models.v1.UpdateModelRequest"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: models.v1.CapabilityOverrides capability_overrides = 2;
+   */
+  capabilityOverrides?: CapabilityOverrides | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Struct compatibility = 3;
+   */
+  compatibility?: JsonObject | undefined;
+
+  /**
+   * @generated from field: bool is_enabled = 4;
+   */
+  isEnabled: boolean;
+
+  /**
+   * @generated from field: int32 sort_order = 5;
+   */
+  sortOrder: number;
+
+  /**
+   * @generated from field: bool confirm_capabilities = 6;
+   */
+  confirmCapabilities: boolean;
+};
+
+/**
+ * @generated from message models.v1.UpdateModelRequest
+ */
+export type UpdateModelRequestJson = {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name?: string;
+
+  /**
+   * @generated from field: models.v1.CapabilityOverrides capability_overrides = 2;
+   */
+  capabilityOverrides?: CapabilityOverridesJson;
+
+  /**
+   * @generated from field: google.protobuf.Struct compatibility = 3;
+   */
+  compatibility?: StructJson;
+
+  /**
+   * @generated from field: bool is_enabled = 4;
+   */
+  isEnabled?: boolean;
+
+  /**
+   * @generated from field: int32 sort_order = 5;
+   */
+  sortOrder?: number;
+
+  /**
+   * @generated from field: bool confirm_capabilities = 6;
+   */
+  confirmCapabilities?: boolean;
+};
+
+/**
+ * Describes the message models.v1.UpdateModelRequest.
+ * Use `create(UpdateModelRequestSchema)` to create a new message.
+ */
+export const UpdateModelRequestSchema: GenMessage<UpdateModelRequest, {jsonType: UpdateModelRequestJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 19);
+
+/**
+ * @generated from message models.v1.SetDefaultModelRequest
+ */
+export type SetDefaultModelRequest = Message<"models.v1.SetDefaultModelRequest"> & {
+  /**
+   * @generated from field: common.v1.ModelRef ref = 1;
+   */
+  ref?: ModelRef | undefined;
+};
+
+/**
+ * @generated from message models.v1.SetDefaultModelRequest
+ */
+export type SetDefaultModelRequestJson = {
+  /**
+   * @generated from field: common.v1.ModelRef ref = 1;
+   */
+  ref?: ModelRefJson;
+};
+
+/**
+ * Describes the message models.v1.SetDefaultModelRequest.
+ * Use `create(SetDefaultModelRequestSchema)` to create a new message.
+ */
+export const SetDefaultModelRequestSchema: GenMessage<SetDefaultModelRequest, {jsonType: SetDefaultModelRequestJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 20);
+
+/**
+ * @generated from message models.v1.ProviderPreset
+ */
+export type ProviderPreset = Message<"models.v1.ProviderPreset"> & {
+  /**
+   * @generated from field: models.v1.ProviderConfig provider = 1;
+   */
+  provider?: ProviderConfig | undefined;
+
+  /**
+   * @generated from field: repeated models.v1.Model models = 2;
+   */
+  models: Model[];
+
+  /**
+   * @generated from field: repeated string sources = 3;
+   */
+  sources: string[];
+
+  /**
+   * @generated from field: string verified_on = 4;
+   */
+  verifiedOn: string;
+};
+
+/**
+ * @generated from message models.v1.ProviderPreset
+ */
+export type ProviderPresetJson = {
+  /**
+   * @generated from field: models.v1.ProviderConfig provider = 1;
+   */
+  provider?: ProviderConfigJson;
+
+  /**
+   * @generated from field: repeated models.v1.Model models = 2;
+   */
+  models?: ModelJson[];
+
+  /**
+   * @generated from field: repeated string sources = 3;
+   */
+  sources?: string[];
+
+  /**
+   * @generated from field: string verified_on = 4;
+   */
+  verifiedOn?: string;
+};
+
+/**
+ * Describes the message models.v1.ProviderPreset.
+ * Use `create(ProviderPresetSchema)` to create a new message.
+ */
+export const ProviderPresetSchema: GenMessage<ProviderPreset, {jsonType: ProviderPresetJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 21);
+
+/**
+ * @generated from message models.v1.ListPresetsResponse
+ */
+export type ListPresetsResponse = Message<"models.v1.ListPresetsResponse"> & {
+  /**
+   * @generated from field: repeated models.v1.ProviderPreset items = 1;
+   */
+  items: ProviderPreset[];
+};
+
+/**
+ * @generated from message models.v1.ListPresetsResponse
+ */
+export type ListPresetsResponseJson = {
+  /**
+   * @generated from field: repeated models.v1.ProviderPreset items = 1;
+   */
+  items?: ProviderPresetJson[];
+};
+
+/**
+ * Describes the message models.v1.ListPresetsResponse.
+ * Use `create(ListPresetsResponseSchema)` to create a new message.
+ */
+export const ListPresetsResponseSchema: GenMessage<ListPresetsResponse, {jsonType: ListPresetsResponseJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 22);
 
 /**
  * @generated from enum models.v1.ModelProtocol
@@ -662,6 +1305,14 @@ export const ModelService: GenService<{
     methodKind: "unary";
     input: typeof GetDefaultModelRequestSchema;
     output: typeof GetDefaultModelResponseSchema;
+  },
+  /**
+   * @generated from rpc models.v1.ModelService.GetModel
+   */
+  getModel: {
+    methodKind: "unary";
+    input: typeof GetModelRequestSchema;
+    output: typeof GetModelResponseSchema;
   },
   /**
    * 每次只请求模型服务一次。预期的模型失败随流中的结束事件返回。

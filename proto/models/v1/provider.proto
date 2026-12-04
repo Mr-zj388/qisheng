@@ -38,6 +38,7 @@ message ListRemoteModelsRequest {
 
 message ListRemoteModelsResponse {
   repeated Model models = 1;
+  common.v1.RunError error = 2;
 }
 
 message ProviderChatRequest {
@@ -57,4 +58,6 @@ message TestConnectionRequest {
 
 message TestConnectionResponse {
   common.v1.RunError error = 1;
+  // 由 models 在返回设置接口时填写，是探测所用的服务设置版本。
+  int64 revision = 2;
 }

@@ -91,11 +91,9 @@ func (h *handler) chatCompletions(ctx context.Context, request *modelsv1.Provide
 	if err != nil {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 	}
+	setProviderHeaders(req, provider)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
-	if key := provider.GetApiKey(); key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
 	timer := time.AfterFunc(modelIdleTimeout, func() { cancel(context.DeadlineExceeded) })
 	defer timer.Stop()
 	response, err := h.client.Do(req)

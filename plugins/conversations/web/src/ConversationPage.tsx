@@ -1,4 +1,14 @@
-import { Alert, Button, Card, Flex, Input, Tag, Typography, theme } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Flex,
+  Input,
+  Select,
+  Tag,
+  Typography,
+  theme,
+} from "antd";
 import {
   IncompleteReason,
   ItemStatus,
@@ -112,7 +122,9 @@ export function ConversationPage() {
 function ConversationPanel({ id }: { id: string }) {
   const { view, loadError, disconnected, mutation } = useConversation(id);
   const [text, setText] = useState("");
+  const [thinking, setThinking] = useState("");
   const pending = mutation.isPending || Boolean(view?.runId);
+  const thinkingLevel = view?.thinkingLevels.includes(thinking) ? thinking : "";
   const stopping = mutation.isPending && mutation.variables?.kind === "stop";
   const canContinue =
     view?.lastRunStatus === RunStatus.STOPPED ||
@@ -195,7 +207,7 @@ function ConversationPanel({ id }: { id: string }) {
           event.preventDefault();
           if (!view || pending || disconnected || !text.trim()) return;
           mutation.mutate(
-            { kind: "ask", text },
+            { kind: "ask", text, thinkingLevel },
             { onSuccess: () => setText("") },
           );
         }}
@@ -209,11 +221,30 @@ function ConversationPanel({ id }: { id: string }) {
             rows={3}
             disabled={pending}
           />
-          <Flex gap="small">
+          <Flex gap="small" align="center" wrap>
+            {view?.modelName && (
+              <Typography.Text type="secondary">
+                {view.modelName}
+              </Typography.Text>
+            )}
+            {!!view?.thinkingLevels.length && (
+              <Select
+                aria-label="思考档位"
+                value={thinkingLevel}
+                disabled={pending}
+                onChange={setThinking}
+                options={[
+                  { value: "", label: "默认思考档位" },
+                  ...view.thinkingLevels.map((value) => ({ value })),
+                ]}
+              />
+            )}
             {canContinue && !pending && !disconnected && (
               <Button
                 autoInsertSpace={false}
-                onClick={() => mutation.mutate({ kind: "continue" })}
+                onClick={() =>
+                  mutation.mutate({ kind: "continue", thinkingLevel })
+                }
               >
                 继续
               </Button>

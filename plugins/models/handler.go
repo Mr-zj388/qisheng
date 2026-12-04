@@ -3,63 +3,32 @@ package models
 import (
 	"context"
 	"io"
-	"net/http"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
-	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
-	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"google.golang.org/protobuf/proto"
 )
 
-const providersPath = "/api/models/providers"
-const maxProviderRequestBytes = 64 << 10
-
 type handler struct {
 	modelsv1.UnimplementedModelServiceServer
-	service service
-}
-
-func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	response, err := h.createProvider(w, r)
-	if err == nil {
-		err = httpx.WriteJSON(w, http.StatusCreated, response)
-	}
-	if err != nil {
-		if _, ok := errs.FromGRPC(err); !ok {
-			h.service.host.Logger().ErrorContext(r.Context(), "处理模型请求失败", "error", err)
-		}
-		if err := httpx.WriteError(w, r, err); err != nil {
-			h.service.host.Logger().DebugContext(r.Context(), "写入模型错误响应失败", "error", err)
-		}
-	}
-}
-
-func (h *handler) createProvider(w http.ResponseWriter, r *http.Request) (*modelsv1.CreateProviderResponse, error) {
-	if sdk.CallerID(r.Context()) != "server" || sdk.Requester(r.Context()).GetKind() != commonv1.RequesterKind_REQUESTER_KIND_USER {
-		return nil, errForbidden
-	}
-	if r.URL.Path != providersPath {
-		return nil, errRouteNotFound
-	}
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", "POST")
-		return nil, errMethodNotAllowed
-	}
-	var request modelsv1.CreateProviderRequest
-	if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxProviderRequestBytes), &request); err != nil {
-		return nil, errInvalidJSON
-	}
-	return h.service.createProvider(r.Context(), &request)
+	service *service
 }
 
 func (h *handler) GetDefaultModel(ctx context.Context, _ *modelsv1.GetDefaultModelRequest) (*modelsv1.GetDefaultModelResponse, error) {
-	model, err := readDefaultModel(ctx, h.service.db)
+	model, err := readDefaultModel(ctx, h.service.db.Read)
 	if err != nil {
 		return nil, err
 	}
 	return &modelsv1.GetDefaultModelResponse{Model: model}, nil
+}
+
+func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelRequest) (*modelsv1.GetModelResponse, error) {
+	model, err := readModel(ctx, h.service.db.Read, request.GetRef())
+	if err != nil {
+		return nil, err
+	}
+	return &modelsv1.GetModelResponse{Model: model}, nil
 }
 
 func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {

@@ -103,7 +103,7 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 			api.json(http.MethodPut, settingsPath, fmt.Sprintf(`{"systemPrompt":%q}`, prompt), http.StatusOK, nil)
 			stream := api.subscribe(path)
 			defer stream.close()
-			continued := api.continueRun(path)
+			continued := api.continueRun(path, "")
 			question := stream.until("question").GetQuestion()
 			if question.GetType() != conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
 				t.Fatalf("续写没有记录为继续提问：%v", question)

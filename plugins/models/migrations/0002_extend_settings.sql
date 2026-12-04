@@ -1,0 +1,9 @@
+ALTER TABLE providers ADD COLUMN preset TEXT NOT NULL DEFAULT '';
+ALTER TABLE providers ADD COLUMN headers TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE providers ADD COLUMN compatibility BLOB;
+ALTER TABLE models ADD COLUMN base_capabilities BLOB;
+ALTER TABLE models ADD COLUMN capability_overrides BLOB;
+ALTER TABLE models ADD COLUMN compatibility BLOB;
+ALTER TABLE models ADD COLUMN is_enabled INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE models ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE models ADD COLUMN needs_confirmation INTEGER NOT NULL DEFAULT 1;

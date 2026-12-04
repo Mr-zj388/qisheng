@@ -6,6 +6,8 @@ import {
   CreateConversationResponseSchema,
   GetConversationResponseSchema,
   ListConversationsResponseSchema,
+  type AskRequestJson,
+  type ContinueRequestJson,
   type ConversationEvent,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import { request } from "@qisheng/ui-sdk";
@@ -32,14 +34,14 @@ export function getConversation(id: string, signal?: AbortSignal) {
   );
 }
 
-export function ask(id: string, text: string) {
+export function ask(id: string, data: AskRequestJson) {
   return request(
     path + "/" + encodeURIComponent(id) + "/ask",
     AskResponseSchema,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(data),
     },
   );
 }
@@ -57,11 +59,15 @@ export function stopRun(id: string, runId: string) {
   );
 }
 
-export function continueRun(id: string) {
+export function continueRun(id: string, data: ContinueRequestJson) {
   return request(
     path + "/" + encodeURIComponent(id) + "/continue",
     ContinueResponseSchema,
-    { method: "POST" },
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
   );
 }
 

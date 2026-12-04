@@ -3,8 +3,10 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,7 @@ import (
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
 	"github.com/google/uuid"
@@ -75,9 +78,40 @@ func TestConsoleConversationStop(t *testing.T) {
 			t.Fatalf("SSE 条目未标记为用户停止：%v", partial)
 		}
 
-		continued := api.continueRun(path)
+		var snapshot conversationsv1.GetConversationResponse
+		api.json(http.MethodGet, path, "", http.StatusOK, &snapshot)
+		bound := snapshot.GetConversation().GetMetadata().GetInitialModel()
+		modelPath := modelProvidersAPI + "/" + bound.GetProviderId() + "/models?modelId=e2e-model"
+		api.json(http.MethodPut, modelPath, `{"name":"已绑定模型","isEnabled":true,"capabilityOverrides":{"thinking":{"levels":["high"]}}}`, http.StatusOK, nil)
+		var alternative modelsv1.CreateProviderResponse
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":"deepseek","baseUrl":%q}`, upstream.URL), http.StatusCreated, &alternative)
+		newDefault, err := protojson.Marshal(&modelsv1.SetDefaultModelRequest{Ref: alternative.GetModel().GetRef()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		api.json(http.MethodPut, defaultModelAPI, string(newDefault), http.StatusOK, nil)
+		assertModelDefault(t, api, alternative.GetModel().GetRef())
+
+		journalPath := conversationLogPath(t, dataDir, snapshot.GetConversation().GetMetadata().GetId())
+		before, err := os.ReadFile(journalPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// low 只由新的全局默认模型支持，不能用于旧会话。
+		api.json(http.MethodPost, path+"/continue", `{"thinkingLevel":"low"}`, http.StatusUnprocessableEntity, nil)
+		after, err := os.ReadFile(journalPath)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("被拒绝的继续请求改写了会话日志：%v", err)
+		}
+
+		continued := api.continueRun(path, `{"thinkingLevel":"high"}`)
 		if continued == runID {
 			t.Fatal("继续应创建新运行")
+		}
+		event := stream.until("run_started")
+		started := event.GetRun().GetRunStarted()
+		if event.GetRunId() != continued || !proto.Equal(started.GetModel(), bound) || started.GetThinkingLevel() != "high" {
+			t.Fatalf("继续未使用绑定的模型和校验后的思考档位：%v", event)
 		}
 		api.json(http.MethodPost, path+"/runs/"+runID+"/stop", "", http.StatusConflict, nil)
 		if !fake.ReleaseGate("continue-first") {
@@ -87,6 +121,10 @@ func TestConsoleConversationStop(t *testing.T) {
 		requests := fake.Requests()
 		if len(requests) != 2 {
 			t.Fatalf("模型收到 %d 次请求，期望 2 次", len(requests))
+		}
+		var continuedRequest struct{ Model string }
+		if err := json.Unmarshal(requests[1].Body, &continuedRequest); err != nil || continuedRequest.Model != bound.GetModelId() {
+			t.Fatalf("假模型收到的续写模型为 %q，期望 %q：%v", continuedRequest.Model, bound.GetModelId(), err)
 		}
 		messages := conversationModelMessages(t, requests[1].Body)
 		want := []string{"user:请写一段", "assistant:保留这段", stoppedContext, "user:从中断处接着写"}
@@ -116,10 +154,10 @@ const (
 	interruptedContext = "user:<turn_aborted>\nThe previous turn was interrupted because the process exited.\n</turn_aborted>"
 )
 
-func (a conversationRequests) continueRun(path string) string {
+func (a conversationRequests) continueRun(path, body string) string {
 	a.t.Helper()
 	var result conversationsv1.ContinueResponse
-	a.json(http.MethodPost, path+"/continue", "", http.StatusAccepted, &result)
+	a.json(http.MethodPost, path+"/continue", body, http.StatusAccepted, &result)
 	if id, err := uuid.Parse(result.GetRunId()); err != nil || id.Version() != 7 || result.GetEventsUrl() != path+"/events" {
 		a.t.Fatalf("继续未返回有效运行 ID 和事件地址：%v", &result)
 	}
