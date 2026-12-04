@@ -15,6 +15,7 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -104,6 +105,7 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 			payload.Reasoning.Summary = "auto"
 		}
 	}
+	var pendingReasoning []any
 	for _, item := range chat.GetItems() {
 		switch {
 		case item.GetThinking() != nil:
@@ -112,7 +114,7 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 			if data := item.GetProviderData().GetData(); len(data) != 0 &&
 				json.Unmarshal(data, &reasoning) == nil && reasoning.Type == "reasoning" &&
 				reasoning.ID != "" && reasoning.Summary != nil && reasoning.EncryptedContent != "" {
-				payload.Input = append(payload.Input, reasoning)
+				pendingReasoning = append(pendingReasoning, reasoning)
 			}
 		case item.GetMessage() != nil:
 			message := item.GetMessage()
@@ -132,6 +134,17 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 				}
 				content.WriteString(part.GetText().GetText())
 			}
+			// 日常会话每轮只调用一次模型。只和本轮由上游确认结束的同源回答一起回放推理，
+			// 避免把断流、停止或进程中断留下的推理条目配给下一轮回答。
+			reason := item.GetIncompleteReason()
+			answerEnded := item.GetStatus() == commonv1.ItemStatus_ITEM_STATUS_COMPLETED ||
+				reason == commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT ||
+				reason == commonv1.IncompleteReason_INCOMPLETE_REASON_CONTENT_FILTER
+			if role == "assistant" && answerEnded && strings.TrimSpace(content.String()) != "" &&
+				proto.Equal(item.GetModel(), chat.GetModel()) {
+				payload.Input = append(payload.Input, pendingReasoning...)
+			}
+			pendingReasoning = pendingReasoning[:0]
 			if role == "assistant" && content.Len() == 0 {
 				continue
 			}
@@ -189,7 +202,7 @@ func readResponsesStream(ctx context.Context, body io.Reader, model *commonv1.Mo
 	pending := make(map[string]*responsesPendingItem)
 	var incomplete []*commonv1.ConversationItem
 	var frame strings.Builder
-	hasOutput := false
+	hasOutput, hasVisibleAnswer := false, false
 stream:
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -269,6 +282,7 @@ stream:
 				return nil, err
 			}
 			hasOutput = hasOutput || text != "" || completed.GetProviderData() != nil
+			hasVisibleAnswer = hasVisibleAnswer || (item.Type == "message" && strings.TrimSpace(text) != "")
 			if item.Status == "incomplete" {
 				incomplete = append(incomplete, completed)
 				continue
@@ -319,6 +333,12 @@ stream:
 				}}}); err != nil {
 					return nil, err
 				}
+			}
+			if finish == commonv1.FinishReason_FINISH_REASON_LENGTH && !hasVisibleAnswer {
+				failure := modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, hasOutput)
+				failure.FinishReason = finish
+				failure.Error.Message = "模型已用完输出预算，未生成可见回答。请提高输出上限或降低思考档位后重试。"
+				return failure, nil
 			}
 			return &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_COMPLETED, FinishReason: finish}, nil
 		}

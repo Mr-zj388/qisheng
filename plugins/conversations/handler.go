@@ -213,7 +213,17 @@ func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *s
 			if !open {
 				return errors.New("会话事件流客户端读取过慢")
 			}
-			if err := stream.WriteEvent(event.id, event.record.GetType(), event.record); err != nil {
+			record := event.record
+			if run := record.GetRun(); run.GetItemCompleted().GetProviderData() != nil || run.GetItemStarted().GetProviderData() != nil {
+				// 广播记录由订阅者共享，专有数据留给会话日志和模型回放。
+				record = proto.CloneOf(record)
+				if completed := record.GetRun().GetItemCompleted(); completed != nil {
+					completed.ProviderData = nil
+				} else {
+					record.GetRun().GetItemStarted().ProviderData = nil
+				}
+			}
+			if err := stream.WriteEvent(event.id, record.GetType(), record); err != nil {
 				return err
 			}
 		}

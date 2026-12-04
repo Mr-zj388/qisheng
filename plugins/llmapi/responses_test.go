@@ -126,6 +126,28 @@ func TestResponsesIncompleteAnswer(t *testing.T) {
 	}
 }
 
+func TestResponsesOutputLimitWithoutAnswer(t *testing.T) {
+	fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{{
+		Chunks: []fakemodel.Chunk{{Reasoning: "输出预算用于推理"}}, FinishReason: "length",
+		EncryptedReasoningContent: "reasoning-only", Usage: &fakemodel.Usage{InputTokens: 8, OutputTokens: 16, ThinkingTokens: 16},
+	}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream := chatResponsesAt(t, fake)
+	finished := stream.finished
+	failure := finished.GetError()
+	if finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_FAILED || finished.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_LENGTH ||
+		!strings.Contains(failure.GetMessage(), "提高输出上限") || !strings.Contains(failure.GetMessage(), "降低思考档位") ||
+		failure.GetRetryable() {
+		t.Fatalf("输出预算耗尽但没有回答时，未返回可操作的提示：%v", finished)
+	}
+	if len(stream.events) != 5 || stream.events[2].GetItemCompleted().GetThinking().GetText() != "输出预算用于推理" ||
+		stream.events[3].GetUsage().GetThinkingTokens() != 16 {
+		t.Fatalf("输出预算耗尽时未保留思考条目或用量：%v", stream.events)
+	}
+}
+
 func chatResponsesAt(t *testing.T, upstream http.Handler) *testProviderStream {
 	t.Helper()
 	server := httptest.NewServer(upstream)

@@ -251,7 +251,7 @@ func TestConsoleOpenAIResponsesPreset(t *testing.T) {
 	upstream := startFakeModelWithScript(t, fakemodel.Script{
 		Models: []string{"gpt-6.1-terra"},
 		Responses: []fakemodel.Response{
-			{Chunks: []fakemodel.Chunk{{Reasoning: "会话思考摘要"}, {Text: "Responses 会话回答"}}, EncryptedReasoningContent: encrypted},
+			{Chunks: []fakemodel.Chunk{{Reasoning: "会话思考摘要"}, {Text: "Responses 会话回答"}}, EncryptedReasoningContent: encrypted, FinishReason: "length"},
 			{Chunks: []fakemodel.Chunk{{Text: "Responses 会话追问"}}},
 		},
 	})
@@ -288,8 +288,12 @@ func TestConsoleOpenAIResponsesPreset(t *testing.T) {
 		finished := stream.until("run_finished").GetRun().GetRunFinished()
 		if thinking.GetThinking().GetText() != "会话思考摘要" ||
 			len(answer.GetMessage().GetContent()) != 1 || answer.GetMessage().GetContent()[0].GetText().GetText() != "Responses 会话回答" ||
+			answer.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT ||
 			finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("Responses 会话结果不正确：%v，%v，%v", thinking, answer, finished)
+		}
+		if thinking.GetProviderData() != nil || answer.GetProviderData() != nil {
+			t.Error("浏览器 SSE 携带了模型服务专有数据")
 		}
 		journal, err := os.ReadFile(conversationLogPath(t, dataDir, strings.TrimPrefix(conversation, conversationsAPI+"/")))
 		if err != nil {
@@ -305,11 +309,17 @@ func TestConsoleOpenAIResponsesPreset(t *testing.T) {
 				persisted = item.GetProviderData()
 			}
 		}
-		if persisted == nil || !proto.Equal(persisted, thinking.GetProviderData()) {
+		var reasoning struct {
+			EncryptedContent string `json:"encrypted_content"`
+		}
+		if persisted == nil || !proto.Equal(persisted.GetModel(), provider.GetModel().GetRef()) ||
+			json.Unmarshal(persisted.GetData(), &reasoning) != nil || reasoning.EncryptedContent != encrypted {
 			t.Fatal("会话日志未保存完成的推理条目及其专有数据")
 		}
 		api.ask(conversation, "继续追问")
-		stream.until("run_finished")
+		if next := stream.until("run_finished").GetRun().GetRunFinished(); next.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("回传已配对的推理条目后追问失败：%v", next)
+		}
 		status, body, err := request(ctx, client, http.MethodGet, upstream+"/__fakemodel/requests")
 		var requests []struct {
 			Input []struct {
@@ -325,5 +335,79 @@ func TestConsoleOpenAIResponsesPreset(t *testing.T) {
 			}
 		}
 		t.Fatal("后续会话请求未原样回传保存的加密推理内容")
+	})
+}
+
+func TestConsoleResponsesAnswersAfterInterruptedTurn(t *testing.T) {
+	fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{{
+		Chunks: []fakemodel.Chunk{{Text: "断流后仍能回答"}},
+	}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		var payload struct {
+			Input []struct {
+				Type    string
+				Content string
+			}
+		}
+		if err != nil || json.Unmarshal(body, &payload) != nil || len(payload.Input) == 0 {
+			http.Error(w, "无效的测试请求", http.StatusBadRequest)
+			return
+		}
+		if payload.Input[len(payload.Input)-1].Content == "触发断流" {
+			w.Header().Set("Content-Type", "text/event-stream")
+			// 发送完整推理条目和未完成的回答，省略流终态模拟断流。
+			_, _ = io.WriteString(w, `data: {"type":"response.output_item.added","item":{"type":"reasoning","id":"rs_first"}}
+
+data: {"type":"response.output_item.done","item":{"type":"reasoning","id":"rs_first","summary":[{"type":"summary_text","text":"已经完成的思考"}],"encrypted_content":"orphaned-reasoning"}}
+
+data: {"type":"response.output_item.added","item":{"type":"message","id":"msg_first"}}
+
+data: {"type":"response.output_text.delta","item_id":"msg_first","delta":"未完成的回答"}
+
+`)
+			return
+		}
+		for _, item := range payload.Input {
+			if item.Type == "reasoning" || item.Content == "未完成的回答" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, `{"error":{"code":"invalid_request_error","message":"推理条目缺少配对回答"}}`)
+				return
+			}
+		}
+		r.Body = io.NopCloser(strings.NewReader(string(body)))
+		fake.ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+	testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(modelProvidersAPI, http.StatusOK)
+		api.waitReady(conversationsAPI, http.StatusOK)
+		api.waitForAdapter()
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":"openai","baseUrl":%q}`, upstream.URL), http.StatusCreated, nil)
+		conversation := api.create()
+		stream := api.subscribe(conversation)
+		defer stream.close()
+		api.ask(conversation, "触发断流")
+		thinking := stream.until("item_completed").GetRun().GetItemCompleted()
+		first := stream.until("run_finished").GetRun().GetRunFinished()
+		if thinking.GetThinking().GetText() != "已经完成的思考" || first.GetError().GetCode() != "MODEL_TRANSPORT_ERROR" {
+			t.Fatalf("未复现推理完成后断流：%v，%v", thinking, first)
+		}
+		api.ask(conversation, "下一轮提问")
+		if next := stream.until("run_finished").GetRun().GetRunFinished(); next.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("断流后下一轮未完成：%v", next)
+		}
+		var snapshot conversationsv1.GetConversationResponse
+		api.json(http.MethodGet, conversation, "", http.StatusOK, &snapshot)
+		items := snapshot.GetItems()
+		if item := items[len(items)-1].GetMessage(); item.GetRole() != commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT ||
+			len(item.GetContent()) != 1 || item.GetContent()[0].GetText().GetText() != "断流后仍能回答" {
+			t.Fatalf("断流后未收到下一轮回答：%v", item)
+		}
 	})
 }
