@@ -6,7 +6,8 @@ import {
   type XMarkdownProps,
 } from "@ant-design/x-markdown";
 import { Button, Flex } from "antd";
-import { useState } from "react";
+import { useContext, useState, type MouseEvent } from "react";
+import { DesktopClientContext, openExternalLink } from "@qisheng/ui-sdk";
 
 const markdownConfig: XMarkdownProps["config"] = {
   gfm: true,
@@ -54,14 +55,34 @@ const markdownConfig: XMarkdownProps["config"] = {
 };
 
 function AnswerLink({ href, children }: ComponentProps<{ href?: string }>) {
+  const desktop = useContext(DesktopClientContext);
+  const [error, setError] = useState("");
   const url = href && URL.parse(href);
   if (!url || (url.protocol !== "https:" && url.protocol !== "http:")) {
     return <>{children}</>;
   }
+  const open = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== (event.type === "auxclick" ? 1 : 0)) return;
+    event.preventDefault();
+    setError("");
+    void openExternalLink(url, desktop).catch((cause: unknown) =>
+      setError(cause instanceof Error ? cause.message : "无法打开外部链接"),
+    );
+  };
   return (
-    <a href={url.href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
+    <>
+      <a
+        href={url.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={open}
+        onAuxClick={open}
+        onContextMenu={desktop ? (event) => event.preventDefault() : undefined}
+      >
+        {children}
+      </a>
+      {error && <span role="alert"> {error}</span>}
+    </>
   );
 }
 

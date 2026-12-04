@@ -80,18 +80,6 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 			}
 			window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 				Title: "奇胜", URL: "about:blank", Width: 1200, Height: 800, Hidden: true,
-				Windows: application.WindowsWindow{
-					NewWindowRequested: func(source, target string) {
-						// 等 WebView2 事件返回后，再把 Shell 操作排到窗口 STA 线程。
-						go application.InvokeAsync(func() {
-							if ctx.Err() == nil {
-								if err := openNewWindowRequest(options.origin, source, target); err != nil {
-									showError(fmt.Errorf("打开系统浏览器: %w", err))
-								}
-							}
-						})
-					},
-				},
 			})
 			hwnd = uintptr(window.NativeWindow())
 			var hint sync.Once
@@ -160,6 +148,16 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 				return
 			case <-options.activate:
 				show()
+			case request := <-options.externalLinks:
+				application.InvokeSync(func() {
+					if ctx.Err() != nil {
+						request.result <- windowUnavailable
+					} else if err := request.ctx.Err(); err != nil {
+						request.result <- err
+					} else {
+						request.result <- openExternalLink(request.url)
+					}
+				})
 			}
 		}
 	})

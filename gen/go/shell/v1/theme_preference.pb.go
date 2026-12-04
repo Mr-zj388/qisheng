@@ -11,6 +11,7 @@ import (
 	sync "sync"
 	unsafe "unsafe"
 
+	v1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 )
@@ -25,7 +26,9 @@ const (
 type GetThemePreferenceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// system、light 或 dark。
-	Preference    string `protobuf:"bytes,1,opt,name=preference,proto3" json:"preference,omitempty"`
+	Preference string `protobuf:"bytes,1,opt,name=preference,proto3" json:"preference,omitempty"`
+	// 当前登录会话的客户端，由服务端识别。
+	Client        v1.ClientKind `protobuf:"varint,2,opt,name=client,proto3,enum=common.v1.ClientKind" json:"client,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -65,6 +68,13 @@ func (x *GetThemePreferenceResponse) GetPreference() string {
 		return x.Preference
 	}
 	return ""
+}
+
+func (x *GetThemePreferenceResponse) GetClient() v1.ClientKind {
+	if x != nil {
+		return x.Client
+	}
+	return v1.ClientKind(0)
 }
 
 type UpdateThemePreferenceRequest struct {
@@ -116,11 +126,12 @@ var File_shell_v1_theme_preference_proto protoreflect.FileDescriptor
 
 const file_shell_v1_theme_preference_proto_rawDesc = "" +
 	"\n" +
-	"\x1fshell/v1/theme_preference.proto\x12\bshell.v1\"<\n" +
+	"\x1fshell/v1/theme_preference.proto\x12\bshell.v1\x1a\x19common/v1/requester.proto\"k\n" +
 	"\x1aGetThemePreferenceResponse\x12\x1e\n" +
 	"\n" +
 	"preference\x18\x01 \x01(\tR\n" +
-	"preference\">\n" +
+	"preference\x12-\n" +
+	"\x06client\x18\x02 \x01(\x0e2\x15.common.v1.ClientKindR\x06client\">\n" +
 	"\x1cUpdateThemePreferenceRequest\x12\x1e\n" +
 	"\n" +
 	"preference\x18\x01 \x01(\tR\n" +
@@ -142,13 +153,15 @@ var file_shell_v1_theme_preference_proto_msgTypes = make([]protoimpl.MessageInfo
 var file_shell_v1_theme_preference_proto_goTypes = []any{
 	(*GetThemePreferenceResponse)(nil),   // 0: shell.v1.GetThemePreferenceResponse
 	(*UpdateThemePreferenceRequest)(nil), // 1: shell.v1.UpdateThemePreferenceRequest
+	(v1.ClientKind)(0),                   // 2: common.v1.ClientKind
 }
 var file_shell_v1_theme_preference_proto_depIdxs = []int32{
-	0, // [0:0] is the sub-list for method output_type
-	0, // [0:0] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2, // 0: shell.v1.GetThemePreferenceResponse.client:type_name -> common.v1.ClientKind
+	1, // [1:1] is the sub-list for method output_type
+	1, // [1:1] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_shell_v1_theme_preference_proto_init() }

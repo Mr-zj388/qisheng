@@ -105,7 +105,11 @@ func (p routeProbe) Start(ctx context.Context, host sdk.Host) error {
 	issuer := authv1.NewLoginTokenServiceClient(conn)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+issueProbePath, func(w http.ResponseWriter, r *http.Request) {
-		token, err := issuer.IssueLoginToken(r.Context(), &authv1.IssueLoginTokenRequest{Client: commonv1.ClientKind_CLIENT_KIND_BROWSER})
+		client := commonv1.ClientKind_CLIENT_KIND_BROWSER
+		if r.URL.Query().Get("client") == "desktop" {
+			client = commonv1.ClientKind_CLIENT_KIND_DESKTOP
+		}
+		token, err := issuer.IssueLoginToken(r.Context(), &authv1.IssueLoginTokenRequest{Client: client})
 		if err != nil {
 			_ = httpx.WriteError(w, r, err)
 			return

@@ -78,14 +78,7 @@ const boundaries = {
 };
 
 export default [
-  {
-    ignores: [
-      "bin/.wails-build/",
-      "gen/ts/proto/",
-      "plugins/*/site/dist/",
-      "test-results/",
-    ],
-  },
+  { ignores: ["gen/ts/proto/", "plugins/*/site/dist/", "test-results/"] },
   ...tseslint.configs.recommended,
   {
     files: ["plugins/*/web/**/*.{ts,tsx,js,jsx,mts,mjs,cts,cjs}"],

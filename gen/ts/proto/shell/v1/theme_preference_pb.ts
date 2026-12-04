@@ -4,13 +4,15 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { ClientKind, ClientKindJson } from "../../common/v1/requester_pb.js";
+import { file_common_v1_requester } from "../../common/v1/requester_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file shell/v1/theme_preference.proto.
  */
 export const file_shell_v1_theme_preference: GenFile = /*@__PURE__*/
-  fileDesc("Ch9zaGVsbC92MS90aGVtZV9wcmVmZXJlbmNlLnByb3RvEghzaGVsbC52MSIwChpHZXRUaGVtZVByZWZlcmVuY2VSZXNwb25zZRISCgpwcmVmZXJlbmNlGAEgASgJIjIKHFVwZGF0ZVRoZW1lUHJlZmVyZW5jZVJlcXVlc3QSEgoKcHJlZmVyZW5jZRgBIAEoCUI1WjNnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL3NoZWxsL3YxO3NoZWxsdjFiBnByb3RvMw");
+  fileDesc("Ch9zaGVsbC92MS90aGVtZV9wcmVmZXJlbmNlLnByb3RvEghzaGVsbC52MSJXChpHZXRUaGVtZVByZWZlcmVuY2VSZXNwb25zZRISCgpwcmVmZXJlbmNlGAEgASgJEiUKBmNsaWVudBgCIAEoDjIVLmNvbW1vbi52MS5DbGllbnRLaW5kIjIKHFVwZGF0ZVRoZW1lUHJlZmVyZW5jZVJlcXVlc3QSEgoKcHJlZmVyZW5jZRgBIAEoCUI1WjNnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL3NoZWxsL3YxO3NoZWxsdjFiBnByb3RvMw", [file_common_v1_requester]);
 
 /**
  * @generated from message shell.v1.GetThemePreferenceResponse
@@ -22,6 +24,13 @@ export type GetThemePreferenceResponse = Message<"shell.v1.GetThemePreferenceRes
    * @generated from field: string preference = 1;
    */
   preference: string;
+
+  /**
+   * 当前登录会话的客户端，由服务端识别。
+   *
+   * @generated from field: common.v1.ClientKind client = 2;
+   */
+  client: ClientKind;
 };
 
 /**
@@ -34,6 +43,13 @@ export type GetThemePreferenceResponseJson = {
    * @generated from field: string preference = 1;
    */
   preference?: string;
+
+  /**
+   * 当前登录会话的客户端，由服务端识别。
+   *
+   * @generated from field: common.v1.ClientKind client = 2;
+   */
+  client?: ClientKindJson;
 };
 
 /**

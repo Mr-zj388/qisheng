@@ -274,13 +274,33 @@ test.describe("回答中的外部资源", () => {
     expect(requests).toEqual([]);
 
     const link = answer.getByRole("link", { name: "阅读资料" });
-    const [popup] = await Promise.all([
-      page.waitForEvent("popup"),
-      link.click(),
-    ]);
-    await expect(popup).toHaveURL(external + "/guide");
-    expect(await popup.evaluate(() => window.opener)).toBeNull();
-    await popup.close();
+    for (const click of ["left", "middle", "control"] as const) {
+      const [popup] = await Promise.all([
+        page.waitForEvent("popup"),
+        link.click(
+          click === "control" ? { modifiers: ["Control"] } : { button: click },
+        ),
+      ]);
+      await expect(popup).toHaveURL(external + "/guide");
+      expect(await popup.evaluate(() => window.opener)).toBeNull();
+      await popup.close();
+    }
+    await page.evaluate(() => {
+      document.addEventListener(
+        "contextmenu",
+        (event) => {
+          document.documentElement.dataset.linkContextMenu = String(
+            !event.defaultPrevented,
+          );
+        },
+        { once: true },
+      );
+    });
+    await link.click({ button: "right" });
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-link-context-menu",
+      "true",
+    );
     const [badgePage] = await Promise.all([
       page.waitForEvent("popup"),
       badge.click(),

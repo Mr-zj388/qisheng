@@ -27,7 +27,12 @@ func TestConsoleOpenRequiresRunningInstance(t *testing.T) {
 
 func loginWithProbe(t *testing.T, ctx context.Context, client *http.Client, origin string) {
 	t.Helper()
-	tokenRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+"/api/server/e2e-login-token", nil)
+	loginClientWithProbe(t, ctx, client, origin, "browser")
+}
+
+func loginClientWithProbe(t *testing.T, ctx context.Context, client *http.Client, origin, kind string) {
+	t.Helper()
+	tokenRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+"/api/server/e2e-login-token?client="+kind, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

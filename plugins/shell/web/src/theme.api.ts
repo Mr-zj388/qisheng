@@ -2,14 +2,15 @@ import {
   GetThemePreferenceResponseSchema,
   type UpdateThemePreferenceRequestJson,
 } from "@qisheng/proto/shell/v1/theme_preference_pb";
+import type { ClientKind } from "@qisheng/proto/common/v1/requester_pb";
 import { request, type ThemePreference } from "@qisheng/ui-sdk";
 
 const THEME_PREFERENCE_PATH = "/api/shell/theme-preference";
 
 export async function getThemePreference(
   signal: AbortSignal,
-): Promise<ThemePreference> {
-  const { preference } = await request(
+): Promise<{ preference: ThemePreference; client: ClientKind }> {
+  const { preference, client } = await request(
     THEME_PREFERENCE_PATH,
     GetThemePreferenceResponseSchema,
     { signal },
@@ -19,7 +20,7 @@ export async function getThemePreference(
     preference === "light" ||
     preference === "dark"
   )
-    return preference;
+    return { preference, client };
   throw new Error("服务返回了无效的主题偏好");
 }
 

@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Navigate, NavLink, Outlet, useOutletContext } from "react-router";
-import { ApiError, AppThemeProvider } from "@qisheng/ui-sdk";
+import { ClientKind } from "@qisheng/proto/common/v1/requester_pb";
+import {
+  ApiError,
+  AppThemeProvider,
+  DesktopClientContext,
+} from "@qisheng/ui-sdk";
 import type { ThemePreference } from "@qisheng/ui-sdk";
 import { getThemePreference, updateThemePreference } from "./theme.api";
 import type { PluginNavigationItem } from "./plugin-web";
@@ -38,7 +43,10 @@ export function ShellLayout({
     mutationFn: updateThemePreference,
     onSuccess: async (_, preference) => {
       await queryClient.cancelQueries({ queryKey: THEME_QUERY_KEY });
-      queryClient.setQueryData(THEME_QUERY_KEY, preference);
+      queryClient.setQueryData<Awaited<ReturnType<typeof getThemePreference>>>(
+        THEME_QUERY_KEY,
+        (current) => current && { ...current, preference },
+      );
     },
   });
   // Chrome 会隐藏 nonce 属性值，使用 HTMLElement.nonce 读取。
@@ -58,7 +66,7 @@ export function ShellLayout({
   const loginRequired = session === "required";
   const settings: ShellSettings = {
     canAccessPlugins: session === "verified",
-    preference: loginRequired ? "system" : (load.data ?? "system"),
+    preference: loginRequired ? "system" : (load.data?.preference ?? "system"),
     isPending: loginRequired || load.isPending || save.isPending,
     loadFailed: load.isError && !loginRequired,
     saveFailed: save.isError && !loginRequired,
@@ -90,7 +98,11 @@ export function ShellLayout({
               请运行 <code>qisheng open</code> 或从桌面版打开奇胜。
             </p>
           )}
-          <Outlet context={settings} />
+          <DesktopClientContext.Provider
+            value={load.data?.client === ClientKind.DESKTOP}
+          >
+            <Outlet context={settings} />
+          </DesktopClientContext.Provider>
         </main>
       </div>
     </AppThemeProvider>
