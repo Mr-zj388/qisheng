@@ -17,6 +17,9 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/google/jsonschema-go/jsonschema"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // site 中保留未构建提示，前端构建只覆盖 site/dist。
@@ -30,6 +33,23 @@ var migrations embed.FS
 type plugin struct {
 	version string
 }
+
+type config struct {
+	HomeRoute string `json:"homeRoute,omitempty" jsonschema:"首页跳转目标，填写已声明且不含参数的插件页面路径"`
+}
+
+var configSchema = func() *structpb.Struct {
+	schema, err := jsonschema.For[config](nil)
+	if err != nil {
+		panic(err)
+	}
+	schema.Properties["homeRoute"].MinLength = new(1)
+	result, err := sdk.ConfigSchema(schema)
+	if err != nil {
+		panic(err)
+	}
+	return result
+}()
 
 const entryPath = "/"
 
@@ -46,10 +66,11 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		publicPaths = append(publicPaths, assetPrefix+strings.TrimPrefix(asset, "site/dist/"))
 	}
 	return &kernelv1.Manifest{
-		Id:          "shell",
-		Version:     p.version,
-		DisplayName: "前端外壳",
-		Description: "提供奇胜工作台和设置页面",
+		Id:           "shell",
+		Version:      p.version,
+		DisplayName:  "前端外壳",
+		Description:  "提供奇胜工作台和设置页面",
+		ConfigSchema: proto.CloneOf(configSchema),
 		Provides: []*kernelv1.ServiceProvision{
 			{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName},
 			{ServiceName: shellv1.ShellService_ServiceDesc.ServiceName},
@@ -63,12 +84,20 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 }
 
 func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	var cfg config
+	if err := host.Config(&cfg); err != nil {
+		return err
+	}
 	conn, err := host.Dependency(kernelv1.PluginService_ServiceDesc.ServiceName)
 	if err != nil {
 		return err
 	}
 	client := kernelv1.NewPluginServiceClient(conn)
-	index, web, err := loadFrontend(ctx, client)
+	contributions, err := readWebContributions(ctx, client, cfg.HomeRoute)
+	if err != nil {
+		return err
+	}
+	index, web, err := loadFrontend(contributions)
 	if errors.Is(err, fs.ErrNotExist) {
 		index, err = fs.ReadFile(site, "site/unbuilt.html")
 	}
@@ -105,7 +134,7 @@ func parseSitePage(index []byte) (*template.Template, error) {
 	return page, nil
 }
 
-func loadEmbeddedFrontend(ctx context.Context, client kernelv1.PluginServiceClient) ([]byte, *siteContributions, error) {
+func loadEmbeddedFrontend(contributions *shellv1.WebContributions) ([]byte, *siteContributions, error) {
 	index, err := fs.ReadFile(site, "site/dist/index.html")
 	if err != nil {
 		return nil, nil, err
@@ -114,6 +143,6 @@ func loadEmbeddedFrontend(ctx context.Context, client kernelv1.PluginServiceClie
 	if err != nil {
 		return nil, nil, err
 	}
-	web, err := loadSiteContributions(ctx, client, imports)
+	web, err := encodeSiteContributions(contributions, imports)
 	return index, web, err
 }

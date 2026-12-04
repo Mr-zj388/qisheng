@@ -35,12 +35,12 @@ message WebManifest {
 
 message WebNavigationItem {
   string label = 1;
-  // 指向本清单中声明的页面。
+  // 指向本清单中声明的不含参数的页面。
   string route = 2;
 }
 
 message WebPage {
-  // 完整页面路径，首段为插件 ID。
+  // 完整页面路径，首段为插件 ID。后续段可用 :<名称> 声明参数，名称以英文字母开头，只含英文字母和数字。
   string route = 1;
   string export_name = 2;
 }

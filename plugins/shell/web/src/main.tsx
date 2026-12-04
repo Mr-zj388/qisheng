@@ -27,7 +27,8 @@ async function startShell() {
   }
 
   const queryClient = new QueryClient();
-  const { navigation, settings, patchRoutesOnNavigation } = createPluginWeb();
+  const { homeRoute, navigation, settings, patchRoutesOnNavigation } =
+    createPluginWeb();
   const router = createBrowserRouter(
     [
       {
@@ -36,7 +37,7 @@ async function startShell() {
           <ShellLayout loginFailed={loginFailed} navigation={navigation} />
         ),
         children: [
-          { index: true, element: <WorkspacePage /> },
+          { index: true, element: <WorkspacePage homeRoute={homeRoute} /> },
           { path: "settings", element: <SettingsPage sections={settings} /> },
           { path: "*", element: <WorkspacePage /> },
         ],

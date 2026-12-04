@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router";
+import { Navigate, NavLink, Outlet, useOutletContext } from "react-router";
 import { ApiError, AppThemeProvider } from "@qisheng/ui-sdk";
 import type { ThemePreference } from "@qisheng/ui-sdk";
 import { getThemePreference, updateThemePreference } from "./theme.api";
@@ -97,6 +97,8 @@ export function ShellLayout({
   );
 }
 
-export function WorkspacePage() {
+export function WorkspacePage({ homeRoute }: { homeRoute?: string }) {
+  const { canAccessPlugins } = useOutletContext<ShellSettings>();
+  if (homeRoute && canAccessPlugins) return <Navigate to={homeRoute} replace />;
   return <h1 className="shell__heading">工作台</h1>;
 }

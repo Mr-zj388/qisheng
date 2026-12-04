@@ -6,11 +6,11 @@ import (
 	"context"
 	"html/template"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
 )
 
-func loadFrontend(ctx context.Context, client kernelv1.PluginServiceClient) ([]byte, *siteContributions, error) {
-	return loadEmbeddedFrontend(ctx, client)
+func loadFrontend(contributions *shellv1.WebContributions) ([]byte, *siteContributions, error) {
+	return loadEmbeddedFrontend(contributions)
 }
 
 func frontendPage(_ context.Context, page *template.Template) (*template.Template, error) {

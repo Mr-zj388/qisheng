@@ -9,10 +9,11 @@ import (
 )
 
 var (
-	webEntryPath = regexp.MustCompile(`^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*\.js$`)
-	webPagePath  = regexp.MustCompile(`^(?:/[a-zA-Z0-9_-]+)*$`)
-	webExport    = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
-	webSectionID = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	webEntryPath   = regexp.MustCompile(`^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*\.js$`)
+	webPageSegment = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+	webPageParam   = regexp.MustCompile(`^:[a-zA-Z][a-zA-Z0-9]*$`)
+	webExport      = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
+	webSectionID   = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 )
 
 func validateWebManifest(id string, web *kernelv1.WebManifest) error {
@@ -28,19 +29,25 @@ func validateWebManifest(id string, web *kernelv1.WebManifest) error {
 	routes := make(map[string]bool)
 	for _, page := range web.GetPages() {
 		route := page.GetRoute()
-		suffix, own := strings.CutPrefix(route, "/"+id)
-		if !own || !webPagePath.MatchString(suffix) || !webExport.MatchString(page.GetExportName()) {
-			return fmt.Errorf("插件页面 %q 必须位于 /%s 下并声明有效的命名导出", route, id)
+		if err := validateWebPageRoute(id, route); err != nil {
+			return err
 		}
-		if routes[route] {
+		if !webExport.MatchString(page.GetExportName()) {
+			return fmt.Errorf("插件页面 %q 必须声明有效的命名导出", route)
+		}
+		if _, exists := routes[route]; exists {
 			return fmt.Errorf("插件页面路径 %q 重复", route)
 		}
-		routes[route] = true
+		routes[route] = strings.Contains(route, ":")
 	}
 	navigation := make(map[string]bool)
 	for _, item := range web.GetNavigation() {
 		route := item.GetRoute()
-		if !routes[route] || strings.TrimSpace(item.GetLabel()) == "" || navigation[route] {
+		hasParams, exists := routes[route]
+		if hasParams {
+			return fmt.Errorf("导航项 %q 不能指向带参数的页面", route)
+		}
+		if !exists || strings.TrimSpace(item.GetLabel()) == "" || navigation[route] {
 			return fmt.Errorf("导航项 %q 必须有名称并指向唯一的已声明页面", route)
 		}
 		navigation[route] = true
@@ -53,6 +60,26 @@ func validateWebManifest(id string, web *kernelv1.WebManifest) error {
 			return fmt.Errorf("设置分区 %q 必须有唯一的 ID、名称和有效的命名导出", name)
 		}
 		sections[name] = true
+	}
+	return nil
+}
+
+func validateWebPageRoute(id, route string) error {
+	if route == "/"+id {
+		return nil
+	}
+	suffix, own := strings.CutPrefix(route, "/"+id+"/")
+	if !own {
+		return fmt.Errorf("插件页面 %q 必须位于 /%s 下", route, id)
+	}
+	for segment := range strings.SplitSeq(suffix, "/") {
+		if strings.Contains(segment, ":") {
+			if !webPageParam.MatchString(segment) {
+				return fmt.Errorf("插件页面 %q 的参数段 %q 无效，必须使用 :<名称>，名称以英文字母开头且只含英文字母和数字", route, segment)
+			}
+		} else if !webPageSegment.MatchString(segment) {
+			return fmt.Errorf("插件页面 %q 必须位于 /%s 下，固定段 %q 只能包含英文字母、数字、短横线和下划线且不能为空", route, id, segment)
+		}
 	}
 	return nil
 }

@@ -10,19 +10,19 @@ import (
 	"net/http"
 	"time"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
 	"github.com/Mr-zj388/qisheng/internal/devweb"
 )
 
-func loadFrontend(ctx context.Context, client kernelv1.PluginServiceClient) ([]byte, *siteContributions, error) {
+func loadFrontend(contributions *shellv1.WebContributions) ([]byte, *siteContributions, error) {
 	origin, err := devweb.Origin()
 	if err != nil {
 		return nil, nil, err
 	}
 	if origin == "" {
-		return loadEmbeddedFrontend(ctx, client)
+		return loadEmbeddedFrontend(contributions)
 	}
-	web, err := loadSiteContributions(ctx, client, siteImportMap{Imports: make(map[string]string)})
+	web, err := encodeSiteContributions(contributions, siteImportMap{Imports: make(map[string]string)})
 	return nil, web, err
 }
 

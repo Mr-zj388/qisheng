@@ -239,6 +239,14 @@
     },
     "shell": {
       "type": "object",
+      "properties": {
+        "homeRoute": {
+          "type": "string",
+          "description": "首页跳转目标，填写已声明且不含参数的插件页面路径",
+          "minLength": 1
+        }
+      },
+      "$id": "urn:qisheng:config:shell",
       "additionalProperties": false
     },
     "storage": {

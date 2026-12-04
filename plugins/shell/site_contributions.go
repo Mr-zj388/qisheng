@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"slices"
+	"strings"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
@@ -35,20 +37,36 @@ func readSharedModules() (siteImportMap, error) {
 	return importMap, nil
 }
 
-func loadSiteContributions(ctx context.Context, client kernelv1.PluginServiceClient, importMap siteImportMap) (*siteContributions, error) {
+func readWebContributions(ctx context.Context, client kernelv1.PluginServiceClient, homeRoute string) (*shellv1.WebContributions, error) {
 	list, err := client.ListPlugins(ctx, &kernelv1.ListPluginsRequest{})
 	if err != nil {
 		return nil, fmt.Errorf("读取插件界面贡献: %w", err)
 	}
-	contributions := &shellv1.WebContributions{Plugins: make(map[string]*kernelv1.WebManifest)}
+	contributions := &shellv1.WebContributions{
+		Plugins: make(map[string]*kernelv1.WebManifest), HomeRoute: homeRoute,
+	}
 	for _, plugin := range list.GetPlugins() {
 		manifest := plugin.GetManifest()
-		web := manifest.GetWeb()
-		if web == nil {
-			continue
+		if web := manifest.GetWeb(); web != nil {
+			contributions.Plugins[manifest.GetId()] = web
 		}
-		id := manifest.GetId()
-		contributions.Plugins[id] = web
+	}
+	if homeRoute != "" {
+		if strings.Contains(homeRoute, ":") {
+			return nil, fmt.Errorf("配置 homeRoute %q 不能指向带参数的页面", homeRoute)
+		}
+		pluginID, _, _ := strings.Cut(strings.TrimPrefix(homeRoute, "/"), "/")
+		if !slices.ContainsFunc(contributions.Plugins[pluginID].GetPages(), func(page *kernelv1.WebPage) bool {
+			return page.GetRoute() == homeRoute
+		}) {
+			return nil, fmt.Errorf("配置 homeRoute %q 必须指向当前组合中已声明的插件页面", homeRoute)
+		}
+	}
+	return contributions, nil
+}
+
+func encodeSiteContributions(contributions *shellv1.WebContributions, importMap siteImportMap) (*siteContributions, error) {
+	for id, web := range contributions.GetPlugins() {
 		if entry := web.GetEntry(); entry != "" {
 			importMap.Imports["@qisheng/plugin-"+id] = entry
 		}

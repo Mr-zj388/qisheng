@@ -244,7 +244,7 @@ export type WebNavigationItem = Message<"kernel.v1.WebNavigationItem"> & {
   label: string;
 
   /**
-   * 指向本清单中声明的页面。
+   * 指向本清单中声明的不含参数的页面。
    *
    * @generated from field: string route = 2;
    */
@@ -261,7 +261,7 @@ export type WebNavigationItemJson = {
   label?: string;
 
   /**
-   * 指向本清单中声明的页面。
+   * 指向本清单中声明的不含参数的页面。
    *
    * @generated from field: string route = 2;
    */
@@ -280,7 +280,7 @@ export const WebNavigationItemSchema: GenMessage<WebNavigationItem, {jsonType: W
  */
 export type WebPage = Message<"kernel.v1.WebPage"> & {
   /**
-   * 完整页面路径，首段为插件 ID。
+   * 完整页面路径，首段为插件 ID。后续段可用 :<名称> 声明参数，名称以英文字母开头，只含英文字母和数字。
    *
    * @generated from field: string route = 1;
    */
@@ -297,7 +297,7 @@ export type WebPage = Message<"kernel.v1.WebPage"> & {
  */
 export type WebPageJson = {
   /**
-   * 完整页面路径，首段为插件 ID。
+   * 完整页面路径，首段为插件 ID。后续段可用 :<名称> 声明参数，名称以英文字母开头，只含英文字母和数字。
    *
    * @generated from field: string route = 1;
    */

@@ -64,6 +64,11 @@ go tool '-modfile=tools/go.mod' task dev
 - 唯一的 CSP 放宽是在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
 - [HTTP 端到端测试](../e2e/dev_test.go) 对照两种构建的请求防护，检查开发 CSP 只出现在 HTML 上，并确认常规构建即使收到 Vite 端口也不会转发资源、接受 WebSocket 或调整 CSP。
 
+### 插件页面路由
+
+- 在插件清单的 `web.pages` 中填写 `route` 和 `export_name`。路径首段为插件 ID，后续段可用 `:<名称>` 声明必填参数，例如 `/conversations/:conversationId`。参数名以英文字母开头，只含英文字母和数字。整个路径段用于参数，组件从 `react-router` 导入 `useParams` 读取 `conversationId`。
+- `web.navigation` 只能指向本插件已声明的固定页面。可以在组合的 `shell.config` 或用户配置的 `plugins.shell` 下填写 `homeRoute: /system/plugins`。值必须精确等于当前组合中已声明的固定页面路径。登录后打开 `/` 会跳转到该页面。省略此项会显示工作台首页。
+
 ### 插件设置分区
 
 - 在插件清单的 `web.settings` 中填写 `id`、`label` 和 `export_name`。分区 ID 在插件内唯一，外壳用 `label` 显示卡片标题。`export_name` 指向 `web.entry` 中的 React 组件命名导出，支持函数组件、类组件和 `memo`、`forwardRef`、`lazy` 等包装后的组件类型。外壳以 `<ModelSettings />` 渲染组件，组件无需声明必填 props。组件负责卡片内的设置字段和交互。

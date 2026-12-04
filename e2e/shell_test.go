@@ -5,6 +5,8 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -13,7 +15,42 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Mr-zj388/qisheng/internal/testpath"
 )
+
+func TestConsoleRejectsInvalidHomeRoute(t *testing.T) {
+	t.Setenv("QISHENG_E2E_TEST_PAGES", "1")
+	for _, tc := range []struct {
+		route string
+		want  string
+	}{
+		{"/testplugin/missing", "必须指向当前组合中已声明的插件页面"},
+		{"/testplugin/items/42", "必须指向当前组合中已声明的插件页面"},
+		{"/testplugin/items/:itemId", "不能指向带参数的页面"},
+	} {
+		t.Run(tc.route, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			dir := testpath.TempDir(t)
+			config := fmt.Appendf(nil, "plugins: {shell: {homeRoute: %q}}", tc.route)
+			if err := os.WriteFile(filepath.Join(dir, "config.yaml"), config, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(ctx, *probePath, "serve", "--profile", "headless", "--data-dir", dir)
+			output, err := cmd.CombinedOutput()
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+				t.Errorf("应以状态码 1 退出，实际为 %v：%s", err, output)
+			}
+			for _, message := range []string{"关键插件 shell 启动失败", "homeRoute", tc.route, tc.want} {
+				if !strings.Contains(string(output), message) {
+					t.Errorf("应提示 %q，实际为 %s", message, output)
+				}
+			}
+		})
+	}
+}
 
 func TestReleaseDoesNotExposeSettingsProbes(t *testing.T) {
 	t.Setenv("QISHENG_E2E_SETTINGS", "1")

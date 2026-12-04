@@ -212,6 +212,7 @@ func TestKernelRejectsInvalidSecretNamePrefixes(t *testing.T) {
 
 func TestKernelRejectsInvalidWebContributions(t *testing.T) {
 	page := &kernelv1.WebPage{Route: "/alpha/plugins", ExportName: "PluginsPage"}
+	item := &kernelv1.WebPage{Route: "/alpha/items/:itemId", ExportName: "ItemPage"}
 	for _, tc := range []struct {
 		name string
 		web  *kernelv1.WebManifest
@@ -222,12 +223,26 @@ func TestKernelRejectsInvalidWebContributions(t *testing.T) {
 		{"页面没有导出", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{{Route: page.GetRoute()}}}, "有效的命名导出"},
 		{"路由重复", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{page, page}}, "路径 \"/alpha/plugins\" 重复"},
 		{"导航指向未声明的页面", &kernelv1.WebManifest{Navigation: []*kernelv1.WebNavigationItem{{Route: page.GetRoute(), Label: "插件"}}}, "唯一的已声明页面"},
+		{"导航指向带参数的页面", &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{item}, Navigation: []*kernelv1.WebNavigationItem{{Route: item.GetRoute(), Label: "详情"}}}, "不能指向带参数的页面"},
 		{"设置分区没有名称", &kernelv1.WebManifest{Settings: []*kernelv1.WebSettingsSection{{Id: "theme", ExportName: "ThemeSection"}}}, "设置分区"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := plugintest.Start(t, plugintest.Options{}, testPlugin{id: "alpha", web: tc.web, start: unexpectedStart})
 			if err == nil || !strings.Contains(err.Error(), tc.want) || errors.Is(err, errUnexpectedStart) {
 				t.Fatalf("应在启动插件前拒绝无效贡献并提示 %q，实际为 %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestKernelRejectsInvalidWebRouteParameters(t *testing.T) {
+	for _, segment := range []string{":", ":42id", ":item_id", ":item-id", ":项目", ":itemId?", ":itemId.json", "item:id"} {
+		t.Run(segment, func(t *testing.T) {
+			route := "/alpha/items/" + segment
+			web := &kernelv1.WebManifest{Pages: []*kernelv1.WebPage{{Route: route, ExportName: "ItemPage"}}}
+			err := plugintest.Start(t, plugintest.Options{}, testPlugin{id: "alpha", web: web, start: unexpectedStart})
+			if err == nil || !strings.Contains(err.Error(), route) || !strings.Contains(err.Error(), "参数段") || errors.Is(err, errUnexpectedStart) {
+				t.Fatalf("应在启动插件前拒绝参数段 %q 并说明原因，实际为 %v", segment, err)
 			}
 		})
 	}
