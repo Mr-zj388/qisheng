@@ -50,7 +50,7 @@ Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `ht
 
 `GET /models` 返回 `models` 中的 ID，可供两种 OpenAI 协议的模型列表和连接测试使用。包含 `model` 的有效 `POST /chat/completions` 或 `POST /responses` 按接收顺序领取同一剧本中的一个 `responses` 条目。模型列表查询和无效请求保留剧本进度，剧本耗尽后新的聊天请求收到 500 `script_exhausted`。
 
-Chat Completions 将每个 `chunks` 条目编码为一个 SSE 数据块并立即刷新。`text` 映射到 `content`，`reasoning` 映射到 `reasoning_content`，`fields` 中的 JSON 值写入 `delta`。首块的 `role` 固定为 `assistant`，填写了 `text` 或 `reasoning` 时由对应字段决定输出。`finishReason` 和 `usage` 各占一个末尾数据块，省略时跳过相应数据块。正常流以 `[DONE]` 结束。
+Chat Completions 将每个 `chunks` 条目编码为一个 SSE 数据块并立即刷新。`text` 映射到 `content`，`reasoning` 映射到 `reasoning_content`，`fields` 中的 JSON 值写入 `delta`。首块的 `role` 固定为 `assistant`，填写了 `text` 或 `reasoning` 时由对应字段决定输出。`finishReason` 和 `usage` 各占一个末尾数据块，省略时跳过相应数据块。默认流以 `[DONE]` 结束。`omitDone: true` 省略该标记并正常结束 HTTP 响应，可模拟完整 SSE 帧之后的普通 EOF。
 
 Responses 以 `response.output_item.added` 和 `response.output_item.done` 标记回答与思考条目。每个数据块的 `text` 和 `reasoning` 分别发出文本和思考摘要增量，`fields` 用于 Chat Completions。要模拟密文，设置响应的 `encryptedReasoningContent`，它会出现在思考条目的完成事件中，也可以单独生成没有摘要的思考条目。用量写在终态事件的 `response.usage` 中，`cachedInputTokens` 和 `thinkingTokens` 分别填写输入缓存和推理用量。
 

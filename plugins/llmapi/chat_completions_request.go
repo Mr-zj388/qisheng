@@ -1,6 +1,7 @@
 package llmapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -140,12 +141,31 @@ type chatReplay struct {
 func chatReplayFor(item *commonv1.ConversationItem, model *commonv1.ModelRef) (chatReplay, error) {
 	var replay chatReplay
 	data := item.GetProviderData()
-	if len(data.GetData()) != 0 && proto.Equal(data.GetModel(), model) {
-		if err := json.Unmarshal(data.GetData(), &replay); err != nil {
+	raw := data.GetData()
+	if len(raw) == 0 || !proto.Equal(data.GetModel(), model) {
+		return replay, nil
+	}
+	if raw[len(raw)-1] != '\n' {
+		if err := json.Unmarshal(raw, &replay); err != nil {
 			return replay, fmt.Errorf("解析 Chat Completions 回放数据: %w", err)
 		}
+		return replay, nil
 	}
-	return replay, nil
+	// 停止或崩溃时，检查点保存的是逐行追加的推理增量。
+	var partial chatReasoningReplay
+	for line := range bytes.SplitSeq(raw[:len(raw)-1], []byte{'\n'}) {
+		var delta chatReplay
+		if err := json.Unmarshal(line, &delta); err != nil {
+			return replay, fmt.Errorf("解析 Chat Completions 回放增量: %w", err)
+		}
+		if err := partial.add(delta); err != nil {
+			return replay, err
+		}
+	}
+	if err := partial.flushDetail(); err != nil {
+		return replay, err
+	}
+	return partial.value, nil
 }
 
 func chatMessages(chat *modelsv1.ChatRequest, reasoningModel bool, compat chatCompatibility) ([]map[string]any, error) {
@@ -165,7 +185,7 @@ func chatMessages(chat *modelsv1.ChatRequest, reasoningModel bool, compat chatCo
 		switch {
 		case item.GetThinking() != nil, item.GetToolCall() != nil, message.GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT:
 			if assistant != nil && (len(assistant.text) != 0 || len(assistant.tools) != 0) && item.GetToolCall() == nil {
-				messages = assistant.appendTo(messages, compat, reasoningModel)
+				messages = assistant.appendTo(messages, compat)
 				assistant = nil
 			}
 			if assistant == nil {
@@ -177,7 +197,7 @@ func chatMessages(chat *modelsv1.ChatRequest, reasoningModel bool, compat chatCo
 			continue
 		}
 		if assistant != nil {
-			messages = assistant.appendTo(messages, compat, reasoningModel)
+			messages = assistant.appendTo(messages, compat)
 			assistant = nil
 		}
 		switch {
@@ -203,7 +223,7 @@ func chatMessages(chat *modelsv1.ChatRequest, reasoningModel bool, compat chatCo
 		}
 	}
 	if assistant != nil {
-		messages = assistant.appendTo(messages, compat, reasoningModel)
+		messages = assistant.appendTo(messages, compat)
 	}
 	return messages, nil
 }
@@ -272,7 +292,7 @@ func (assistant *chatAssistant) add(item *commonv1.ConversationItem, model *comm
 	return nil
 }
 
-func (assistant *chatAssistant) appendTo(messages []map[string]any, compat chatCompatibility, reasoningModel bool) []map[string]any {
+func (assistant *chatAssistant) appendTo(messages []map[string]any, compat chatCompatibility) []map[string]any {
 	answer := strings.Join(assistant.text, "")
 	message := map[string]any{"role": "assistant", "content": nil}
 	if answer != "" {
@@ -299,13 +319,15 @@ func (assistant *chatAssistant) appendTo(messages []map[string]any, compat chatC
 		message["reasoning_details"] = replay.ReasoningDetails
 	case len(replay.ReasoningOpaque) > 0:
 		message["reasoning_opaque"] = replay.ReasoningOpaque
+	case !asText && thinking != "" && compat.thinkingFormat == "openrouter" && (replay.Field == "" || replay.Field == "reasoning_content"):
+		message["reasoning"] = thinking
 	case !asText && thinking != "" && (replay.Field == "reasoning" || replay.Field == "reasoning_text"):
 		message[replay.Field] = thinking
 	}
 	if len(replay.ExtraContent) > 0 {
 		message["extra_content"] = replay.ExtraContent
 	}
-	if compat.reasoningContent && reasoningModel {
+	if compat.reasoningContent {
 		message["reasoning_content"] = ""
 		if !asText && len(replay.ReasoningDetails) == 0 && len(replay.ReasoningOpaque) == 0 &&
 			(replay.Field == "" || replay.Field == "reasoning_content") {

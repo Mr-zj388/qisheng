@@ -89,7 +89,128 @@ func TestChatCompletionsCompatibility(t *testing.T) {
 	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
 		t.Fatalf("关闭模型思考能力后的请求失败：%v", finish)
 	}
-	fixture.assertRequest(t, 5, `{"model":"deepseek-flash","messages":[{"role":"system","content":"系统提示"},{"role":"user","content":"问题"},{"role":"assistant","content":"最终回答"}],"stream":true,"stream_options":{"include_usage":true},"max_tokens":128,"thinking":{"type":"disabled"}}`)
+	fixture.assertRequest(t, 5, `{"model":"deepseek-flash","messages":[{"role":"system","content":"系统提示"},{"role":"user","content":"问题"},{"role":"assistant","content":"最终回答","reasoning_content":"先思考再核对"}],"stream":true,"stream_options":{"include_usage":true},"max_tokens":128,"thinking":{"type":"disabled"}}`)
+}
+
+func TestChatCompletionsReplayAfterProviderAddressChange(t *testing.T) {
+	fixture := newChatContract(t, []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Reasoning: "旧网关思考", Text: "公开回答", Fields: map[string]json.RawMessage{
+			"reasoning_details": json.RawMessage(`[{"type":"reasoning.encrypted","data":"旧网关密文"}]`),
+		}}}, FinishReason: "stop"},
+	})
+	ref := fixture.register(t, "openrouter", `{}`)
+	request := &modelsv1.ChatRequest{Model: ref, MaxOutputTokens: 128}
+	_, finish, history, _ := fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP || len(history) != 2 {
+		t.Fatalf("旧网关未返回思考和回答：%v，%v", finish, history)
+	}
+	next, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Text: "新网关收到请求"}}, FinishReason: "stop"},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(next)
+	defer server.Close()
+	fixture.settingsCall(t, http.MethodPut, modelProvidersAPI+"/"+ref.GetProviderId(), fmt.Sprintf(
+		`{"name":"新网关","baseUrl":%q,"protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS"}`, server.URL), http.StatusOK)
+	request.Items = history
+	_, finish, _, _ = fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
+		t.Fatalf("改址后的请求失败：%v", finish)
+	}
+	fixture.server = next
+	fixture.assertRequest(t, 0, fmt.Sprintf(`{"model":%q,"messages":[{"role":"assistant","content":"公开回答"}],"stream":true,"max_tokens":128}`, ref.GetModelId()))
+}
+
+func TestChatCompletionsNeedsStreamEndMarker(t *testing.T) {
+	fixture := newChatContract(t, []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Reasoning: "先思考"}, {Text: "正常回答"}}},
+		{Chunks: []fakemodel.Chunk{{Reasoning: "半截思考"}, {Text: "半截回答"}}, OmitDone: true},
+		{Chunks: []fakemodel.Chunk{{Text: "有结束原因"}}, FinishReason: "stop", OmitDone: true},
+	})
+	ref := fixture.register(t, "deepseek", `{"supportsFinishReason":false}`)
+	request := &modelsv1.ChatRequest{Model: ref}
+	_, finish, items, _ := fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP || len(items) != 2 {
+		t.Fatalf("收到 DONE 的流应成功：%v，%v", finish, items)
+	}
+	deltas, finish, items, _ := fixture.chat(t, request)
+	if !slices.Equal(deltas, []string{"thinking:半截思考", "text:半截回答"}) ||
+		finish.GetError().GetCode() != "MODEL_TRANSPORT_ERROR" || !finish.GetError().GetHasOutput() || len(items) != 0 {
+		t.Fatalf("完整 SSE 帧之后的普通 EOF 应报告断流：%v，%v，%v", deltas, finish, items)
+	}
+	_, finish, items, _ = fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP || len(items) != 1 {
+		t.Fatalf("收到结束原因的流应成功：%v，%v", finish, items)
+	}
+}
+
+func TestChatCompletionsPresetThinkingReplay(t *testing.T) {
+	for _, example := range []struct {
+		name, preset, field, maxTokens string
+		streamOptions                  string
+	}{
+		{"Kimi 无可选档位仍回传历史", "kimi", "reasoning_content", "max_completion_tokens", `,"stream_options":{"include_usage":true}`},
+		{"OpenRouter 字符串回放", "openrouter", "reasoning", "max_tokens", ""},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			fixture := newChatContract(t, []fakemodel.Response{
+				{Chunks: []fakemodel.Chunk{{Reasoning: "历史思考", Text: "先前回答"}}, FinishReason: "stop"},
+				{Chunks: []fakemodel.Chunk{{Text: "再次回答"}}, FinishReason: "stop"},
+			})
+			ref := fixture.register(t, example.preset, `{}`)
+			request := &modelsv1.ChatRequest{Model: ref, MaxOutputTokens: 128}
+			_, finish, output, _ := fixture.chat(t, request)
+			if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
+				t.Fatalf("模型未返回历史：%v", finish)
+			}
+			if example.preset == "kimi" {
+				path := modelProvidersAPI + "/" + ref.GetProviderId() + "/models?modelId=" + url.QueryEscape(ref.GetModelId())
+				fixture.settingsCall(t, http.MethodPut, path, `{"name":"清空档位","isEnabled":true,"capabilityOverrides":{"thinking":{}}}`, http.StatusOK)
+			}
+			request.Items = output
+			_, finish, _, _ = fixture.chat(t, request)
+			if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
+				t.Fatalf("历史回放失败：%v", finish)
+			}
+			fixture.assertRequest(t, 1, fmt.Sprintf(`{"model":%q,"messages":[{"role":"assistant","content":"先前回答",%q:"历史思考"}],"stream":true,%q:128%s}`,
+				ref.GetModelId(), example.field, example.maxTokens, example.streamOptions))
+		})
+	}
+}
+
+func TestChatCompletionsReasoningDetailsFragments(t *testing.T) {
+	const fragments = 1024
+	chunks := slices.Repeat([]fakemodel.Chunk{{Fields: map[string]json.RawMessage{
+		"reasoning_details": json.RawMessage(`[{"type":"reasoning.text","index":0,"text":"甲"}]`),
+	}}}, fragments)
+	chunks = append(chunks, fakemodel.Chunk{Fields: map[string]json.RawMessage{
+		"reasoning_details": json.RawMessage(`[{"type":"reasoning.text","index":0,"signature":"签名","vendor_field":{"value":9007199254740993}}]`),
+	}})
+	chunks = append(chunks, slices.Repeat([]fakemodel.Chunk{{Fields: map[string]json.RawMessage{
+		"reasoning_details": json.RawMessage(`[{"type":"reasoning.summary","index":1,"summary":"乙"}]`),
+	}}}, fragments)...)
+	chunks = append(chunks, fakemodel.Chunk{Text: "公开回答"})
+	fixture := newChatContract(t, []fakemodel.Response{
+		{Chunks: chunks, FinishReason: "stop"},
+		{Chunks: []fakemodel.Chunk{{Text: "回放成功"}}, FinishReason: "stop"},
+	})
+	ref := fixture.register(t, "openrouter", `{}`)
+	request := &modelsv1.ChatRequest{Model: ref, MaxOutputTokens: 128}
+	deltas, finish, output, _ := fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP || len(output) != 2 ||
+		output[0].GetThinking() == nil || output[0].GetThinking().GetText() != "" ||
+		!slices.Equal(deltas, []string{"text:公开回答"}) {
+		t.Fatalf("纯专有数据思考条目不符：%v，%v，%v", deltas, finish, output)
+	}
+	request.Items = output
+	_, finish, _, _ = fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
+		t.Fatalf("分片回放失败：%v", finish)
+	}
+	fixture.assertRequest(t, 1, fmt.Sprintf(`{"model":%q,"messages":[{"role":"assistant","content":"公开回答","reasoning_details":[{"type":"reasoning.text","index":0,"text":%q,"signature":"签名","vendor_field":{"value":9007199254740993}},{"type":"reasoning.summary","index":1,"summary":%q}]}],"stream":true,"max_tokens":128}`,
+		ref.GetModelId(), strings.Repeat("甲", fragments), strings.Repeat("乙", fragments)))
 }
 
 func TestChatCompletionsPreservesModelSpecificReplay(t *testing.T) {
@@ -152,11 +273,12 @@ func TestChatCompletionsThinkingFormatsAndPresetDefaults(t *testing.T) {
 		{"通义开启", "qwen", `{}`, "enabled", `"stream_options":{"include_usage":true},"max_completion_tokens":128,"enable_thinking":true`},
 		{"通义关闭", "qwen", `{}`, "none", `"stream_options":{"include_usage":true},"max_completion_tokens":128,"enable_thinking":false`},
 		{"OpenRouter 强度", "openrouter", `{}`, "max", `"max_tokens":128,"reasoning":{"effort":"max"}`},
+		{"OpenRouter 显式关闭", "openrouter", `{}`, "none", `"max_tokens":128,"reasoning":{"effort":"none"}`},
 		{"旧版 Ant Ling 别名", "deepseek", `{"thinkingFormat":"ant-ling"}`, "low", `"stream_options":{"include_usage":true},"max_tokens":128,"thinking":{"type":"enabled"},"reasoning_effort":"low"`},
 		{"Together", "deepseek", `{"thinkingFormat":"together"}`, "high", `"stream_options":{"include_usage":true},"max_tokens":128,"reasoning":{"enabled":true},"reasoning_effort":"high"`},
 		{"字符串式关闭", "deepseek", `{"thinkingFormat":"string-thinking"}`, "none", `"stream_options":{"include_usage":true},"max_tokens":128,"thinking":"none"`},
 		{"通义模板", "deepseek", `{"thinkingFormat":"qwen-chat-template"}`, "none", `"stream_options":{"include_usage":true},"max_tokens":128,"chat_template_kwargs":{"enable_thinking":false,"preserve_thinking":true}`},
-		{"可配置模板", "deepseek", `{"thinkingFormat":"chat-template","chatTemplateKwargs":{"think":{"$var":"thinking.enabled"},"level":{"$var":"thinking.effort"},"budget":{"$var":"thinking.budget"},"fixed":true}}`, "high", `"stream_options":{"include_usage":true},"max_tokens":128,"chat_template_kwargs":{"think":true,"level":"high","fixed":true}`},
+		{"可配置模板", "deepseek", `{"thinkingFormat":"chat-template","chatTemplateKwargs":{"think":{"$var":"thinking.enabled"},"level":{"$var":"thinking.effort"},"fixed":true}}`, "high", `"stream_options":{"include_usage":true},"max_tokens":128,"chat_template_kwargs":{"think":true,"level":"high","fixed":true}`},
 		{"Baseten 模板", "deepseek", `{"thinkingFormat":"baseten","chatTemplateArgs":{"think":{"$var":"thinking.enabled"}}}`, "max", `"stream_options":{"include_usage":true},"max_tokens":128,"chat_template_args":{"think":true},"reasoning_effort":"max"`},
 	}
 	fixture := newChatContract(t, slices.Repeat([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "回答"}}, FinishReason: "stop"}}, len(tests)))
@@ -175,6 +297,8 @@ func TestChatCompletionsThinkingFormatsAndPresetDefaults(t *testing.T) {
 		`{"thinkingFormat":"chat-template","chatTemplateKwargs":{"think":{"omitWhenOff":true}}}`,
 		`{"thinkingFormat":"baseten","chatTemplateArgs":{"think":{"$var":"invalid"}}}`,
 		`{"thinkingFormat":"baseten","chatTemplateArgs":{"think":{"$var":"thinking.enabled","omitWhenOff":1}}}`,
+		`{"thinkingFormat":"chat-template","chatTemplateKwargs":{"budget":{"$var":"thinking.budget"}}}`,
+		`{"thinkingFormat":"baseten","chatTemplateArgs":{"budget":{"$var":"thinking.budget"}}}`,
 	} {
 		body := fmt.Sprintf(`{"preset":"deepseek","baseUrl":%q,"compatibility":%s}`, fixture.baseURL, invalid)
 		fixture.settingsCall(t, http.MethodPost, modelProvidersAPI, body, http.StatusUnprocessableEntity)
@@ -260,6 +384,7 @@ func (fixture chatContract) chat(t *testing.T, request *modelsv1.ChatRequest) ([
 	var deltas []string
 	var items []*commonv1.ConversationItem
 	var usage *commonv1.TokenUsage
+	thinkingStarted := make(map[string]bool)
 	for {
 		response, err := stream.Recv()
 		if err != nil {
@@ -267,12 +392,21 @@ func (fixture chatContract) chat(t *testing.T, request *modelsv1.ChatRequest) ([
 		}
 		event := response.GetEvent()
 		switch {
+		case event.GetItemStarted().GetThinking() != nil:
+			thinkingStarted[event.GetItemStarted().GetId()] = true
 		case event.GetItemDelta().GetThinking() != "":
 			deltas = append(deltas, "thinking:"+event.GetItemDelta().GetThinking())
 		case event.GetItemDelta().GetText() != "":
 			deltas = append(deltas, "text:"+event.GetItemDelta().GetText())
 		case event.GetItemCompleted() != nil:
-			items = append(items, event.GetItemCompleted())
+			item := event.GetItemCompleted()
+			if item.GetThinking() != nil {
+				if !thinkingStarted[item.GetId()] {
+					t.Fatalf("思考条目 %q 在完成前未发送同 ID 的开始事件", item.GetId())
+				}
+				delete(thinkingStarted, item.GetId())
+			}
+			items = append(items, item)
 		case event.GetUsage() != nil:
 			usage = event.GetUsage()
 		case event.GetRunFinished() != nil:

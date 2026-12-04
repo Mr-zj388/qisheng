@@ -514,8 +514,10 @@ type ItemDelta struct {
 	Text               string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	Thinking           string                 `protobuf:"bytes,3,opt,name=thinking,proto3" json:"thinking,omitempty"`
 	ToolArgumentsDelta string                 `protobuf:"bytes,4,opt,name=tool_arguments_delta,json=toolArgumentsDelta,proto3" json:"tool_arguments_delta,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// 追加到未完成条目的专有数据。条目开始事件带来源，完成事件带最终数据。
+	ProviderDataDelta []byte `protobuf:"bytes,5,opt,name=provider_data_delta,json=providerDataDelta,proto3" json:"provider_data_delta,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ItemDelta) Reset() {
@@ -574,6 +576,13 @@ func (x *ItemDelta) GetToolArgumentsDelta() string {
 		return x.ToolArgumentsDelta
 	}
 	return ""
+}
+
+func (x *ItemDelta) GetProviderDataDelta() []byte {
+	if x != nil {
+		return x.ProviderDataDelta
+	}
+	return nil
 }
 
 type ItemInvalidated struct {
@@ -1003,12 +1012,13 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\vRunFinished\x12,\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x14.common.v1.RunStatusR\x06status\x12<\n" +
 	"\rfinish_reason\x18\x02 \x01(\x0e2\x17.common.v1.FinishReasonR\ffinishReason\x12)\n" +
-	"\x05error\x18\x03 \x01(\v2\x13.common.v1.RunErrorR\x05error\"\x86\x01\n" +
+	"\x05error\x18\x03 \x01(\v2\x13.common.v1.RunErrorR\x05error\"\xb6\x01\n" +
 	"\tItemDelta\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1a\n" +
 	"\bthinking\x18\x03 \x01(\tR\bthinking\x120\n" +
-	"\x14tool_arguments_delta\x18\x04 \x01(\tR\x12toolArgumentsDelta\"*\n" +
+	"\x14tool_arguments_delta\x18\x04 \x01(\tR\x12toolArgumentsDelta\x12.\n" +
+	"\x13provider_data_delta\x18\x05 \x01(\fR\x11providerDataDelta\"*\n" +
 	"\x0fItemInvalidated\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"\x93\x01\n" +
 	"\x0eRetryScheduled\x12\x18\n" +

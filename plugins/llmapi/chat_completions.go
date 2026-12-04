@@ -169,7 +169,7 @@ func readChatStream(ctx context.Context, body io.Reader, model *commonv1.ModelRe
 		}
 	}
 	if scanner.Err() == nil && ctx.Err() == nil && frame.Len() == 0 &&
-		(output.finish != commonv1.FinishReason_FINISH_REASON_UNSPECIFIED || (!needsFinishReason && output.hasOutput())) {
+		(output.failed || (output.finish != commonv1.FinishReason_FINISH_REASON_UNSPECIFIED && output.finish != commonv1.FinishReason_FINISH_REASON_OTHER)) {
 		return output.complete(ctx, needsFinishReason)
 	}
 	return transportFailure(ctx, scanner.Err(), output.hasOutput()), nil
@@ -179,7 +179,7 @@ type chatOutput struct {
 	model            *commonv1.ModelRef
 	send             func(*commonv1.RunEvent) error
 	answer, thinking streamedChatText
-	replay           chatReplay
+	replay           chatReasoningReplay
 	tools            map[int]*streamedChatTool
 	finish           commonv1.FinishReason
 	usage            *chatUsage
@@ -224,33 +224,11 @@ func (output *chatOutput) add(chunk chatChunk) error {
 }
 
 func (output *chatOutput) addDelta(delta chatDelta) error {
-	// 同一增量可能携带多个同义字段，按 pi-ai 的顺序只取第一个。
-	reason, field := delta.ReasoningContent, "reasoning_content"
-	if reason == "" {
-		reason, field = delta.Reasoning, "reasoning"
-	}
-	if reason == "" {
-		reason, field = delta.ReasoningText, "reasoning_text"
-	}
-	if output.replay.Field == "" && reason != "" {
-		output.replay.Field = field
-	}
-	for _, detail := range delta.ReasoningDetails {
-		output.replay.ReasoningDetails = appendChatReasoningDetail(output.replay.ReasoningDetails, detail)
-	}
-	if presentJSON(delta.ReasoningOpaque) {
-		output.replay.ReasoningOpaque = delta.ReasoningOpaque
-	}
-	if presentJSON(delta.ExtraContent) {
-		output.replay.ExtraContent = delta.ExtraContent
-	}
-	if reason != "" {
-		if err := output.appendText(&output.thinking, reason, true); err != nil {
-			return err
-		}
+	if err := output.addThinking(delta); err != nil {
+		return err
 	}
 	if delta.Content != "" {
-		if err := output.appendText(&output.answer, delta.Content, false); err != nil {
+		if err := output.appendText(&output.answer, &commonv1.ItemDelta{Text: delta.Content}); err != nil {
 			return err
 		}
 	}
@@ -277,7 +255,44 @@ func (output *chatOutput) addDelta(delta chatDelta) error {
 	return nil
 }
 
-func (output *chatOutput) appendText(block *streamedChatText, value string, thinking bool) error {
+func (output *chatOutput) addThinking(delta chatDelta) error {
+	// 同一增量可能携带多个同义字段，按 pi-ai 的顺序只取第一个。
+	reason, field := delta.ReasoningContent, "reasoning_content"
+	if reason == "" {
+		reason, field = delta.Reasoning, "reasoning"
+	}
+	if reason == "" {
+		reason, field = delta.ReasoningText, "reasoning_text"
+	}
+	replay := chatReplay{ReasoningDetails: delta.ReasoningDetails}
+	if output.replay.value.Field == "" && reason != "" {
+		replay.Field = field
+	}
+	if presentJSON(delta.ReasoningOpaque) {
+		replay.ReasoningOpaque = delta.ReasoningOpaque
+	}
+	if presentJSON(delta.ExtraContent) {
+		replay.ExtraContent = delta.ExtraContent
+	}
+	event := &commonv1.ItemDelta{Thinking: reason}
+	if replay.Field != "" || len(replay.ReasoningDetails) > 0 || len(replay.ReasoningOpaque) > 0 || len(replay.ExtraContent) > 0 {
+		if err := output.replay.add(replay); err != nil {
+			return err
+		}
+		// 未完成条目只追加本次收到的一行。回放时按相同规则合并。
+		data, err := json.Marshal(replay)
+		if err != nil {
+			return fmt.Errorf("编码 Chat Completions 推理增量: %w", err)
+		}
+		event.ProviderDataDelta = append(data, '\n')
+	}
+	if reason == "" && len(event.GetProviderDataDelta()) == 0 {
+		return nil
+	}
+	return output.appendText(&output.thinking, event)
+}
+
+func (output *chatOutput) appendText(block *streamedChatText, delta *commonv1.ItemDelta) error {
 	if block.id == "" {
 		id, err := uuid.NewV7()
 		if err != nil {
@@ -285,20 +300,16 @@ func (output *chatOutput) appendText(block *streamedChatText, value string, thin
 		}
 		block.id = id.String()
 		item := assistantItem(block.id, output.model, "")
-		if thinking {
+		if block == &output.thinking {
 			item = thinkingItem(block.id, output.model, "")
 		}
 		if err := output.send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemStarted{ItemStarted: item}}); err != nil {
 			return err
 		}
 	}
-	block.text.WriteString(value)
-	delta := &commonv1.ItemDelta{ItemId: block.id}
-	if thinking {
-		delta.Thinking = value
-	} else {
-		delta.Text = value
-	}
+	block.text.WriteString(delta.GetThinking())
+	block.text.WriteString(delta.GetText())
+	delta.ItemId = block.id
 	return output.send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemDelta{ItemDelta: delta}})
 }
 
@@ -320,21 +331,16 @@ func (output *chatOutput) complete(ctx context.Context, needsFinishReason bool) 
 	if err != nil {
 		return transportFailure(ctx, err, output.hasOutput()), nil
 	}
-	if output.thinking.id != "" || len(output.replay.ReasoningDetails) > 0 || len(output.replay.ReasoningOpaque) > 0 || len(output.replay.ExtraContent) > 0 {
-		id := output.thinking.id
-		if id == "" {
-			generated, err := uuid.NewV7()
-			if err != nil {
-				return nil, err
-			}
-			id = generated.String()
+	if output.thinking.id != "" {
+		if err := output.replay.flushDetail(); err != nil {
+			return nil, err
 		}
-		item := thinkingItem(id, output.model, output.thinking.text.String())
+		item := thinkingItem(output.thinking.id, output.model, output.thinking.text.String())
 		thinkingFinish := reason
 		if output.answer.id != "" || len(tools) > 0 {
 			thinkingFinish = commonv1.FinishReason_FINISH_REASON_STOP
 		}
-		if err := output.completeItem(item, thinkingFinish, output.replay); err != nil {
+		if err := output.completeItem(item, thinkingFinish, output.replay.value); err != nil {
 			return nil, err
 		}
 	}
@@ -422,45 +428,6 @@ func storeChatReplay(item *commonv1.ConversationItem, replay chatReplay) error {
 
 func presentJSON(value json.RawMessage) bool {
 	return len(value) > 0 && string(value) != "null"
-}
-
-// OpenRouter 将文本和摘要分片发送。同一索引的相邻分片需合并，密文条目逐个保留。
-func appendChatReasoningDetail(details []json.RawMessage, fragment json.RawMessage) []json.RawMessage {
-	if len(details) == 0 {
-		return append(details, fragment)
-	}
-	var previous, next map[string]json.RawMessage
-	if json.Unmarshal(details[len(details)-1], &previous) != nil || json.Unmarshal(fragment, &next) != nil ||
-		string(previous["type"]) != string(next["type"]) ||
-		(presentJSON(previous["index"]) && presentJSON(next["index"]) && string(previous["index"]) != string(next["index"])) {
-		return append(details, fragment)
-	}
-	var field string
-	switch string(next["type"]) {
-	case `"reasoning.text"`:
-		field = "text"
-	case `"reasoning.summary"`:
-		field = "summary"
-	default:
-		return append(details, fragment)
-	}
-	var prefix, suffix string
-	if (presentJSON(previous[field]) && json.Unmarshal(previous[field], &prefix) != nil) ||
-		(presentJSON(next[field]) && json.Unmarshal(next[field], &suffix) != nil) {
-		return append(details, fragment)
-	}
-	for key, value := range next {
-		if !presentJSON(previous[key]) || string(previous[key]) == `""` {
-			previous[key] = value
-		}
-	}
-	previous[field], _ = json.Marshal(prefix + suffix)
-	merged, err := json.Marshal(previous)
-	if err != nil {
-		return append(details, fragment)
-	}
-	details[len(details)-1] = merged
-	return details
 }
 
 func thinkingItem(id string, model *commonv1.ModelRef, text string) *commonv1.ConversationItem {

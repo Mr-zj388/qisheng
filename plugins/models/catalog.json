@@ -321,6 +321,7 @@
             "supportsImageInput": false,
             "supportsTools": true,
             "thinkingLevels": [
+              "none",
               "low",
               "high",
               "max"
@@ -331,6 +332,7 @@
       "sources": [
         "https://openrouter.ai/docs/api/reference/overview",
         "https://openrouter.ai/docs/api/reference/parameters",
+        "https://openrouter.ai/api/v1/models",
         "https://openrouter.ai/deepseek/deepseek-v4-pro-20260813",
         "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens",
         "https://openrouter.ai/docs/cookbook/administration/usage-accounting"

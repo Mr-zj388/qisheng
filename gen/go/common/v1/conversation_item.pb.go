@@ -233,11 +233,13 @@ func (x *ModelRef) GetModelId() string {
 }
 
 type ProviderData struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Model         *ModelRef              `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
-	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Model *ModelRef              `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	Data  []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// models 写入生成时的服务配置修订号。零表示来源未确认。
+	ProviderRevision int64 `protobuf:"varint,3,opt,name=provider_revision,json=providerRevision,proto3" json:"provider_revision,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ProviderData) Reset() {
@@ -282,6 +284,13 @@ func (x *ProviderData) GetData() []byte {
 		return x.Data
 	}
 	return nil
+}
+
+func (x *ProviderData) GetProviderRevision() int64 {
+	if x != nil {
+		return x.ProviderRevision
+	}
+	return 0
 }
 
 type Citation struct {
@@ -968,10 +977,11 @@ const file_common_v1_conversation_item_proto_rawDesc = "" +
 	"\bModelRef\x12\x1f\n" +
 	"\vprovider_id\x18\x01 \x01(\tR\n" +
 	"providerId\x12\x19\n" +
-	"\bmodel_id\x18\x02 \x01(\tR\amodelId\"M\n" +
+	"\bmodel_id\x18\x02 \x01(\tR\amodelId\"z\n" +
 	"\fProviderData\x12)\n" +
 	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x12\x12\n" +
-	"\x04data\x18\x02 \x01(\fR\x04data\"i\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12+\n" +
+	"\x11provider_revision\x18\x03 \x01(\x03R\x10providerRevision\"i\n" +
 	"\bCitation\x12\x1b\n" +
 	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12!\n" +
 	"\fstart_offset\x18\x02 \x01(\x05R\vstartOffset\x12\x1d\n" +

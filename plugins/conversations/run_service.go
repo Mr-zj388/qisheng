@@ -173,7 +173,9 @@ func (s *service) applyRunEvent(ctx context.Context, current *session, run *acti
 	switch {
 	case event.GetItemStarted() != nil:
 		run.retry = nil
-		output.items = append(output.items, &pendingItem{item: proto.CloneOf(event.GetItemStarted())})
+		item := proto.CloneOf(event.GetItemStarted())
+		output.items = append(output.items, &pendingItem{item: item})
+		output.dirty = output.dirty || len(item.GetProviderData().GetData()) != 0
 		current.publishTransient(run, "item_started", event)
 	case event.GetItemDelta() != nil:
 		delta := event.GetItemDelta()
@@ -181,8 +183,14 @@ func (s *service) applyRunEvent(ctx context.Context, current *session, run *acti
 			if item.item.GetId() == delta.GetItemId() {
 				item.text.WriteString(delta.GetText())
 				item.text.WriteString(delta.GetThinking())
+				if data := item.item.GetProviderData(); data != nil {
+					data.Data = append(data.Data, delta.GetProviderDataDelta()...)
+				}
 				output.dirty = true
-				current.publishTransient(run, "item_delta", event)
+				if len(delta.GetProviderDataDelta()) == 0 || delta.GetText() != "" ||
+					delta.GetThinking() != "" || delta.GetToolArgumentsDelta() != "" {
+					current.publishTransient(run, "item_delta", event)
+				}
 				break
 			}
 		}
@@ -221,7 +229,7 @@ func (output *runOutput) snapshots() []*commonv1.ConversationItem {
 }
 
 func (pending *pendingItem) snapshot() *commonv1.ConversationItem {
-	if pending.text.Len() == 0 {
+	if pending.text.Len() == 0 && len(pending.item.GetProviderData().GetData()) == 0 {
 		return nil
 	}
 	item := proto.CloneOf(pending.item)

@@ -15,6 +15,8 @@ message ModelRef {
 message ProviderData {
   ModelRef model = 1;
   bytes data = 2;
+  // models 写入生成时的服务配置修订号。零表示来源未确认。
+  int64 provider_revision = 3;
 }
 
 enum ItemStatus {

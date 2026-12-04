@@ -167,7 +167,9 @@ func validateCompatibility(compatibility *structpb.Struct) error {
 						switch name {
 						case "$var":
 							switch value.GetStringValue() {
-							case "thinking.enabled", "thinking.effort", "thinking.budget":
+							case "thinking.enabled", "thinking.effort":
+							case "thinking.budget":
+								return errThinkingBudgetVariable
 							default:
 								return errInvalidCompatibility
 							}

@@ -19,6 +19,7 @@ type Response struct {
 	Chunks                    []Chunk `json:"chunks,omitempty"`
 	Usage                     *Usage  `json:"usage,omitempty"`
 	FinishReason              string  `json:"finishReason,omitempty"`
+	OmitDone                  bool    `json:"omitDone,omitempty"`
 	DelayMS                   int64   `json:"delayMs,omitempty"`
 	Fault                     *Fault  `json:"fault,omitempty"`
 	EncryptedReasoningContent string  `json:"encryptedReasoningContent,omitempty"`

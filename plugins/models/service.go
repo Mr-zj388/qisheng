@@ -24,7 +24,7 @@ type service struct {
 	circuit       circuits
 }
 
-func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest) (*modelsv1.ProviderChatRequest, error) {
+func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest) (*modelsv1.ProviderChatRequest, int64, error) {
 	s.credentialsMu.RLock()
 	model, err := readModel(ctx, s.db.Read, request.GetModel())
 	if err == nil && !model.GetIsEnabled() {
@@ -34,9 +34,13 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 	if err == nil {
 		provider, err = s.readCredentials(ctx, model.GetRef().GetProviderId())
 	}
+	var revision int64
+	if err == nil {
+		revision, err = readProviderRevision(ctx, s.db.Read, model.GetRef().GetProviderId())
+	}
 	s.credentialsMu.RUnlock()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	applyChatCompatibility(model, provider.GetConfig())
@@ -44,15 +48,15 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 	outputLimit := request.GetMaxOutputTokens()
 	if (request.GetThinkingLevel() != "" && !slices.Contains(capabilities.GetThinkingLevels(), request.GetThinkingLevel())) ||
 		outputLimit < 0 || outputLimit > capabilities.GetMaxOutputTokens() {
-		return nil, errInvalidChat
+		return nil, 0, errInvalidChat
 	}
 	if outputLimit == 0 {
 		outputLimit = capabilities.GetMaxOutputTokens()
 	}
-	items := filterItems(request)
+	items := filterItems(request, revision)
 	for _, item := range items {
 		if !capabilities.GetSupportsTools() && (item.GetToolCall() != nil || item.GetToolResult() != nil) {
-			return nil, errInvalidChat
+			return nil, 0, errInvalidChat
 		}
 		parts := item.GetMessage().GetContent()
 		if result := item.GetToolResult(); result != nil {
@@ -60,7 +64,7 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 		}
 		for _, part := range parts {
 			if !capabilities.GetSupportsImageInput() && part.GetImage() != nil {
-				return nil, errInvalidChat
+				return nil, 0, errInvalidChat
 			}
 		}
 	}
@@ -70,7 +74,7 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 			Model: model.GetRef(), Items: items, SystemPrompt: request.GetSystemPrompt(),
 			ThinkingLevel: request.GetThinkingLevel(), MaxOutputTokens: outputLimit, Purpose: request.GetPurpose(),
 		},
-	}, nil
+	}, revision, nil
 }
 
 func (s *service) openChat(ctx context.Context, input *modelsv1.ProviderChatRequest) (modelsv1.Provider_ChatClient, error) {

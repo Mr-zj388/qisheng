@@ -113,6 +113,7 @@ func sessionEventForBrowser(record *conversationsv1.ConversationEvent) *conversa
 	run := record.GetRun()
 	items := record.GetItemsSnapshot().GetItems()
 	if run.GetItemStarted().GetProviderData() == nil && run.GetItemCompleted().GetProviderData() == nil &&
+		len(run.GetItemDelta().GetProviderDataDelta()) == 0 &&
 		record.GetQuestion().GetItem().GetProviderData() == nil &&
 		!slices.ContainsFunc(items, func(item *commonv1.ConversationItem) bool { return item.GetProviderData() != nil }) {
 		return record
@@ -125,6 +126,9 @@ func sessionEventForBrowser(record *conversationsv1.ConversationEvent) *conversa
 	}
 	if item := record.GetRun().GetItemCompleted(); item != nil {
 		item.ProviderData = nil
+	}
+	if delta := record.GetRun().GetItemDelta(); delta != nil {
+		delta.ProviderDataDelta = nil
 	}
 	if item := record.GetQuestion().GetItem(); item != nil {
 		item.ProviderData = nil
