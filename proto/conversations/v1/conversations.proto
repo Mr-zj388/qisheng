@@ -126,9 +126,10 @@ enum ConversationListEventType {
   CONVERSATION_LIST_EVENT_TYPE_DELETED = 3;
   CONVERSATION_LIST_EVENT_TYPE_RUN_STATUS_CHANGED = 4;
   CONVERSATION_LIST_EVENT_TYPE_INDEX_SYNC_FAILED = 5;
+  CONVERSATION_LIST_EVENT_TYPE_PROJECTS_CHANGED = 6;
 }
 
-// ConversationListEvent 通知订阅者重新读取会话列表。
+// ConversationListEvent 通知订阅者重新读取会话列表或项目登记。
 message ConversationListEvent {
   ConversationListEventType type = 1;
   string conversation_id = 2;
@@ -143,6 +144,11 @@ message ListConversationsResponse {
 
 message CreateConversationResponse {
   Conversation conversation = 1;
+}
+
+message CreateConversationRequest {
+  // 省略时创建日常会话。
+  string project_id = 1;
 }
 
 message GetConversationResponse {

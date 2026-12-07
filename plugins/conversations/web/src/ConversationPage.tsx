@@ -5,18 +5,15 @@ import {
   ConversationListEventType,
   type ConversationListEvent,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { ConversationBranches, RegenerateAnswer } from "./ConversationBranches";
 import { ConversationMessages } from "./ConversationMessages";
 import { ConversationModelPicker, modelKey } from "./ConversationModelPicker";
+import { ConversationSidebar } from "./ConversationSidebar";
 import * as api from "./conversations.api";
-import { ConversationSidebarItems } from "./ConversationSidebarItems";
+import { projectListKey } from "./projects.api";
 import { conversationListKey, useConversation } from "./useConversation";
 
 export function ConversationPage() {
@@ -39,6 +36,12 @@ export function ConversationPage() {
   }, [navigate]);
   const onListChange = useCallback(
     (event?: ConversationListEvent) => {
+      if (!event || event.type === ConversationListEventType.PROJECTS_CHANGED) {
+        void client
+          .cancelQueries({ queryKey: projectListKey })
+          .then(() => client.invalidateQueries({ queryKey: projectListKey }));
+        if (event) return;
+      }
       if (event?.type === ConversationListEventType.INDEX_SYNC_FAILED) {
         setIndexSyncFailed(true);
       } else if (
@@ -49,27 +52,11 @@ export function ConversationPage() {
       }
       refreshList();
     },
-    [conversationId, leaveUnavailable, refreshList],
+    [client, conversationId, leaveUnavailable, refreshList],
   );
   useEffect(() => {
     if (!conversationId) return api.subscribeConversationList(onListChange);
   }, [conversationId, onListChange]);
-  const list = useInfiniteQuery({
-    queryKey: conversationListKey,
-    initialPageParam: "",
-    queryFn: ({ pageParam, signal }) =>
-      api.listConversations(pageParam, signal),
-    getNextPageParam: (last) => last.nextCursor || undefined,
-  });
-  const create = useMutation({
-    mutationFn: api.createConversation,
-    onSuccess: (result) => {
-      const id = result.conversation?.metadata?.id;
-      if (id) void navigate("/conversations/" + id);
-      void client.invalidateQueries({ queryKey: conversationListKey });
-    },
-  });
-
   return (
     <>
       <Typography.Title level={1}>会话</Typography.Title>
@@ -84,42 +71,13 @@ export function ConversationPage() {
         />
       )}
       <Flex gap="large" align="flex-start" wrap>
-        <Card size="small" style={{ width: "min(100%, 14rem)" }}>
-          <Flex vertical gap="small">
-            <Button
-              type="primary"
-              loading={create.isPending}
-              disabled={list.isPending}
-              onClick={() => create.mutate()}
-            >
-              新建会话
-            </Button>
-            {(create.error || list.error) && (
-              <Alert
-                type="error"
-                title={(create.error ?? list.error)?.message}
-              />
-            )}
-            <Flex vertical gap="small" role="navigation" aria-label="会话列表">
-              <ConversationSidebarItems
-                items={list.data?.pages.flatMap((page) => page.items) ?? []}
-                selectedId={conversationId}
-                onChange={refreshList}
-                onDelete={(id) => {
-                  if (id === conversationId) void navigate("/conversations");
-                }}
-              />
-              {list.hasNextPage && (
-                <Button
-                  loading={list.isFetchingNextPage}
-                  onClick={() => void list.fetchNextPage()}
-                >
-                  加载更多
-                </Button>
-              )}
-            </Flex>
-          </Flex>
-        </Card>
+        <ConversationSidebar
+          selectedId={conversationId}
+          onChange={refreshList}
+          onDelete={(id) => {
+            if (id === conversationId) void navigate("/conversations");
+          }}
+        />
         <div style={{ flex: "1 1 20rem", minWidth: 0 }}>
           {conversationId ? (
             <ConversationPanel

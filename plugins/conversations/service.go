@@ -16,6 +16,7 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	projectsv1 "github.com/Mr-zj388/qisheng/gen/go/projects/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"github.com/google/uuid"
@@ -34,6 +35,7 @@ type service struct {
 	logger     *slog.Logger
 	agents     agentsv1.AgentServiceClient
 	models     modelsv1.ModelServiceClient
+	projects   projectsv1.ProjectServiceClient
 
 	mu               sync.RWMutex
 	sessions         map[string]*session
@@ -167,7 +169,15 @@ func (s *service) loadSessions(ctx context.Context) error {
 	return filepath.WalkDir(s.archive, load)
 }
 
-func (s *service) createConversation(ctx context.Context) (*conversationsv1.Conversation, error) {
+func (s *service) createConversation(ctx context.Context, projectID string) (*conversationsv1.Conversation, error) {
+	var project *projectsv1.Project
+	if projectID != "" {
+		result, err := s.projects.GetProject(ctx, &projectsv1.GetProjectRequest{ProjectId: projectID})
+		if err != nil {
+			return nil, err
+		}
+		project = result.GetProject()
+	}
 	id, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("生成会话 ID: %w", err)
@@ -178,7 +188,10 @@ func (s *service) createConversation(ctx context.Context) (*conversationsv1.Conv
 	}
 	metadata := &conversationsv1.ConversationMetadata{
 		Id: id.String(), Type: conversationsv1.ConversationType_CONVERSATION_TYPE_GENERAL,
-		ProjectId: new(""), ProjectDirectory: new(""), InitialModel: model.GetRef(),
+		ProjectId: new(project.GetId()), ProjectDirectory: new(project.GetDirectory()), InitialModel: model.GetRef(),
+	}
+	if project != nil {
+		metadata.Type = conversationsv1.ConversationType_CONVERSATION_TYPE_PROJECT
 	}
 	dir := filepath.Join(s.root, time.Now().UTC().Format("2006/01/02"))
 	if err := os.MkdirAll(dir, 0o700); err != nil {

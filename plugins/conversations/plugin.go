@@ -9,8 +9,10 @@ import (
 	"time"
 
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
+	desktopv1 "github.com/Mr-zj388/qisheng/gen/go/desktop/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	projectsv1 "github.com/Mr-zj388/qisheng/gen/go/projects/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -50,7 +52,7 @@ var configSchema = func() *structpb.Struct {
 	return result
 }()
 
-// New 创建日常会话和页面插件。
+// New 创建会话和页面插件。
 func New(version string) sdk.Plugin { return &plugin{version} }
 
 func (p *plugin) Manifest() *kernelv1.Manifest {
@@ -72,6 +74,8 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 			{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
 			{ServiceName: agentsv1.AgentService_ServiceDesc.ServiceName},
 			{ServiceName: modelsv1.ModelService_ServiceDesc.ServiceName},
+			{ServiceName: projectsv1.ProjectService_ServiceDesc.ServiceName},
+			{ServiceName: desktopv1.DialogService_ServiceDesc.ServiceName, Optional: true},
 		},
 	}
 }
@@ -101,6 +105,14 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("取得会话模型服务: %w", err)
 	}
+	projects, err := host.Dependency(projectsv1.ProjectService_ServiceDesc.ServiceName)
+	if err != nil {
+		return fmt.Errorf("取得项目服务: %w", err)
+	}
+	dialogs, err := host.Dependency(desktopv1.DialogService_ServiceDesc.ServiceName)
+	if err != nil {
+		return fmt.Errorf("取得桌面对话框服务: %w", err)
+	}
 	db, err := sqlite.Open(ctx, host, migrations)
 	if err != nil {
 		return fmt.Errorf("打开会话索引: %w", err)
@@ -109,12 +121,13 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		ctx: ctx, runTimeout: runTimeout, root: filepath.Join(paths.GetFilesDir(), "sessions"),
 		archive: filepath.Join(paths.GetFilesDir(), "archived_sessions"), db: db, logger: host.Logger(),
 		agents: agentsv1.NewAgentServiceClient(agents), models: modelsv1.NewModelServiceClient(models),
+		projects: projectsv1.NewProjectServiceClient(projects),
 		sessions: make(map[string]*session),
 	}
 	if err := s.loadSessions(ctx); err != nil {
 		return err
 	}
 	host.Defer(s.stop)
-	httpx.RegisterRouteProvider(host, &handler{service: s})
+	httpx.RegisterRouteProvider(host, &handler{service: s, dialogs: desktopv1.NewDialogServiceClient(dialogs)})
 	return nil
 }

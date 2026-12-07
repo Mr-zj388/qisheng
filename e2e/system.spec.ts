@@ -15,6 +15,7 @@ const pluginIDs = [
   "models",
   "llmapi",
   "agents",
+  "projects",
   "conversations",
 ];
 const systemAsset = "/plugins/system/assets/";

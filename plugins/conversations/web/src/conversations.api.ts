@@ -13,6 +13,7 @@ import {
   type ContinueRequestJson,
   type ConversationEvent,
   type ConversationListEvent,
+  type CreateConversationRequestJson,
   type EditQuestionRequestJson,
   type RenameConversationRequestJson,
   type RegenerateRequestJson,
@@ -31,8 +32,13 @@ export function listConversations(cursor: string, signal: AbortSignal) {
   );
 }
 
-export function createConversation() {
-  return request(path, CreateConversationResponseSchema, { method: "POST" });
+export function createConversation(projectId: string) {
+  const data: CreateConversationRequestJson = { projectId };
+  return request(path, CreateConversationResponseSchema, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
 }
 
 export function getConversation(id: string, signal?: AbortSignal) {

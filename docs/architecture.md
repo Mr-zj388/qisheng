@@ -142,7 +142,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 密钥（secrets） | 两个组合中的非关键插件，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 取得声明。密钥名须精确匹配 `permissions.secret_names` 中的名称，或以 `permissions.secret_name_prefixes` 中的前缀开头，匹配区分大小写。列表只返回本命名空间内已保存且仍在声明范围内的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
 | 前端外壳（shell） | 两个组合中的关键插件。读取插件清单中的前端声明，生成 import map 和导航，需要渲染插件页面或设置分区时才加载前端包。主题偏好保存在当前数据目录的 `shell` 数据库中，浏览器和桌面窗口通过同源接口读写 | `shell.v1.ShellService.GetEntryPath` 返回入口路径 `/`。外壳提供首页 `/`、设置页 `/settings` 和插件页面的 HTML 入口。插件页面支持参数段，外壳可用 `homeRoute` 指定登录后的首页跳转目标。`/settings` 渲染主题卡片和插件声明的设置分区，`GET` 和 `PUT /api/shell/theme-preference` 读写主题偏好（ADR-0017） |
 | 系统（system） | `headless` 和 `desktop` 组合中的非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
-| 桌面（desktop） | 只在 `desktop` 组合中作为关键插件加载。在本插件的 goroutine 中运行 Wails 窗口和托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘。托盘的“退出”调用 `kernel.v1.KernelService.StopKernel`。WebView2 用户数据放在 `<数据目录>/webview2/` | `POST /api/desktop/activate` 经本机套接字激活已有窗口 |
+| 桌面（desktop） | 只在 `desktop` 组合中作为关键插件加载。在本插件的 goroutine 中运行 Wails 窗口和托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘。托盘的“退出”调用 `kernel.v1.KernelService.StopKernel`。WebView2 用户数据放在 `<数据目录>/webview2/` | `POST /api/desktop/activate` 经本机套接字激活已有窗口；`desktop.v1.DialogService` 在桌面窗口中选择文件夹 |
 
 ### M1 框架层插件
 
@@ -161,7 +161,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 会话（conversations）
 
-headless 和 desktop 组合均将首页设为 `/conversations`，并加载 `models`、`llmapi`、`agents`、`conversations`。这四个插件按非关键插件运行。
+`headless` 和 `desktop` 组合均将首页设为 `/conversations`，并将 `models`、`llmapi`、`agents`、`projects`、`conversations` 作为非关键插件加载。
 
 - 当前提供会话列表、创建和读取，以及提问、停止、继续和会话 SSE。提问与继续分别通过 `POST /api/conversations/{id}/ask` 和 `POST /api/conversations/{id}/continue` 受理，均返回新运行 ID 与 `GET /api/conversations/{id}/events` 的地址。停止通过 `POST /api/conversations/{id}/runs/{runId}/stop` 取消指定运行，未完成条目和终态刷盘后返回。日常会话的项目 ID 和目录均为空。页面以流式 Markdown 展示回答，支持 GFM、代码高亮与复制。消息区在提交后显示占位，停留于底部时跟随新内容。
 - `POST /api/conversations/{id}/edit` 和 `POST /api/conversations/{id}/regenerate` 分别以当前分支上的提问、回答条目创建分支，返回新运行 ID。重新生成也接受当前分支已停止或中断的运行 ID，适用于尚未产出回答的运行。`PUT /api/conversations/{id}/branch` 切换当前查看的叶节点。详情返回选中分支的条目、相邻分支的叶节点和选中分支的运行终态。
@@ -172,6 +172,8 @@ headless 和 desktop 组合均将首页设为 `/conversations`，并加载 `mode
 - 会话页按模型能力显示思考档位。思考正文在生成时展开，回答开始或思考结束后默认折叠，用户可以再次展开查看。续传增量按条目 ID 追加，首次订阅或游标过期后用快照替换未落盘的思考和回答。会话详情、实时 SSE、补发事件和快照都省略专有数据。
 - 会话首次成功完成运行后，用会话绑定的模型和该运行所在分支的首个提问在后台生成标题。系统请求者先刷盘 `title_requested`，记录模型、用途、提示、提问事件和生成参数，再调用模型。输出上限取 256 token 与模型配置上限的较小值，优先关闭思考或选择较低的可用档位，请求时限为 30 秒。成功时最多保留 30 个字，失败、熔断或重启时发现首轮已完成但仍未命名，使用首问的前 20 个字。自动标题和改名均写入 `title_set`，来源分别为自动和用户。用户改名优先。标题事件不进入对话上下文，也不推进分支或最近活动时间。
 - 侧栏按最近活动时间倒序展示会话，支持改名、删除、撤销与下载。文件移动提交删除或撤销，归档路径保存删除时间和原位置。索引尚未同步时最多尝试三次，耗尽后通过全局流提示列表可能滞后。启动时扫描正常及归档日志，补齐缺失或落后的索引，跳过并记录损坏行。
+- `conversations` 必需依赖 `projects.v1.ProjectService`，可选依赖 `desktop.v1.DialogService`。创建项目会话时从项目服务读取登记，将 ID 和目录写入日志首行。侧栏以有效项目的顺序展示分组，组内沿用会话列表的最近活动顺序。无有效项目的会话显示在“未分组”，包括原项目已移除的会话。项目变更提交后通过会话列表 SSE 通知各窗口重新读取项目登记。
+- 项目列表读取失败时沿用上次成功的分组。尚未读到项目列表时，只在“未分组”显示日常会话，并允许重试项目列表。
 
 - 职责：会话的创建、继续与历史；四类会话（日常会话、知识库会话、项目会话、自动化会话）；运行的生命周期：从日志推导上下文交给智能体推进、记录全过程、审批时挂起并从日志恢复（[ADR-0011](adr/0011-runs-live-in-conversations.md)）；停止或中断后的未完成条目、“继续”和自动压缩（[ADR-0006](adr/0006-conversation-event-log.md)）；会话标题由模型生成；改名、删除（移到 `archived_sessions/`，可以撤销）和导出；SSE 推送与断点续传；把会话内容总结成文档存入知识库。
 - 数据：`conversations`（类型、绑定的知识库或项目、所属自动化、当前智能体与模型、审批模式）、会话日志（每个会话一个只追加的 JSONL 文件，按日期分目录存在本插件的文件目录，每个事件记录父事件，构成分支树；它是唯一的事实来源，本插件数据库中的表都是可以从它重建的索引，[ADR-0012](adr/0012-conversation-items-jsonl.md)）、`run_checkpoints`（进行中回答的检查点）、`attachments`（会话附件：用户上传的图片和工具生成的图片，文件存在本插件的文件目录）。模型输出的增量只放在内存环形缓冲区里，供断线续传；消息列表、模型上下文和回放都从事件日志推导（[ADR-0006](adr/0006-conversation-event-log.md)）。
@@ -179,6 +181,7 @@ headless 和 desktop 组合均将首页设为 `/conversations`，并加载 `mode
 - 公开入口：
   - `conversations.v1.ConversationService`；搜索提供方。
   - HTTP `/api/conversations/`：提问用 `POST`，立即返回运行 ID。
+  - HTTP `/api/conversations/projects` 代理项目的登记、查询、改名、排序和移除。经认证的桌面窗口可通过该路径下的 `POST /pick-directory` 在本窗口选择目录。浏览器和未提供对话框服务的组合使用手动输入。
   - `PATCH /api/conversations/{id}` 改名，`DELETE /api/conversations/{id}` 软删除，`POST /api/conversations/{id}/restore` 撤销，`GET /api/conversations/{id}/export` 下载原始 JSONL。
   - `GET /api/conversations/{id}/events` 向打开会话的各窗口推送持久事件、增量和会话列表通知。补发以建立订阅时的已提交序号为边界，在会话锁外读取日志，读到边界后衔接实时流。当前运行的增量保留最近 4 MiB 或 8192 条。窗口首次连接以详情返回的事件序号衔接，断线后由浏览器凭 `Last-Event-ID` 续传。游标过期时，先用未落盘条目的当前内容更新界面，再接收实时增量。
   - 浏览器订阅携带详情返回的 `viewRevision`。切换分支、形成新分支或切换模型时，`conversation_view_changed` 沿用当前流游标，通知各窗口重新读取详情并从新的游标连接。重连时也校验视图修订号。提交运行或选择变更时提供旧修订号会返回 409。
@@ -278,6 +281,7 @@ headless 和 desktop 组合均将首页设为 `/conversations`，并加载 `mode
   - 项目登记（M1，[ADR-0024](adr/0024-projects-group-conversations.md)）：项目是用户登记的本地目录，可以改名、排序和移除，移除时不删除目录和会话。在项目中新建的会话归入该项目，侧栏按项目分组。
   - 代码 Agent 的执行环境（M7）：在沙箱中执行命令（方案见需求第 6 节 #16），文件改动以 diff 展示，确认后写入；多个项目会话可以在后台并行。
 - 数据：`projects`（ID、名称、目录、顺序、移除时间）、`project_environments`（M7，每个项目会话的执行环境信息）。
+- 依赖：`storage.v1.StorageService`。项目登记保存在独立的 SQLite 数据库中。Windows 按清理后的绝对路径不区分大小写查重，新项目排在列表首位。移除保留登记的历史记录和原会话日志，再登记同一目录时生成新 ID。
 - 规则：项目对模型不可见，不增加提示词；读写和执行范围限定在项目目录内；命令按工具分级和审批模式审批。
 - 公开入口：`projects.v1.ProjectService`；M7 起提供读写文件、执行命令、运行测试的工具。
 

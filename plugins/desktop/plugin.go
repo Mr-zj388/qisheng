@@ -11,6 +11,7 @@ import (
 
 	authv1 "github.com/Mr-zj388/qisheng/gen/go/auth/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	desktopv1 "github.com/Mr-zj388/qisheng/gen/go/desktop/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
@@ -37,6 +38,7 @@ type windowOptions struct {
 	ready         chan<- struct{}
 	activate      <-chan struct{}
 	externalLinks <-chan externalLinkRequest
+	directories   <-chan directoryRequest
 	stop          func(context.Context) error
 }
 
@@ -51,7 +53,10 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Version:     p.version,
 		DisplayName: "桌面窗口",
 		Description: "提供桌面窗口、托盘与窗口激活",
-		Provides:    []*kernelv1.ServiceProvision{{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
+		Provides: []*kernelv1.ServiceProvision{
+			{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName},
+			{ServiceName: desktopv1.DialogService_ServiceDesc.ServiceName},
+		},
 		Dependencies: []*kernelv1.ServiceDependency{
 			{ServiceName: serverv1.HTTPService_ServiceDesc.ServiceName},
 			{ServiceName: shellv1.ShellService_ServiceDesc.ServiceName},
@@ -98,6 +103,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	}
 	activate := make(chan struct{}, 1)
 	externalLinks := make(chan externalLinkRequest)
+	directories := make(chan directoryRequest)
 	windowDone := make(chan struct{})
 	ready := make(chan struct{})
 	finished := make(chan error, 1)
@@ -117,6 +123,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		ready:         ready,
 		activate:      activate,
 		externalLinks: externalLinks,
+		directories:   directories,
 		stop: func(ctx context.Context) error {
 			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
@@ -126,6 +133,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	}
 	activateHTTP := activateHandler{activate: activate, logger: logger}
 	linksHTTP := externalLinkHandler{requests: externalLinks, windowDone: windowDone, logger: logger}
+	desktopv1.RegisterDialogServiceServer(host, &dialogHandler{requests: directories, windowDone: windowDone, logger: logger})
 	httpx.RegisterRouteProvider(host, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.EscapedPath() == openExternalLinkPath {
 			linksHTTP.ServeHTTP(w, r)

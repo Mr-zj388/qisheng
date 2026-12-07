@@ -26,6 +26,7 @@ import (
 	"github.com/Mr-zj388/qisheng/plugins/agents"
 	"github.com/Mr-zj388/qisheng/plugins/conversations"
 	"github.com/Mr-zj388/qisheng/plugins/models"
+	"github.com/Mr-zj388/qisheng/plugins/projects"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/storage"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -455,19 +456,25 @@ func launchReliabilityPlugins(t *testing.T, upstream sdk.Plugin, dataDir string,
 	if options.modelPlugin == nil {
 		options.modelPlugin = models.New("test")
 	}
+	// 扩展点不决定卸载顺序。将提供方放在使用方之前，检查点测试关停时先结束会话。
 	plugins := []sdk.Plugin{
-		storage.New("test", dataDir), secrets.New("test"), options.modelPlugin,
-		agents.New("test"), conversations.New("test"), upstream, api,
+		storage.New("test", dataDir), secrets.New("test"), upstream, options.modelPlugin,
+		agents.New("test"), projects.New("test"), conversations.New("test"), api,
 	}
 	kernelOptions := plugintest.Options{
 		Logger:            options.logger,
-		CriticalPluginIDs: []string{"storage", "secrets", "models", "agents", "conversations", upstream.Manifest().GetId(), "server"},
+		CriticalPluginIDs: []string{"storage", "secrets", "models", "agents", "projects", "conversations", upstream.Manifest().GetId(), "server"},
 	}
 	stop, err := plugintest.Launch(t, kernelOptions, plugins...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stopOnce := sync.OnceValue(stop)
+	stopOnce := sync.OnceValue(func() error {
+		err := stop()
+		// 插件停止后，等流的取消回调在假时钟气泡中执行完毕。
+		synctest.Wait()
+		return err
+	})
 	t.Cleanup(func() {
 		if err := stopOnce(); err != nil {
 			t.Error(err)

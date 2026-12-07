@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package projects.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/projects/v1;projectsv1";
+
+service ProjectService {
+  // 登记已存在的绝对目录；已经登记时返回现有项目。
+  rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
+  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse);
+  // 已移除的项目不再可读取。
+  rpc GetProject(GetProjectRequest) returns (GetProjectResponse);
+  rpc RenameProject(RenameProjectRequest) returns (RenameProjectResponse);
+  rpc MoveProject(MoveProjectRequest) returns (MoveProjectResponse);
+  // 只移除登记，重复移除同一个项目成功。
+  rpc RemoveProject(RemoveProjectRequest) returns (RemoveProjectResponse);
+}
+
+message Project {
+  string id = 1;
+  string name = 2;
+  string directory = 3;
+}
+
+message CreateProjectRequest {
+  string directory = 1;
+}
+
+message CreateProjectResponse {
+  Project project = 1;
+  bool created = 2;
+}
+
+message ListProjectsRequest {}
+
+message ListProjectsResponse {
+  // 只包括有效登记，按侧栏顺序排列。
+  repeated Project projects = 1;
+}
+
+message GetProjectRequest {
+  string project_id = 1;
+}
+
+message GetProjectResponse {
+  Project project = 1;
+}
+
+message RenameProjectRequest {
+  string project_id = 1;
+  string name = 2;
+}
+
+message RenameProjectResponse {
+  Project project = 1;
+}
+
+message MoveProjectRequest {
+  string project_id = 1;
+  // 移到该项目之前，省略时移到最后。
+  string before_project_id = 2;
+}
+
+message MoveProjectResponse {}
+
+message RemoveProjectRequest {
+  string project_id = 1;
+}
+
+message RemoveProjectResponse {}

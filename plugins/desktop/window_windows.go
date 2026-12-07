@@ -150,6 +150,19 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 				show()
 			case request := <-options.externalLinks:
 				request.result <- request.dispatch(ctx, done, application.InvokeAsync, openExternalLink)
+			case request := <-options.directories:
+				application.InvokeAsync(func() {
+					if ctx.Err() != nil || hwnd == 0 {
+						request.complete(directoryResult{err: errDialogUnavailable})
+						return
+					}
+					if err := request.ctx.Err(); err != nil {
+						request.complete(directoryResult{err: err})
+						return
+					}
+					path, err := windialog.PickDirectory(windows.HWND(hwnd))
+					request.complete(directoryResult{path: path, err: err})
+				})
 			}
 		}
 	})

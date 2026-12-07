@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"runtime"
 	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk/errs"
@@ -57,6 +58,9 @@ func (c *serviceConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, meth
 		finish()
 		return nil, err
 	}
+	// grpchan 的终结器也会取消流。保持底层流可达，直到它的上下文已取消，
+	// 避免终结器抢先关闭通道（终结器不在调用方的 synctest 气泡内）。
+	context.AfterFunc(stream.Context(), func() { runtime.KeepAlive(stream) })
 	return &clientStream{ClientStream: stream, serverStreams: desc.ServerStreams, finish: finish}, nil
 }
 

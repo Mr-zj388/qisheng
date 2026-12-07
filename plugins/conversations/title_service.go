@@ -73,6 +73,8 @@ func (s *service) generateTitle(current *session, ref *commonv1.ModelRef, questi
 }
 
 func (s *service) requestTitle(ctx context.Context, request *modelsv1.ChatRequest) string {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	stream, err := s.models.Chat(ctx, request)
 	if err != nil {
 		return ""
