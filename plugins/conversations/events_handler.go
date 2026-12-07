@@ -39,6 +39,19 @@ func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *s
 		current.mu.Unlock()
 		return errInvalidEventCursor
 	}
+	// 视图修订号用于发现离线期间的切换，也涵盖只写索引的分支切换。
+	query := r.URL.Query()
+	trackView := query.Has("viewRevision")
+	if trackView && query.Get("viewRevision") != current.viewRevision {
+		revision := current.viewRevision
+		current.mu.Unlock()
+		stream, err := httpx.NewSSEWriter(w, r)
+		if err != nil {
+			return err
+		}
+		defer stream.Close()
+		return stream.WriteEvent(value, "conversation_view_changed", &conversationsv1.ConversationViewChanged{ViewRevision: revision})
+	}
 	replay := current.captureReplay(cursor, value != "", resume)
 	events := current.subscribers.subscribe()
 	listEvents, unsubscribe := h.service.listEvents.subscribe()
@@ -49,7 +62,7 @@ func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *s
 		current.mu.Unlock()
 	}()
 	defer unsubscribe()
-	return h.serveEventStream(w, r, streamSubscription{events: events, list: listEvents, replay: replay})
+	return h.serveEventStream(w, r, streamSubscription{events: events, list: listEvents, replay: replay, trackView: trackView})
 }
 
 func (h *handler) serveListEvents(w http.ResponseWriter, r *http.Request) error {
@@ -62,9 +75,10 @@ func (h *handler) serveListEvents(w http.ResponseWriter, r *http.Request) error 
 }
 
 type streamSubscription struct {
-	events <-chan sessionEvent
-	list   <-chan *conversationsv1.ConversationListEvent
-	replay sessionReplay
+	events    <-chan sessionEvent
+	list      <-chan *conversationsv1.ConversationListEvent
+	replay    sessionReplay
+	trackView bool
 }
 
 func (h *handler) serveEventStream(w http.ResponseWriter, r *http.Request, subscription streamSubscription) error {
@@ -81,6 +95,12 @@ func (h *handler) serveEventStream(w http.ResponseWriter, r *http.Request, subsc
 		lastID = httpx.LastEventID(r)
 	}
 	write := func(event sessionEvent) error {
+		if event.view != nil {
+			if subscription.trackView {
+				return stream.WriteEvent(lastID, "conversation_view_changed", event.view)
+			}
+			return nil
+		}
 		if event.cursor.sequence != 0 {
 			lastID = event.cursor.String()
 		}

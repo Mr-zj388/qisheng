@@ -20,9 +20,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ModelService_GetDefaultModel_FullMethodName = "/models.v1.ModelService/GetDefaultModel"
-	ModelService_GetModel_FullMethodName        = "/models.v1.ModelService/GetModel"
-	ModelService_Chat_FullMethodName            = "/models.v1.ModelService/Chat"
+	ModelService_GetDefaultModel_FullMethodName   = "/models.v1.ModelService/GetDefaultModel"
+	ModelService_GetModel_FullMethodName          = "/models.v1.ModelService/GetModel"
+	ModelService_ListEnabledModels_FullMethodName = "/models.v1.ModelService/ListEnabledModels"
+	ModelService_Chat_FullMethodName              = "/models.v1.ModelService/Chat"
 )
 
 // ModelServiceClient is the client API for ModelService service.
@@ -31,6 +32,7 @@ const (
 type ModelServiceClient interface {
 	GetDefaultModel(ctx context.Context, in *GetDefaultModelRequest, opts ...grpc.CallOption) (*GetDefaultModelResponse, error)
 	GetModel(ctx context.Context, in *GetModelRequest, opts ...grpc.CallOption) (*GetModelResponse, error)
+	ListEnabledModels(ctx context.Context, in *ListEnabledModelsRequest, opts ...grpc.CallOption) (*ListEnabledModelsResponse, error)
 	// 每次只请求模型服务一次。预期的模型失败随流中的结束事件返回。
 	Chat(ctx context.Context, in *ChatRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ChatResponse], error)
 }
@@ -63,6 +65,16 @@ func (c *modelServiceClient) GetModel(ctx context.Context, in *GetModelRequest, 
 	return out, nil
 }
 
+func (c *modelServiceClient) ListEnabledModels(ctx context.Context, in *ListEnabledModelsRequest, opts ...grpc.CallOption) (*ListEnabledModelsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListEnabledModelsResponse)
+	err := c.cc.Invoke(ctx, ModelService_ListEnabledModels_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *modelServiceClient) Chat(ctx context.Context, in *ChatRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ChatResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &ModelService_ServiceDesc.Streams[0], ModelService_Chat_FullMethodName, cOpts...)
@@ -88,6 +100,7 @@ type ModelService_ChatClient = grpc.ServerStreamingClient[ChatResponse]
 type ModelServiceServer interface {
 	GetDefaultModel(context.Context, *GetDefaultModelRequest) (*GetDefaultModelResponse, error)
 	GetModel(context.Context, *GetModelRequest) (*GetModelResponse, error)
+	ListEnabledModels(context.Context, *ListEnabledModelsRequest) (*ListEnabledModelsResponse, error)
 	// 每次只请求模型服务一次。预期的模型失败随流中的结束事件返回。
 	Chat(*ChatRequest, grpc.ServerStreamingServer[ChatResponse]) error
 	mustEmbedUnimplementedModelServiceServer()
@@ -105,6 +118,9 @@ func (UnimplementedModelServiceServer) GetDefaultModel(context.Context, *GetDefa
 }
 func (UnimplementedModelServiceServer) GetModel(context.Context, *GetModelRequest) (*GetModelResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetModel not implemented")
+}
+func (UnimplementedModelServiceServer) ListEnabledModels(context.Context, *ListEnabledModelsRequest) (*ListEnabledModelsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListEnabledModels not implemented")
 }
 func (UnimplementedModelServiceServer) Chat(*ChatRequest, grpc.ServerStreamingServer[ChatResponse]) error {
 	return status.Error(codes.Unimplemented, "method Chat not implemented")
@@ -166,6 +182,24 @@ func _ModelService_GetModel_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ModelService_ListEnabledModels_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListEnabledModelsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ModelServiceServer).ListEnabledModels(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ModelService_ListEnabledModels_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ModelServiceServer).ListEnabledModels(ctx, req.(*ListEnabledModelsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ModelService_Chat_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(ChatRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -191,6 +225,10 @@ var ModelService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetModel",
 			Handler:    _ModelService_GetModel_Handler,
+		},
+		{
+			MethodName: "ListEnabledModels",
+			Handler:    _ModelService_ListEnabledModels_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

@@ -31,6 +31,9 @@ func (s *service) scheduleIndex(current *session) {
 // flushIndex 由每会话唯一的索引任务调用。SQLite 写入期间不持有会话锁。
 // 一个事务可以合并连续的日志更新，索引序号只在事务提交后推进。
 func (s *service) flushIndex(current *session, retryArchive bool) error {
+	// 与显式切换分支的事务互斥，旧索引快照不能覆盖用户的新选择。
+	current.indexMu.Lock()
+	defer current.indexMu.Unlock()
 	ctx := context.WithoutCancel(s.ctx)
 	archiveFailures := 0
 	for {

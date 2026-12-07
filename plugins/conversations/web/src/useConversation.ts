@@ -1,6 +1,7 @@
 import {
   ConversationListEventType,
   QuestionType,
+  type BranchNavigation,
   type ConversationEvent,
   type ConversationListEvent,
   type GetConversationResponse,
@@ -10,6 +11,7 @@ import {
   ItemStatus,
   MessageRole,
   type ConversationItem,
+  type ModelRef,
 } from "@qisheng/proto/common/v1/conversation_item_pb";
 import {
   RunStatus,
@@ -32,6 +34,7 @@ export interface Message {
   streaming?: boolean;
   status?: ItemStatus;
   incompleteReason?: IncompleteReason;
+  modelLabel?: string;
 }
 
 interface ConversationView {
@@ -39,15 +42,28 @@ interface ConversationView {
   messages: Message[];
   runId: string;
   lastRunStatus: RunStatus;
+  lastRunId: string;
   error: string;
   thinkingLevels: string[];
   modelName: string;
+  model?: ModelRef;
+  activeModelLabel: string;
+  branches?: BranchNavigation;
+  branchDamaged: boolean;
+  revision: string;
   retry?: RetryScheduled;
+}
+
+function modelLabel(name = "", provider = "", ref?: ModelRef) {
+  const model = name || ref?.modelId || "";
+  const source = provider || ref?.providerId;
+  return model && source ? model + " · " + source : model;
 }
 
 function toMessage(
   item: ConversationItem,
   continued = false,
+  label = "",
 ): Message | undefined {
   if (item.content.case === "thinking") {
     return item.content.value.text
@@ -68,6 +84,10 @@ function toMessage(
     continued,
     status: item.status,
     incompleteReason: item.incompleteReason,
+    modelLabel:
+      item.content.value.role === MessageRole.ASSISTANT
+        ? label || modelLabel("", "", item.model)
+        : undefined,
     text: item.content.value.content
       .map(({ content }) => (content.case === "text" ? content.value.text : ""))
       .join(""),
@@ -79,14 +99,31 @@ function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
   return {
     sequence: snapshot.lastSequence,
     messages: snapshot.items.flatMap((item) => {
-      const message = toMessage(item, continuationIds.has(item.id));
+      const message = toMessage(
+        item,
+        continuationIds.has(item.id),
+        modelLabel(
+          snapshot.answerModelNames[item.id],
+          snapshot.answerProviderNames[item.id],
+          item.model,
+        ),
+      );
       return message ? [message] : [];
     }),
     runId: snapshot.activeRunId,
     lastRunStatus: snapshot.lastRun?.status ?? RunStatus.UNSPECIFIED,
+    lastRunId: snapshot.lastRunId,
     error: snapshot.lastRun?.error?.message ?? "",
     thinkingLevels: snapshot.thinkingLevels,
     modelName: snapshot.modelName,
+    model: snapshot.model,
+    activeModelLabel: modelLabel(
+      snapshot.activeModelName,
+      snapshot.activeProviderName,
+    ),
+    branches: snapshot.branches,
+    branchDamaged: snapshot.branchDamaged,
+    revision: snapshot.viewRevision,
     retry: snapshot.activeRetry,
   };
 }
@@ -109,7 +146,7 @@ function applyEvent(
     if (record.runId !== view.runId) return view;
     const messages = view.messages.filter((message) => !message.pending);
     const pending = record.content.value.items.flatMap((item) => {
-      const message = toMessage(item);
+      const message = toMessage(item, false, view.activeModelLabel);
       return message ? [message] : [];
     });
     const hasAnswer = pending.some(
@@ -144,6 +181,7 @@ function applyEvent(
         pending: true,
         thinking: !!thinking,
         streaming: !!thinking,
+        modelLabel: thinking ? undefined : view.activeModelLabel,
       });
     }
     return {
@@ -157,8 +195,17 @@ function applyEvent(
   if (record.content.case === "question" || run?.case === "runStarted") {
     next.runId = record.runId;
     next.lastRunStatus = RunStatus.UNSPECIFIED;
+    next.lastRunId = "";
     next.error = "";
     next.retry = undefined;
+    next.activeModelLabel =
+      run?.case === "runStarted"
+        ? modelLabel(
+            run.value.modelName,
+            run.value.providerName,
+            run.value.model,
+          )
+        : "";
   }
   if (run?.case === "itemInvalidated") {
     next.messages = view.messages.filter(
@@ -179,6 +226,7 @@ function applyEvent(
       item,
       record.content.case === "question" &&
         record.content.value.type === QuestionType.CONTINUE,
+      view.activeModelLabel,
     );
   if (message) {
     const index = next.messages.findIndex((entry) => entry.id === message.id);
@@ -194,6 +242,7 @@ function applyEvent(
     next.runId = "";
     next.retry = undefined;
     next.lastRunStatus = run.value.status;
+    next.lastRunId = record.runId;
     next.error = run.value.error?.message ?? "";
   }
   return next;
@@ -202,7 +251,13 @@ function applyEvent(
 type ConversationAction =
   | { kind: "ask"; text: string; thinkingLevel: string }
   | { kind: "stop"; runId: string }
-  | { kind: "continue"; thinkingLevel: string };
+  | { kind: "continue"; thinkingLevel: string }
+  | { kind: "edit"; itemId: string; text: string; thinkingLevel: string }
+  | ({ kind: "regenerate"; thinkingLevel: string } & (
+      { itemId: string } | { runId: string }
+    ))
+  | { kind: "branch"; leafEventId: string }
+  | { kind: "model"; model: ModelRef };
 
 function isMissingConversation(error: unknown) {
   return error instanceof ApiError && error.status === 404;
@@ -216,19 +271,20 @@ export function useConversation(
   const [view, setView] = useState<ConversationView>();
   const [loadError, setLoadError] = useState("");
   const [disconnected, setDisconnected] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const refreshRequest = useRef<AbortController>(null);
   const refreshCapabilities = useCallback(async () => {
     refreshRequest.current?.abort();
     const abort = new AbortController();
     refreshRequest.current = abort;
     try {
-      const { thinkingLevels, modelName } = await api.getConversation(
-        id,
-        abort.signal,
-      );
+      const { thinkingLevels, modelName, model, viewRevision } =
+        await api.getConversation(id, abort.signal);
       if (!abort.signal.aborted) {
-        setView(
-          (current) => current && { ...current, thinkingLevels, modelName },
+        setView((current) =>
+          current?.revision === viewRevision
+            ? { ...current, thinkingLevels, modelName, model }
+            : current,
         );
       }
     } catch (error: unknown) {
@@ -238,11 +294,13 @@ export function useConversation(
   }, [id, onMissing]);
   const mutation = useMutation({
     mutationFn: async (action: ConversationAction) => {
+      const viewRevision = view?.revision;
       switch (action.kind) {
         case "ask":
           await api.ask(id, {
             text: action.text,
             thinkingLevel: action.thinkingLevel,
+            viewRevision,
           });
           break;
         case "stop": {
@@ -251,19 +309,43 @@ export function useConversation(
           // 正常在线时可能已经收到更新的 SSE，保留更新的视图。
           setView((current) =>
             !snapshot.activeRunId &&
-            (!current || snapshot.lastSequence > current.sequence)
+            (!current ||
+              (snapshot.viewRevision === current.revision &&
+                snapshot.lastSequence > current.sequence))
               ? fromSnapshot(snapshot)
               : current,
           );
           break;
         }
         case "continue":
-          await api.continueRun(id, { thinkingLevel: action.thinkingLevel });
+          await api.continueRun(id, {
+            thinkingLevel: action.thinkingLevel,
+            viewRevision,
+          });
+          break;
+        case "edit":
+        case "regenerate": {
+          const { kind, ...data } = action;
+          await api.fork(id, kind, { ...data, viewRevision });
+          break;
+        }
+        case "branch":
+          await api.switchBranch(id, {
+            leafEventId: action.leafEventId,
+            viewRevision,
+          });
+          break;
+        case "model":
+          await api.setModel(id, action.model, viewRevision);
           break;
       }
     },
     onError: (error) => {
-      if (isMissingConversation(error)) onMissing();
+      if (
+        error instanceof ApiError &&
+        error.errorCode === "CONVERSATION_NOT_FOUND"
+      )
+        onMissing();
       if (
         error instanceof ApiError &&
         error.status === 422 &&
@@ -277,51 +359,69 @@ export function useConversation(
   useEffect(() => {
     const abort = new AbortController();
     let unsubscribe: (() => void) | undefined;
-    void api
-      .getConversation(id, abort.signal)
-      .then((snapshot) => {
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = async (replaceView: boolean) => {
+      try {
+        const snapshot = await api.getConversation(id, abort.signal);
         if (abort.signal.aborted) return;
         setView(fromSnapshot(snapshot));
-        unsubscribe = api.subscribeConversation(id, snapshot.lastSequence, {
-          onOpen: () => {
-            setDisconnected(false);
-            onListChange();
+        setRefreshing(false);
+        unsubscribe = api.subscribeConversation(
+          id,
+          snapshot.lastSequence,
+          snapshot.viewRevision,
+          {
+            onOpen: () => {
+              setDisconnected(false);
+              onListChange();
+            },
+            onEvent: (event) =>
+              setView((current) => current && applyEvent(current, event)),
+            onDisconnect: (closed) => {
+              setDisconnected(true);
+              // EventSource 不公开 HTTP 状态，流关闭时检查详情是否已删除。
+              if (closed) void refreshCapabilities();
+            },
+            onListChange: (event) => {
+              onListChange(event);
+              if (
+                event.type === ConversationListEventType.INDEX_SYNC_FAILED &&
+                event.conversationId === id
+              ) {
+                void refreshCapabilities();
+              }
+            },
+            onViewChange: () => {
+              unsubscribe?.();
+              setRefreshing(true);
+              void load(true);
+            },
           },
-          onEvent: (event) =>
-            setView((current) => current && applyEvent(current, event)),
-          onDisconnect: (closed) => {
-            setDisconnected(true);
-            // EventSource 不公开 HTTP 状态，流关闭时检查详情是否已删除。
-            if (closed) void refreshCapabilities();
-          },
-          onListChange: (event) => {
-            onListChange(event);
-            if (
-              event.type === ConversationListEventType.INDEX_SYNC_FAILED &&
-              event.conversationId === id
-            ) {
-              void refreshCapabilities();
-            }
-          },
-        });
-      })
-      .catch((error: unknown) => {
-        if (!abort.signal.aborted) {
-          if (isMissingConversation(error)) {
-            onMissing();
-            return;
-          }
+        );
+      } catch (error) {
+        if (abort.signal.aborted) return;
+        if (isMissingConversation(error)) {
+          onMissing();
+          return;
+        }
+        if (replaceView) {
+          setDisconnected(true);
+          retry = setTimeout(() => void load(true), 1000);
+        } else {
           setLoadError(error instanceof Error ? error.message : "无法读取会话");
         }
-      });
+      }
+    };
+    void load(false);
     window.addEventListener("focus", refreshCapabilities);
     return () => {
       abort.abort();
+      clearTimeout(retry);
       refreshRequest.current?.abort();
       window.removeEventListener("focus", refreshCapabilities);
       unsubscribe?.();
     };
   }, [id, onListChange, onMissing, refreshCapabilities]);
 
-  return { view, loadError, disconnected, mutation };
+  return { view, loadError, disconnected, refreshing, mutation };
 }

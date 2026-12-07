@@ -28,11 +28,11 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 		var output runOutput
 		current.mu.Lock()
 		run.output = &output
-		if request.GetAgent().GetId() != "" && current.systemPrompt != nil {
+		if prompt := current.selectedBranch().systemPrompt; request.GetAgent().GetId() != "" && prompt != nil {
 			// 每次尝试都使用会话日志推导出的提示词。设置修改在下一次运行生效。
-			request.Agent.SystemPrompt = *current.systemPrompt
+			request.Agent.SystemPrompt = *prompt
 		}
-		err := s.readSession(ctx, current, func(record *conversationsv1.ConversationEvent) {
+		err := s.readBranch(ctx, current, func(record *conversationsv1.ConversationEvent) {
 			request.Items = appendContext(request.Items, record)
 		})
 		current.mu.Unlock()

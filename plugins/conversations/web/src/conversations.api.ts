@@ -1,4 +1,5 @@
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import type { ModelRef } from "@qisheng/proto/common/v1/conversation_item_pb";
 import {
   AskResponseSchema,
   ConversationEventSchema,
@@ -6,12 +7,17 @@ import {
   ContinueResponseSchema,
   CreateConversationResponseSchema,
   GetConversationResponseSchema,
+  ListConversationModelsResponseSchema,
   ListConversationsResponseSchema,
   type AskRequestJson,
   type ContinueRequestJson,
   type ConversationEvent,
   type ConversationListEvent,
+  type EditQuestionRequestJson,
   type RenameConversationRequestJson,
+  type RegenerateRequestJson,
+  type SetModelRequestJson,
+  type SwitchBranchRequestJson,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import { request } from "@qisheng/ui-sdk";
 
@@ -76,6 +82,48 @@ export function ask(id: string, data: AskRequestJson) {
   );
 }
 
+export function fork(
+  id: string,
+  action: "edit" | "regenerate",
+  data: EditQuestionRequestJson | RegenerateRequestJson,
+) {
+  return request(
+    path + "/" + encodeURIComponent(id) + "/" + action,
+    AskResponseSchema,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
+  );
+}
+
+export function switchBranch(id: string, data: SwitchBranchRequestJson) {
+  return request(path + "/" + encodeURIComponent(id) + "/branch", null, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
+
+export function listModels(signal: AbortSignal) {
+  return request(path + "/models", ListConversationModelsResponseSchema, {
+    signal,
+  });
+}
+
+export function setModel(id: string, model: ModelRef, viewRevision?: string) {
+  const data: SetModelRequestJson = {
+    model: { providerId: model.providerId, modelId: model.modelId },
+    viewRevision,
+  };
+  return request(path + "/" + encodeURIComponent(id) + "/model", null, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
+
 export function stopRun(id: string, runId: string) {
   return request(
     path +
@@ -104,11 +152,13 @@ export function continueRun(id: string, data: ContinueRequestJson) {
 export function subscribeConversation(
   id: string,
   after: bigint,
+  viewRevision: string,
   callbacks: {
     onOpen: () => void;
     onEvent: (event: ConversationEvent) => void;
     onDisconnect: (closed: boolean) => void;
     onListChange: (event: ConversationListEvent) => void;
+    onViewChange: () => void;
   },
 ) {
   return subscribeEvents({
@@ -117,7 +167,9 @@ export function subscribeConversation(
       "/" +
       encodeURIComponent(id) +
       "/events?after=" +
-      (lastId || after),
+      (lastId || after) +
+      "&viewRevision=" +
+      encodeURIComponent(viewRevision),
     names: [
       "question",
       "run_started",
@@ -130,10 +182,15 @@ export function subscribeConversation(
       "run_finished",
       "run_storage_failed",
       "conversation_list_changed",
+      "conversation_view_changed",
     ],
     onOpen: callbacks.onOpen,
     onDisconnect: callbacks.onDisconnect,
     onData: (type, data) => {
+      if (type === "conversation_view_changed") {
+        callbacks.onViewChange();
+        return;
+      }
       if (type === "conversation_list_changed") {
         callbacks.onListChange(readListChange(data));
         return;

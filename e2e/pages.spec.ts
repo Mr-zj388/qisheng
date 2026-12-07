@@ -21,7 +21,10 @@ test("首次直达参数页面和刷新都可读取参数，固定路径优先�
   await expect(
     page.getByRole("link", { name: "插件", exact: true }),
   ).toBeVisible();
+  // 首页路由在插件入口加载完成后才提交。继续前还要等会话列表可操作。
+  await page.waitForURL("/conversations");
   await expect(page.getByRole("heading", { name: "会话" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "新建会话" })).toBeEnabled();
   expect(requests).toEqual([]);
 
   expect((await page.goto(itemPath))?.status()).toBe(200);

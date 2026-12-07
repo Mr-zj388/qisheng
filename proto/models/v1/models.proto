@@ -11,6 +11,7 @@ option go_package = "github.com/Mr-zj388/qisheng/gen/go/models/v1;modelsv1";
 service ModelService {
   rpc GetDefaultModel(GetDefaultModelRequest) returns (GetDefaultModelResponse);
   rpc GetModel(GetModelRequest) returns (GetModelResponse);
+  rpc ListEnabledModels(ListEnabledModelsRequest) returns (ListEnabledModelsResponse);
   // 每次只请求模型服务一次。预期的模型失败随流中的结束事件返回。
   rpc Chat(ChatRequest) returns (stream ChatResponse);
 }
@@ -85,9 +86,22 @@ message GetModelRequest {
   common.v1.ModelRef ref = 1;
 }
 
+message ListEnabledModelsRequest {}
+
+message ListEnabledModelsResponse {
+  repeated EnabledModel items = 1;
+}
+
+message EnabledModel {
+  common.v1.ModelRef ref = 1;
+  string name = 2;
+  string provider_name = 3;
+}
+
 message GetModelResponse {
   Model model = 1;
   RetryPolicy retry_policy = 2;
+  string provider_name = 3;
 }
 
 message GetDefaultModelRequest {}
@@ -95,6 +109,7 @@ message GetDefaultModelRequest {}
 message GetDefaultModelResponse {
   Model model = 1;
   RetryPolicy retry_policy = 2;
+  string provider_name = 3;
 }
 
 message ChatRequest {

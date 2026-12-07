@@ -1,21 +1,19 @@
-import { Bubble } from "@ant-design/x";
-import { Button, ConfigProvider, Flex, Tag, Typography } from "antd";
+import { Button, ConfigProvider, Flex, Typography } from "antd";
 import {
-  IncompleteReason,
-  ItemStatus,
-} from "@qisheng/proto/common/v1/conversation_item_pb";
-import {
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { ConversationMarkdown } from "./ConversationMarkdown";
-import { ConversationThinking } from "./ConversationThinking";
+import type { ConversationMessageActions } from "./ConversationMessageRows";
 import type { Message } from "./useConversation";
-import markdownStyles from "@ant-design/x-markdown/es/XMarkdown/index.css?inline";
 import styles from "./conversation-messages.css?inline";
+
+// 消息渲染器按需下载。视口和提交占位可独立显示。
+const ConversationMessageRows = lazy(() => import("./ConversationMessageRows"));
 
 const BOTTOM_TOLERANCE_PX = 2;
 
@@ -24,12 +22,15 @@ export function ConversationMessages({
   pendingLabel,
   runNotice,
   hasActiveRun,
+  actionsDisabled,
+  onEdit,
+  onRegenerate,
 }: {
   messages?: Message[];
   pendingLabel?: string;
   runNotice?: string;
   hasActiveRun: boolean;
-}) {
+} & ConversationMessageActions) {
   const { csp } = useContext(ConfigProvider.ConfigContext);
   const scroll = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -77,7 +78,7 @@ export function ConversationMessages({
 
   return (
     <div className="conversation-messages">
-      <style nonce={csp?.nonce}>{markdownStyles + styles}</style>
+      <style nonce={csp?.nonce}>{styles}</style>
       <div
         className="conversation-messages__viewport"
         role="log"
@@ -92,70 +93,27 @@ export function ConversationMessages({
         }}
       >
         <Flex ref={content} vertical gap="middle">
-          {messages?.map((message) => {
-            const incomplete =
-              message.status !== ItemStatus.INCOMPLETE
-                ? undefined
-                : message.incompleteReason ===
-                    IncompleteReason.PROCESS_INTERRUPTED
-                  ? "未完成 · 已中断"
-                  : "未完成";
-            if (message.thinking) {
-              return (
-                <ConversationThinking
-                  key={message.id}
-                  text={message.text}
-                  streaming={hasActiveRun && !!message.streaming}
-                  incomplete={incomplete ?? ""}
-                />
-              );
-            }
-            return message.continued ? (
-              <Typography.Text key={message.id} type="secondary">
-                继续
-              </Typography.Text>
-            ) : (
-              <Bubble
-                key={message.id}
-                placement={message.user ? "end" : "start"}
-                header={message.user ? "提问" : "通用助手"}
-                variant={message.user ? "filled" : "outlined"}
-                style={{
-                  alignSelf: message.user ? "flex-end" : "stretch",
-                  maxWidth: "100%",
-                }}
-                styles={{
-                  body: { minWidth: 0, flex: message.user ? undefined : 1 },
-                }}
-                footer={incomplete && <Tag color="warning">{incomplete}</Tag>}
-                content={
-                  message.user ? (
-                    <div
-                      aria-label="提问内容"
-                      className="conversation-messages__question"
-                    >
-                      {message.text}
-                    </div>
-                  ) : (
-                    <ConversationMarkdown
-                      label="回答内容"
-                      text={message.text}
-                      streaming={hasActiveRun && !!message.pending}
-                    />
-                  )
-                }
-              />
-            );
-          })}
-          {pendingLabel && (
-            <Bubble
-              variant="borderless"
-              content={
+          {messages?.length ? (
+            <Suspense
+              fallback={
                 <Typography.Text type="secondary" role="status">
-                  {pendingLabel}
+                  正在加载消息…
                 </Typography.Text>
               }
-            />
+            >
+              <ConversationMessageRows
+                messages={messages}
+                hasActiveRun={hasActiveRun}
+                actionsDisabled={actionsDisabled}
+                onEdit={onEdit}
+                onRegenerate={onRegenerate}
+              />
+            </Suspense>
+          ) : null}
+          {pendingLabel && (
+            <Typography.Text type="secondary" role="status">
+              {pendingLabel}
+            </Typography.Text>
           )}
           {!messages && (
             <Typography.Text role="status">正在读取会话…</Typography.Text>

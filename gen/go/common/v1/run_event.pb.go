@@ -386,6 +386,8 @@ type RunStarted struct {
 	AgentId       string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	SystemPrompt  string                 `protobuf:"bytes,3,opt,name=system_prompt,json=systemPrompt,proto3" json:"system_prompt,omitempty"`
 	ThinkingLevel string                 `protobuf:"bytes,4,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
+	ModelName     string                 `protobuf:"bytes,5,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
+	ProviderName  string                 `protobuf:"bytes,6,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -444,6 +446,20 @@ func (x *RunStarted) GetSystemPrompt() string {
 func (x *RunStarted) GetThinkingLevel() string {
 	if x != nil {
 		return x.ThinkingLevel
+	}
+	return ""
+}
+
+func (x *RunStarted) GetModelName() string {
+	if x != nil {
+		return x.ModelName
+	}
+	return ""
+}
+
+func (x *RunStarted) GetProviderName() string {
+	if x != nil {
+		return x.ProviderName
 	}
 	return ""
 }
@@ -1002,13 +1018,16 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\routput_tokens\x18\x02 \x01(\x05R\foutputTokens\x12!\n" +
 	"\ftotal_tokens\x18\x03 \x01(\x05R\vtotalTokens\x12.\n" +
 	"\x13cached_input_tokens\x18\x04 \x01(\x05R\x11cachedInputTokens\x12'\n" +
-	"\x0fthinking_tokens\x18\x05 \x01(\x05R\x0ethinkingTokens\"\x9e\x01\n" +
+	"\x0fthinking_tokens\x18\x05 \x01(\x05R\x0ethinkingTokens\"\xe2\x01\n" +
 	"\n" +
 	"RunStarted\x12)\n" +
 	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12#\n" +
 	"\rsystem_prompt\x18\x03 \x01(\tR\fsystemPrompt\x12%\n" +
-	"\x0ethinking_level\x18\x04 \x01(\tR\rthinkingLevel\"\xa4\x01\n" +
+	"\x0ethinking_level\x18\x04 \x01(\tR\rthinkingLevel\x12\x1d\n" +
+	"\n" +
+	"model_name\x18\x05 \x01(\tR\tmodelName\x12#\n" +
+	"\rprovider_name\x18\x06 \x01(\tR\fproviderName\"\xa4\x01\n" +
 	"\vRunFinished\x12,\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x14.common.v1.RunStatusR\x06status\x12<\n" +
 	"\rfinish_reason\x18\x02 \x01(\x0e2\x17.common.v1.FinishReasonR\ffinishReason\x12)\n" +

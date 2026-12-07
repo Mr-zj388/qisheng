@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,6 +20,71 @@ import (
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
 )
+
+func TestConsoleConversationRegenerateBeforeCheckpoint(t *testing.T) {
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	command, process, origin := startDataConsoleBinary(t, ctx, dataDir, *probePath)
+	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+	loginWithProbe(t, ctx, client, origin)
+	api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+	api.waitReady(conversationsAPI, http.StatusOK)
+	path := api.create()
+	upstream := startFakeModelWithScript(t, fakemodel.Script{
+		SnapshotFile: conversationLogPath(t, dataDir, strings.TrimPrefix(path, conversationsAPI+"/")),
+		Responses: []fakemodel.Response{
+			{Chunks: []fakemodel.Chunk{{Text: "进程退出前不应出现", BeforeGate: "crash-first"}}, FinishReason: "stop"},
+			{Chunks: []fakemodel.Chunk{{Text: "中断后重新生成", BeforeGate: "regenerate-first"}}, FinishReason: "stop"},
+		},
+	})
+	api.registerModel(upstream)
+	runID := api.ask(path, "尚未收到回答的提问")
+	api.waitForModelRequest(upstream, 1)
+	if output, err := exec.CommandContext(ctx, "taskkill", "/F", "/PID", strconv.Itoa(command.Process.Pid)).CombinedOutput(); err != nil {
+		t.Fatalf("强制结束控制台进程失败：%v，%s", err, output)
+	}
+	select {
+	case <-process.exited:
+	case <-ctx.Done():
+		t.Fatal("taskkill 后控制台进程仍未退出")
+	}
+
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(conversationsAPI, http.StatusOK)
+		old := assertBranchContents(t, api, path, "尚未收到回答的提问")
+		if old.GetLastRunId() != runID || old.GetLastRun().GetStatus() != commonv1.RunStatus_RUN_STATUS_INTERRUPTED {
+			t.Fatalf("没有保留无回答运行的中断状态：%v", old)
+		}
+		api.json(http.MethodPost, path+"/regenerate", `{"runId":"unknown"}`, http.StatusNotFound, nil)
+		api.json(http.MethodPost, path+"/regenerate", fmt.Sprintf(`{"runId":%q,"itemId":%q}`, runID, old.GetItems()[0].GetId()), http.StatusUnprocessableEntity, nil)
+		var regen conversationsv1.AskResponse
+		api.json(http.MethodPost, path+"/regenerate", fmt.Sprintf(`{"runId":%q}`, runID), http.StatusAccepted, &regen)
+		sent, records := api.waitForModelRequest(upstream, 2)
+		var question, regeneration *conversationsv1.ConversationEvent
+		for _, record := range records {
+			if record.GetRunId() == runID && record.GetQuestion() != nil {
+				question = record
+			}
+			if record.GetRunId() == regen.GetRunId() && record.GetRegeneration() != nil {
+				regeneration = record
+			}
+		}
+		if len(sent) == 0 || !slices.Equal(sent[1:], []string{"user:尚未收到回答的提问"}) ||
+			regeneration == nil || regeneration.GetParentId() != question.GetId() {
+			t.Fatalf("重新生成没有复用中断运行的原提问：上游 %v，日志 %v", sent, regeneration)
+		}
+		api.releaseGate(upstream, "regenerate-first")
+		api.waitForAnswer(path, "中断后重新生成")
+		current := assertBranchContents(t, api, path, "尚未收到回答的提问", "中断后重新生成")
+		if current.GetBranches().GetTotal() != 2 || current.GetItems()[0].GetId() != old.GetItems()[0].GetId() {
+			t.Fatalf("中断运行重新生成后没有形成新分支：%v", current)
+		}
+	})
+}
 
 func TestConsoleConversationCrashRecovery(t *testing.T) {
 	dataDir := filepath.Join(testpath.TempDir(t), "data")

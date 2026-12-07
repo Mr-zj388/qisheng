@@ -23,14 +23,11 @@ func (h *handler) GetDefaultModel(ctx context.Context, _ *modelsv1.GetDefaultMod
 	if err != nil {
 		return nil, err
 	}
-	if err := h.service.resolveModelForChat(ctx, model); err != nil {
-		return nil, err
-	}
-	policy, err := readProviderRetryPolicy(ctx, h.service.db.Read, model.GetRef().GetProviderId())
+	provider, err := h.service.resolveModelForChat(ctx, model)
 	if err != nil {
 		return nil, err
 	}
-	return &modelsv1.GetDefaultModelResponse{Model: model, RetryPolicy: policy}, nil
+	return &modelsv1.GetDefaultModelResponse{Model: model, RetryPolicy: provider.GetRetryPolicy(), ProviderName: provider.GetName()}, nil
 }
 
 func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelRequest) (*modelsv1.GetModelResponse, error) {
@@ -38,14 +35,19 @@ func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelReques
 	if err != nil {
 		return nil, err
 	}
-	if err := h.service.resolveModelForChat(ctx, model); err != nil {
-		return nil, err
-	}
-	policy, err := readProviderRetryPolicy(ctx, h.service.db.Read, model.GetRef().GetProviderId())
+	provider, err := h.service.resolveModelForChat(ctx, model)
 	if err != nil {
 		return nil, err
 	}
-	return &modelsv1.GetModelResponse{Model: model, RetryPolicy: policy}, nil
+	return &modelsv1.GetModelResponse{Model: model, RetryPolicy: provider.GetRetryPolicy(), ProviderName: provider.GetName()}, nil
+}
+
+func (h *handler) ListEnabledModels(ctx context.Context, _ *modelsv1.ListEnabledModelsRequest) (*modelsv1.ListEnabledModelsResponse, error) {
+	items, err := readEnabledModels(ctx, h.service.db.Read)
+	if err != nil {
+		return nil, err
+	}
+	return &modelsv1.ListEnabledModelsResponse{Items: items}, nil
 }
 
 func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {

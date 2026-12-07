@@ -24,6 +24,30 @@ type queries interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
+func readEnabledModels(ctx context.Context, q queries) ([]*modelsv1.EnabledModel, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT m.provider_id, m.model_id, m.name, p.name
+		FROM models m JOIN providers p ON p.id = m.provider_id
+		WHERE m.is_enabled = 1
+		ORDER BY p.name, p.id, m.sort_order, m.model_id`)
+	if err != nil {
+		return nil, fmt.Errorf("查询已启用模型: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var items []*modelsv1.EnabledModel
+	for rows.Next() {
+		model := &modelsv1.EnabledModel{Ref: &commonv1.ModelRef{}}
+		if err := rows.Scan(&model.Ref.ProviderId, &model.Ref.ModelId, &model.Name, &model.ProviderName); err != nil {
+			return nil, fmt.Errorf("读取已启用模型: %w", err)
+		}
+		items = append(items, model)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("遍历已启用模型: %w", err)
+	}
+	return items, nil
+}
+
 func scanProvider(row scanner) (*modelsv1.ProviderConfig, error) {
 	provider := &modelsv1.ProviderConfig{}
 	var headers string
@@ -46,22 +70,6 @@ func scanProvider(row scanner) (*modelsv1.ProviderConfig, error) {
 		provider.RetryPolicy = &policy
 	}
 	return provider, nil
-}
-
-func readProviderRetryPolicy(ctx context.Context, q queries, id string) (*modelsv1.RetryPolicy, error) {
-	var policy modelsv1.RetryPolicy
-	err := q.QueryRowContext(ctx, "SELECT "+providerRetryColumns+" FROM providers WHERE id = ?", id).
-		Scan(&policy.MaxAttemptsBeforeOutput, &policy.MaxAttemptsAfterOutput)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errModelNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("读取模型服务重试策略: %w", err)
-	}
-	if policy.MaxAttemptsBeforeOutput == nil && policy.MaxAttemptsAfterOutput == nil {
-		return nil, nil
-	}
-	return &policy, nil
 }
 
 func readProvider(ctx context.Context, q queries, id string) (*modelsv1.ProviderConfig, error) {
