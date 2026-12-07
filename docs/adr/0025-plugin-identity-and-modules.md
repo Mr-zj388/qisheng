@@ -14,6 +14,12 @@ status: accepted
 
 `host.WithRequester` 改为向内核登记请求者并取得句柄，供派生上下文发起后续调用。内核在登记时检查连接对应插件的“设定请求者”权限（ADR-0020）并校验请求者。迁移时需明确入口登记句柄的有效期，例如 `server` 从 HTTP 请求进入时，以该请求的生命周期为界。这套规则让两种运行方式共用 SDK 的身份读取和传递逻辑，`sdk` 因此可以移除对 `kernel/rpccontext` 的导入。建议用 `qisheng-identity-` 作为保留前缀，例如 `qisheng-identity-caller-id`、`qisheng-identity-requester-bin` 和 `qisheng-identity-requester-handle`。键名与编码由迁移确定。
 
+### 超出入站调用的任务显式保留请求者
+
+插件代表请求者继续执行会超出入站调用生命周期的工作时，须在原句柄有效期间向内核显式保留请求者。内核从当前连接的有效句柄取回原请求者，签发绑定同一连接的长期句柄，供该任务的后续调用使用。任务结束时释放句柄，插件实例停止时由内核一并作废。内核记录保留与释放，包括实例停止时的回收。具体接口名由迁移任务确定。
+
+会话运行在 HTTP 请求返回后仍代表原请求者工作。请求者决定模型熔断的处理，也用于后续的审批判断。迁移要把依赖 `context.WithoutCancel` 或后台 goroutine 继承请求上下文来延续请求者的路径改为显式保留，验证调用结束后仍能识别原请求者。插件为自身维护启动的后台任务（如自动标题和索引维护）以系统请求者运行。是否保留取决于任务替谁执行，goroutine 和取消策略只决定任务何时执行或停止。
+
 ### 进程外使用 go-plugin 和双向 TLS
 
 M2 使用 HashiCorp go-plugin，每次启动插件进程都强制启用 `ClientConfig.AutoMTLS`。内核和插件各生成本次启动使用的临时证书，互相验证对方。插件的 gRPC 服务只接受启动它的内核的证书。内核启动进程时即绑定插件 ID，回调沿用这次启动所绑定的身份（ADR-0010）。插件通过同一底层连接上的 `GRPCBroker` 通道回调内核。
@@ -22,13 +28,19 @@ go-plugin 的 `GRPCBroker` 默认通过主 gRPC 连接协商回连地址，再�
 
 ### 插件平台模块独立发版
 
-插件平台模块包含 `sdk/`、生成的 Go 契约、内核，以及它们实际依赖的少量内部包。当前涉及 `internal/tracecontext`、`internal/egresshttp`，另有 `sdk/frontend` 在 `dev` 构建下用到 `internal/devweb`，最终清单以迁移时的实际依赖为准。内核只依赖 SDK、契约代码和几个小库，Wails 由应用引入，SQLite 由使用它的包引入，包括 SDK 中的 `sdk/sqlite`。内置插件、`cmd`、桌面外壳和端到端测试归应用模块。应用依赖平台模块，本地用 `go.work` 联合开发。平台独立打版本号，外部插件只依赖平台模块。
+插件平台模块包含 `sdk/`、生成的 Go 契约、内核，以及它们实际依赖的少量内部包。当前涉及 `internal/tracecontext`、`internal/egresshttp`，另有 `sdk/frontend` 在 `dev` 构建下用到 `internal/devweb`，最终清单以迁移时的实际依赖为准。内核只依赖 SDK、契约代码和几个小库，Wails 由应用引入，SQLite 由使用它的包引入，包括 SDK 中的 `sdk/sqlite`。内置插件、`cmd`、桌面外壳和端到端测试由应用侧的模块承载。应用依赖平台模块，本地用 `go.work` 联合开发。平台独立打版本号，外部插件只依赖平台模块。
 
 模块边界参考 Mattermost 和 Vault。Mattermost 的 `server/public` 有独立 `go.mod`，发布的模块包含插件 API、宿主端的插件环境和进程监督，以及 `plugin/plugintest`。Vault 的 `sdk/` 也有独立 `go.mod`。源码见 [`mattermost/mattermost/server/public/go.mod`](https://github.com/mattermost/mattermost/blob/d7e67e84748096bc20c5d47dd0e1ea70aea286fe/server/public/go.mod)、[`plugin/api.go`](https://github.com/mattermost/mattermost/blob/d7e67e84748096bc20c5d47dd0e1ea70aea286fe/server/public/plugin/api.go)、[`plugin/environment.go`](https://github.com/mattermost/mattermost/blob/d7e67e84748096bc20c5d47dd0e1ea70aea286fe/server/public/plugin/environment.go)、[`plugin/supervisor.go`](https://github.com/mattermost/mattermost/blob/d7e67e84748096bc20c5d47dd0e1ea70aea286fe/server/public/plugin/supervisor.go)、[`plugin/plugintest/`](https://github.com/mattermost/mattermost/tree/d7e67e84748096bc20c5d47dd0e1ea70aea286fe/server/public/plugin/plugintest) 和 [`hashicorp/vault/sdk/go.mod`](https://github.com/hashicorp/vault/blob/1dbd3f21bceca24be1b451bdc071e2d8711686a3/sdk/go.mod)。
 
-迁移时建议保留仓库根 `go.mod` 和模块路径 `github.com/Mr-zj388/qisheng` 给平台，在 `app/` 建立 `github.com/Mr-zj388/qisheng/app` 应用模块。这样可以保留 `github.com/Mr-zj388/qisheng/sdk` 及其子包、`gen/go` 的导入路径，沿用 proto 的 `go_package` 和 `buf.gen.yaml` 的 Go 输出目录。平台和应用共用的内部包保留在根 `internal/`，应用专用的内部包随应用移到 `app/internal/`。Go 在模块模式按导入路径判断 `internal` 可见性，跨模块同样生效。`github.com/Mr-zj388/qisheng/app/...` 可以访问根 `internal/`，`kernel/internal/` 仍限于内核的导入路径树。源码见 [`golang/go/src/cmd/go/internal/load/pkg.go`](https://github.com/golang/go/blob/78b766c92fc97802f8e2d62adf213c8a0baa6092/src/cmd/go/internal/load/pkg.go) 和 [`src/cmd/go/testdata/script/mod_internal.txt`](https://github.com/golang/go/blob/78b766c92fc97802f8e2d62adf213c8a0baa6092/src/cmd/go/testdata/script/mod_internal.txt)。
+### 候选目录布局
 
-上述布局可用 `go work init . ./app` 将两个模块加入本地工作区。应用的 `go.mod` 声明平台版本，发布或独立构建时使用这项依赖。平台在仓库根目录，例如用 `v0.1.0` 标签发版。如果应用模块也发布 Go 模块版本，子目录标签带目录前缀，例如 `app/v0.1.0`。这些目录和标签是迁移建议。规则见 [Go 模块参考的工作区](https://go.dev/ref/mod#workspaces)和[版本标签](https://go.dev/ref/mod#vcs-version)。
+1. **平台留在根目录，应用移到 `app/`**。根模块 `github.com/Mr-zj388/qisheng` 保留 SDK 和 Go 契约的导入路径。`cmd/`、`plugins/`、`profiles/`、`e2e/` 等随应用整体搬入 `app/`，应用包的导入路径增加 `app/`。共享内部包留在根 `internal/`，应用专用内部包移到 `app/internal/`。这一方案需要同步调整 Taskfile、CI、pnpm workspace 及补丁路径、archlint 和文档中的目录引用。
+2. **平台作为 `sdk/` 子目录模块**。类似 Vault 的模块布局，`sdk/go.mod` 声明 `github.com/Mr-zj388/qisheng/sdk`，保留现有 SDK 包及其子包的导入路径，应用留在仓库根目录。内核和 Go 契约代码移入 `sdk/`，相应导入路径增加 `sdk/`，要更新 proto 的 `go_package`、Buf 的 Go 输出路径及引用方。平台和应用共用的内部包改为平台的公开包，供根模块导入。这一方案保留应用和前端目录，需要调整契约生成、archlint、Taskfile 与 CI 的模块覆盖。
+3. **平台留在根目录，应用在现有目录建嵌套模块**。例如分别在 `cmd/`、`plugins/`、`profiles/`、`e2e/` 建立模块。保留目录和导入路径，应用模块仍从根 `internal/` 引用共享包，应用专用的内部包也继续随根模块发布。需要维护更多 `go.mod`、`go.sum` 和模块间依赖，Taskfile、archlint 与 CI 要覆盖各模块的构建、检查和测试。
+
+迁移任务按外部插件依赖的 SDK 和 Go 契约导入路径、目录迁移量、`internal` 包的共享方式，以及生成、构建、测试工具和 CI 的改动量比较这三种布局，与用户确认后选定。优先保留 `github.com/Mr-zj388/qisheng/sdk`。Go 在模块模式按导入路径检查 `internal` 可见性，跨模块同样生效。因此根目录下的 `internal/` 可供上述应用模块使用，放到 `sdk/internal/` 的包则只供 `github.com/Mr-zj388/qisheng/sdk/...` 使用。源码见 [`golang/go/src/cmd/go/internal/load/pkg.go`](https://github.com/golang/go/blob/78b766c92fc97802f8e2d62adf213c8a0baa6092/src/cmd/go/internal/load/pkg.go) 和 [`src/cmd/go/testdata/script/mod_internal.txt`](https://github.com/golang/go/blob/78b766c92fc97802f8e2d62adf213c8a0baa6092/src/cmd/go/testdata/script/mod_internal.txt)。
+
+本地用 `go.work` 的 `use` 加入选定的模块目录。应用的 `go.mod` 声明平台版本供独立构建使用。根目录平台可用 `v0.1.0` 发版，`sdk/` 子目录平台对应 `sdk/v0.1.0`。规则见 [Go 模块参考的工作区](https://go.dev/ref/mod#workspaces)和[版本标签](https://go.dev/ref/mod#vcs-version)。
 
 ### 同一份插件测试覆盖两种运行方式
 
@@ -46,6 +58,6 @@ go-plugin 的 `GRPCBroker` 默认通过主 gRPC 连接协商回连地址，再�
 ## Consequences
 
 - 修订 [ADR-0010](0010-external-plugins-trusted-on-install.md)，明确进程外连接在启动时绑定插件 ID，经 go-plugin 双向 TLS 认证。内核继续依据连接确定调用方并执行接口权限。
-- 修订 [ADR-0019](0019-caller-and-requester.md)，两种运行方式都由内核写入身份 metadata，SDK 用句柄接续请求者。接口权限以调用方为准，审批看请求者，审计同时记录两者。
-- 本次合并确定方案。待 #74–#79 合并后、M2 开始新增进程外功能前，另开迁移任务，在现有进程内传输上统一身份 metadata 和句柄，拆出插件平台模块，调整 `plugintest` 和相关构建、测试入口，并更新架构说明。具体布局和实现细节由迁移任务确定。
+- 修订 [ADR-0019](0019-caller-and-requester.md)，两种运行方式都由内核写入身份 metadata，SDK 用句柄接续请求者。替请求者执行的长任务显式保留请求者。接口权限以调用方为准，审批看请求者，审计同时记录两者。
+- 待 #74–#79 合并后、M2 开始新增进程外功能前，另开迁移任务，在现有进程内传输上统一身份 metadata 和句柄，为超出入站调用的请求者工作迁移显式保留与释放，选定目录布局并拆出插件平台模块，调整 `plugintest` 和相关构建、测试入口，再更新架构说明。
 - M2 实现 go-plugin 进程外传输、强制 AutoMTLS、Broker 回连及进程外宿主接口，接通 `plugintest` 的 helper process 路径，启用 CI 和 `task` 的双运行方式测试。
