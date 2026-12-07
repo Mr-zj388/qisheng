@@ -41,13 +41,13 @@ func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *s
 	}
 	replay := current.captureReplay(cursor, value != "", resume)
 	events := current.subscribers.subscribe()
+	listEvents, unsubscribe := h.service.listEvents.subscribe()
 	current.mu.Unlock()
 	defer func() {
 		current.mu.Lock()
 		delete(current.subscribers, events)
 		current.mu.Unlock()
 	}()
-	listEvents, unsubscribe := h.service.listEvents.subscribe()
 	defer unsubscribe()
 	return h.serveEventStream(w, r, streamSubscription{events: events, list: listEvents, replay: replay})
 }

@@ -296,6 +296,11 @@ test.describe("会话续传与中断", () => {
         thinking: { type: "enabled" },
         reasoning_effort: "high",
       });
+      expect(firstRequests[1]).toMatchObject({
+        thinking: { type: "disabled" },
+        max_tokens: 256,
+      });
+      expect(firstRequests[1]).not.toHaveProperty("reasoning_effort");
       expect(firstRequests[2]).toMatchObject({
         thinking: { type: "disabled" },
       });

@@ -61,7 +61,7 @@ type session struct {
 	subscribers       eventSubscribers[sessionEvent]
 	storageFailure    *conversationsv1.ConversationEvent
 	pendingListEvents []*conversationsv1.ConversationListEvent
-	firstQuestion     string
+	firstQuestion     *conversationsv1.ConversationEvent
 	firstCompleted    bool
 }
 
@@ -114,6 +114,7 @@ func (s *service) loadSessions(ctx context.Context) error {
 			s.logger.WarnContext(ctx, "跳过会话 ID 与文件不匹配的日志", "file", filepath.Base(path))
 			return nil
 		}
+		replayedSequence := current.sequence
 		if recovery.id != "" {
 			if err := s.recoverRun(ctx, current, recovery); err != nil {
 				// 只有日志文件追加失败可隔离，共享检查点数据库的错误仍需上报。
@@ -125,7 +126,15 @@ func (s *service) loadSessions(ctx context.Context) error {
 				return nil
 			}
 		}
-		if indexed[id] != (indexPosition{sequence: current.sequence, deletedAt: current.state.GetDeletedAt()}) {
+		if current.firstCompleted && current.firstQuestion != nil && current.state.GetTitle() == "" {
+			// 首轮已落盘。启动恢复使用同一回退规则，无需重复发送模型请求。
+			record := titleRecord(fallbackTitle(current.firstQuestion), conversationsv1.TitleSource_TITLE_SOURCE_AUTOMATIC)
+			if err := s.appendJournal(current, record, false); err != nil {
+				s.logger.WarnContext(ctx, "恢复会话标题失败", "conversation_id", id, "error", err)
+			}
+		}
+		if current.sequence != replayedSequence ||
+			indexed[id] != (indexPosition{sequence: current.sequence, deletedAt: current.state.GetDeletedAt()}) {
 			if err := updateIndex(ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
 				return err
 			}
@@ -391,6 +400,10 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 	c.sequence = record.GetSequence()
 	if title := record.GetTitleSet(); title != nil {
 		c.state.Title = title.GetTitle()
+		c.firstQuestion = nil
+		return
+	}
+	if record.GetTitleRequested() != nil {
 		return
 	}
 	c.state.UpdatedAt = record.GetAt()
@@ -402,17 +415,15 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 		c.model = metadata.GetInitialModel()
 	}
 	if question := record.GetQuestion(); question != nil {
-		if !c.firstCompleted && c.firstQuestion == "" && question.GetType() == conversationsv1.QuestionType_QUESTION_TYPE_NORMAL {
-			for _, part := range question.GetItem().GetMessage().GetContent() {
-				c.firstQuestion += part.GetText().GetText()
-			}
+		if !c.firstCompleted && c.firstQuestion == nil && c.state.GetTitle() == "" &&
+			question.GetType() == conversationsv1.QuestionType_QUESTION_TYPE_NORMAL {
+			c.firstQuestion = record
 		}
 		c.lastRun = nil
 	} else if finished := record.GetRun().GetRunFinished(); finished != nil {
 		c.lastRun = finished
 		if finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			c.firstCompleted = true
-			c.firstQuestion = ""
 		}
 	} else if c.model == nil && record.GetRun().GetRunStarted() != nil {
 		c.model = record.GetRun().GetRunStarted().GetModel()

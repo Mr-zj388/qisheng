@@ -10,12 +10,16 @@ import {
 import { ItemStatus } from "@qisheng/proto/common/v1/conversation_item_pb";
 import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
 import {
+  ConversationListEventType,
+  type ConversationListEvent,
+} from "@qisheng/proto/conversations/v1/conversations_pb";
+import {
   useInfiniteQuery,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { ConversationMessages } from "./ConversationMessages";
 import * as api from "./conversations.api";
 import { ConversationSidebarItems } from "./ConversationSidebarItems";
@@ -24,16 +28,38 @@ import { conversationListKey, useConversation } from "./useConversation";
 export function ConversationPage() {
   const { conversationId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const client = useQueryClient();
+  const [indexSyncFailed, setIndexSyncFailed] = useState(false);
   const refreshList = useCallback(() => {
     // 列表首次读取可能早于订阅建立，重新读取以覆盖这段间隔。
     void client
       .cancelQueries({ queryKey: conversationListKey })
       .then(() => client.invalidateQueries({ queryKey: conversationListKey }));
   }, [client]);
+  const leaveUnavailable = useCallback(() => {
+    void navigate("/conversations", {
+      replace: true,
+      state: { unavailableConversation: true },
+    });
+  }, [navigate]);
+  const onListChange = useCallback(
+    (event?: ConversationListEvent) => {
+      if (event?.type === ConversationListEventType.INDEX_SYNC_FAILED) {
+        setIndexSyncFailed(true);
+      } else if (
+        event?.type === ConversationListEventType.DELETED &&
+        event.conversationId === conversationId
+      ) {
+        leaveUnavailable();
+      }
+      refreshList();
+    },
+    [conversationId, leaveUnavailable, refreshList],
+  );
   useEffect(() => {
-    if (!conversationId) return api.subscribeConversationList(refreshList);
-  }, [conversationId, refreshList]);
+    if (!conversationId) return api.subscribeConversationList(onListChange);
+  }, [conversationId, onListChange]);
   const list = useInfiniteQuery({
     queryKey: conversationListKey,
     initialPageParam: "",
@@ -53,6 +79,16 @@ export function ConversationPage() {
   return (
     <>
       <Typography.Title level={1}>会话</Typography.Title>
+      {!conversationId && location.state?.unavailableConversation === true && (
+        <Alert type="info" title="会话已删除或无法打开" />
+      )}
+      {indexSyncFailed && (
+        <Alert
+          type="warning"
+          title="会话列表同步失败，列表可能滞后。可以重试删除或撤销，或重启工作台。"
+          closable={{ afterClose: () => setIndexSyncFailed(false) }}
+        />
+      )}
       <Flex gap="large" align="flex-start" wrap>
         <Card size="small" style={{ width: "min(100%, 14rem)" }}>
           <Flex vertical gap="small">
@@ -95,7 +131,8 @@ export function ConversationPage() {
             <ConversationPanel
               key={conversationId}
               id={conversationId}
-              onListChange={refreshList}
+              onListChange={onListChange}
+              onMissing={leaveUnavailable}
             />
           ) : (
             <Card>新建会话或从侧栏打开已有会话。</Card>
@@ -109,13 +146,16 @@ export function ConversationPage() {
 function ConversationPanel({
   id,
   onListChange,
+  onMissing,
 }: {
   id: string;
-  onListChange: () => void;
+  onListChange: (event?: ConversationListEvent) => void;
+  onMissing: () => void;
 }) {
   const { view, loadError, disconnected, mutation } = useConversation(
     id,
     onListChange,
+    onMissing,
   );
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState("");

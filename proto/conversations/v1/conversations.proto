@@ -58,6 +58,16 @@ message TitleSet {
   TitleSource source = 2;
 }
 
+// TitleRequested 记录已经落盘的提问引用和发给模型的标题请求参数。
+message TitleRequested {
+  common.v1.ModelRef model = 1;
+  string purpose = 2;
+  string system_prompt = 3;
+  string question_event_id = 4;
+  int32 max_output_tokens = 5;
+  string thinking_level = 6;
+}
+
 message SystemPromptChanged {
   string agent_id = 1;
   string system_prompt = 2;
@@ -86,6 +96,7 @@ message ConversationEvent {
     SystemPromptChanged system_prompt_changed = 12;
     ApprovalDecided approval_decided = 13;
     ItemsSnapshot items_snapshot = 14;
+    TitleRequested title_requested = 15;
   }
 }
 
@@ -101,6 +112,7 @@ enum ConversationListEventType {
   CONVERSATION_LIST_EVENT_TYPE_RENAMED = 2;
   CONVERSATION_LIST_EVENT_TYPE_DELETED = 3;
   CONVERSATION_LIST_EVENT_TYPE_RUN_STATUS_CHANGED = 4;
+  CONVERSATION_LIST_EVENT_TYPE_INDEX_SYNC_FAILED = 5;
 }
 
 // ConversationListEvent 通知订阅者重新读取会话列表。

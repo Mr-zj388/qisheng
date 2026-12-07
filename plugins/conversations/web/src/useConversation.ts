@@ -1,6 +1,8 @@
 import {
+  ConversationListEventType,
   QuestionType,
   type ConversationEvent,
+  type ConversationListEvent,
   type GetConversationResponse,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import {
@@ -202,7 +204,15 @@ type ConversationAction =
   | { kind: "stop"; runId: string }
   | { kind: "continue"; thinkingLevel: string };
 
-export function useConversation(id: string, onListChange: () => void) {
+function isMissingConversation(error: unknown) {
+  return error instanceof ApiError && error.status === 404;
+}
+
+export function useConversation(
+  id: string,
+  onListChange: (event?: ConversationListEvent) => void,
+  onMissing: () => void,
+) {
   const [view, setView] = useState<ConversationView>();
   const [loadError, setLoadError] = useState("");
   const [disconnected, setDisconnected] = useState(false);
@@ -221,10 +231,11 @@ export function useConversation(id: string, onListChange: () => void) {
           (current) => current && { ...current, thinkingLevels, modelName },
         );
       }
-    } catch {
-      // 保留已载入的会话。下次聚焦或提交失败时重新读取能力。
+    } catch (error: unknown) {
+      if (!abort.signal.aborted && isMissingConversation(error)) onMissing();
+      // 暂时无法读取时保留已载入的会话。
     }
-  }, [id]);
+  }, [id, onMissing]);
   const mutation = useMutation({
     mutationFn: async (action: ConversationAction) => {
       switch (action.kind) {
@@ -252,6 +263,7 @@ export function useConversation(id: string, onListChange: () => void) {
       }
     },
     onError: (error) => {
+      if (isMissingConversation(error)) onMissing();
       if (
         error instanceof ApiError &&
         error.status === 422 &&
@@ -277,12 +289,28 @@ export function useConversation(id: string, onListChange: () => void) {
           },
           onEvent: (event) =>
             setView((current) => current && applyEvent(current, event)),
-          onDisconnect: () => setDisconnected(true),
-          onListChange,
+          onDisconnect: (closed) => {
+            setDisconnected(true);
+            // EventSource 不公开 HTTP 状态，流关闭时检查详情是否已删除。
+            if (closed) void refreshCapabilities();
+          },
+          onListChange: (event) => {
+            onListChange(event);
+            if (
+              event.type === ConversationListEventType.INDEX_SYNC_FAILED &&
+              event.conversationId === id
+            ) {
+              void refreshCapabilities();
+            }
+          },
         });
       })
       .catch((error: unknown) => {
         if (!abort.signal.aborted) {
+          if (isMissingConversation(error)) {
+            onMissing();
+            return;
+          }
           setLoadError(error instanceof Error ? error.message : "无法读取会话");
         }
       });
@@ -293,7 +321,7 @@ export function useConversation(id: string, onListChange: () => void) {
       window.removeEventListener("focus", refreshCapabilities);
       unsubscribe?.();
     };
-  }, [id, onListChange, refreshCapabilities]);
+  }, [id, onListChange, onMissing, refreshCapabilities]);
 
   return { view, loadError, disconnected, mutation };
 }

@@ -63,14 +63,7 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 	waitForConversationDelta(t, stream, runID, "里的半截回答")
 	waitForCommittedCheckpoint(t, ctx, process.logPath, runID, 2)
 
-	if output, err := exec.CommandContext(ctx, "taskkill", "/F", "/PID", strconv.Itoa(command.Process.Pid)).CombinedOutput(); err != nil {
-		t.Fatalf("强制结束控制台进程失败：%v，%s", err, output)
-	}
-	select {
-	case <-process.exited:
-	case <-ctx.Done():
-		t.Fatal("taskkill 后控制台进程仍未退出")
-	}
+	killConversationConsole(t, ctx, command, process)
 	stream.close()
 	readOnlyStream.close()
 	readOnlyLog := conversationLogPath(t, dataDir, strings.TrimPrefix(readOnly, conversationsAPI+"/"))
@@ -139,6 +132,68 @@ func TestConsoleConversationCrashRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+func TestConsoleConversationTitleCrashRecovery(t *testing.T) {
+	const question = "甲乙丙丁戊己庚辛壬癸一二三四五六七八九十剩余文字"
+	const fallback = "甲乙丙丁戊己庚辛壬癸一二三四五六七八九十"
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	command, process, origin := startDataConsoleBinary(t, ctx, dataDir, *probePath)
+	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+	defer client.CloseIdleConnections()
+	loginWithProbe(t, ctx, client, origin)
+	api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+	api.waitReady(conversationsAPI, http.StatusOK)
+	path := api.create()
+	journal := conversationLogPath(t, dataDir, strings.TrimPrefix(path, conversationsAPI+"/"))
+	upstream := startFakeModelWithScript(t, fakemodel.Script{
+		SnapshotFile: journal,
+		Responses: []fakemodel.Response{
+			{Chunks: []fakemodel.Chunk{{Text: "崩溃前已完成的回答"}}, FinishReason: "stop"},
+			{Chunks: []fakemodel.Chunk{{Text: "尚未收到的标题", BeforeGate: "held-title"}}, FinishReason: "stop"},
+		},
+	})
+	api.registerModel(upstream)
+	api.ask(path, question)
+	_, records := api.waitForModelRequest(upstream, 2)
+	if records[len(records)-1].GetTitleRequested() == nil {
+		t.Fatal("强制退出前标题请求应已刷盘")
+	}
+	killConversationConsole(t, ctx, command, process)
+
+	for range 2 {
+		testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+			loginWithProbe(t, ctx, client, origin)
+			api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+			api.waitReady(conversationsAPI, http.StatusOK)
+			api.waitForTitle(path, fallback)
+			api.waitForAnswer(path, "崩溃前已完成的回答")
+			waitForUpstreamRequests(api, upstream, 2)
+			var list conversationsv1.ListConversationsResponse
+			api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &list)
+			if len(list.GetItems()) != 1 || list.GetItems()[0].GetTitle() != fallback {
+				t.Fatalf("列表索引未恢复回退标题：%v", &list)
+			}
+			if status, exported := api.send(http.MethodGet, path+"/export", ""); status != http.StatusOK ||
+				strings.Count(string(exported), `"type":"title_set"`) != 1 || strings.Count(string(exported), `"type":"title_requested"`) != 1 {
+				t.Fatalf("导出应保留原请求和唯一的恢复标题：HTTP %d %s", status, exported)
+			}
+		})
+	}
+}
+
+func killConversationConsole(t *testing.T, ctx context.Context, command *exec.Cmd, process *consoleProcess) {
+	t.Helper()
+	if output, err := exec.CommandContext(ctx, "taskkill", "/F", "/PID", strconv.Itoa(command.Process.Pid)).CombinedOutput(); err != nil {
+		t.Fatalf("强制结束控制台进程失败：%v，%s", err, output)
+	}
+	select {
+	case <-process.exited:
+	case <-ctx.Done():
+		t.Fatal("taskkill 后控制台进程仍未退出")
 	}
 }
 

@@ -219,7 +219,7 @@ func newEventTestSession(t *testing.T, log io.Writer) (*handler, *session) {
 	}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.flushIndex(current); err != nil {
+	if err := s.flushIndex(current, false); err != nil {
 		t.Fatal(err)
 	}
 	return &handler{service: s}, current

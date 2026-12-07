@@ -20,10 +20,12 @@ test("会话改名、导出、删除和撤销同步到另一个页面", async ({
     try {
       const connected = peer.waitForResponse(
         (response) =>
-          response.url().endsWith("/api/conversations/events") && response.ok(),
+          new URL(response.url()).pathname ===
+            "/api" + detailURL.pathname + "/events" && response.ok(),
       );
-      await peer.goto(url + "/conversations");
+      await peer.goto(detailURL.href);
       await connected;
+      await expect(peer.getByRole("textbox", { name: "提问" })).toBeVisible();
       const peerList = peer.getByRole("navigation", { name: "会话列表" });
       const peerItem = peerList.locator(`a[href="${detailURL.pathname}"]`);
       await expect(peerItem).toContainText("日常会话");
@@ -61,6 +63,11 @@ test("会话改名、导出、删除和撤销同步到另一个页面", async ({
 
       await manage.click();
       await page.getByRole("menuitem", { name: "删除" }).click();
+      await expect(peer).toHaveURL(url + "/conversations");
+      await expect(
+        peer.getByText("会话已删除或无法打开", { exact: true }),
+      ).toBeVisible();
+      await expect(peer.getByRole("textbox", { name: "提问" })).toHaveCount(0);
       await expect(peerItem).toHaveCount(0);
       await expect(
         list.getByRole("link", { name: /双窗口管理测试/ }),
@@ -69,6 +76,13 @@ test("会话改名、导出、删除和撤销同步到另一个页面", async ({
         recursive: true,
       });
       expect(archive.some((entry) => entry.endsWith(id + ".jsonl"))).toBe(true);
+      const globalConnected = peer.waitForResponse(
+        (response) =>
+          response.url() === url + "/api/conversations/events" && response.ok(),
+      );
+      await peer.goto(detailURL.href);
+      await expect(peer).toHaveURL(url + "/conversations");
+      await globalConnected;
       await list.getByRole("button", { name: "撤销" }).click();
       await expect(peerItem).toContainText(newTitle);
       await expect(

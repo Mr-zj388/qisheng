@@ -107,8 +107,13 @@ func TestConsoleConversationTracer(t *testing.T) {
 			t.Fatalf("运行未正常结束：%v", finished)
 		}
 		sent, logged := api.waitForModelRequest(upstream, 2)
-		if len(sent) != 2 || sent[1] != "user:第一问" || logged[len(logged)-1].GetRun().GetRunFinished().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
-			t.Fatalf("标题请求应在首轮终态刷盘后发出：%v", sent)
+		audit := logged[len(logged)-1].GetTitleRequested()
+		if len(sent) != 2 || sent[1] != "user:第一问" ||
+			logged[len(logged)-2].GetRun().GetRunFinished().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED ||
+			audit.GetQuestionEventId() != logged[1].GetId() || audit.GetPurpose() != "title" ||
+			audit.GetModel().GetModelId() != "e2e-model" || sent[0] != "system:"+audit.GetSystemPrompt() ||
+			audit.GetMaxOutputTokens() != 256 {
+			t.Fatalf("模型收到标题请求前应已看到首轮终态和完整的标题请求日志：%v，%v", sent, audit)
 		}
 		api.releaseGate(upstream, "title-request")
 		stream.until("title_set")
@@ -639,7 +644,7 @@ func checkConversationJournal(t *testing.T, dataDir, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const records = 7
+	const records = 8
 	lines := bytes.Split(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")), []byte("\n"))
 	if len(lines) != records+1 || len(lines[records]) != 0 {
 		t.Fatalf("会话日志应包含 %d 个完整记录：%s", records, data)

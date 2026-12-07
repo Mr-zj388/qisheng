@@ -39,7 +39,7 @@ func (s *service) publishIndexedListChanges(current *session, state *conversatio
 	current.pendingListEvents = slices.Delete(current.pendingListEvents, 0, count)
 }
 
-// 全局流只通知已提交的索引变更。连接建立或恢复时，订阅者重新读取列表。
+// 全局流通知已提交的索引变更和归档索引同步失败。连接建立或恢复时，订阅者重新读取列表。
 type conversationListEvents struct {
 	mu          sync.Mutex
 	subscribers eventSubscribers[*conversationsv1.ConversationListEvent]

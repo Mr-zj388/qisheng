@@ -25,7 +25,7 @@ func (s *service) renameConversation(ctx context.Context, current *session, titl
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return s.setTitle(current, title, conversationsv1.TitleSource_TITLE_SOURCE_USER)
+	return s.append(current, titleRecord(title, conversationsv1.TitleSource_TITLE_SOURCE_USER), false)
 }
 
 func (s *service) setArchived(ctx context.Context, current *session, archived bool) error {

@@ -176,6 +176,15 @@ func TestModelsResponsesReplayAndCompatibility(t *testing.T) {
 
 	configure(http.MethodPut, providerPath+"/models?modelId="+modelID,
 		`{"name":"OpenAI 模型","isEnabled":true,"compatibility":{"supportsMaxOutputTokens":false}}`, http.StatusOK)
+	title, err := client.Chat(ctx, &modelsv1.ChatRequest{Model: ref, Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_TITLE,
+		Items: []*commonv1.ConversationItem{question}, MaxOutputTokens: 256})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err = title.Recv()
+	if err != nil || value.GetEvent().GetRunFinished().GetError().GetCode() != "MODEL_INVALID_REQUEST" || len(fake.Requests()) != 1 {
+		t.Fatalf("禁用输出上限的 Responses 模型不应收到无预算的标题请求：%v，%v", value, err)
+	}
 	history := []*commonv1.ConversationItem{question, thinking, message, question}
 	chat(ref, history, "none")
 	chat(other, history, "")

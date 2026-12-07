@@ -5,6 +5,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -46,7 +47,15 @@ func TestConsoleConversationTitles(t *testing.T) {
 	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
 		loginWithProbe(t, ctx, client, origin)
 		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
-		api.registerModel(upstream)
+		api.waitReady(modelProvidersAPI, http.StatusOK)
+		api.waitReady(conversationsAPI, http.StatusOK)
+		api.waitForAdapter()
+		var bound modelsv1.CreateProviderResponse
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(
+			`{"name":"绑定模型","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS","baseUrl":%q}`, upstream),
+			http.StatusCreated, &bound)
+		api.json(http.MethodPut, modelProvidersAPI+"/"+bound.GetProvider().GetId()+"/models?modelId=e2e-model",
+			`{"name":"绑定模型","isEnabled":true,"capabilityOverrides":{"maxOutputTokens":120}}`, http.StatusOK, nil)
 		first := api.create()
 		var next modelsv1.CreateProviderResponse
 		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(
@@ -65,13 +74,14 @@ func TestConsoleConversationTitles(t *testing.T) {
 		api.waitForAnswer(first, "首轮回答")
 		requests := waitForUpstreamRequests(api, upstream, 2)
 		var payload struct {
-			Model    string
-			Messages []struct{ Role, Content string }
+			Model               string
+			Messages            []struct{ Role, Content string }
+			MaxCompletionTokens int `json:"max_completion_tokens"`
 		}
 		if err := json.Unmarshal(requests[1], &payload); err != nil || payload.Model != "e2e-model" ||
 			len(payload.Messages) != 2 || !strings.Contains(payload.Messages[0].Content, "标题") ||
-			payload.Messages[1].Content != "请给我一个例子" {
-			t.Fatalf("标题请求未使用会话绑定的模型和提问：%s", requests[1])
+			payload.Messages[1].Content != "请给我一个例子" || payload.MaxCompletionTokens != 120 {
+			t.Fatalf("标题请求未遵循绑定模型、提问或输出上限：%s", requests[1])
 		}
 		api.releaseGate(upstream, "title")
 		api.waitForTitle(first, title)
@@ -245,6 +255,136 @@ func TestConsoleConversationIndexRebuild(t *testing.T) {
 		}
 	}
 	t.Fatal("未记录跳过损坏日志行的警告")
+}
+
+func TestConsoleConversationArchiveWithLaggingIndex(t *testing.T) {
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	files := filepath.Join(dataDir, "plugins", "conversations", "files")
+	var archived, original string
+	var detail conversationsv1.GetConversationResponse
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(conversationsAPI, http.StatusOK)
+		archived = api.create()
+		original = conversationLogPath(t, dataDir, path.Base(archived))
+		api.json(http.MethodGet, archived, "", http.StatusOK, &detail)
+		var list conversationsv1.ListConversationsResponse
+		api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &list)
+		if len(list.GetItems()) != 1 || list.GetItems()[0].GetMetadata().GetId() != path.Base(archived) {
+			t.Fatalf("移动文件前索引中应有该会话：%v", &list)
+		}
+	})
+	// 模拟文件已移动、进程在 SQLite 提交前退出。沿用原数据库和日志序号。
+	relative, err := filepath.Rel(files, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(files, "archived_sessions", "2026-12-01T02-03-04.567Z_"+path.Base(archived), relative)
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(original, target); err != nil {
+		t.Fatal(err)
+	}
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(conversationsAPI, http.StatusOK)
+		var list conversationsv1.ListConversationsResponse
+		api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &list)
+		if len(list.GetItems()) != 0 {
+			t.Fatalf("归档位置应覆盖旧索引：%v", &list)
+		}
+		api.json(http.MethodGet, archived, "", http.StatusNotFound, nil)
+		events := api.openEvents(conversationsAPI+"/events", "")
+		defer events.close()
+		api.json(http.MethodPost, archived+"/restore", "", http.StatusOK, nil)
+		waitForListChange(events, path.Base(archived), conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_CREATED)
+		api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &list)
+		var restored conversationsv1.GetConversationResponse
+		api.json(http.MethodGet, archived, "", http.StatusOK, &restored)
+		if len(list.GetItems()) != 1 || !proto.Equal(&detail, &restored) {
+			t.Fatalf("撤销应恢复原索引条目、日志序号及详情：%v，%v", &list, &restored)
+		}
+		if _, err := os.Stat(original); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestConsoleConversationArchiveRetriesIndex(t *testing.T) {
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(conversationsAPI, http.StatusOK)
+		session := api.create()
+		id := path.Base(session)
+		events := api.openEvents(conversationsAPI+"/events", "")
+		defer events.close()
+		db, err := sql.Open("sqlite", filepath.Join(dataDir, "plugins", "conversations", "conversations.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			_, _ = db.Exec("DROP TRIGGER IF EXISTS reject_archive_index")
+			_ = db.Close()
+		}()
+		// 只注入索引写入失败，状态经详情、列表和 SSE 验证。
+		const reject = `CREATE TRIGGER reject_archive_index BEFORE UPDATE OF deleted_at ON conversations
+			WHEN NEW.deleted_at IS NOT OLD.deleted_at BEGIN SELECT RAISE(ABORT, 'test archive index'); END`
+		if _, err := db.ExecContext(ctx, reject); err != nil {
+			t.Fatal(err)
+		}
+		api.json(http.MethodDelete, session, "", http.StatusOK, nil)
+		api.json(http.MethodGet, session, "", http.StatusNotFound, nil)
+		waitForArchiveIndexRetry(t, ctx, dataDir, id)
+		if _, err := db.ExecContext(ctx, "DROP TRIGGER reject_archive_index"); err != nil {
+			t.Fatal(err)
+		}
+		waitForListChange(events, id, conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_DELETED)
+		var list conversationsv1.ListConversationsResponse
+		api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &list)
+		if len(list.GetItems()) != 0 {
+			t.Fatalf("重试成功后列表仍显示已归档会话：%v", &list)
+		}
+		if _, err := db.ExecContext(ctx, reject); err != nil {
+			t.Fatal(err)
+		}
+		api.json(http.MethodPost, session+"/restore", "", http.StatusOK, nil)
+		waitForListChange(events, id, conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_INDEX_SYNC_FAILED)
+		api.json(http.MethodGet, session, "", http.StatusOK, nil)
+		if _, err := db.ExecContext(ctx, "DROP TRIGGER reject_archive_index"); err != nil {
+			t.Fatal(err)
+		}
+		api.json(http.MethodPost, session+"/restore", "", http.StatusOK, nil)
+		waitForListChange(events, id, conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_CREATED)
+	})
+}
+
+func waitForArchiveIndexRetry(t *testing.T, ctx context.Context, dataDir, id string) {
+	t.Helper()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		logs, err := filepath.Glob(filepath.Join(dataDir, "logs", "qisheng-*.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range logs {
+			for line := range strings.SplitSeq(readConsoleLog(t, file), "\n") {
+				if strings.Contains(line, "归档索引更新失败，准备重试") && strings.Contains(line, id) {
+					return
+				}
+			}
+		}
+		select {
+		case <-tick.C:
+		case <-ctx.Done():
+			t.Fatal("未观察到归档索引写入失败及重试")
+		}
+	}
 }
 
 func seedProjectConversation(t *testing.T, files string) string {

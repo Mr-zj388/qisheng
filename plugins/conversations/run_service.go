@@ -288,7 +288,7 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 		}
 	}
 	question := current.firstQuestion
-	shouldTitle := !current.firstCompleted && question != "" && current.state.GetTitle() == "" &&
+	shouldTitle := !current.firstCompleted && question != nil && current.state.GetTitle() == "" &&
 		finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED
 	if err := s.append(current, finishedRun(run.id, finished), false); err != nil {
 		return err
