@@ -11,16 +11,65 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
 )
 
 const networkSettings = "/api/egress/settings"
+
+func TestConsoleConversationUsesManualProxy(t *testing.T) {
+	const modelHost = "chat-egress.test"
+	const answer = "经代理收到的流式回答"
+	upstream := startFakeModelWithScript(t, fakemodel.Script{
+		Models: []string{"e2e-model"},
+		Responses: []fakemodel.Response{{
+			Chunks: []fakemodel.Chunk{{Text: answer}}, FinishReason: "stop",
+		}},
+	})
+	target, err := url.Parse(upstream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &http.Transport{}
+	t.Cleanup(transport.CloseIdleConnections)
+	forward := httputil.NewSingleHostReverseProxy(target)
+	forward.Transport = transport
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !r.URL.IsAbs() || r.URL.Host != modelHost || r.Method != http.MethodPost || r.URL.Path != "/chat/completions" {
+			http.Error(w, "期望发往假模型域名的代理聊天请求", http.StatusBadRequest)
+			return
+		}
+		forward.ServeHTTP(w, r)
+	}))
+	t.Cleanup(proxy.Close)
+
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(networkSettings, http.StatusOK)
+		api.json(http.MethodPut, networkSettings, fmt.Sprintf(`{"mode":"PROXY_MODE_MANUAL","proxyAddress":%q}`, proxy.URL), http.StatusOK, nil)
+		api.registerModel("http://" + modelHost)
+		path := api.create()
+		stream := api.subscribe(path)
+		defer stream.close()
+		run := api.ask(path, "验证模型请求的出网路由")
+		waitForConversationDelta(t, stream, run, answer)
+		finished := stream.until("run_finished").GetRun().GetRunFinished()
+		if finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("经代理发起的运行未完成：%v", finished)
+		}
+	})
+}
 
 func TestConsoleEgressSettingsAndPassword(t *testing.T) {
 	const password = "egress-e2e-password-6e9da"
