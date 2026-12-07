@@ -477,7 +477,10 @@ func (s *service) append(current *session, record *conversationsv1.ConversationE
 		return err
 	}
 	if run := current.activeRun; run != nil && run.id == record.GetRunId() {
-		if invalidated := record.GetRun().GetItemInvalidated(); invalidated != nil {
+		if completed := record.GetRun().GetItemCompleted(); completed != nil {
+			// 条目一旦可从日志读取，就从未落盘快照移除。旧游标仍可补发缓冲中的增量。
+			run.output.removeItem(completed.GetId())
+		} else if invalidated := record.GetRun().GetItemInvalidated(); invalidated != nil {
 			run.output.removeItem(invalidated.GetItemId())
 			run.buffer.discardItem(invalidated.GetItemId())
 		}

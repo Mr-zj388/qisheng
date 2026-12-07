@@ -212,7 +212,6 @@ func (s *service) applyRunEvent(ctx context.Context, current *session, run *acti
 			return err
 		}
 		run.retry = nil
-		output.removeItem(event.GetItemCompleted().GetId())
 	case event.GetItemInvalidated() != nil:
 		return s.append(current, runRecord("item_invalidated", event), false)
 	case event.GetUsage() != nil:
