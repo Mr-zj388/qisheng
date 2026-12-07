@@ -96,7 +96,9 @@ func (s *Server) serveChatCompletion(w http.ResponseWriter, r *http.Request, mod
 		frame.Usage = &chatUsage{PromptTokens: usage.InputTokens, CompletionTokens: usage.OutputTokens, TotalTokens: usage.InputTokens + usage.OutputTokens}
 		writeChatEvent(w, controller, frame)
 	}
-	writeChatData(w, controller, []byte("[DONE]"))
+	if !response.OmitDone {
+		writeChatData(w, controller, []byte("[DONE]"))
+	}
 }
 
 func writeChatEvent(w http.ResponseWriter, controller *http.ResponseController, frame chatChunk) {

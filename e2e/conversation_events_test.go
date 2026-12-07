@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -97,29 +98,46 @@ func TestConsoleConversationResume(t *testing.T) {
 
 func TestConsoleConversationExpiredCursor(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		size int
-		n    int
+		name     string
+		size     int
+		n        int
+		thinking bool
 	}{
 		{name: "条数达到上限", size: 1, n: 8192},
 		{name: "字节数达到上限", size: 640 << 10, n: 7},
+		{name: "思考条目超过条数上限", size: 1, n: 8192, thinking: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			chunks := []fakemodel.Chunk{{Text: "开头", BeforeGate: "first"}}
+			makeChunk := func(text string) fakemodel.Chunk {
+				if tc.thinking {
+					return fakemodel.Chunk{Reasoning: text}
+				}
+				return fakemodel.Chunk{Text: text}
+			}
+			chunks := []fakemodel.Chunk{makeChunk("开头")}
+			chunks[0].BeforeGate = "first"
 			chunk := strings.Repeat("x", tc.size)
 			for range tc.n {
-				chunks = append(chunks, fakemodel.Chunk{Text: chunk})
+				chunks = append(chunks, makeChunk(chunk))
 			}
 			chunks[1].BeforeGate = "bulk"
-			chunks = append(chunks, fakemodel.Chunk{Text: "闸门之前"}, fakemodel.Chunk{Text: "结尾", BeforeGate: "tail"})
+			tail := makeChunk("结尾")
+			tail.BeforeGate = "tail"
+			if tc.thinking {
+				tail.Fields = map[string]json.RawMessage{
+					"reasoning_details": json.RawMessage(`[{"type":"reasoning.encrypted","data":"尾段密文"}]`),
+				}
+			}
+			chunks = append(chunks, makeChunk("闸门之前"), tail)
 			current := "开头" + strings.Repeat(chunk, tc.n) + "闸门之前"
 			testConversationEvents(t, []fakemodel.Response{{Chunks: chunks, FinishReason: "stop"}}, func(api conversationRequests, upstream, path string) {
 				stream := api.subscribe(path)
 				defer stream.close()
 				run := api.ask(path, "请生成长回答")
 				api.releaseGate(upstream, "first")
-				if got := stream.until("item_delta").GetRun().GetItemDelta().GetText(); got != "开头" {
-					t.Fatalf("首段不符：%q", got)
+				first := stream.until("item_delta").GetRun().GetItemDelta()
+				if first.GetText()+first.GetThinking() != "开头" || len(first.GetProviderDataDelta()) != 0 {
+					t.Fatalf("首段内容或专有数据不符：%v", first)
 				}
 				cursor := stream.id
 				stream.close()
@@ -128,13 +146,20 @@ func TestConsoleConversationExpiredCursor(t *testing.T) {
 				waitForItemsSnapshot(api, path, current)
 				resumed := api.openEvents(path+"/events", cursor)
 				defer resumed.close()
-				if snapshot := resumed.next(); snapshot.GetRunId() != run || snapshotText(snapshot) != current {
+				snapshot := resumed.next()
+				if snapshot.GetRunId() != run || snapshotText(snapshot) != current {
 					t.Fatalf("过期游标应先补发完整的未完成条目，收到 %s，共 %d 字节", snapshot.GetType(), len(snapshotText(snapshot)))
 				}
+				item := snapshot.GetItemsSnapshot().GetItems()[0]
+				if item.GetId() != first.GetItemId() || (item.GetThinking() != nil) != tc.thinking || item.GetProviderData() != nil {
+					t.Fatal("快照应保留原条目的 ID 与类型，并省略专有数据")
+				}
 				api.releaseGate(upstream, "tail")
-				tail := resumed.next().GetRun().GetItemDelta().GetText()
+				tail := resumed.next().GetRun().GetItemDelta()
 				completed := resumed.next().GetRun().GetItemCompleted()
-				if tail != "结尾" || itemText(completed) != current+tail {
+				if tail.GetItemId() != item.GetId() || tail.GetText()+tail.GetThinking() != "结尾" ||
+					len(tail.GetProviderDataDelta()) != 0 || completed.GetProviderData() != nil ||
+					completed.GetId() != item.GetId() || itemText(completed) != current+"结尾" {
 					t.Fatalf("快照后的增量或完成条目不符，完成条目共 %d 字节", len(itemText(completed)))
 				}
 				resumed.until("run_finished")
@@ -291,6 +316,9 @@ func snapshotText(event *conversationsv1.ConversationEvent) string {
 }
 
 func itemText(item *commonv1.ConversationItem) string {
+	if thinking := item.GetThinking(); thinking != nil {
+		return thinking.GetText()
+	}
 	content := item.GetMessage().GetContent()
 	if len(content) != 1 {
 		return ""

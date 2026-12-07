@@ -134,6 +134,100 @@ func TestConsoleConversationStop(t *testing.T) {
 	})
 }
 
+func TestConsoleConversationStopKeepsThinkingReplay(t *testing.T) {
+	fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{
+			{Fields: map[string]json.RawMessage{"reasoning_details": json.RawMessage(`[{"type":"reasoning.encrypted","data":"停止前密文"}]`)}},
+			{Text: "开头"},
+			{Fields: map[string]json.RawMessage{"reasoning_details": json.RawMessage(`[{"type":"reasoning.text","index":1,"text":"后到","signature":"停止前签名"}]`)}},
+			{Text: "已保留"},
+			{Text: "不应出现", BeforeGate: "stop-thinking-tail"},
+		}},
+		{Chunks: []fakemodel.Chunk{{Text: "接着完成"}}, FinishReason: "stop"},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(fake)
+	defer upstream.Close()
+
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitForAdapter()
+		api.waitReady(modelProvidersAPI, http.StatusOK)
+		api.waitReady(conversationsAPI, http.StatusOK)
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":"openrouter","baseUrl":%q}`, upstream.URL), http.StatusCreated, nil)
+		path := api.create()
+		stream := api.subscribe(path)
+		defer stream.close()
+		runID := api.ask(path, "写一段可以停止的回答")
+		waitForConversationDelta(t, stream, runID, "开头")
+		waitForConversationDelta(t, stream, runID, "已保留")
+		api.json(http.MethodPost, path+"/runs/"+runID+"/stop", "", http.StatusOK, nil)
+		log, err := os.ReadFile(conversationLogPath(t, dataDir, strings.TrimPrefix(path, conversationsAPI+"/")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var saved *commonv1.ConversationItem
+		for line := range bytes.SplitSeq(log, []byte("\n")) {
+			if len(line) == 0 {
+				continue
+			}
+			var record conversationsv1.ConversationEvent
+			if err := protojson.Unmarshal(line, &record); err != nil {
+				t.Fatal(err)
+			}
+			if item := record.GetRun().GetItemCompleted(); record.GetRunId() == runID && item.GetThinking() != nil {
+				saved = item
+			}
+		}
+		if saved.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_USER_STOPPED || len(saved.GetProviderData().GetData()) == 0 {
+			t.Fatalf("日志缺少含有专有数据的未完成思考：%v", saved)
+		}
+		for range 2 {
+			item := stream.until("item_completed").GetRun().GetItemCompleted()
+			if item.GetProviderData() != nil {
+				t.Fatal("浏览器事件流包含专有数据")
+			}
+		}
+		if finish := stream.until("run_finished").GetRun().GetRunFinished(); finish.GetStatus() != commonv1.RunStatus_RUN_STATUS_STOPPED {
+			t.Fatalf("预期已停止：%v", finish)
+		}
+		api.continueRun(path, "")
+		api.waitForAnswer(path, "接着完成")
+		requests := fake.Requests()
+		if len(requests) != 2 {
+			t.Fatalf("模型收到 %d 次请求，期望 2 次", len(requests))
+		}
+		var continued struct {
+			Messages []struct {
+				Role, Content string
+				Details       []struct {
+					Data, Signature, Text string
+					Index                 int
+				} `json:"reasoning_details"`
+			}
+		}
+		if err := json.Unmarshal(requests[1].Body, &continued); err != nil {
+			t.Fatal(err)
+		}
+		for _, message := range continued.Messages {
+			if message.Role != "assistant" {
+				continue
+			}
+			if message.Content != "开头已保留" || len(message.Details) != 2 ||
+				message.Details[0].Data != "停止前密文" || message.Details[1].Signature != "停止前签名" ||
+				message.Details[1].Index != 1 || message.Details[1].Text != "后到" {
+				t.Fatalf("继续请求未保留完整的思考专有数据：%v", message)
+			}
+			return
+		}
+		t.Fatal("继续请求缺少已停止的助手消息")
+	})
+}
+
 func conversationModelMessages(t *testing.T, data []byte) []string {
 	t.Helper()
 	var request struct {

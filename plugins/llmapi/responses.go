@@ -40,6 +40,11 @@ type responsesReasoning struct {
 	Summary string `json:"summary,omitempty"`
 }
 
+type responsesInputMessage struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
 type responsesPart struct {
 	Type    string `json:"type"`
 	Text    string `json:"text"`
@@ -109,7 +114,7 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 	for _, item := range chat.GetItems() {
 		switch {
 		case item.GetThinking() != nil:
-			// models 已按服务和模型过滤专有数据。只回放 Responses 的推理条目。
+			// models 已按服务、模型和服务修订号过滤来源。此处只识别 Responses 的推理条目。
 			var reasoning responsesReasoningItem
 			if data := item.GetProviderData().GetData(); len(data) != 0 &&
 				json.Unmarshal(data, &reasoning) == nil && reasoning.Type == "reasoning" &&
@@ -148,7 +153,7 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 			if role == "assistant" && content.Len() == 0 {
 				continue
 			}
-			payload.Input = append(payload.Input, chatMessage{Role: role, Content: content.String()})
+			payload.Input = append(payload.Input, responsesInputMessage{Role: role, Content: content.String()})
 		default:
 			return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 		}

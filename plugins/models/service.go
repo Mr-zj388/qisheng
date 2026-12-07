@@ -24,7 +24,7 @@ type service struct {
 	circuit       circuits
 }
 
-func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest) (*modelsv1.ProviderChatRequest, error) {
+func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest) (*modelsv1.ProviderChatRequest, int64, error) {
 	s.credentialsMu.RLock()
 	model, err := readModel(ctx, s.db.Read, request.GetModel())
 	if err == nil && !model.GetIsEnabled() {
@@ -34,24 +34,29 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 	if err == nil {
 		provider, err = s.readCredentials(ctx, model.GetRef().GetProviderId())
 	}
+	var revision int64
+	if err == nil {
+		revision, err = readProviderRevision(ctx, s.db.Read, model.GetRef().GetProviderId())
+	}
 	s.credentialsMu.RUnlock()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
+	applyChatCompatibility(model, provider.GetConfig())
 	capabilities := model.GetCapabilities()
 	outputLimit := request.GetMaxOutputTokens()
 	if (request.GetThinkingLevel() != "" && !slices.Contains(capabilities.GetThinkingLevels(), request.GetThinkingLevel())) ||
 		outputLimit < 0 || outputLimit > capabilities.GetMaxOutputTokens() {
-		return nil, errInvalidChat
+		return nil, 0, errInvalidChat
 	}
 	if outputLimit == 0 {
 		outputLimit = capabilities.GetMaxOutputTokens()
 	}
-	items := filterItems(request)
+	items := filterItems(request, revision)
 	for _, item := range items {
 		if !capabilities.GetSupportsTools() && (item.GetToolCall() != nil || item.GetToolResult() != nil) {
-			return nil, errInvalidChat
+			return nil, 0, errInvalidChat
 		}
 		parts := item.GetMessage().GetContent()
 		if result := item.GetToolResult(); result != nil {
@@ -59,18 +64,17 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 		}
 		for _, part := range parts {
 			if !capabilities.GetSupportsImageInput() && part.GetImage() != nil {
-				return nil, errInvalidChat
+				return nil, 0, errInvalidChat
 			}
 		}
 	}
-	model.Compatibility = resolveCompatibility(provider.GetConfig().GetCompatibility(), model.GetCompatibility())
 	return &modelsv1.ProviderChatRequest{
 		Provider: provider, Model: model,
 		Chat: &modelsv1.ChatRequest{
 			Model: model.GetRef(), Items: items, SystemPrompt: request.GetSystemPrompt(),
 			ThinkingLevel: request.GetThinkingLevel(), MaxOutputTokens: outputLimit, Purpose: request.GetPurpose(),
 		},
-	}, nil
+	}, revision, nil
 }
 
 func (s *service) openChat(ctx context.Context, input *modelsv1.ProviderChatRequest) (modelsv1.Provider_ChatClient, error) {
@@ -85,8 +89,26 @@ func (s *service) openChat(ctx context.Context, input *modelsv1.ProviderChatRequ
 	return upstream, err
 }
 
-func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.ProviderCredentials, error) {
+func (s *service) resolveModelForChat(ctx context.Context, model *modelsv1.Model) error {
+	config, err := s.readProviderConfig(ctx, model.GetRef().GetProviderId())
+	if err != nil {
+		return err
+	}
+	applyChatCompatibility(model, config)
+	return nil
+}
+
+func (s *service) readProviderConfig(ctx context.Context, id string) (*modelsv1.ProviderConfig, error) {
 	config, err := readProvider(ctx, s.db.Read, id)
+	if err != nil {
+		return nil, err
+	}
+	config.Compatibility = resolveCompatibility(presets[config.GetPreset()].GetProvider().GetCompatibility(), config.GetCompatibility())
+	return config, nil
+}
+
+func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.ProviderCredentials, error) {
+	config, err := s.readProviderConfig(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +116,6 @@ func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.Pro
 	if err != nil {
 		return nil, err
 	}
-	config.Compatibility = resolveCompatibility(presets[config.GetPreset()].GetProvider().GetCompatibility(), config.GetCompatibility())
 	return &modelsv1.ProviderCredentials{Config: config, ApiKey: key}, nil
 }
 

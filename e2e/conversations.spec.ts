@@ -35,11 +35,14 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
   await writeFile(
     script,
     JSON.stringify({
-      models: ["browser-model"],
+      models: ["deepseek-flash"],
       responses: [
         {
           chunks: [
-            { text: "第一块文字" },
+            { reasoning: "分析问题" },
+            { reasoning: "，核对条件", beforeGate: "thinking-tail" },
+            { reasoning: "，再确认", beforeGate: "thinking-finish" },
+            { text: "第一块文字", beforeGate: "answer-head" },
             { text: "，第二块文字", beforeGate: "browser-tail" },
             { text: "。", beforeGate: "browser-finish" },
           ],
@@ -59,7 +62,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         },
         {
           chunks: [
-            { text: "第一次作废的内容" },
+            { reasoning: "第一次作废的思考", text: "第一次作废的内容" },
             { text: "第一处断流", beforeGate: "disconnect-first" },
           ],
           fault: { kind: "disconnect", afterChunks: 2 },
@@ -143,7 +146,8 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     const registration = await page.request.post("/api/models/providers", {
       data: {
         name: "浏览器假模型",
-        modelId: "browser-model",
+        preset: "deepseek",
+        modelId: "deepseek-flash",
         apiKey: "browser-fake-key",
         protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
         baseUrl: "http://" + address.trim(),
@@ -219,6 +223,9 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       });
     const input = page.getByRole("textbox", { name: "提问" });
     const send = page.getByRole("button", { name: "发送" });
+    const levels = page.getByRole("combobox", { name: "思考档位" });
+    await levels.click();
+    await page.getByText("high", { exact: true }).click();
     await input.fill("请分三块回答");
     const asked = page.waitForResponse(
       (response) =>
@@ -228,8 +235,6 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await send.click();
     await asked;
     const answer = page.getByLabel("回答内容");
-    await expect(answer).toHaveText("第一块文字");
-    await expect(peerAnswer).toHaveText("第一块文字");
     const release = async (name: string) => {
       const response = await fetch(
         "http://" + address.trim() + "/__fakemodel/gates/" + name + "/release",
@@ -259,6 +264,44 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       if (!file) throw new Error("找不到当前会话的日志文件");
       return join(root, file);
     };
+    const thoughts = page.getByLabel("思考内容");
+    const peerThoughts = peer.getByLabel("思考内容");
+    await expect(thoughts).toBeVisible();
+    await expect(thoughts).toHaveText("分析问题");
+    await expect(peerThoughts).toHaveText("分析问题");
+    await expect(answer).toHaveCount(0);
+
+    await test.step("断线补发思考增量，刷新后从条目快照接续同一段思考", async () => {
+      const resume = proxy.disconnectDetail();
+      try {
+        await expect(peer.getByRole("alert")).toContainText("已断开");
+        await release("thinking-tail");
+        await expect(thoughts).toHaveText("分析问题，核对条件");
+        await expect(peerThoughts).toHaveText("分析问题");
+      } finally {
+        resume();
+      }
+      await expect(peerThoughts).toHaveText("分析问题，核对条件");
+      expect(proxy.lastEventID()).toMatch(/^\d+\.\d+$/);
+
+      await peer.reload();
+      await expect(peer.getByText("正在思考", { exact: true })).toBeVisible();
+      await expect(peerThoughts).toBeVisible();
+      await expect(peerThoughts).toHaveText("分析问题，核对条件");
+      await expect(peerAnswer).toHaveCount(0);
+      await release("thinking-finish");
+      await expect(thoughts).toHaveText("分析问题，核对条件，再确认");
+      await expect(peerThoughts).toHaveText("分析问题，核对条件，再确认");
+      await expect(peerThoughts).toHaveCount(1);
+    });
+
+    await release("answer-head");
+    await expect(answer).toHaveText("第一块文字");
+    await expect(peerAnswer).toHaveText("第一块文字");
+    await expect(thoughts).toBeHidden();
+    await expect(peerThoughts).toBeHidden();
+    await page.getByText("思考过程", { exact: true }).click();
+    await expect(thoughts).toBeVisible();
     await test.step("另一窗口断线后使用 Last-Event-ID 补发，再接收实时增量", async () => {
       const resume = proxy.disconnectDetail();
       try {
@@ -280,14 +323,40 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await expect(answer).toHaveText("第一块文字，第二块文字。");
     await expect(page.getByText("正在生成回答…")).toBeHidden();
     await peer.close();
+    const completed = (await readFile(await journalPath(), "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((record) => record.type === "item_completed");
+    expect(completed).toHaveLength(2);
+    expect(completed[0].run.itemCompleted.thinking).toEqual({
+      text: "分析问题，核对条件，再确认",
+    });
+    expect(completed[1].run.itemCompleted.message.content).toEqual([
+      { text: { text: "第一块文字，第二块文字。" } },
+    ]);
+    await page.reload();
+    await expect(page.getByText("思考过程", { exact: true })).toBeVisible();
+    await expect(thoughts).toBeHidden();
+    await page.getByText("思考过程", { exact: true }).click();
+    await expect(thoughts).toBeVisible();
 
+    await levels.click();
+    await page.getByText("关闭思考", { exact: true }).click();
     await input.fill("检查 API Key");
     await send.click();
     await expect(page.getByRole("alert")).toContainText(
       "模型服务拒绝了 API Key",
     );
     await expect(page.getByRole("alert")).toContainText("请检查模型服务的配置");
-    expect(await requests()).toHaveLength(2);
+    const firstRequests = await requests();
+    expect(firstRequests).toHaveLength(2);
+    expect(firstRequests[0]).toMatchObject({
+      thinking: { type: "enabled" },
+      reasoning_effort: "high",
+    });
+    expect(firstRequests[1]).toMatchObject({ thinking: { type: "disabled" } });
+    expect(firstRequests[1]).not.toHaveProperty("reasoning_effort");
 
     await test.step("停止后保留未完成回答，继续时在原回答下方续写", async () => {
       await input.fill("请写一段可以停止的回答");
@@ -332,6 +401,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await input.fill("请在两次断流后重试");
       await send.click();
       await expect(answer.last()).toHaveText("第一次作废的内容");
+      await expect(thoughts.last()).toHaveText("第一次作废的思考");
       const path = await journalPath();
       const beforeRetry = await readFile(path, "utf8");
       expect(beforeRetry.match(/"type":"system_prompt_changed"/g)).toHaveLength(
@@ -343,6 +413,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         page.getByRole("status").filter({ hasText: "重新连接 1/5" }),
       ).toBeVisible();
       await expect(answer).toHaveCount(3);
+      await expect(thoughts).toHaveCount(1);
       expect((await setPrompt(nextPrompt)).status()).toBe(200);
       await release("retry-first");
       await expect(answer.last()).toHaveText("第二次作废的内容");
@@ -367,7 +438,8 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       ).toBeHidden();
       const journal = await readFile(path, "utf8");
       expect(journal.match(/"type":"retry_scheduled"/g)).toHaveLength(2);
-      expect(journal.match(/"type":"item_invalidated"/g)).toHaveLength(2);
+      // 首次尝试作废思考和回答，第二次只作废回答。
+      expect(journal.match(/"type":"item_invalidated"/g)).toHaveLength(3);
       expect(journal.match(/"type":"system_prompt_changed"/g)).toHaveLength(1);
       expect(journal).not.toContain(nextPrompt);
       expect(journal).not.toContain("作废的内容");

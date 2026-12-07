@@ -31,4 +31,6 @@ var (
 	errInvalidChat         = errs.New(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST.String(), http.StatusUnprocessableEntity, codes.InvalidArgument, "请求了模型不支持的能力或输出长度，请检查模型选项")
 	errProviderUnavailable = errs.New(commonv1.ModelErrorCode_MODEL_TRANSPORT_ERROR.String(), http.StatusServiceUnavailable, codes.Unavailable, "模型协议的提供方暂不可用")
 	errCircuitOpen         = errs.New(commonv1.ModelErrorCode_MODEL_CIRCUIT_OPEN.String(), http.StatusServiceUnavailable, codes.Unavailable, "模型服务连续失败，后台请求暂缓，请稍后再试")
+
+	errThinkingBudgetVariable = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "思考模板暂不支持 thinking.budget 变量")
 )

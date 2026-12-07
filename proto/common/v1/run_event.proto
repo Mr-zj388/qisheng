@@ -85,6 +85,8 @@ message ItemDelta {
   string text = 2;
   string thinking = 3;
   string tool_arguments_delta = 4;
+  // 追加到未完成条目的专有数据。条目开始事件带来源，完成事件带最终数据。
+  bytes provider_data_delta = 5;
 }
 
 message ItemInvalidated {

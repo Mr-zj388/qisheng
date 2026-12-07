@@ -23,6 +23,9 @@ func (h *handler) GetDefaultModel(ctx context.Context, _ *modelsv1.GetDefaultMod
 	if err != nil {
 		return nil, err
 	}
+	if err := h.service.resolveModelForChat(ctx, model); err != nil {
+		return nil, err
+	}
 	policy, err := readProviderRetryPolicy(ctx, h.service.db.Read, model.GetRef().GetProviderId())
 	if err != nil {
 		return nil, err
@@ -35,6 +38,9 @@ func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelReques
 	if err != nil {
 		return nil, err
 	}
+	if err := h.service.resolveModelForChat(ctx, model); err != nil {
+		return nil, err
+	}
 	policy, err := readProviderRetryPolicy(ctx, h.service.db.Read, model.GetRef().GetProviderId())
 	if err != nil {
 		return nil, err
@@ -44,7 +50,7 @@ func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelReques
 
 func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {
 	ctx := stream.Context()
-	input, err := h.service.prepareChat(ctx, request)
+	input, revision, err := h.service.prepareChat(ctx, request)
 	if err != nil {
 		return sendChatError(stream, err)
 	}
@@ -58,7 +64,7 @@ func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelServi
 	if err != nil {
 		event, err = chatError(err, false)
 	} else {
-		event, err = streamChat(upstream, stream)
+		event, err = streamChat(upstream, stream, input.GetChat().GetModel(), revision)
 	}
 	if ctx.Err() != nil {
 		finish(chatAbandoned)
@@ -79,7 +85,7 @@ func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelServi
 	return stream.Send(&modelsv1.ChatResponse{Event: event})
 }
 
-func streamChat(upstream modelsv1.Provider_ChatClient, stream modelsv1.ModelService_ChatServer) (*commonv1.RunEvent, error) {
+func streamChat(upstream modelsv1.Provider_ChatClient, stream modelsv1.ModelService_ChatServer, model *commonv1.ModelRef, revision int64) (*commonv1.RunEvent, error) {
 	hasOutput := false
 	for {
 		response, err := upstream.Recv()
@@ -98,6 +104,17 @@ func streamChat(upstream modelsv1.Provider_ChatClient, stream modelsv1.ModelServ
 				failure.HasOutput = failure.GetHasOutput() || hasOutput
 			}
 			return event, nil
+		}
+		item := event.GetItemStarted()
+		if item == nil {
+			item = event.GetItemCompleted()
+		}
+		if item.GetProviderData() != nil || item.GetThinking() != nil {
+			if item.ProviderData == nil {
+				item.ProviderData = &commonv1.ProviderData{}
+			}
+			item.ProviderData.Model = model
+			item.ProviderData.ProviderRevision = revision
 		}
 		hasOutput = hasOutput || event.GetItemDelta() != nil || event.GetItemCompleted() != nil
 		if err := stream.Send(&modelsv1.ChatResponse{Event: event}); err != nil {
@@ -133,13 +150,16 @@ func chatError(err error, hasOutput bool) (*commonv1.RunEvent, error) {
 	}}, nil
 }
 
-func filterItems(request *modelsv1.ChatRequest) []*commonv1.ConversationItem {
+func filterItems(request *modelsv1.ChatRequest, revision int64) []*commonv1.ConversationItem {
 	items := make([]*commonv1.ConversationItem, 0, len(request.GetItems()))
 	for _, item := range request.GetItems() {
-		if item.GetThinking() != nil && !proto.Equal(item.GetModel(), request.GetModel()) {
+		data := item.GetProviderData()
+		sameSource := data.GetProviderRevision() > 0 && data.GetProviderRevision() == revision &&
+			proto.Equal(data.GetModel(), request.GetModel())
+		if item.GetThinking() != nil && (!sameSource || !proto.Equal(item.GetModel(), request.GetModel())) {
 			continue
 		}
-		if data := item.GetProviderData(); data != nil && !proto.Equal(data.GetModel(), request.GetModel()) {
+		if data != nil && !sameSource {
 			item = proto.CloneOf(item)
 			item.ProviderData = nil
 		}
