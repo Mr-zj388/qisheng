@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
-	"github.com/Mr-zj388/qisheng/internal/modelcontext"
+	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 )
 
 func TestTitleAndCompactionRequestsUseSeparateResponses(t *testing.T) {
