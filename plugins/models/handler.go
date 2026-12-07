@@ -61,13 +61,7 @@ func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelServi
 	if err != nil {
 		return sendChatError(stream, err)
 	}
-	upstream, err := h.service.openChat(ctx, input)
-	var event *commonv1.RunEvent
-	if err != nil {
-		event, err = chatError(err, false)
-	} else {
-		event, err = streamChat(upstream, stream, input.GetChat().GetModel(), revision)
-	}
+	event, err := h.streamChat(stream, input, revision)
 	if ctx.Err() != nil {
 		finish(chatAbandoned)
 		return ctx.Err()
@@ -87,7 +81,15 @@ func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelServi
 	return stream.Send(&modelsv1.ChatResponse{Event: event})
 }
 
-func streamChat(upstream modelsv1.Provider_ChatClient, stream modelsv1.ModelService_ChatServer, model *commonv1.ModelRef, revision int64) (*commonv1.RunEvent, error) {
+func (h *handler) streamChat(stream modelsv1.ModelService_ChatServer, input *modelsv1.ProviderChatRequest, revision int64) (*commonv1.RunEvent, error) {
+	// 转发终态可能被下游阻塞，此时提供方流已经读完。
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
+	upstream, err := h.service.openChat(ctx, input)
+	if err != nil {
+		return chatError(err, false)
+	}
+	model := input.GetChat().GetModel()
 	hasOutput := false
 	for {
 		response, err := upstream.Recv()

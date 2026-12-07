@@ -40,7 +40,9 @@ func (h *handler) AdvanceRun(request *agentsv1.AdvanceRunRequest, stream agentsv
 	if err := stream.Send(&agentsv1.AdvanceRunResponse{Event: start}); err != nil {
 		return err
 	}
-	upstream, err := h.models.Chat(stream.Context(), &modelsv1.ChatRequest{
+	ctx, cancel := context.WithCancel(stream.Context())
+	defer cancel()
+	upstream, err := h.models.Chat(ctx, &modelsv1.ChatRequest{
 		Model: request.GetModel(), Items: request.GetItems(), SystemPrompt: request.GetAgent().GetSystemPrompt(),
 		ThinkingLevel: request.GetThinkingLevel(), MaxOutputTokens: request.GetMaxOutputTokens(),
 		Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_CONVERSATION,
@@ -58,11 +60,13 @@ func (h *handler) AdvanceRun(request *agentsv1.AdvanceRunRequest, stream agentsv
 		}
 		event := response.GetEvent()
 		event.RunId = request.GetRunId()
-		if err := stream.Send(&agentsv1.AdvanceRunResponse{Event: event}); err != nil {
-			return err
+		finished := event.GetRunFinished() != nil
+		if finished {
+			// 转发终态前先释放已结束的模型流。
+			cancel()
 		}
-		if event.GetRunFinished() != nil {
-			return nil
+		if err := stream.Send(&agentsv1.AdvanceRunResponse{Event: event}); err != nil || finished {
+			return err
 		}
 	}
 }
