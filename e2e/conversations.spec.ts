@@ -820,11 +820,16 @@ test.describe("会话分支与模型", () => {
         page.getByText("plain-model（不可用）", { exact: true }),
       ).toBeVisible();
       await picker.click();
+      const switchedBack = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/model") &&
+          response.request().method() === "PUT",
+      );
       await page
+        .locator(".ant-select-dropdown")
         .getByText("同名模型 · 第一服务", { exact: true })
-        .filter({ visible: true })
-        .last()
         .click();
+      expect((await switchedBack).status()).toBe(200);
       await expect(thinking).toBeVisible();
       await input.fill("改选后继续对话");
       await send.click();
