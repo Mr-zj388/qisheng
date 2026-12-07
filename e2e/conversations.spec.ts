@@ -24,7 +24,6 @@ test.describe("会话续传与中断", () => {
           ],
           finishReason: "stop",
         },
-        { chunks: [{ text: "分段回答" }], finishReason: "stop" },
         { fault: { kind: "http", status: 401 } },
         {
           chunks: [
@@ -52,6 +51,9 @@ test.describe("会话续传与中断", () => {
           finishReason: "stop",
         },
         { chunks: [{ text: "标题失败前的回答" }], finishReason: "stop" },
+      ],
+      titleResponses: [
+        { chunks: [{ text: "分段回答" }] },
         { fault: { kind: "http", status: 401 } },
       ],
     },
@@ -291,20 +293,22 @@ test.describe("会话续传与中断", () => {
         "请检查模型服务的配置",
       );
       const firstRequests = await fakeModel.requests();
-      expect(firstRequests).toHaveLength(3);
+      expect(firstRequests).toHaveLength(2);
       expect(firstRequests[0]).toMatchObject({
         thinking: { type: "enabled" },
         reasoning_effort: "high",
       });
-      expect(firstRequests[1]).toMatchObject({
+      const titleRequests = await fakeModel.requests("title");
+      expect(titleRequests).toHaveLength(1);
+      expect(titleRequests[0]).toMatchObject({
         thinking: { type: "disabled" },
         max_tokens: 256,
       });
-      expect(firstRequests[1]).not.toHaveProperty("reasoning_effort");
-      expect(firstRequests[2]).toMatchObject({
+      expect(titleRequests[0]).not.toHaveProperty("reasoning_effort");
+      expect(firstRequests[1]).toMatchObject({
         thinking: { type: "disabled" },
       });
-      expect(firstRequests[2]).not.toHaveProperty("reasoning_effort");
+      expect(firstRequests[1]).not.toHaveProperty("reasoning_effort");
 
       await test.step("停止后保留未完成回答，继续时在原回答下方续写", async () => {
         await input.fill("请写一段可以停止的回答");

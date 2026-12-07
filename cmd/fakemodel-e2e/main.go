@@ -70,8 +70,12 @@ func run(path string, control bool) error {
 		})
 		mux.HandleFunc("GET /__fakemodel/requests", func(w http.ResponseWriter, r *http.Request) {
 			withSnapshot := r.URL.Query().Get("snapshot") == "1"
+			recorded := handler.Requests
+			if r.URL.Query().Get("purpose") == "title" {
+				recorded = handler.TitleRequests
+			}
 			requests := make([]any, 0)
-			for _, request := range handler.Requests() {
+			for _, request := range recorded() {
 				if request.IsChat {
 					body := json.RawMessage(request.Body)
 					if withSnapshot {

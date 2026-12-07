@@ -153,12 +153,12 @@ func TestConsoleConversationTitleCrashRecovery(t *testing.T) {
 		SnapshotFile: journal,
 		Responses: []fakemodel.Response{
 			{Chunks: []fakemodel.Chunk{{Text: "崩溃前已完成的回答"}}, FinishReason: "stop"},
-			{Chunks: []fakemodel.Chunk{{Text: "尚未收到的标题", BeforeGate: "held-title"}}, FinishReason: "stop"},
 		},
+		TitleResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "尚未收到的标题", BeforeGate: "held-title"}}}},
 	})
 	api.registerModel(upstream)
 	api.ask(path, question)
-	_, records := api.waitForModelRequest(upstream, 2)
+	_, records := api.waitForModelRequestSnapshot(upstream, "?snapshot=1&purpose=title", 1)
 	if records[len(records)-1].GetTitleRequested() == nil {
 		t.Fatal("强制退出前标题请求应已刷盘")
 	}
@@ -171,7 +171,7 @@ func TestConsoleConversationTitleCrashRecovery(t *testing.T) {
 			api.waitReady(conversationsAPI, http.StatusOK)
 			api.waitForTitle(path, fallback)
 			api.waitForAnswer(path, "崩溃前已完成的回答")
-			waitForUpstreamRequests(api, upstream, 2)
+			waitForUpstreamRequests(api, upstream, "?purpose=title", 1)
 			var list conversationsv1.ListConversationsResponse
 			api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &list)
 			if len(list.GetItems()) != 1 || list.GetItems()[0].GetTitle() != fallback {

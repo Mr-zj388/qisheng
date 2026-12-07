@@ -45,8 +45,7 @@ func (s *Server) listChatModels(w http.ResponseWriter) {
 	}{Object: "list", Data: data})
 }
 
-func (s *Server) serveChatCompletion(w http.ResponseWriter, r *http.Request, model string, index int) {
-	response := s.script.Responses[index]
+func (s *Server) serveChatCompletion(w http.ResponseWriter, r *http.Request, model string, index int, response Response) {
 	if fault := response.Fault; fault != nil {
 		switch fault.Kind {
 		case FaultHTTP, FaultContextOverflow, FaultQuotaExceeded:

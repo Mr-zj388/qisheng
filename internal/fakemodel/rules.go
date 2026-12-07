@@ -21,25 +21,38 @@ func snapshotScript(script Script) (Script, error) {
 			return Script{}, fmt.Errorf("models[%d] 不能为空", i)
 		}
 	}
-	script.Responses = slices.Clone(script.Responses)
-	for i := range script.Responses {
-		response := &script.Responses[i]
+	var err error
+	script.Responses, err = snapshotResponses("responses", script.Responses)
+	if err != nil {
+		return Script{}, err
+	}
+	script.TitleResponses, err = snapshotResponses("titleResponses", script.TitleResponses)
+	if err != nil {
+		return Script{}, err
+	}
+	return script, nil
+}
+
+func snapshotResponses(field string, responses []Response) ([]Response, error) {
+	responses = slices.Clone(responses)
+	for i := range responses {
+		response := &responses[i]
 		if response.DelayMS < 0 || response.DelayMS > math.MaxInt64/int64(time.Millisecond) {
-			return Script{}, fmt.Errorf("responses[%d].delayMs 超出范围", i)
+			return nil, fmt.Errorf("%s[%d].delayMs 超出范围", field, i)
 		}
 		if response.Usage != nil {
 			usage := *response.Usage
 			if usage.InputTokens < 0 || usage.OutputTokens < 0 || usage.InputTokens > math.MaxInt-usage.OutputTokens ||
 				usage.CachedInputTokens < 0 || usage.CachedInputTokens > usage.InputTokens ||
 				usage.ThinkingTokens < 0 {
-				return Script{}, fmt.Errorf("responses[%d].usage 超出范围", i)
+				return nil, fmt.Errorf("%s[%d].usage 超出范围", field, i)
 			}
 			response.Usage = &usage
 		}
 		if response.Fault != nil {
 			fault := *response.Fault
 			if err := assertFault(&fault, len(response.Chunks)); err != nil {
-				return Script{}, fmt.Errorf("responses[%d].fault: %w", i, err)
+				return nil, fmt.Errorf("%s[%d].fault: %w", field, i, err)
 			}
 			response.Fault = &fault
 		}
@@ -47,19 +60,19 @@ func snapshotScript(script Script) (Script, error) {
 		for j := range response.Chunks {
 			chunk := &response.Chunks[j]
 			if chunk.BeforeGate != "" && !gateName.MatchString(chunk.BeforeGate) {
-				return Script{}, fmt.Errorf("responses[%d].chunks[%d].beforeGate 只允许英文字母、数字、短横线和下划线", i, j)
+				return nil, fmt.Errorf("%s[%d].chunks[%d].beforeGate 只允许英文字母、数字、短横线和下划线", field, i, j)
 			}
 			fields := make(map[string]json.RawMessage, len(chunk.Fields))
 			for key, value := range chunk.Fields {
 				if !json.Valid(value) {
-					return Script{}, fmt.Errorf("responses[%d].chunks[%d].fields[%q] 不是有效 JSON", i, j, key)
+					return nil, fmt.Errorf("%s[%d].chunks[%d].fields[%q] 不是有效 JSON", field, i, j, key)
 				}
 				fields[key] = slices.Clone(value)
 			}
 			chunk.Fields = fields
 		}
 	}
-	return script, nil
+	return responses, nil
 }
 
 func assertFault(fault *Fault, chunkCount int) error {

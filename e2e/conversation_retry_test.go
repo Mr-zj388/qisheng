@@ -64,8 +64,8 @@ func TestConversationWaitsForRetryAfter(t *testing.T) {
 		}
 		time.Sleep(time.Nanosecond)
 		synctest.Wait()
-		if got := upstream.requests.Load(); got != 3 {
-			t.Fatalf("等待满 3 秒后共有 %d 次请求，期望初次、重试和标题请求各一次", got)
+		if got := upstream.requests.Load(); got != 2 {
+			t.Fatalf("等待满 3 秒后共有 %d 次请求，期望 2 次", got)
 		}
 		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("重试未成功结束：%v", got)
@@ -113,7 +113,7 @@ func TestConversationUsesTheBoundProvidersRetryPolicy(t *testing.T) {
 		}
 		time.Sleep(time.Duration(retry.GetDelayMs()) * time.Millisecond)
 		synctest.Wait()
-		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED || upstream.requests.Load() != 3 {
+		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED || upstream.requests.Load() != 2 {
 			t.Fatalf("重试后应成功结束，实际请求 %d 次，终态 %v", upstream.requests.Load(), got)
 		}
 		api.json(t, http.MethodPut, providerPath, `{`+fields+`,"retryPolicy":{}}`, http.StatusOK, nil)
@@ -383,6 +383,7 @@ func (*reliabilityProvider) Describe(context.Context, *modelsv1.DescribeRequest)
 func (p *reliabilityProvider) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
 	if request.GetChat().GetPurpose() == modelsv1.ChatPurpose_CHAT_PURPOSE_TITLE {
 		p.titleRequests.Add(1)
+		return sendModelResult(stream, nil)
 	}
 	return p.respond(p.requests.Add(1), stream)
 }

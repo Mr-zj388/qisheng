@@ -43,7 +43,6 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 			FinishReason: "stop",
 		}
 	}
-	responses = slices.Insert(responses, 1, fakemodel.Response{Chunks: []fakemodel.Chunk{{Text: "提示词测试会话"}}, FinishReason: "stop"})
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
 	var upstream string
 	var conversationPath string
@@ -93,11 +92,7 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 					api.json(http.MethodPut, settingsPath, `{"systemPrompt":""}`, http.StatusOK, nil)
 				}
 				runID := api.ask(conversationPath, fmt.Sprintf("第 %d 问", i+1))
-				count := i + 1
-				if i != 0 {
-					count++
-				}
-				sent, records := api.waitForModelRequest(upstream, count)
+				sent, records := api.waitForModelRequest(upstream, i+1)
 				var wantSystem []string
 				if tests[i].prompt != "" {
 					wantSystem = []string{"system:" + tests[i].prompt}
@@ -137,9 +132,6 @@ func TestDefaultAgentPromptInConversation(t *testing.T) {
 				}
 				api.releaseGate(upstream, fmt.Sprintf("prompt-%d", i))
 				api.waitForAnswer(conversationPath, answer)
-				if i == 0 {
-					api.waitForTitle(conversationPath, "提示词测试会话")
-				}
 			}
 		})
 	}

@@ -34,13 +34,14 @@ func TestConsoleConversationTitles(t *testing.T) {
 	title := strings.Repeat("标题", 15)
 	upstream := startFakeModelWithScript(t, fakemodel.Script{Responses: []fakemodel.Response{
 		{Chunks: []fakemodel.Chunk{{Text: "首轮回答", BeforeGate: "answer"}}, FinishReason: "stop"},
-		{Chunks: []fakemodel.Chunk{{Text: title + "多余文字", BeforeGate: "title"}}, FinishReason: "stop"},
 		{Chunks: []fakemodel.Chunk{{Text: "第二个会话的回答"}}, FinishReason: "stop"},
-		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusUnauthorized}},
 		{Chunks: []fakemodel.Chunk{{Text: "第三个会话的回答"}}, FinishReason: "stop"},
-		{Chunks: []fakemodel.Chunk{{Text: "不覆盖手动标题", BeforeGate: "renamed"}}, FinishReason: "stop"},
 		{Chunks: []fakemodel.Chunk{{Text: "改名后仍可提问"}}, FinishReason: "stop"},
 		{Chunks: []fakemodel.Chunk{{Text: "预先改名后可以提问"}}, FinishReason: "stop"},
+	}, TitleResponses: []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Text: title + "多余文字", BeforeGate: "title"}}},
+		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusUnauthorized}},
+		{Chunks: []fakemodel.Chunk{{Text: "不覆盖手动标题", BeforeGate: "renamed"}}},
 	}})
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
 	var renamed string
@@ -68,20 +69,20 @@ func TestConsoleConversationTitles(t *testing.T) {
 		api.json(http.MethodPut, defaultModelAPI, `{"ref":`+string(ref)+`}`, http.StatusOK, nil)
 
 		api.ask(first, "请给我一个例子")
-		waitForUpstreamRequests(api, upstream, 1)
+		waitForUpstreamRequests(api, upstream, "", 1)
 		api.json(http.MethodDelete, first, "", http.StatusConflict, nil)
 		api.releaseGate(upstream, "answer")
 		api.waitForAnswer(first, "首轮回答")
-		requests := waitForUpstreamRequests(api, upstream, 2)
+		requests := waitForUpstreamRequests(api, upstream, "?purpose=title", 1)
 		var payload struct {
 			Model               string
 			Messages            []struct{ Role, Content string }
 			MaxCompletionTokens int `json:"max_completion_tokens"`
 		}
-		if err := json.Unmarshal(requests[1], &payload); err != nil || payload.Model != "e2e-model" ||
+		if err := json.Unmarshal(requests[0], &payload); err != nil || payload.Model != "e2e-model" ||
 			len(payload.Messages) != 2 || !strings.Contains(payload.Messages[0].Content, "标题") ||
 			payload.Messages[1].Content != "请给我一个例子" || payload.MaxCompletionTokens != 120 {
-			t.Fatalf("标题请求未遵循绑定模型、提问或输出上限：%s", requests[1])
+			t.Fatalf("标题请求未遵循绑定模型、提问或输出上限：%s", requests[0])
 		}
 		api.releaseGate(upstream, "title")
 		api.waitForTitle(first, title)
@@ -92,7 +93,7 @@ func TestConsoleConversationTitles(t *testing.T) {
 
 		renamed = api.create()
 		api.ask(renamed, "生成期间改名")
-		waitForUpstreamRequests(api, upstream, 6)
+		waitForUpstreamRequests(api, upstream, "?purpose=title", 3)
 		api.json(http.MethodPatch, renamed, `{"title":"用户确定的标题"}`, http.StatusOK, nil)
 		api.releaseGate(upstream, "renamed")
 		api.ask(renamed, "检查后续轮次")
@@ -104,9 +105,9 @@ func TestConsoleConversationTitles(t *testing.T) {
 		api.waitForAnswer(preNamed, "预先改名后可以提问")
 		api.waitForTitle(preNamed, "提前改名")
 	})
-	status, body, err := request(t.Context(), http.DefaultClient, http.MethodGet, upstream+"/__fakemodel/requests")
+	status, body, err := request(t.Context(), http.DefaultClient, http.MethodGet, upstream+"/__fakemodel/requests?purpose=title")
 	var requests []json.RawMessage
-	if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil || len(requests) != 8 {
+	if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil || len(requests) != 3 {
 		t.Fatalf("用户改名后模型收到了额外请求：HTTP %d，%s，%v", status, body, err)
 	}
 	log, err := os.ReadFile(conversationLogPath(t, dataDir, path.Base(renamed)))
@@ -133,7 +134,7 @@ func TestConversationTitleFallsBackWhenCircuitIsOpen(t *testing.T) {
 		synctest.Wait()
 		result := api.get(t, path)
 		if result.GetLastRun().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED ||
-			result.GetConversation().GetTitle() != "验证重试" || upstream.requests.Load() != 6 {
+			result.GetConversation().GetTitle() != "验证重试" || upstream.requests.Load() != 6 || upstream.titleRequests.Load() != 0 {
 			t.Fatalf("熔断期间用户回答应完成，后台标题应回退，共请求 %d 次：%v", upstream.requests.Load(), result)
 		}
 	})
@@ -422,12 +423,12 @@ func (a conversationRequests) waitForTitle(path, title string) {
 	}
 }
 
-func waitForUpstreamRequests(api conversationRequests, upstream string, count int) []json.RawMessage {
+func waitForUpstreamRequests(api conversationRequests, upstream, query string, count int) []json.RawMessage {
 	api.t.Helper()
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		status, body, err := request(api.ctx, api.client, http.MethodGet, upstream+"/__fakemodel/requests")
+		status, body, err := request(api.ctx, api.client, http.MethodGet, upstream+"/__fakemodel/requests"+query)
 		var requests []json.RawMessage
 		if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil || len(requests) > count {
 			api.t.Fatalf("假模型请求数量不符，期望 %d，实际 %d，HTTP %d：%v", count, len(requests), status, err)

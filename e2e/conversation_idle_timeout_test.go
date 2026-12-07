@@ -26,7 +26,6 @@ func TestConversationRetriesIdleTimeout(t *testing.T) {
 			Responses: []fakemodel.Response{
 				{Fault: &fakemodel.Fault{Kind: fakemodel.FaultIdle}},
 				{Chunks: []fakemodel.Chunk{{Text: "超时重试后的回答"}}, FinishReason: "stop"},
-				{Chunks: []fakemodel.Chunk{{Text: "超时重试会话"}}, FinishReason: "stop"},
 			},
 		}, nil)
 		if err != nil {
@@ -65,7 +64,7 @@ func TestConversationRetriesIdleTimeout(t *testing.T) {
 		synctest.Wait()
 		snapshot := api.get(t, path)
 		requests := upstream.Requests()
-		if len(requests) != 3 || !bytes.Equal(requests[0].Body, requests[1].Body) ||
+		if len(requests) != 2 || !bytes.Equal(requests[0].Body, requests[1].Body) ||
 			snapshot.GetLastRun().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("应沿相同上下文发出第二次请求并成功结束，实际请求 %d 次：%v", len(requests), snapshot)
 		}
