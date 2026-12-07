@@ -74,7 +74,7 @@ func run(pass *analysis.Pass) (any, error) {
 			if layer == "pkg" && imported == testedPackage {
 				continue
 			}
-			if rule := violatedRule(layer, pluginID, imported, isTest); rule != "" {
+			if rule := violatedRule(layer, relative, pluginID, imported, isTest); rule != "" {
 				pass.ReportRangef(spec.Path, "%s：%s 导入了 %s", rule, importer, imported)
 			}
 		}
@@ -82,7 +82,7 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-func violatedRule(layer, pluginID, imported string, isTest bool) string {
+func violatedRule(layer, relative, pluginID, imported string, isTest bool) string {
 	target, local := strings.CutPrefix(imported, modulePath+"/")
 	if !local && imported != modulePath {
 		return ""
@@ -92,6 +92,10 @@ func violatedRule(layer, pluginID, imported string, isTest bool) string {
 	case "kernel", "sdk", "pkg":
 		if isPlugin {
 			return "内核、SDK 和工具层不得导入插件包"
+		}
+		if layer == "sdk" && relative != "sdk/plugintest" && !strings.HasPrefix(relative, "sdk/plugintest/") &&
+			(target == "kernel" || strings.HasPrefix(target, "kernel/")) {
+			return "除 sdk/plugintest 外，SDK 不得导入内核包"
 		}
 		if layer == "pkg" {
 			return "工具层仅可依赖标准库和第三方库"

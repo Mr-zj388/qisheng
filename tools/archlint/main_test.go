@@ -102,3 +102,26 @@ import _ "github.com/Mr-zj388/qisheng/plugins/server/listener" // want "插件�
 	t.Cleanup(cleanup)
 	analysistest.Run(t, dir, analyzer, modulePath+"/plugins/...")
 }
+
+func TestSDKCannotImportKernel(t *testing.T) {
+	dir, cleanup, err := analysistest.WriteFiles(map[string]string{
+		modulePath + "/kernel/kernel.go": "package kernel\n",
+		modulePath + "/sdk/sdk.go": `package sdk
+
+import _ "github.com/Mr-zj388/qisheng/kernel" // want "除 sdk/plugintest 外，SDK 不得导入内核包：github[.]com/Mr-zj388/qisheng/sdk 导入了 github[.]com/Mr-zj388/qisheng/kernel"
+`,
+		modulePath + "/sdk/httpx/httpx.go": `package httpx
+
+import _ "github.com/Mr-zj388/qisheng/kernel" // want "除 sdk/plugintest 外，SDK 不得导入内核包：github[.]com/Mr-zj388/qisheng/sdk/httpx 导入了 github[.]com/Mr-zj388/qisheng/kernel"
+`,
+		modulePath + "/sdk/plugintest/plugintest.go": `package plugintest
+
+import _ "github.com/Mr-zj388/qisheng/kernel"
+`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	analysistest.Run(t, dir, analyzer, modulePath+"/sdk/...")
+}

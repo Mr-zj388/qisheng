@@ -28,6 +28,7 @@ const logTimeFormat = "2006-01-02T15:04:05.000Z"
 
 type service struct {
 	ctx        context.Context
+	host       sdk.Host
 	runTimeout time.Duration
 	root       string
 	archive    string
@@ -435,12 +436,14 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 // 调用方持有写入锁和会话锁，运行只向当前分支追加事件。
 func (s *service) launchRun(ctx context.Context, current *session, run *activeRun,
 	execute func(context.Context, *session, *activeRun) error) {
-	// 保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
-	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.runTimeout)
+	// 显式保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
+	retainedCtx, releaseRequester := retainRequester(s.host, ctx, s.runTimeout)
+	runCtx, cancel := context.WithTimeout(retainedCtx, s.runTimeout)
 	stop := context.AfterFunc(s.ctx, cancel)
 	run.cancel, run.done = cancel, make(chan struct{})
 	current.activeRun = run
 	s.runs.Go(func() {
+		defer releaseRequester()
 		run.err = execute(runCtx, current, run)
 		stop()
 		cancel()
@@ -454,6 +457,13 @@ func (s *service) launchRun(ctx context.Context, current *session, run *activeRu
 			s.logger.ErrorContext(runCtx, "推进会话运行失败", "run_id", run.id, "error", run.err)
 		}
 	})
+}
+
+func retainRequester(host sdk.Host, ctx context.Context, ttl time.Duration) (context.Context, func()) {
+	if host != nil {
+		return host.RetainRequester(ctx, ttl)
+	}
+	return context.WithoutCancel(ctx), func() {}
 }
 
 func runRecord(kind string, event *commonv1.RunEvent) *conversationsv1.ConversationEvent {

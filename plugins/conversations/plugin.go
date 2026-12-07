@@ -118,7 +118,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		return fmt.Errorf("打开会话索引: %w", err)
 	}
 	s := &service{
-		ctx: ctx, runTimeout: runTimeout, root: filepath.Join(paths.GetFilesDir(), "sessions"),
+		ctx: ctx, host: host, runTimeout: runTimeout, root: filepath.Join(paths.GetFilesDir(), "sessions"),
 		archive: filepath.Join(paths.GetFilesDir(), "archived_sessions"), db: db, logger: host.Logger(),
 		agents: agentsv1.NewAgentServiceClient(agents), models: modelsv1.NewModelServiceClient(models),
 		projects: projectsv1.NewProjectServiceClient(projects),

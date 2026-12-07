@@ -97,7 +97,7 @@ func Start(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, optio
 
 func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, options Options) (*lifecycle, error) {
 	k := &lifecycle{
-		services:  &serviceRegistry{providers: make(map[string]map[string]serviceProvider)},
+		services:  &serviceRegistry{requesters: newRequesterStore(), providers: make(map[string]map[string]serviceProvider)},
 		broadcast: eventBroker{topics: make(map[string]map[*eventSubscription]struct{})},
 		logger:    logger,
 		events:    make(chan attemptEvent),

@@ -14,6 +14,7 @@ import (
 
 type pluginHost struct {
 	id              string
+	instanceID      uint64
 	ctx             context.Context
 	logger          *slog.Logger
 	cleanups        []func() error
@@ -95,8 +96,10 @@ func (h *pluginHost) stop() error {
 		}
 	}
 	if cleanupErr != nil {
+		h.services.requesters.revokeInstance(h.instanceID, h.logger)
 		return cleanupErr
 	}
+	h.services.requesters.revokeInstance(h.instanceID, h.logger)
 	h.logger.Info("插件已停止")
 	return nil
 }

@@ -8,10 +8,14 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
+	"sync"
 
+	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -20,13 +24,19 @@ const maxMessageBytes = 4 * 1024 * 1024
 
 type serviceConn struct {
 	services    *serviceRegistry
-	callerCtx   context.Context
-	callerID    string
+	caller      *pluginHost
 	serviceName string
 	providerID  string
 }
 
 func (c *serviceConn) Invoke(ctx context.Context, method string, request, response any, opts ...grpc.CallOption) error {
+	return sdk.UnaryClientIdentityInterceptor()(ctx, method, request, response, nil,
+		func(ctx context.Context, method string, req, reply any, _ *grpc.ClientConn, opts ...grpc.CallOption) error {
+			return c.invoke(ctx, method, req, reply, opts...)
+		}, opts...)
+}
+
+func (c *serviceConn) invoke(ctx context.Context, method string, request, response any, opts ...grpc.CallOption) error {
 	provider, err := c.resolve(ctx, method)
 	if err != nil {
 		return err
@@ -39,12 +49,23 @@ func (c *serviceConn) Invoke(ctx context.Context, method string, request, respon
 		return status.Error(codes.InvalidArgument, "接收响应需要有效的 Protobuf 消息")
 	}
 	ctx, finish := c.bindCall(ctx, provider)
-	defer finish()
+	ctx, revokeHop := c.prepareOutboundIdentity(ctx, provider)
+	defer func() {
+		revokeHop()
+		finish()
+	}()
 	// 通道在服务端 goroutine 中解码，取消返回后仍可能读取交给它的消息。
 	return provider.channel.Invoke(ctx, method, proto.Clone(req), response, opts...)
 }
 
 func (c *serviceConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	return sdk.StreamClientIdentityInterceptor()(ctx, desc, nil, method,
+		func(ctx context.Context, desc *grpc.StreamDesc, _ *grpc.ClientConn, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+			return c.newStream(ctx, desc, method, opts...)
+		}, opts...)
+}
+
+func (c *serviceConn) newStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
 	provider, err := c.resolve(ctx, method)
 	if err != nil {
 		return nil, err
@@ -53,15 +74,72 @@ func (c *serviceConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, meth
 		return nil, status.Error(codes.InvalidArgument, "缺少流式调用的描述")
 	}
 	ctx, finish := c.bindCall(ctx, provider)
+	ctx, revokeHop := c.prepareOutboundIdentity(ctx, provider)
+	var once sync.Once
+	cleanup := func() {
+		once.Do(func() {
+			revokeHop()
+			finish()
+		})
+	}
 	stream, err := provider.channel.NewStream(ctx, desc, method, opts...)
 	if err != nil {
-		finish()
+		cleanup()
 		return nil, err
 	}
 	// grpchan 的终结器也会取消流。保持底层流可达，直到它的上下文已取消，
 	// 避免终结器抢先关闭通道（终结器不在调用方的 synctest 气泡内）。
-	context.AfterFunc(stream.Context(), func() { runtime.KeepAlive(stream) })
-	return &clientStream{ClientStream: stream, serverStreams: desc.ServerStreams, finish: finish}, nil
+	context.AfterFunc(stream.Context(), func() {
+		runtime.KeepAlive(stream)
+		cleanup()
+	})
+	return &clientStream{ClientStream: stream, serverStreams: desc.ServerStreams, finish: cleanup}, nil
+}
+
+func (c *serviceConn) prepareOutboundIdentity(ctx context.Context, provider serviceProvider) (context.Context, func()) {
+	var md metadata.MD
+	if existing, ok := metadata.FromOutgoingContext(ctx); ok {
+		md = existing.Copy()
+	} else {
+		md = metadata.MD{}
+	}
+	requester := systemRequester()
+	var source *requesterEntry
+	handles := md.Get(sdk.IdentityRequesterHandleKey)
+	switch len(handles) {
+	case 0:
+	case 1:
+		if resolved, entry, ok := c.services.requesters.resolve(c.caller.instanceID, handles[0]); ok {
+			requester, source = resolved, entry
+		} else {
+			c.caller.logger.WarnContext(ctx, "请求者句柄无效、已过期或与插件实例不匹配，按系统请求者处理")
+		}
+	default:
+		c.caller.logger.WarnContext(ctx, "出站元数据包含多个请求者句柄，按系统请求者处理")
+	}
+
+	// 每一跳先清除保留前缀下的所有身份字段，再写入内核确认的调用方、请求者副本和下游句柄。
+	stripIdentityMetadata(md)
+	var hopHandle string
+	if requester.GetKind() != commonv1.RequesterKind_REQUESTER_KIND_SYSTEM {
+		hopHandle = c.services.requesters.issueHop(provider.host, requester, source)
+		if hopHandle == "" {
+			requester = systemRequester()
+		}
+	}
+	md.Set(sdk.IdentityCallerIDKey, c.caller.id)
+	if data, err := proto.Marshal(requester); err == nil {
+		md.Set(sdk.IdentityRequesterKey, string(data))
+	}
+	if hopHandle != "" {
+		md.Set(sdk.IdentityRequesterHandleKey, hopHandle)
+	}
+	revoke := func() {
+		if hopHandle != "" {
+			c.services.requesters.revoke(hopHandle)
+		}
+	}
+	return metadata.NewOutgoingContext(ctx, md), revoke
 }
 
 func (c *serviceConn) resolve(ctx context.Context, method string) (serviceProvider, error) {
@@ -77,7 +155,7 @@ func (c *serviceConn) resolve(ctx context.Context, method string) (serviceProvid
 	if err := ctx.Err(); err != nil {
 		return serviceProvider{}, status.FromContextError(err).Err()
 	}
-	if err := c.callerCtx.Err(); err != nil {
+	if err := c.caller.ctx.Err(); err != nil {
 		return serviceProvider{}, status.FromContextError(err).Err()
 	}
 
@@ -100,15 +178,14 @@ func (c *serviceConn) resolve(ctx context.Context, method string) (serviceProvid
 }
 
 func (c *serviceConn) bindCall(ctx context.Context, provider serviceProvider) (context.Context, func()) {
-	// 每次调用都写入连接绑定的身份，覆盖上游调用留下的身份。
-	ctx, cancel := context.WithCancel(c.services.identity.WithCaller(ctx, c.callerID))
-	stopCaller := context.AfterFunc(c.callerCtx, cancel)
-	stopProvider := context.AfterFunc(provider.ctx, cancel)
+	ctx, cancel := context.WithCancel(ctx)
+	stopCaller := context.AfterFunc(c.caller.ctx, cancel)
+	stopProvider := context.AfterFunc(provider.host.ctx, cancel)
 	context.AfterFunc(ctx, func() {
 		stopCaller()
 		stopProvider()
 	})
-	if c.callerCtx.Err() != nil || provider.ctx.Err() != nil {
+	if c.caller.ctx.Err() != nil || provider.host.ctx.Err() != nil {
 		cancel()
 	}
 	return ctx, func() {

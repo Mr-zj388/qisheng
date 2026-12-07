@@ -10,6 +10,7 @@ import (
 
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	secretsv1 "github.com/Mr-zj388/qisheng/gen/go/secrets/v1"
+	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/google/uuid"
 )
 
@@ -131,7 +132,9 @@ func (s *service) writeProvider(ctx context.Context, id string, change func(cont
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingsWriteTimeout)
+	retainedCtx, releaseRequester := retainRequester(s.host, ctx, 2*settingsWriteTimeout)
+	defer releaseRequester()
+	writeCtx, cancel := context.WithTimeout(retainedCtx, settingsWriteTimeout)
 	defer cancel()
 	tx, err := s.db.Write.BeginTx(writeCtx, nil)
 	if err != nil {
@@ -154,13 +157,20 @@ func (s *service) writeProvider(ctx context.Context, id string, change func(cont
 	}
 	if err := tx.Commit(); err != nil {
 		if key != nil && previous != *key {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingsWriteTimeout)
+			cleanup, cancel := context.WithTimeout(retainedCtx, settingsWriteTimeout)
 			defer cancel()
 			err = errors.Join(err, s.changeKey(cleanup, id, *key, previous))
 		}
 		return fmt.Errorf("提交模型服务设置: %w", err)
 	}
 	return nil
+}
+
+func retainRequester(host sdk.Host, ctx context.Context, ttl time.Duration) (context.Context, func()) {
+	if host != nil {
+		return host.RetainRequester(ctx, ttl)
+	}
+	return context.WithoutCancel(ctx), func() {}
 }
 
 func (s *service) changeKey(ctx context.Context, id, previous, key string) error {
