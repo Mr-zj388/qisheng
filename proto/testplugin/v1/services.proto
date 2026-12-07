@@ -5,7 +5,7 @@ package testplugin.v1;
 import "common/v1/requester.proto";
 import "kernel/v1/service_options.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/testplugin/v1;testpluginv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/testplugin/v1;testpluginv1";
 
 // 这些契约只供插件集成测试使用。
 service ProbeService {

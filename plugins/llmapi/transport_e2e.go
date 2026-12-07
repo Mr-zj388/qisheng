@@ -6,9 +6,9 @@ import (
 	"context"
 	"net/http"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 )
 
 type transportTestPlugin struct {

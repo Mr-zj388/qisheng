@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"path/filepath"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 )
 
 type plugin struct {

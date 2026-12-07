@@ -3,7 +3,7 @@ package server
 import (
 	"context"
 
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 )
 
 type httpService struct {

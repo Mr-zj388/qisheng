@@ -15,12 +15,14 @@ runs:
         go-version-file: go.mod
         cache-dependency-path: |
           go.sum
+          sdk/go.sum
+          examples/external-plugin/go.sum
           tools/go.sum
     - if: inputs.with-golangci-lint-cache == 'true'
       uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/golangci-lint
-        key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum', '.golangci.yml') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'sdk/go.sum', 'tools/go.sum', '.golangci.yml') }}
         restore-keys: |
           ${{ runner.os }}-${{ runner.arch }}-golangci-lint-
     - uses: actions/setup-node@v7

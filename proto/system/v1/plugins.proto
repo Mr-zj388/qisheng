@@ -4,7 +4,7 @@ package system.v1;
 
 import "kernel/v1/plugin.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/system/v1;systemv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/system/v1;systemv1";
 
 // ListPluginsResponse 是 GET /api/system/plugins 的响应数据。
 message ListPluginsResponse {

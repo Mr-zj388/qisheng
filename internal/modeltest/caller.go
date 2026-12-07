@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 )
 

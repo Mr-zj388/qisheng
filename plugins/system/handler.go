@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	systemv1 "github.com/Mr-zj388/qisheng/gen/go/system/v1"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	systemv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/system/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"google.golang.org/grpc/codes"
 )

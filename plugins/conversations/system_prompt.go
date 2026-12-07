@@ -1,8 +1,8 @@
 package conversations
 
 import (
-	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 )
 
 // appendSystemPromptChange 与运行开始事件共用会话写入锁。

@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file kernel/v1/kernel.proto.
  */
 export const file_kernel_v1_kernel: GenFile = /*@__PURE__*/
-  fileDesc("ChZrZXJuZWwvdjEva2VybmVsLnByb3RvEglrZXJuZWwudjEiEwoRU3RvcEtlcm5lbFJlcXVlc3QiFAoSU3RvcEtlcm5lbFJlc3BvbnNlMloKDUtlcm5lbFNlcnZpY2USSQoKU3RvcEtlcm5lbBIcLmtlcm5lbC52MS5TdG9wS2VybmVsUmVxdWVzdBodLmtlcm5lbC52MS5TdG9wS2VybmVsUmVzcG9uc2VCN1o1Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL2dlbi9nby9rZXJuZWwvdjE7a2VybmVsdjFiBnByb3RvMw");
+  fileDesc("ChZrZXJuZWwvdjEva2VybmVsLnByb3RvEglrZXJuZWwudjEiEwoRU3RvcEtlcm5lbFJlcXVlc3QiFAoSU3RvcEtlcm5lbFJlc3BvbnNlMloKDUtlcm5lbFNlcnZpY2USSQoKU3RvcEtlcm5lbBIcLmtlcm5lbC52MS5TdG9wS2VybmVsUmVxdWVzdBodLmtlcm5lbC52MS5TdG9wS2VybmVsUmVzcG9uc2VCO1o5Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28va2VybmVsL3YxO2tlcm5lbHYxYgZwcm90bzM");
 
 /**
  * @generated from message kernel.v1.StopKernelRequest

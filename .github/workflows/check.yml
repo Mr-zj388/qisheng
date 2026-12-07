@@ -25,8 +25,8 @@ jobs:
       - name: 生成并核对 Go、TypeScript 契约代码
         shell: bash
         run: |
-          go tool -modfile=tools/go.mod task gen:proto
-          changes=$(git status --porcelain=v1 --untracked-files=all -- gen)
+          GOWORK=off go tool -modfile=tools/go.mod task gen:proto
+          changes=$(git status --porcelain=v1 --untracked-files=all -- sdk/gen/go gen/ts)
           if [ -n "$changes" ]; then
             printf '%s\n' "$changes"
             echo '生成代码有变更，请运行 task gen 并提交产物'
@@ -34,7 +34,7 @@ jobs:
           fi
       - name: 交叉编译前端与全部 Windows 可执行文件
         shell: bash
-        run: go tool -modfile=tools/go.mod task build:e2e
+        run: GOWORK=off go tool -modfile=tools/go.mod task build:e2e
       - name: 上传 Windows 构建产物
         uses: actions/upload-artifact@v7
         with:
@@ -58,7 +58,7 @@ jobs:
         shell: bash
         env:
           GOLANGCI_LINT_CACHE: ${{ runner.temp }}/golangci-lint
-        run: go tool -modfile=tools/go.mod task verify:linux
+        run: GOWORK=off go tool -modfile=tools/go.mod task verify:linux
 
   race:
     name: race
@@ -73,9 +73,11 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: |
             go.sum
+            sdk/go.sum
+            examples/external-plugin/go.sum
             tools/go.sum
       - name: 运行 Go 竞态检测
-        run: go tool -modfile=tools/go.mod task test:race
+        run: GOWORK=off go tool -modfile=tools/go.mod task test:race
 
   e2e-go:
     name: e2e-go
@@ -107,7 +109,10 @@ jobs:
         shell: bash
         env:
           CGO_ENABLED: '0'
-        run: go test ./...
+        run: |
+          go test ./...
+          GOWORK=off go -C sdk test ./...
+          GOWORK=off go -C examples/external-plugin test ./...
       - name: 运行 Go 端到端测试
         shell: bash
         env:

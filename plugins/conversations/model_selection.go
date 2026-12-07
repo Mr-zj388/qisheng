@@ -3,10 +3,10 @@ package conversations
 import (
 	"context"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"

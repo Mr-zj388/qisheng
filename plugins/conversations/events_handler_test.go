@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/encoding/protojson"

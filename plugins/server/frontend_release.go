@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 )
 
 type developmentFrontend struct{}

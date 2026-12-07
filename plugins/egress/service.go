@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
-	secretsv1 "github.com/Mr-zj388/qisheng/gen/go/secrets/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
+	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

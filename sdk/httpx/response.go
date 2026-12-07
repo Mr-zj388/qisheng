@@ -8,8 +8,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/Mr-zj388/qisheng/internal/tracecontext"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"

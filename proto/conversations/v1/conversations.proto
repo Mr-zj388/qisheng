@@ -6,7 +6,7 @@ import "common/v1/conversation_item.proto";
 import "common/v1/requester.proto";
 import "common/v1/run_event.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/conversations/v1;conversationsv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1;conversationsv1";
 
 enum ConversationType {
   CONVERSATION_TYPE_UNSPECIFIED = 0;

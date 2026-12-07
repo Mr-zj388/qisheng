@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
-	"github.com/Mr-zj388/qisheng/internal/tracecontext"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
+	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

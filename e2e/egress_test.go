@@ -21,9 +21,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	"golang.org/x/net/dns/dnsmessage"
 )
 

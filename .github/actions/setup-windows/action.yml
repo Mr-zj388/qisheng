@@ -31,7 +31,10 @@ runs:
       uses: actions/setup-go@v7
       with:
         go-version-file: go.mod
-        cache-dependency-path: go.sum
+        cache-dependency-path: |
+          go.sum
+          sdk/go.sum
+          examples/external-plugin/go.sum
     - uses: actions/setup-node@v7
       with:
         node-version: '22'

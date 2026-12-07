@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Mr-zj388/qisheng/internal/tracecontext"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
+	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
 	"github.com/google/uuid"
 )
 

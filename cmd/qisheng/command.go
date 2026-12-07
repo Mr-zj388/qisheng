@@ -12,9 +12,9 @@ import (
 
 	"github.com/Mr-zj388/qisheng/internal/applog"
 	"github.com/Mr-zj388/qisheng/internal/datadir"
-	"github.com/Mr-zj388/qisheng/kernel"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/kernel"
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v4"
 )

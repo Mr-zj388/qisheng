@@ -3,9 +3,9 @@ package plugintest
 import (
 	"context"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 )
 
 // NewEgress 为测试中的所有出网请求选择直连。

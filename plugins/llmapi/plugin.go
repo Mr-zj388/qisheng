@@ -4,11 +4,11 @@ import (
 	"context"
 	"net/http"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/egress"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 )
 
 type plugin struct{ version string }

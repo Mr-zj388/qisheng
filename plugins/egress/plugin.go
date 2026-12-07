@@ -7,13 +7,13 @@ import (
 	"net/url"
 	"time"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	secretsv1 "github.com/Mr-zj388/qisheng/gen/go/secrets/v1"
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/frontend"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
+	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 )

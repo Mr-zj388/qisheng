@@ -5,7 +5,7 @@ package auth.v1;
 import "common/v1/login_token.proto";
 import "common/v1/requester.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/auth/v1;authv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/auth/v1;authv1";
 
 service LoginTokenService {
   // 签发 30 秒内可用一次的登录令牌。客户端随登录会话保留。

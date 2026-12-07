@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 )
 

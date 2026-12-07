@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 )
 
 // CSPNonceHeader 是 server 经隧道传递 CSP nonce 的内部请求头。

@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 )

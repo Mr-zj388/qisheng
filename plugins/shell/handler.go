@@ -3,7 +3,7 @@ package shell
 import (
 	"context"
 
-	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
+	shellv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/shell/v1"
 )
 
 type shellService struct {

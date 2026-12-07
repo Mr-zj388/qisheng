@@ -3,8 +3,8 @@ package models
 import (
 	"net/http"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	"google.golang.org/grpc/codes"
 )
 

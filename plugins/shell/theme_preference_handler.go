@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	shellv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/shell/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"

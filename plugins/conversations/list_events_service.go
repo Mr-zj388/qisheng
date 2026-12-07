@@ -4,7 +4,7 @@ import (
 	"slices"
 	"sync"
 
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 )
 
 type conversationListEntry struct {

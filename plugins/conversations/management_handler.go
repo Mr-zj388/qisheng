@@ -6,8 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"google.golang.org/grpc/codes"
 )

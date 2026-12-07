@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package conversations.v1;
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/conversations/v1;conversationsv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1;conversationsv1";
 
 message SidebarProject {
   string id = 1;

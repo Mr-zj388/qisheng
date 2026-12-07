@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )

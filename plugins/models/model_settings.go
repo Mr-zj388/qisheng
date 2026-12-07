@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 )
 
 func (s *service) createModels(ctx context.Context, id string, request *modelsv1.CreateModelsRequest) (*modelsv1.ListModelsResponse, error) {

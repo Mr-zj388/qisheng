@@ -56,7 +56,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	layer, subpath, _ := strings.Cut(relative, "/")
 	switch layer {
-	case "kernel", "sdk", "pkg", "plugins":
+	case "sdk", "pkg", "plugins":
 	default:
 		return nil, nil
 	}
@@ -89,13 +89,20 @@ func violatedRule(layer, relative, pluginID, imported string, isTest bool) strin
 	}
 	targetPluginPath, isPlugin := strings.CutPrefix(target, "plugins/")
 	switch layer {
-	case "kernel", "sdk", "pkg":
+	case "sdk", "pkg":
 		if isPlugin {
 			return "内核、SDK 和工具层不得导入插件包"
 		}
-		if layer == "sdk" && relative != "sdk/plugintest" && !strings.HasPrefix(relative, "sdk/plugintest/") &&
-			(target == "kernel" || strings.HasPrefix(target, "kernel/")) {
-			return "除 sdk/plugintest 外，SDK 不得导入内核包"
+		if layer == "sdk" {
+			isKernel := relative == "sdk/kernel" || strings.HasPrefix(relative, "sdk/kernel/")
+			isPlugintest := relative == "sdk/plugintest" || strings.HasPrefix(relative, "sdk/plugintest/")
+			targetIsKernel := target == "sdk/kernel" || strings.HasPrefix(target, "sdk/kernel/")
+			if !isKernel && !isPlugintest && targetIsKernel {
+				return "除 sdk/plugintest 外，SDK 不得导入内核包"
+			}
+			if target != "sdk" && !strings.HasPrefix(target, "sdk/") {
+				return "平台模块不得导入应用模块的包"
+			}
 		}
 		if layer == "pkg" {
 			return "工具层仅可依赖标准库和第三方库"
@@ -116,7 +123,13 @@ func violatedRule(layer, relative, pluginID, imported string, isTest bool) strin
 			}
 			return "业务层插件仅可在测试文件中导入登记的根目录 internal 测试替身"
 		}
-		if contract, ok := strings.CutPrefix(target, "gen/go/"); ok && pluginLayers[pluginID] == framework {
+		if pluginLayers[pluginID] == business {
+			switch target {
+			case "sdk/tracecontext", "sdk/egresshttp", "sdk/devweb":
+				return "业务层插件不得导入平台底层辅助包"
+			}
+		}
+		if contract, ok := strings.CutPrefix(target, "sdk/gen/go/"); ok && pluginLayers[pluginID] == framework {
 			owner, version, _ := strings.Cut(contract, "/")
 			if version == "v1" && owner != "common" && owner != "kernel" && pluginLayers[owner] != framework {
 				return "框架层插件不得导入业务插件的契约"

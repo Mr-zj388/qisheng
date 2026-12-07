@@ -10,11 +10,11 @@ import (
 	"slices"
 	"testing"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	secretsv1 "github.com/Mr-zj388/qisheng/gen/go/secrets/v1"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"

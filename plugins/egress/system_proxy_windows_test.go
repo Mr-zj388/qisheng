@@ -18,8 +18,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
 	"github.com/Mr-zj388/qisheng/plugins/egress"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
 )
 
 func TestEgressSystemPAC(t *testing.T) {

@@ -3,8 +3,8 @@ package conversations
 import (
 	"context"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 )
 
 // 每个会话只会为当前运行写检查点。回放时同时记录已经落盘或作废的条目，

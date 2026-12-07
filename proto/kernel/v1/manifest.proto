@@ -4,7 +4,7 @@ package kernel.v1;
 
 import "google/protobuf/struct.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1;kernelv1";
 
 // Manifest 声明插件的身份、展示信息、服务、事件、权限和配置结构。
 message Manifest {

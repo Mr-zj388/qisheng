@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 )
 
 func TestOpenRouterConnectionChecksKey(t *testing.T) {

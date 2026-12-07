@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/modeltest"
 	"github.com/Mr-zj388/qisheng/plugins/egress"
@@ -16,6 +14,8 @@ import (
 	"github.com/Mr-zj388/qisheng/plugins/models"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/storage"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 )
 

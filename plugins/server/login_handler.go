@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"strings"
 
-	authv1 "github.com/Mr-zj388/qisheng/gen/go/auth/v1"
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	authv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/auth/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

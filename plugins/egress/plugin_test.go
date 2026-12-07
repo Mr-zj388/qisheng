@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/plugins/egress"
 	"github.com/Mr-zj388/qisheng/sdk"
 	sdkegress "github.com/Mr-zj388/qisheng/sdk/egress"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 )

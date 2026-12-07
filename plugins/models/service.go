@@ -6,10 +6,10 @@ import (
 	"slices"
 	"sync"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
-	secretsv1 "github.com/Mr-zj388/qisheng/gen/go/secrets/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
+	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

@@ -54,17 +54,22 @@ flowchart LR
 
 ```text
 qisheng/
+├── go.mod、go.work          # 应用模块（github.com/Mr-zj388/qisheng）与本地工作区（联合开发 . 与 ./sdk）
 ├── cmd/qisheng/              # 应用入口：解析参数，按组合启动内核；在这里登记全部内置插件
 ├── cmd/fakemodel-e2e/         # 端到端测试用的独立假模型服务入口
 ├── profiles/                # 组合配置：desktop.yaml、headless.yaml
-├── kernel/                  # 内核：插件运行时与加载器，不含任何业务能力
-├── sdk/                     # 插件 API、错误、配置、事件、钩子、SQLite、HTTP 隧道、SSE、出网客户端与插件测试工具
-├── internal/                # 应用内部机制（数据目录、本机套接字、日志、Vite 转发等）、测试替身和辅助工具
+├── sdk/                     # 独立的插件平台模块（sdk/go.mod：github.com/Mr-zj388/qisheng/sdk），不依赖应用与 Wails
+│   ├── kernel/              # 内核：插件运行时与加载器，不含任何业务能力
+│   ├── gen/go/<插件>/v1/     # buf 生成的 Go 契约代码，随源码提交
+│   ├── plugintest/          # 启动真实内核与框架替身的插件测试工具
+│   ├── tracecontext/、egresshttp/、devweb/  # 平台与框架层插件共用的底层辅助包
+│   └── errs/、httpx/、sqlite/、egress/、frontend/  # 插件 API、错误、配置、事件、钩子、SQLite、HTTP 隧道、SSE 与出网客户端
+├── examples/external-plugin/ # 仅依赖平台模块的外部插件示例测试（独立 go.mod）
+├── internal/                # 应用内部机制（数据目录、本机套接字、日志等）、测试替身和辅助工具
 │   ├── fakemodel/            # 按剧本响应的假模型服务
 │   └── testpath/             # 测试临时目录辅助工具
 ├── proto/<插件>/v1/         # 插件的公开入口：Protobuf 契约（含 HTTP 接口的请求与响应）
 ├── proto/common/v1/         # 公共消息类型（请求者、登录令牌、会话条目、运行事件等），不含服务
-├── gen/go/<插件>/v1/        # buf 生成的 Go 代码，随源码提交
 ├── gen/ts/proto/<插件>/v1/  # buf 生成的 TypeScript 类型，随源码提交
 ├── plugins/<插件>/          # 插件实现：一个 Go 包，按层分文件
 │   ├── plugin.go            # 插件清单（结构见 proto/kernel/v1/manifest.proto）：提供和依赖的服务、权限、配置结构、钩子、前端包
@@ -86,7 +91,7 @@ qisheng/
 └── docs/
 ```
 
-- 内核、框架层插件和 `sdk/` 属于框架层，`@qisheng/ui-sdk` 提供公共界面组件。业务插件各自构成业务模块，通用纯函数可以放在工具层 `pkg/`。
+- 插件平台模块（`sdk/`，含 `sdk/kernel/`、Go 契约和插件 SDK）和框架层插件属于框架层，`@qisheng/ui-sdk` 提供公共界面组件。业务插件各自构成业务模块，通用纯函数可以放在工具层 `pkg/`。平台模块独立于应用模块，不引入 Wails，外部插件只需依赖 `github.com/Mr-zj388/qisheng/sdk`（[ADR-0025](adr/0025-plugin-identity-and-modules.md)）。
 - **插件内的调用方向**：入口层 → 管理层 → 执行层与数据访问层。没有编排职责（权限、事务、多步流程）的简单操作，入口层可以直接调用执行层或数据访问层。执行层不读取时间、随机数和配置，由管理层取得后作为参数传入。
 - **前端包内部**同样分层：页面组件、`use<Entities>` Hook（管理层）、`<module>.rules.ts`（执行层）、`<module>.api.ts`（数据访问层）。
 - 前端工程是仓库根目录的 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`。`task build` 按目录构建全部插件前端包，Vite 产物各自生成到 `site/dist` 并嵌入所属插件。外壳还包含未构建提示页。插件使用 `sdk/frontend.Entry` 为清单选择发布或开发入口。`task dev` 从 Go 来源转发 Vite 资源和热更新连接，按当前运行的插件清单和登录会话校验插件源码请求。接入步骤和开发模式的 CSP 例外见[开发规范](conventions.md#前端开发)。
@@ -125,7 +130,8 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - **配置**：入口从组合文件和数据目录的 `config.yaml` 读取本次运行的配置。内核只为组合选中的插件合并配置，并按清单中的 JSON Schema 校验。插件在 `Start` 中用 `host.Config` 将已校验的快照解码到自己的结构体。配置校验失败时记录字段路径，插件停在失败状态，必需依赖它的插件继续等待。配置错误不触发退避重启，关键插件的配置错误沿用启动失败退出规则。修正文件后重启程序会重新读取并校验。
 - **加载器**：内置插件在 `cmd/qisheng` 中登记。进程外运行、外部插件静态清单发现、权限确认与安全模式按后续里程碑推进（ADR-0010）。
 - **内核服务**：内核以 gRPC 向插件提供 `kernel.v1.PluginService`（插件、清单、状态和依赖，以及状态变化的订阅）和 `kernel.v1.KernelService`（`StopKernel` 整体关闭），与插件契约走同一套传输，在清单中声明依赖后才能使用。
-- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务。清单的 `permissions` 声明密钥名 `secret_names`、密钥名前缀 `secret_name_prefixes` 及是否可设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。内核加载清单时要求每个密钥名前缀非空、以 `/` 结尾、只含小写字母、数字、`-`、`_` 和 `/`，且在同一清单内不重复。权限判断看调用方，审批判断看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。插件用 `sdk.Requester(ctx)` 读取请求者及客户端，声明 `permissions.set_requester` 后可用 `host.WithRequester` 设定请求者。M0 的内置插件中只有 `server` 声明这项权限。内核在一元和流式 RPC 中传递可信身份，无请求者的新上下文按系统处理。
+- **清单与权限**：权限就是依赖，敏感能力拆成单独的服务。清单的 `permissions` 声明密钥名 `secret_names`、密钥名前缀 `secret_name_prefixes` 及是否可设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。内核加载清单时要求每个密钥名前缀非空、以 `/` 结尾、只含小写字母、数字、`-`、`_` 和 `/`，且在同一清单内不重复。权限判断看调用方，审批判断看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。
+- **身份传递与请求者保留**：进程内和未来的进程外调用共用标准 gRPC metadata（保留前缀 `qisheng-identity-`）传递调用方、请求者只读副本与绑定到当前插件实例的请求者句柄（[ADR-0025](adr/0025-plugin-identity-and-modules.md)）。内核在每一跳先清除保留前缀下的所有元数据，校验当前实例的有效句柄后重写权威身份与下游短期句柄；伪造、跨实例或过期句柄均记录警告并按系统请求者处理。插件用 `sdk.CallerID(ctx)` 和 `sdk.Requester(ctx)` 读取身份，声明 `permissions.set_requester` 后可用 `host.WithRequester` 登记入口请求者（目前只有 `server` 声明该权限），入口请求结束或取消时即回收。超出单次调用生命周期的任务（如后台会话运行和设置写入补偿）须通过 `host.RetainRequester(ctx, ttl)` 显式保留请求者，下游再次保留不能延长原任务期限，释放、到期或插件实例停止时均自动回收并记录日志。
 
 ## 插件之间的通信
 
@@ -305,11 +311,11 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 `server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。
 
-- `kernel/`、`sdk/` 和 `pkg/` 不导入 `plugins/` 下的包。内核和 SDK 可以导入生成的契约。`pkg/` 只依赖标准库和第三方库，外部测试包还可以导入同目录的被测包。`cmd/qisheng` 可导入插件以登记内置实现。（`tools/archlint` 检查）
-- 插件之间只通过 `gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（archlint 检查；`internal/` 子包由 Go 编译器保证）
+- 平台模块（`sdk/`，含 `sdk/kernel/`）和 `pkg/` 不导入 `plugins/` 或应用模块的包；除 `sdk/plugintest` 外，SDK 包不得导入 `sdk/kernel`。`pkg/` 只依赖标准库和第三方库，外部测试包还可以导入同目录的被测包。`cmd/qisheng` 可导入插件以登记内置实现。（`tools/archlint` 检查，且 `sdk/go.mod` 独立构建保证不依赖应用模块与 Wails）
+- 插件之间只通过 `sdk/gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（archlint 检查；`internal/` 子包由 Go 编译器保证）
 - `proto/common/v1/` 只含消息类型，不引用任何插件的契约。（buf lint 检查）
-- 框架层插件不依赖业务插件的契约。它们可以导入框架层插件的契约，以及公共和内核契约（`gen/go/common/v1`、`gen/go/kernel/v1`）。业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
-- 业务插件（含提供方插件）禁止导入仓库根目录的 `internal/` 包，仅 `_test.go` 文件可导入 archlint 明确允许的测试替身：`internal/fakemodel`、`internal/modeltest` 和 `internal/testpath`。框架层插件可按需导入根目录的 `internal/` 包。上下文压缩共用的纯文本表示放在 `pkg/modelcontext`，供 `agents`、`models` 和假模型复用。（archlint 检查）
+- 框架层插件不依赖业务插件的契约。它们可以导入框架层插件的契约，以及公共和内核契约（`sdk/gen/go/common/v1`、`sdk/gen/go/kernel/v1`）。业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
+- 业务插件（含提供方插件）禁止导入仓库根目录的 `internal/` 包和平台底层辅助包（`sdk/tracecontext`、`sdk/egresshttp`、`sdk/devweb`），仅 `_test.go` 文件可导入 archlint 明确允许的测试替身：`internal/fakemodel`、`internal/modeltest` 和 `internal/testpath`。框架层插件可按需导入根目录的 `internal/` 包与平台底层辅助包。上下文压缩共用的纯文本表示放在 `pkg/modelcontext`，供 `agents`、`models` 和假模型复用。（archlint 检查）
 - 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
 - 前端插件包可以导入 `@qisheng/ui-sdk` 的公开入口、自己插件和公共的生成类型（`@qisheng/proto/<插件>/v1`、`@qisheng/proto/common/v1`）、自己的前端文件以及约定的前端框架依赖。跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
 - 外壳构建 [共享模块](../web/shared-modules.ts)，插件前端包通过 import map 使用同一份模块。仓库内的共享依赖及对应类型包由 [pnpm catalog](../pnpm-workspace.yaml) 统一版本，依赖声明见[前端开发规范](conventions.md#前端开发)。

@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/Mr-zj388/qisheng/kernel"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/kernel"
 	"go.yaml.in/yaml/v4"
 )
 

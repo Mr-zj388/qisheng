@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 )
 
 func TestResponsesClassifiesFailures(t *testing.T) {

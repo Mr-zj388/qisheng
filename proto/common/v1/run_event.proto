@@ -5,7 +5,7 @@ package common.v1;
 import "common/v1/conversation_item.proto";
 import "common/v1/requester.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/common/v1;commonv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1;commonv1";
 
 enum RunStatus {
   RUN_STATUS_UNSPECIFIED = 0;

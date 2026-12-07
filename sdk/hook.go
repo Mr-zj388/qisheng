@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

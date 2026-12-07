@@ -9,13 +9,13 @@ import (
 	"path/filepath"
 	"time"
 
-	authv1 "github.com/Mr-zj388/qisheng/gen/go/auth/v1"
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	desktopv1 "github.com/Mr-zj388/qisheng/gen/go/desktop/v1"
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
-	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	authv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/auth/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	desktopv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/desktop/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
+	shellv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/shell/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 )
 

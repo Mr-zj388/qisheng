@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
 )
 
 type settings struct {

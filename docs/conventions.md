@@ -14,10 +14,10 @@
 |---|---|
 | `task gen` | 由 `proto/` 生成契约代码（buf generate），由内置插件清单生成 `config.schema.json`，修改契约或配置结构后运行 |
 | `task fmt` | 用 goimports、buf format 和 Prettier 格式化 Go、Protobuf 与前端文件 |
-| `task lint` | archlint 和 golangci-lint 分别检查 `e2e`、`e2e,dev` 构建；同时运行 buf lint 和 ESLint（含 boundaries 规则） |
-| `task typecheck` | `go build ./...`，分别用 `e2e`、`e2e,dev` 构建标签运行 `go vet ./...`，再运行 `tsc --noEmit` |
-| `task test` | `go test ./...`、`go -C tools test ./archlint`、Vitest |
-| `task test:race` | 用 `go test -race` 检查内核、SDK 和可在 Linux 运行的插件，需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
+| `task lint` | archlint 和 golangci-lint 分别检查应用模块与独立平台模块（`sdk/`）的 `e2e`、`e2e,dev` 构建；同时运行 buf lint 和 ESLint（含 boundaries 规则） |
+| `task typecheck` | 分别对应用模块、独立平台模块（`sdk/`）和示例外部插件运行 `go build` / `go vet`，再运行 `tsc --noEmit` |
+| `task test` | 运行应用模块、`sdk/`（`GOWORK=off`）、`examples/external-plugin`（`GOWORK=off`）、`tools/archlint` 的 Go 测试和 Vitest |
+| `task test:race` | 用 `go test -race` 检查独立平台模块（`sdk/`）、示例外部插件和可在 Linux 运行的内置插件，需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task verify` | 依次运行 `fmt:check`、`lint`、`typecheck` 和 `test` |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
 | `task e2e` | 构建测试程序，依次运行 `e2e:go`（Go 控制台版与桌面版端到端测试）和 `e2e:web`（Playwright Chromium 测试，可用 `PLAYWRIGHT_ARGS` 传参） |
@@ -26,20 +26,20 @@
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
 | `scripts/models/smoke-test.ps1` | 本地模型冒烟测试，同时实测显存和速度（已可用） |
 
-Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）的版本由独立的 `tools/go.mod` 固定，Taskfile 用 `go tool -modfile=tools/go.mod <工具>` 调用，本地和 CI 一致；前端工具（含 `protoc-gen-es`）由 pnpm 锁定；buf 只用本地插件，不依赖 BSR 的远程插件。
+仓库使用 Go 工作区（`go.work`）联合开发根目录应用模块和 `sdk/` 插件平台模块。Go 工作区模式拒绝 `-modfile`，因此通过独立的 `tools/go.mod` 调用 Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）时须限定 `GOWORK=off`；`Taskfile.yml` 在任务内部自动恢复 `GOWORK=auto`，并在需要验证模块独立性时显式使用 `GOWORK=off` 运行 `sdk/`、`examples/external-plugin/` 与 `tools/`。前端工具（含 `protoc-gen-es`）由 pnpm 锁定；buf 只用本地插件，不依赖 BSR 的远程插件。
 
 当前可在仓库根目录的 PowerShell 中使用 Go 1.27.4 和 Node.js 22 运行以下命令。Corepack 从根目录的 `packageManager` 读取 pnpm 版本。
 
 ```powershell
 corepack pnpm install --frozen-lockfile
 corepack pnpm exec playwright install chromium --only-shell
-go tool '-modfile=tools/go.mod' task gen
-go tool '-modfile=tools/go.mod' task check
+$env:GOWORK='off'; go tool '-modfile=tools/go.mod' task gen; Remove-Item Env:GOWORK
+$env:GOWORK='off'; go tool '-modfile=tools/go.mod' task check; Remove-Item Env:GOWORK
 .\bin\qisheng.exe version
 .\bin\qisheng.exe serve
 ```
 
-- `task gen` 用 buf 生成 `gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
+- `task gen` 用 buf 生成 `sdk/gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
 - `task build VERSION=v0.1.0` 按目录构建 `plugins/*/web` 的全部前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
 - `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。
@@ -52,7 +52,7 @@ go tool '-modfile=tools/go.mod' task check
 安装依赖后，在仓库根目录用普通权限启动开发实例。
 
 ```powershell
-go tool '-modfile=tools/go.mod' task dev
+$env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOWORK
 ```
 
 开发命令使用 `dev` 构建标签生成 `bin/qisheng-dev.exe`，启动使用仓库下 `data/` 的 `headless` 组合和仅监听 `127.0.0.1` 随机端口的 Vite。看到 Go 的「HTTP 服务已监听」后，在另一个普通权限终端运行以下命令。它经本机套接字申请一次性令牌，在系统浏览器中打开 Go 的地址。按 Ctrl+C 结束整个开发实例，任一服务退出时另一个也随之关闭。

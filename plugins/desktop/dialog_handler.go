@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"sync"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	desktopv1 "github.com/Mr-zj388/qisheng/gen/go/desktop/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	desktopv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/desktop/v1"
 	"google.golang.org/grpc/codes"
 )
 
