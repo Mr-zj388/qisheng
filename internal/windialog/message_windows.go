@@ -1,4 +1,4 @@
-// Package windialog 显示不依赖 WebView2 的 Windows 消息框。
+// Package windialog 提供不依赖 WebView2 的 Windows 原生对话框。
 package windialog
 
 import (

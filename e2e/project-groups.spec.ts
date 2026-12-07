@@ -104,3 +104,95 @@ test("登记、拖动和移除项目后，侧栏按登记状态分组", async ({
     await expect(page.getByRole("textbox", { name: "提问" })).toBeVisible();
   });
 });
+
+test("项目列表读取失败时保留已知分组，首次失败可重试", async ({ page }) => {
+  await withConsole(async ({ url, dataDir }) => {
+    const directory = join(dirname(dataDir), "读取失败项目");
+    await mkdir(directory);
+    const token = await issueLoginToken(page.request, url);
+    const login = await page.request.post(url + "/login", { data: { token } });
+    expect(login.status()).toBe(200);
+    const projectsURL = url + "/api/conversations/projects";
+    await expect
+      .poll(async () => {
+        const response = await page.request.get(projectsURL);
+        const status = response.status();
+        await response.dispose();
+        return status;
+      })
+      .toBe(200);
+    const project = await page.request.post(projectsURL, {
+      data: { directory },
+    });
+    expect(project.status()).toBe(201);
+    const projectPath = project.headers()["location"];
+    const projectId = projectPath.split("/").at(-1);
+    for (const data of [{ projectId }, {}]) {
+      const response = await page.request.post(url + "/api/conversations", {
+        data,
+      });
+      expect(response.status()).toBe(201);
+    }
+
+    let unavailable = true;
+    await page.route(projectsURL, async (route) => {
+      if (unavailable) {
+        await route.fulfill({
+          status: 503,
+          json: { code: 503, message: "项目服务暂不可用", data: null },
+        });
+      } else {
+        await route.continue();
+      }
+    });
+    await page.goto(url + "/conversations");
+    const sidebar = page.getByRole("navigation", { name: "会话列表" });
+    const ungrouped = sidebar.getByRole("region", { name: "未分组" });
+    const retry = page.getByRole("button", { name: "重试项目分组" });
+    // 默认查询重试用完后，才向用户显示可手动恢复的失败状态。
+    await expect(
+      page.getByText(/^(项目分组暂不可用|项目服务暂不可用)$/),
+    ).toBeVisible({ timeout: 12_000 });
+    await expect(
+      ungrouped.getByRole("link", { name: /日常会话/ }),
+    ).toBeVisible();
+    await expect(ungrouped.getByRole("link", { name: /项目会话/ })).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByText("项目分组暂不可用", { exact: true }),
+    ).toBeVisible();
+
+    unavailable = false;
+    await retry.click();
+    const original = sidebar.getByRole("region", { name: "读取失败项目" });
+    await expect(
+      original.getByRole("link", { name: /项目会话/ }),
+    ).toBeVisible();
+    await expect(retry).toBeHidden();
+
+    unavailable = true;
+    const renamed = await page.request.patch(url + projectPath, {
+      data: { name: "恢复后的项目" },
+    });
+    expect(renamed.status()).toBe(200);
+    await expect(
+      page.getByText("项目分组更新失败", { exact: true }),
+    ).toBeVisible({ timeout: 12_000 });
+    await expect(
+      original.getByRole("link", { name: /项目会话/ }),
+    ).toBeVisible();
+    await expect(ungrouped.getByRole("link", { name: /项目会话/ })).toHaveCount(
+      0,
+    );
+
+    unavailable = false;
+    await retry.click();
+    await expect(
+      sidebar
+        .getByRole("region", { name: "恢复后的项目" })
+        .getByRole("link", { name: /项目会话/ }),
+    ).toBeVisible();
+    await expect(retry).toBeHidden();
+  });
+});

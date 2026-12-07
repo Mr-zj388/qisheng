@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"sync"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	desktopv1 "github.com/Mr-zj388/qisheng/gen/go/desktop/v1"
@@ -20,8 +21,9 @@ var (
 )
 
 type directoryRequest struct {
-	ctx    context.Context
-	result chan directoryResult
+	ctx     context.Context
+	result  chan directoryResult
+	release func()
 }
 
 type directoryResult struct {
@@ -29,11 +31,17 @@ type directoryResult struct {
 	err  error
 }
 
+func (r directoryRequest) complete(result directoryResult) {
+	r.release()
+	r.result <- result
+}
+
 type dialogHandler struct {
 	desktopv1.UnimplementedDialogServiceServer
 	requests   chan<- directoryRequest
 	windowDone <-chan struct{}
 	logger     *slog.Logger
+	picker     sync.Mutex
 }
 
 func (h *dialogHandler) GetDialogCapabilities(ctx context.Context, _ *desktopv1.GetDialogCapabilitiesRequest) (*desktopv1.GetDialogCapabilitiesResponse, error) {
@@ -52,16 +60,30 @@ func (h *dialogHandler) PickDirectory(ctx context.Context, _ *desktopv1.PickDire
 	if !isDesktopDialogRequest(ctx) {
 		return nil, errDialogForbidden
 	}
-	request := directoryRequest{ctx: ctx, result: make(chan directoryResult, 1)}
+	select {
+	case <-h.windowDone:
+		return nil, errDialogUnavailable
+	default:
+	}
+	if !h.picker.TryLock() {
+		return nil, errDialogBusy
+	}
+	request := directoryRequest{ctx: ctx, result: make(chan directoryResult, 1), release: h.picker.Unlock}
 	select {
 	case h.requests <- request:
+		// 窗口接收后负责释放。HTTP 请求取消时，原生对话框可能仍然打开。
 	case <-ctx.Done():
+		h.picker.Unlock()
 		return nil, ctx.Err()
 	case <-h.windowDone:
+		h.picker.Unlock()
 		return nil, errDialogUnavailable
 	}
 	select {
 	case result := <-request.result:
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if result.err != nil {
 			if _, ok := errs.FromGRPC(result.err); ok {
 				return nil, result.err

@@ -9,6 +9,7 @@ import (
 
 var (
 	errAbsoluteDirectory = errs.New("PROJECT_DIRECTORY_NOT_ABSOLUTE", http.StatusUnprocessableEntity, codes.InvalidArgument, "项目目录必须是绝对路径")
+	errLocalDirectory    = errs.New("PROJECT_DIRECTORY_NOT_LOCAL", http.StatusUnprocessableEntity, codes.InvalidArgument, "项目目录必须位于本地卷，请勿使用网络共享或映射网络盘")
 	errMissingDirectory  = errs.New("PROJECT_DIRECTORY_NOT_FOUND", http.StatusUnprocessableEntity, codes.InvalidArgument, "项目目录不存在")
 	errNotDirectory      = errs.New("PROJECT_PATH_NOT_DIRECTORY", http.StatusUnprocessableEntity, codes.InvalidArgument, "该路径不是文件夹")
 	errUnreadablePath    = errs.New("PROJECT_DIRECTORY_UNREADABLE", http.StatusUnprocessableEntity, codes.InvalidArgument, "无法访问项目目录，请检查路径和权限")

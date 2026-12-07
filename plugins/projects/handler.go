@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -27,8 +26,10 @@ func (h *handler) CreateProject(ctx context.Context, req *projectsv1.CreateProje
 		return nil, errAbsoluteDirectory
 	}
 	directory = filepath.Clean(directory)
-	info, err := os.Stat(directory)
+	info, err := statLocalDirectory(directory)
 	switch {
+	case errors.Is(err, errLocalDirectory):
+		return nil, err
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, errMissingDirectory
 	case err != nil:

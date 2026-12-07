@@ -59,6 +59,11 @@ func TestProjectService(t *testing.T) {
 		_, err := client.CreateProject(ctx, &projectsv1.CreateProjectRequest{Directory: path})
 		assertProjectError(t, err, code)
 	}
+	if runtime.GOOS == "windows" {
+		// 缺少主机名的 UNC 长路径可以验证契约错误，无需联系任何网络共享。
+		_, err := client.CreateProject(ctx, &projectsv1.CreateProjectRequest{Directory: "\\\\?\\UNC\\"})
+		assertProjectError(t, err, "PROJECT_DIRECTORY_NOT_LOCAL")
+	}
 
 	dir := filepath.Join(root, "Example")
 	if err := os.Mkdir(dir, 0o700); err != nil {

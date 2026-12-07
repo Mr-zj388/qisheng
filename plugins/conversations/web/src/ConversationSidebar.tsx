@@ -113,7 +113,7 @@ export function ConversationSidebar({
   for (const page of list.data?.pages ?? []) {
     for (const item of page.items) {
       const projectId = item.metadata?.projectId ?? "";
-      if (projectId && projectsQuery.isPending) continue;
+      if (projectId && !projectsQuery.data) continue;
       (byProject.get(projectId) ?? ungrouped).push(item);
     }
   }
@@ -121,7 +121,6 @@ export function ConversationSidebar({
   const sidebarError =
     create.error ??
     list.error ??
-    projectsQuery.error ??
     (changeProject.variables?.kind === "move" ? changeProject.error : null);
   const dialogError = picker.error ?? changeProject.error;
 
@@ -143,6 +142,21 @@ export function ConversationSidebar({
           新建项目
         </Button>
         {sidebarError && <Alert type="error" title={sidebarError.message} />}
+        {projectsQuery.isError && (
+          <Alert
+            type="warning"
+            title={projectsQuery.data ? "项目分组更新失败" : "项目分组暂不可用"}
+            action={
+              <Button
+                size="small"
+                loading={projectsQuery.isFetching}
+                onClick={() => void projectsQuery.refetch()}
+              >
+                重试项目分组
+              </Button>
+            }
+          />
+        )}
         <Flex vertical gap="small" role="navigation" aria-label="会话列表">
           <ConversationSidebarItems
             groups={[
