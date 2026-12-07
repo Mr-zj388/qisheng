@@ -1,0 +1,59 @@
+name: 初始化 Windows 构建环境
+description: 配置 Go、Node.js、pnpm 缓存及可选的 golangci-lint 与 Chromium 缓存
+
+inputs:
+  with-golangci-lint-cache:
+    description: 是否恢复 golangci-lint 缓存
+    required: false
+    default: 'false'
+  with-playwright:
+    description: 是否缓存并安装 Playwright Chromium
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache-dependency-path: |
+          go.sum
+          tools/go.sum
+    - if: inputs.with-golangci-lint-cache == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/golangci-lint
+        key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum', '.golangci.yml') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-golangci-lint-
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '22'
+    - name: 获取 pnpm 存储路径
+      id: pnpm-store
+      shell: pwsh
+      run: |
+        $store = corepack pnpm store path
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        "path=$store" >> $env:GITHUB_OUTPUT
+    - uses: actions/cache@v6
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-pnpm-
+    - if: inputs.with-playwright == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/playwright
+        key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+    - name: 安装前端依赖
+      shell: pwsh
+      run: corepack pnpm install --frozen-lockfile
+    - name: 安装 Chromium
+      if: inputs.with-playwright == 'true'
+      shell: pwsh
+      env:
+        PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright
+      run: corepack pnpm exec playwright install chromium --only-shell
