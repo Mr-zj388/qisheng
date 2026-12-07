@@ -12,7 +12,6 @@ import { ConversationBranches, RegenerateAnswer } from "./ConversationBranches";
 import { ConversationMessages } from "./ConversationMessages";
 import { ConversationModelPicker, modelKey } from "./ConversationModelPicker";
 import { ConversationSidebar } from "./ConversationSidebar";
-import * as api from "./conversations.api";
 import { projectListKey } from "./projects.api";
 import { conversationListKey, useConversation } from "./useConversation";
 

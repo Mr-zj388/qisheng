@@ -63,6 +63,7 @@ export function ConversationSidebar({
   const projectsQuery = useQuery({
     queryKey: api.projectListKey,
     queryFn: ({ signal }) => api.listProjects(signal),
+    ...conversationReadRetries,
   });
   const create = useMutation({
     mutationFn: conversations.createConversation,
@@ -162,6 +163,12 @@ export function ConversationSidebar({
             重试读取会话列表
           </Button>
         )}
+        {projectsQuery.isFetching &&
+          isServiceUnavailable(projectsQuery.failureReason) && (
+            <Typography.Text type="secondary" role="status">
+              正在等待项目服务启动…
+            </Typography.Text>
+          )}
         {projectsQuery.isError && (
           <Alert
             type="warning"
