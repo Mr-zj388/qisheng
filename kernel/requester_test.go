@@ -762,9 +762,9 @@ func TestRetainRequesterLifecycleAndDeadlineCap(t *testing.T) {
 		var logs safeBuffer
 		logger := slog.New(slog.NewTextHandler(&logs, nil))
 		var entryHost sdk.Host
+		var finalHost sdk.Host
 		var entryClient testv1.ProbeServiceClient
 		var relayTarget testv1.TargetServiceClient
-		var finalExtension testv1.ProbeExtensionServiceClient
 
 		var mu sync.Mutex
 		var relayRetainedCtx context.Context
@@ -779,11 +779,7 @@ func TestRetainRequesterLifecycleAndDeadlineCap(t *testing.T) {
 		}}
 		final := testPlugin{id: "final", provides: []string{targetService}, dependencies: []string{extensionService},
 			start: func(_ context.Context, host sdk.Host) error {
-				conn, err := host.Dependency(extensionService)
-				if err != nil {
-					return err
-				}
-				finalExtension = testv1.NewProbeExtensionServiceClient(conn)
+				finalHost = host
 				testv1.RegisterTargetServiceServer(host, inspectTarget{
 					onIdentify: func(ctx context.Context) (*testv1.IdentifyResponse, error) {
 						mu.Lock()
@@ -830,6 +826,11 @@ func TestRetainRequesterLifecycleAndDeadlineCap(t *testing.T) {
 		if err := plugintest.Start(t, plugintest.Options{Logger: logger}, leaf, final, relay, entry); err != nil {
 			t.Fatal(err)
 		}
+		providers, err := finalHost.Providers(extensionService)
+		if err != nil || len(providers) != 1 {
+			t.Fatalf("应取得扩展点提供方，实际为 providers=%v err=%v", providers, err)
+		}
+		finalExtension := testv1.NewProbeExtensionServiceClient(providers[0].Conn)
 
 		user := &commonv1.Requester{
 			Kind: commonv1.RequesterKind_REQUESTER_KIND_ACCESS_TOKEN, Client: commonv1.ClientKind_CLIENT_KIND_MCP, AccessTokenId: "tok-1",
