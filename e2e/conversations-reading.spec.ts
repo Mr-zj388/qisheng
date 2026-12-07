@@ -481,9 +481,21 @@ test.describe("长回答阅读", () => {
     await send.click();
     await fakeModel.release("scrolled-away");
     await fakeModel.release("following");
-    await expect(page.getByText("正在生成回答…")).toBeHidden();
     const viewport = page.getByRole("log", { name: "会话内容" });
     const opening = page.getByText("开头", { exact: true });
+    // 提问响应和 SSE 独立到达，占位隐藏时长回答可能还未显示。
+    await expect(
+      viewport.getByLabel("回答内容").getByText("末尾", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("正在生成回答…")).toBeHidden();
+    await expect
+      .poll(() =>
+        viewport.evaluate(({ scrollHeight, clientHeight, scrollTop }) => ({
+          canScroll: scrollHeight > clientHeight,
+          atBottom: scrollHeight - clientHeight - scrollTop <= 2,
+        })),
+      )
+      .toEqual({ canScroll: true, atBottom: true });
     await viewport.evaluate((element) => (element.scrollTop = 0));
     await expect(opening).toBeInViewport();
 
