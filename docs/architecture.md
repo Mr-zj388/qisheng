@@ -313,13 +313,15 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 存储 | 归属 | 其他插件的访问方式 |
 |---|---|---|
 | `<数据目录>/plugins/<插件>/<插件>.db` | 对应插件 | 只能调用该插件的契约 |
-| `<数据目录>/plugins/conversations/files/` 下正常和归档的 JSONL 会话日志 | conversations | 通过会话 HTTP 接口读取、导出 |
+| `<数据目录>/plugins/conversations/files/` 下的 JSONL 会话日志 | conversations | 没有跨插件读取契约 |
 | API Key 等密钥 | secrets | `SecretService`，只对声明了权限的插件开放 |
-| 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 经该插件的 HTTP 接口读取，需要登录 |
+| 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 跨插件读取须经所属插件声明的 gRPC 契约 |
 | 日志 `<数据目录>/logs/`（按天分文件，保留 14 天） | 内核 | 只用于排查问题 |
-| 实例锁与本机套接字 `<数据目录>/run/` | 内核 | 命令行子命令经套接字连接运行中的实例 |
+| 实例锁与本机套接字 `<数据目录>/run/` | 内核 | 没有跨插件读取契约 |
 | WebView2 的用户数据 `<数据目录>/webview2/` | desktop | 不直接访问 |
 | 项目目录（用户的本地目录） | 用户；`projects` 验证并登记路径 | 经 `projects.v1.ProjectService` 读取登记 |
+
+会话 HTTP 处理器只接受 `server` 转发的可信用户请求。已登录用户可读取未归档会话的详情并导出其 JSONL 日志。软删除后，详情和导出均返回 HTTP 404，恢复后才可访问（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)、[ADR-0012](adr/0012-conversation-items-jsonl.md)）。
 
 M5 的 SDK 将在插件数据库中管理 `outbox`（事务性发件箱，由投递器读取）和 `inbox`（在处理事件的同一事务中写入已处理的事件 ID，用于去重）。接入持久投递时，`conversations` 将从会话日志发布领域事件（ADR-0012）。同一实体的领域事件将带递增的版本号，接收方丢弃比已处理版本更旧的事件（ADR-0005）。
 

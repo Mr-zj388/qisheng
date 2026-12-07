@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -16,59 +17,160 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
+	"golang.org/x/net/dns/dnsmessage"
 )
 
 const networkSettings = "/api/egress/settings"
 
 func TestConsoleConversationUsesManualProxy(t *testing.T) {
 	const modelHost = "chat-egress.test"
-	const answer = "经代理收到的流式回答"
-	upstream := startFakeModelWithScript(t, fakemodel.Script{
-		Models: []string{"e2e-model"},
-		Responses: []fakemodel.Response{{
-			Chunks: []fakemodel.Chunk{{Text: answer}}, FinishReason: "stop",
-		}},
-	})
-	target, err := url.Parse(upstream)
+	const answer = "假模型的流式回答"
+	t.Setenv("QISHENG_E2E_DNS", startModelDNS(t, modelHost))
+	for _, tc := range []struct {
+		name              string
+		exceptions        string
+		wantProxyRequests int64
+	}{
+		{name: "未命中例外时经代理", wantProxyRequests: 1},
+		{name: "命中例外时直连", exceptions: modelHost},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake, err := fakemodel.New(fakemodel.Script{
+				Models: []string{"e2e-model"},
+				Responses: []fakemodel.Response{{
+					Chunks: []fakemodel.Chunk{{Text: answer}}, FinishReason: "stop",
+				}},
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			upstream := httptest.NewServer(fake)
+			t.Cleanup(upstream.Close)
+			target, err := url.Parse(upstream.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			modelAddress := net.JoinHostPort(modelHost, target.Port())
+			transport := &http.Transport{}
+			t.Cleanup(transport.CloseIdleConnections)
+			forward := httputil.NewSingleHostReverseProxy(target)
+			forward.Transport = transport
+			var proxyRequests atomic.Int64
+			proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				proxyRequests.Add(1)
+				if !r.URL.IsAbs() || r.URL.Host != modelAddress || r.Method != http.MethodPost || r.URL.Path != "/chat/completions" {
+					http.Error(w, "期望发往假模型域名的代理聊天请求", http.StatusBadRequest)
+					return
+				}
+				forward.ServeHTTP(w, r)
+			}))
+			t.Cleanup(proxy.Close)
+
+			testConsoleServe(t, *probePath, false, func(ctx context.Context, client *http.Client, origin string) {
+				loginWithProbe(t, ctx, client, origin)
+				api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+				api.waitReady(networkSettings, http.StatusOK)
+				settings := fmt.Sprintf(`{"mode":"PROXY_MODE_MANUAL","proxyAddress":%q,"exceptions":%q}`, proxy.URL, tc.exceptions)
+				api.json(http.MethodPut, networkSettings, settings, http.StatusOK, nil)
+				api.registerModel("http://" + modelAddress)
+				path := api.create()
+				api.json(http.MethodPatch, path, `{"title":"出网路由验收"}`, http.StatusOK, nil)
+				stream := api.subscribe(path)
+				defer stream.close()
+				run := api.ask(path, tc.name)
+				assertProxyTestRun(t, stream, run, answer)
+				requests := fake.Requests()
+				if len(requests) != 1 || !bytes.Contains(requests[0].Body, []byte(tc.name)) {
+					t.Fatalf("假模型应恰好收到一次当前提问，实际请求：%v", requests)
+				}
+			})
+			if count := proxyRequests.Load(); count != tc.wantProxyRequests {
+				t.Fatalf("例外列表 %q 下代理收到 %d 次请求，期望 %d 次", tc.exceptions, count, tc.wantProxyRequests)
+			}
+		})
+	}
+}
+
+func assertProxyTestRun(t *testing.T, stream *conversationStream, run, answer string) {
+	t.Helper()
+	var output strings.Builder
+	for {
+		event := stream.next()
+		if event.GetRunId() != run {
+			continue
+		}
+		switch event.GetType() {
+		case "item_delta":
+			output.WriteString(event.GetRun().GetItemDelta().GetText())
+		case "run_finished":
+			finished := event.GetRun().GetRunFinished()
+			if finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+				t.Fatalf("运行 %s 失败，终态 %s，原因：%v", run, finished.GetStatus(), finished.GetError())
+			}
+			if output.String() != answer {
+				t.Fatalf("运行 %s 的流式回答为 %q，期望 %q", run, output.String(), answer)
+			}
+			return
+		}
+	}
+}
+
+// 测试域名解析到回环监听地址，出网策略仍会收到一个普通域名。
+func startModelDNS(t *testing.T, host string) string {
+	t.Helper()
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	transport := &http.Transport{}
-	t.Cleanup(transport.CloseIdleConnections)
-	forward := httputil.NewSingleHostReverseProxy(target)
-	forward.Transport = transport
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !r.URL.IsAbs() || r.URL.Host != modelHost || r.Method != http.MethodPost || r.URL.Path != "/chat/completions" {
-			http.Error(w, "期望发往假模型域名的代理聊天请求", http.StatusBadRequest)
-			return
-		}
-		forward.ServeHTTP(w, r)
-	}))
-	t.Cleanup(proxy.Close)
-
-	dataDir := filepath.Join(testpath.TempDir(t), "data")
-	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
-		loginWithProbe(t, ctx, client, origin)
-		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
-		api.waitReady(networkSettings, http.StatusOK)
-		api.json(http.MethodPut, networkSettings, fmt.Sprintf(`{"mode":"PROXY_MODE_MANUAL","proxyAddress":%q}`, proxy.URL), http.StatusOK, nil)
-		api.registerModel("http://" + modelHost)
-		path := api.create()
-		stream := api.subscribe(path)
-		defer stream.close()
-		run := api.ask(path, "验证模型请求的出网路由")
-		waitForConversationDelta(t, stream, run, answer)
-		finished := stream.until("run_finished").GetRun().GetRunFinished()
-		if finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
-			t.Fatalf("经代理发起的运行未完成：%v", finished)
-		}
+	done := make(chan struct{})
+	t.Cleanup(func() {
+		_ = conn.Close()
+		<-done
 	})
+	go func() {
+		defer close(done)
+		var packet [512]byte
+		for {
+			n, peer, err := conn.ReadFromUDP(packet[:])
+			if err != nil {
+				return
+			}
+			var query dnsmessage.Message
+			if err := query.Unpack(packet[:n]); err != nil {
+				continue
+			}
+			reply := dnsmessage.Message{
+				Header:    dnsmessage.Header{ID: query.ID, Response: true, RecursionAvailable: true},
+				Questions: query.Questions,
+			}
+			for _, question := range query.Questions {
+				if question.Name.String() != host+"." {
+					reply.RCode = dnsmessage.RCodeNameError
+				} else if question.Type == dnsmessage.TypeA {
+					reply.Answers = append(reply.Answers, dnsmessage.Resource{
+						Header: dnsmessage.ResourceHeader{Name: question.Name, Class: dnsmessage.ClassINET},
+						Body:   &dnsmessage.AResource{A: [4]byte{127, 0, 0, 1}},
+					})
+				}
+			}
+			data, err := reply.Pack()
+			if err != nil {
+				t.Errorf("编码测试 DNS 响应：%v", err)
+				return
+			}
+			if _, err := conn.WriteToUDP(data, peer); err != nil {
+				return
+			}
+		}
+	}()
+	return conn.LocalAddr().String()
 }
 
 func TestConsoleEgressSettingsAndPassword(t *testing.T) {
