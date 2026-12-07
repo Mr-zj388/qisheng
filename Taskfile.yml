@@ -2,6 +2,7 @@ version: "3"
 
 vars:
   VERSION: "0.0.0-dev"
+  PLAYWRIGHT_ARGS: ""
   GO_TOOL: go tool -modfile=tools/go.mod
   PNPM: corepack pnpm
   PRETTIER: >-
@@ -94,23 +95,44 @@ tasks:
       - go build -tags=dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev.exe ./cmd/qisheng
       - node scripts/dev.mjs ./bin/qisheng-dev.exe data
 
-  e2e:
-    desc: 运行控制台版、桌面版与 Chromium 端到端测试
+  build:e2e:
+    internal: true
+    run: once
     cmds:
       - task: build
       - go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
       - go build -tags=e2e -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw-e2e.exe ./cmd/qisheng
       - go build -tags=e2e,dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev-e2e.exe ./cmd/qisheng
       - go build -o bin/fakemodel-e2e.exe ./cmd/fakemodel-e2e
-      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qishengw-bin=../bin/qishengw.exe -qishengw-e2e-bin=../bin/qishengw-e2e.exe -qisheng-version={{.VERSION}} -fakemodel-bin=../bin/fakemodel-e2e.exe
-      - "{{.PNPM}} exec playwright test"
 
-  check:
-    desc: 依次检查格式、lint、类型、测试、构建和端到端行为
+  verify:
+    desc: 运行格式检查、lint、类型检查与单元测试
     cmds:
       - task: fmt:check
       - task: lint
       - task: typecheck
       - task: test
-      - task: build
+
+  e2e:go:
+    desc: 运行控制台版与桌面版 Go 端到端测试
+    cmds:
+      - task: build:e2e
+      - go test -tags=e2e -count=1 ./e2e -args -qisheng-bin=../bin/qisheng.exe -qisheng-e2e-bin=../bin/qisheng-e2e.exe -qishengw-bin=../bin/qishengw.exe -qishengw-e2e-bin=../bin/qishengw-e2e.exe -qisheng-version={{.VERSION}} -fakemodel-bin=../bin/fakemodel-e2e.exe
+
+  e2e:web:
+    desc: 运行 Chromium 端到端测试
+    cmds:
+      - task: build:e2e
+      - "{{.PNPM}} exec playwright test {{.PLAYWRIGHT_ARGS}}"
+
+  e2e:
+    desc: 运行控制台版、桌面版与 Chromium 端到端测试
+    cmds:
+      - task: e2e:go
+      - task: e2e:web
+
+  check:
+    desc: 依次检查格式、lint、类型、测试、构建和端到端行为
+    cmds:
+      - task: verify
       - task: e2e
