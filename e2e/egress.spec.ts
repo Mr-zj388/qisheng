@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { expect } from "@playwright/test";
-import { test } from "./console.fixture";
+import { test, waitForPluginReady } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
 test("网络分区显示只读的系统代理配置", async ({ page }) => {
@@ -74,11 +74,7 @@ test("网络分区保存代理配置并显示实际连通结果", async ({ page 
     expect(
       (await page.request.post("/login", { data: { token } })).status(),
     ).toBe(200);
-    await expect
-      .poll(async () =>
-        (await page.request.get("/api/egress/settings")).status(),
-      )
-      .toBe(200);
+    await waitForPluginReady(page.request, "/api/egress/settings");
     await page.goto("/settings");
     const network = page.getByRole("region", { name: "网络" });
     const mode = network.getByRole("combobox", { name: "代理模式" });

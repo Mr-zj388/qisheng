@@ -2,7 +2,13 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { expect, test as base, type Page } from "@playwright/test";
+import {
+  errors,
+  expect,
+  test as base,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
 
 const TRANSIENT_NETWORK_ERRORS = new Set<unknown>([
   "ECONNREFUSED",
@@ -43,6 +49,38 @@ export async function waitForConsoleReady(
     )
     .toBe(true);
   return url;
+}
+
+export async function waitForPluginReady(
+  request: APIRequestContext,
+  path: string,
+) {
+  await expect
+    .poll(
+      async () => {
+        const response = await request
+          .get(path, { timeout: 1000 })
+          .catch((error: unknown) => {
+            if (
+              error instanceof errors.TimeoutError ||
+              (error instanceof Error &&
+                "code" in error &&
+                TRANSIENT_NETWORK_ERRORS.has(error.code))
+            ) {
+              return undefined;
+            }
+            throw error;
+          });
+        if (!response) return false;
+        const status = response.status();
+        await response.dispose();
+        if (status !== 200 && status !== 503)
+          throw new Error(`等待 ${path} 就绪时返回 HTTP ${status}`);
+        return status === 200;
+      },
+      { message: `等待 ${path} 就绪` },
+    )
+    .toBe(true);
 }
 
 export interface ConsoleInstance {

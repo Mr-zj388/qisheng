@@ -2,6 +2,7 @@ import { readFile, readdir, rename } from "node:fs/promises";
 import { createServer, request, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { waitForPluginReady } from "./console.fixture";
 import { test } from "./fakemodel.fixture";
 import { issueLoginToken } from "./login.fixture";
 
@@ -663,11 +664,7 @@ test.describe("会话分支与模型", () => {
           })
         ).status(),
       ).toBe(200);
-      await expect
-        .poll(async () =>
-          (await page.request.get("/api/models/providers")).status(),
-        )
-        .toBe(200);
+      await waitForPluginReady(page.request, "/api/models/providers");
       const providers: string[] = [];
       for (const { name, modelId, preset } of [
         {

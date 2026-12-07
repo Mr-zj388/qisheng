@@ -19,7 +19,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
@@ -192,7 +191,10 @@ func TestConsoleEgressSettingsAndPassword(t *testing.T) {
 			req := networkRequests{t: t, ctx: ctx, client: client, url: url, forbidden: password}
 			req.check(http.MethodGet, networkSettings, "", http.StatusUnauthorized)
 			loginWithProbe(t, ctx, client, url)
-			req.waitForEgress()
+			probe := conversationRequests{t: t, ctx: ctx, client: client, origin: url}
+			if raw := probe.waitReady(networkSettings, http.StatusOK); bytes.Contains(raw, []byte(password)) {
+				t.Fatal("网络设置接口响应中包含代理密码")
+			}
 			if !restart {
 				if got := req.check(http.MethodGet, networkSettings, "", http.StatusOK); got["mode"] != "PROXY_MODE_SYSTEM" {
 					t.Fatalf("默认设置：%v", got)
@@ -250,27 +252,6 @@ type networkRequests struct {
 	client    *http.Client
 	url       string
 	forbidden string
-}
-
-func (n networkRequests) waitForEgress() {
-	n.t.Helper()
-	ticker := time.NewTicker(50 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		status, _ := n.send(http.MethodGet, networkSettings, "")
-		switch status {
-		case http.StatusOK:
-			return
-		case http.StatusServiceUnavailable:
-		default:
-			n.t.Fatalf("网络设置接口返回 HTTP %d", status)
-		}
-		select {
-		case <-ticker.C:
-		case <-n.ctx.Done():
-			n.t.Fatal("等待出网插件就绪超时")
-		}
-	}
 }
 
 func (n networkRequests) check(method, path, payload string, expected int) map[string]any {
