@@ -83,6 +83,8 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
   instance,
   fakeModel,
 }) => {
+  // 同一会话串联多窗口续传、两次模型重试和多次刷新，降速下全流程会超过默认的 30 秒。
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     window.EventSource = class extends EventSource {
       constructor(url: string | URL, options?: EventSourceInit) {
