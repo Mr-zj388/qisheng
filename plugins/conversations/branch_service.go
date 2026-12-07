@@ -159,8 +159,8 @@ func (c *session) branchNavigation() *conversationsv1.BranchNavigation {
 func (s *service) switchBranch(ctx context.Context, current *session, request *conversationsv1.SwitchBranchRequest) error {
 	current.indexMu.Lock()
 	defer current.indexMu.Unlock()
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if current.state.GetDeletedAt() != "" {
 		return errNotFound
 	}

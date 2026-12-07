@@ -93,18 +93,24 @@ test.describe("会话插件晚就绪", () => {
 
   test("会话接口启动较晚时保留页面框架并自动恢复操作", async ({ page }) => {
     let listReady = false;
-    let listAttempts = 0;
     let detailReady = false;
     const listRoute = /\/api\/conversations(?:\?|$)/;
     await page.route(listRoute, async (route) => {
       if (listReady) return route.continue();
-      listAttempts++;
       await route.fulfill(pluginStarting);
     });
     await page.route(/\/api\/conversations\/[\da-f-]+$/, (route) =>
       detailReady ? route.continue() : route.fulfill(pluginStarting),
     );
     const token = await issueLoginToken(page.request);
+    let listFailures = 0;
+    const fourthListFailure = page.waitForResponse(
+      (response) =>
+        listRoute.test(response.url()) &&
+        response.status() === pluginStarting.status &&
+        ++listFailures === 4,
+      { timeout: 0 },
+    );
     await page.goto(`/#login=${token}`);
     await page.waitForURL("/conversations");
     const heading = page.getByRole("heading", { name: "会话", exact: true });
@@ -119,16 +125,8 @@ test.describe("会话插件晚就绪", () => {
     await expect(create).toBeDisabled();
     await expect(input).toBeVisible();
     await expect(starting).toBeVisible();
-    // 直接观察第四次 503，保留可区分快速重试和默认指数退避的时间窗口。
-    if (listAttempts < 4) {
-      await page.waitForResponse(
-        (response) =>
-          listRoute.test(response.url()) &&
-          response.status() === pluginStarting.status &&
-          listAttempts >= 4,
-        { timeout: 3500 },
-      );
-    }
+    // 等待四次真实响应，重试间隔交给虚拟时钟测试验证。
+    await fourthListFailure;
     listReady = true;
     await expect(create).toBeEnabled();
     await create.click();

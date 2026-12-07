@@ -17,6 +17,7 @@
 | `task lint` | archlint 和 golangci-lint 分别检查 `e2e`、`e2e,dev` 构建；同时运行 buf lint 和 ESLint（含 boundaries 规则） |
 | `task typecheck` | `go build ./...`，分别用 `e2e`、`e2e,dev` 构建标签运行 `go vet ./...`，再运行 `tsc --noEmit` |
 | `task test` | `go test ./...`、`go -C tools test ./archlint`、Vitest |
+| `task test:race` | 用 `go test -race` 检查内核、SDK 和可在 Linux 运行的插件，需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
 | `task e2e` | 构建测试程序，运行临时数据目录中的 Go 控制台版和无窗口桌面版端到端测试，以及 Playwright Chromium 测试 |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
