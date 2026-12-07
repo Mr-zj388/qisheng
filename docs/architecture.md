@@ -106,7 +106,9 @@ qisheng/
 
 钩子契约同时设置 `extension_point` 和 `hook` 服务选项。拥有方声明依赖，调用 `sdk.RunHooks`，用生成的客户端调用每个处理方，并按自己的契约应用补充上下文和允许改写的字段。SDK 经 `host.Providers` 取得处理方与已校验的顺序、超时和失败策略，逐一调用直到结束或拦截。失败日志记录钩子服务、处理方和状态码。
 
-Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时卸载，用测试插件取得的宿主与连接观察结果。`testing/synctest.Test` 可以为测试内核和插件中的标准库计时操作提供假时钟。`proto/testplugin/v1` 下的契约只供测试使用，测试插件实现在 `_test.go` 中。
+Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时卸载，用测试插件取得的宿主与连接观察结果。单个插件的测试放在插件自己的包内，依赖由测试插件提供。`sdk/plugintest` 提供可直接传给 `Start` 的框架服务替身。`NewStorage(t.TempDir())` 分配与真实存储服务相同的目录，调用方沿用 `sdk/sqlite.Open`。`NewSecrets()` 按调用方及其清单声明提供内存密钥服务。`NewEgress()` 始终返回直连。验证多个真实插件组合行为的测试放在 `cmd/qisheng`。
+
+`testing/synctest.Test` 可以为测试内核和插件中的标准库计时操作提供假时钟。`proto/testplugin/v1` 下的契约只供测试使用，对应的测试插件实现在 `_test.go` 中。
 
 内核只提供插件运行所需的机制（参照 DeepSeek Harness，见 [ADR-0004](adr/0004-everything-is-a-plugin.md)）：
 
