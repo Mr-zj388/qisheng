@@ -4,6 +4,7 @@ import { expect, type Page } from "@playwright/test";
 import {
   browserTest as test,
   throttlePage,
+  waitForPluginReady,
   withConsole,
 } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
@@ -238,14 +239,7 @@ async function seedProjectGroups(page: Page, url: string, directory: string) {
   const login = await page.request.post(url + "/login", { data: { token } });
   expect(login.status()).toBe(200);
   const projectsURL = url + "/api/conversations/projects";
-  await expect
-    .poll(async () => {
-      const response = await page.request.get(projectsURL);
-      const status = response.status();
-      await response.dispose();
-      return status;
-    })
-    .toBe(200);
+  await waitForPluginReady(page.request, projectsURL);
   const project = await page.request.post(projectsURL, { data: { directory } });
   expect(project.status()).toBe(201);
   const projectPath = project.headers()["location"];

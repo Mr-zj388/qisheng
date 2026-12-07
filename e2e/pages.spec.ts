@@ -95,7 +95,8 @@ test.describe("会话插件晚就绪", () => {
     let listReady = false;
     let listAttempts = 0;
     let detailReady = false;
-    await page.route(/\/api\/conversations(?:\?|$)/, async (route) => {
+    const listRoute = /\/api\/conversations(?:\?|$)/;
+    await page.route(listRoute, async (route) => {
       if (listReady) return route.continue();
       listAttempts++;
       await route.fulfill(pluginStarting);
@@ -118,10 +119,16 @@ test.describe("会话插件晚就绪", () => {
     await expect(create).toBeDisabled();
     await expect(input).toBeVisible();
     await expect(starting).toBeVisible();
-    // 保持 503 至少四次，覆盖默认指数退避会跨过的窗口。
-    await expect
-      .poll(() => listAttempts, { timeout: 3500 })
-      .toBeGreaterThanOrEqual(4);
+    // 直接观察第四次 503，保留可区分快速重试和默认指数退避的时间窗口。
+    if (listAttempts < 4) {
+      await page.waitForResponse(
+        (response) =>
+          listRoute.test(response.url()) &&
+          response.status() === pluginStarting.status &&
+          listAttempts >= 4,
+        { timeout: 3500 },
+      );
+    }
     listReady = true;
     await expect(create).toBeEnabled();
     await create.click();

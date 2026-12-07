@@ -193,7 +193,7 @@ func TestHTTPRouteSSEHeartbeat(t *testing.T) {
 			}
 			<-stream.Context().Done()
 		}))
-		if err := plugintest.Start(t, plugintest.Options{}, serverUnderTest, sessionProbe(), probe); err != nil {
+		if err := plugintest.Start(t, plugintest.Options{}, serverUnderTest, sessionProbe(testLoginSessions{}), probe); err != nil {
 			t.Fatal(err)
 		}
 		client := &http.Client{Timeout: time.Minute, Transport: &http.Transport{DialContext: listener.dial}} //egress:exempt 测试通过内存连接驱动隧道。

@@ -1,6 +1,11 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "./fakemodel.fixture";
+import type { GetThemePreferenceResponseJson } from "../gen/ts/proto/shell/v1/theme_preference_pb";
+import { test as conversationTest } from "./fakemodel.fixture";
 import { issueLoginToken } from "./login.fixture";
+
+const test = conversationTest.extend<{ loginClient: "desktop" | undefined }>({
+  loginClient: [undefined, { option: true }],
+});
 
 async function newConversation(page: Page) {
   const previous = page.url();
@@ -12,8 +17,8 @@ async function newConversation(page: Page) {
   return new URL(page.url()).pathname;
 }
 
-test.beforeEach(async ({ page, fakeModel }) => {
-  const token = await issueLoginToken(page.request);
+test.beforeEach(async ({ page, fakeModel, loginClient }) => {
+  const token = await issueLoginToken(page.request, "", loginClient);
   expect((await page.request.post("/login", { data: { token } })).ok()).toBe(
     true,
   );
@@ -331,61 +336,72 @@ test.describe("回答中的外部资源", () => {
     expect(violations).toEqual([]);
   });
 
-  test("桌面会话刷新后等待确认客户端，确认前拦截外链", async ({
-    context,
-    page,
-    fakeModel,
-  }) => {
-    const token = await issueLoginToken(page.request, "", "desktop");
-    expect((await page.request.post("/login", { data: { token } })).ok()).toBe(
-      true,
-    );
+  test.describe("桌面窗口", () => {
+    // 从首次导航前就登录桌面会话，避免浏览器的在途续期响应覆盖登录 Cookie。
+    test.use({ loginClient: "desktop" });
 
-    await page
-      .getByRole("textbox", { name: "提问" })
-      .fill("生成用于回看的链接");
-    await page.getByRole("button", { name: "发送" }).click();
-    await fakeModel.release("html");
-    await fakeModel.release("links");
-    const link = page.getByRole("link", { name: "阅读资料" });
-    await expect(link).toBeVisible();
-    await expect(page.getByText("正在生成回答…")).toBeHidden();
+    test("桌面会话刷新后等待确认客户端，确认前拦截外链", async ({
+      context,
+      page,
+      fakeModel,
+    }) => {
+      await page
+        .getByRole("textbox", { name: "提问" })
+        .fill("生成用于回看的链接");
+      await page.getByRole("button", { name: "发送" }).click();
+      await fakeModel.release("html");
+      await fakeModel.release("links");
+      const link = page.getByRole("link", { name: "阅读资料" });
+      await expect(link).toBeVisible();
+      await expect(page.getByText("正在生成回答…")).toBeHidden();
 
-    let allowClient = () => {};
-    const waiting = new Promise<void>((resolve) => (allowClient = resolve));
-    const themePath = "**/api/shell/theme-preference";
-    await page.route(themePath, async (route) => {
-      await waiting;
-      await route.continue();
+      let allowClient = () => {};
+      const waiting = new Promise<void>((resolve) => (allowClient = resolve));
+      const themePath = "**/api/shell/theme-preference";
+      await page.route(themePath, async (route) => {
+        await waiting;
+        await route.continue();
+      });
+      const opens: { method: string; body: unknown }[] = [];
+      await page.route("**/api/desktop/open-external", async (route) => {
+        opens.push({
+          method: route.request().method(),
+          body: route.request().postDataJSON(),
+        });
+        await route.fulfill({ json: { code: 200, message: "OK", data: null } });
+      });
+      const clientRequest = page.waitForRequest(themePath);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      try {
+        await clientRequest;
+        await link.click();
+        await expect(page.getByRole("alert")).toContainText(
+          "尚未确认客户端类型",
+        );
+        expect(context.pages()).toHaveLength(1);
+        expect(opens).toEqual([]);
+        const confirmed = page.waitForResponse(themePath);
+        allowClient();
+        const theme = await confirmed;
+        expect(theme.ok()).toBe(true);
+        const { data }: { data: GetThemePreferenceResponseJson } =
+          await theme.json();
+        expect(data.client).toBe("CLIENT_KIND_DESKTOP");
+        // 导航出现表示外壳已提交确认结果，链接在同一提交中收到客户端类型。
+        await expect(
+          page
+            .getByRole("navigation", { name: "工作台导航" })
+            .getByRole("link", { name: "会话", exact: true }),
+        ).toBeVisible();
+        await link.click();
+        await expect
+          .poll(() => opens)
+          .toEqual([{ method: "POST", body: { url: external + "/guide" } }]);
+        expect(context.pages()).toHaveLength(1);
+      } finally {
+        allowClient();
+      }
     });
-    const opens: unknown[] = [];
-    await page.route("**/api/desktop/open-external", async (route) => {
-      opens.push(route.request().postDataJSON());
-      await route.fulfill({ json: { code: 200, message: "OK", data: null } });
-    });
-    const clientRequest = page.waitForRequest(themePath);
-    await page.reload({ waitUntil: "domcontentloaded" });
-    try {
-      await clientRequest;
-      await link.click();
-      await expect(page.getByRole("alert")).toContainText("尚未确认客户端类型");
-      expect(context.pages()).toHaveLength(1);
-      expect(opens).toEqual([]);
-      const confirmed = page.waitForResponse(themePath);
-      allowClient();
-      expect((await confirmed).ok()).toBe(true);
-      // 外壳导航在主题接口确认登录后出现，与链接使用同一份客户端信息。
-      await expect(
-        page
-          .getByRole("navigation", { name: "工作台导航" })
-          .getByRole("link", { name: "会话", exact: true }),
-      ).toBeVisible();
-      await link.click();
-      await expect.poll(() => opens).toEqual([{ url: external + "/guide" }]);
-      expect(context.pages()).toHaveLength(1);
-    } finally {
-      allowClient();
-    }
   });
 });
 

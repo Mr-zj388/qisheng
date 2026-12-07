@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { expect, type APIRequestContext } from "@playwright/test";
 import {
   browserTest,
+  waitForPluginReady,
   withConsole,
   type ConsoleInstance,
 } from "./console.fixture";
@@ -68,14 +69,7 @@ export const test = browserTest.extend<{
           return response.json();
         },
         async register(request, preset) {
-          await expect
-            .poll(async () => {
-              const response = await request.get("/api/models/providers");
-              const status = response.status();
-              await response.dispose();
-              return status;
-            })
-            .toBe(200);
+          await waitForPluginReady(request, "/api/models/providers");
           const registration = await request.post("/api/models/providers", {
             data: {
               name: "浏览器假模型",

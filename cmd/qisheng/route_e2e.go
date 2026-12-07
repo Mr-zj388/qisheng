@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"sync/atomic"
@@ -32,6 +33,13 @@ const (
 )
 
 func init() {
+	if dns := os.Getenv("QISHENG_E2E_DNS"); dns != "" {
+		// 将测试域名交给夹具解析，保留出网客户端对原始 URL 的路由判断。
+		dialer := &net.Dialer{}
+		net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, dns)
+		}}
+	}
 	reportDesktopError = func(err error) { _, _ = fmt.Fprintln(os.Stderr, err) }
 	newServer = func(version, dataDir string, instance *datadir.Instance) sdk.Plugin {
 		return routeProbe{Plugin: server.New(version, dataDir, instance)}

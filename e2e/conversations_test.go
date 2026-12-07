@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -393,6 +394,40 @@ type conversationRequests struct {
 	origin string
 }
 
+func TestWaitReadyRetriesTransportErrors(t *testing.T) {
+	const body = `{"code":200,"message":"OK","data":null}`
+	var attempts atomic.Int32
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch attempts.Add(1) {
+		case 1:
+			<-r.Context().Done()
+		case 2:
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_ = conn.Close()
+		case 3:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			_, _ = io.WriteString(w, body)
+		}
+	}))
+	defer probe.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	client := probe.Client()
+	client.Timeout = 200 * time.Millisecond
+	api := conversationRequests{t: t, ctx: ctx, client: client, origin: probe.URL}
+	if got := string(api.waitReady("/", http.StatusOK)); got != body {
+		t.Fatalf("就绪探测收到的最终响应为 %q，期望 %q", got, body)
+	}
+	if got := attempts.Load(); got < 4 {
+		t.Fatalf("就绪探测未走完超时、断开、503 后恢复的路径，请求次数 %d", got)
+	}
+}
+
 func (a conversationRequests) send(method, path, body string) (int, []byte) {
 	a.t.Helper()
 	req, err := http.NewRequestWithContext(a.ctx, method, a.origin+path, strings.NewReader(body))
@@ -417,12 +452,20 @@ func (a conversationRequests) send(method, path, body string) (int, []byte) {
 func (a conversationRequests) json(method, path, body string, want int, message proto.Message) {
 	a.t.Helper()
 	status, raw := a.send(method, path, body)
+	if status != want {
+		a.t.Fatalf("%s %s 返回 HTTP %d，期望 %d，响应 %s", method, path, status, want, raw)
+	}
+	a.decodeJSON(path, status, raw, message)
+}
+
+func (a conversationRequests) decodeJSON(path string, status int, raw []byte, message proto.Message) {
+	a.t.Helper()
 	var envelope struct {
 		Code int
 		Data json.RawMessage
 	}
-	if status != want || bytes.Contains(raw, []byte(conversationKey)) || json.Unmarshal(raw, &envelope) != nil || envelope.Code != status {
-		a.t.Fatalf("%s %s 返回 HTTP %d，期望 %d，响应 %s", method, path, status, want, raw)
+	if bytes.Contains(raw, []byte(conversationKey)) || json.Unmarshal(raw, &envelope) != nil || envelope.Code != status {
+		a.t.Fatalf("%s 的 HTTP %d 响应格式不符或含有密钥", path, status)
 	}
 	if message != nil {
 		if err := protojson.Unmarshal(envelope.Data, message); err != nil {
@@ -431,35 +474,52 @@ func (a conversationRequests) json(method, path, body string, want int, message 
 	}
 }
 
-func (a conversationRequests) waitReady(path string, want int) {
+func (a conversationRequests) waitReady(path string, want int) []byte {
 	a.t.Helper()
+	body, err := waitForHTTPReady(a.ctx, a.client, a.origin+path, want, nil)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return body
+}
+
+func waitForHTTPReady(ctx context.Context, client *http.Client, url string, want int, checkBody func([]byte) error) ([]byte, error) {
 	tick := time.NewTicker(30 * time.Millisecond)
 	defer tick.Stop()
-	for {
-		status, body := a.send(http.MethodGet, path, "")
-		if status == want {
-			return
+	var lastErr error
+	for ctx.Err() == nil {
+		status, body, err := request(ctx, client, http.MethodGet, url)
+		if checkBody != nil {
+			if err := checkBody(body); err != nil {
+				return nil, err
+			}
 		}
-		if status != http.StatusServiceUnavailable {
-			a.t.Fatalf("等待 %s 时返回 HTTP %d，响应 %s", path, status, body)
+		if err == nil && status == want {
+			return body, nil
+		}
+		if status != 0 && status != want && status != http.StatusServiceUnavailable {
+			return nil, fmt.Errorf("等待 %s 时返回 HTTP %d，响应 %s", url, status, body)
+		}
+		lastErr = err
+		if lastErr == nil {
+			lastErr = fmt.Errorf("HTTP %d", status)
 		}
 		select {
 		case <-tick.C:
-		case <-a.ctx.Done():
-			a.t.Fatalf("等待 %s 就绪超时", path)
+		case <-ctx.Done():
 		}
 	}
+	return nil, fmt.Errorf("等待 %s 就绪结束：%w，最近一次探测：%v", url, ctx.Err(), lastErr)
 }
 
 func (a conversationRequests) waitForAdapter() {
 	a.t.Helper()
 	const path = "/api/system/plugins"
-	a.waitReady(path, http.StatusOK)
 	tick := time.NewTicker(30 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		var list systemv1.ListPluginsResponse
-		a.json(http.MethodGet, path, "", http.StatusOK, &list)
+		a.decodeJSON(path, http.StatusOK, a.waitReady(path, http.StatusOK), &list)
 		for _, plugin := range list.GetPlugins() {
 			if plugin.GetId() == "llmapi" && plugin.GetState() == kernelv1.PluginState_PLUGIN_STATE_RUNNING {
 				return

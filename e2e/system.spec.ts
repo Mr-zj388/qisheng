@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { test, withConsole } from "./console.fixture";
+import { test, waitForPluginReady, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
 const pluginIDs = [
@@ -29,17 +29,7 @@ async function loginAndWaitForSystem(page: Page) {
     page.getByRole("link", { name: "插件", exact: true }),
   ).toHaveAttribute("href", pluginsPath);
   // 导航来自清单，出现时 system 的隧道路由可能还在等待插件启动。
-  await expect
-    .poll(
-      async () => {
-        const result = await page.request.get(systemAPI);
-        const status = result.status();
-        await result.dispose();
-        return status;
-      },
-      { message: "等待 system 插件提供接口" },
-    )
-    .toBe(200);
+  await waitForPluginReady(page.request, systemAPI);
   return response;
 }
 
