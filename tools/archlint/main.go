@@ -105,7 +105,7 @@ func violatedRule(layer, pluginID, imported string, isTest bool) string {
 		}
 		if pluginLayers[pluginID] == business && (target == "internal" || strings.HasPrefix(target, "internal/")) {
 			switch target {
-			case "internal/fakemodel", "internal/testpath":
+			case "internal/fakemodel", "internal/modeltest", "internal/testpath":
 				if isTest {
 					return ""
 				}
