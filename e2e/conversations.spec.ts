@@ -1,368 +1,443 @@
 import { readFile, readdir, rename } from "node:fs/promises";
 import { createServer, request, type ServerResponse } from "node:http";
 import { join } from "node:path";
-import { expect } from "@playwright/test";
-import { withConsole } from "./console.fixture";
+import { expect, type Page } from "@playwright/test";
 import { test } from "./fakemodel.fixture";
 import { issueLoginToken } from "./login.fixture";
 
 const thoughtImage = '<img src="https://thinking.example.test/diagram.png">';
 const finalThought = `，再确认\n\n\\${thoughtImage}`;
 
-test.use({
-  modelScript: {
-    models: ["deepseek-flash"],
-    responses: [
-      {
-        chunks: [
-          { reasoning: "**分析问题**" },
-          { reasoning: "，核对条件", beforeGate: "thinking-tail" },
-          { reasoning: finalThought, beforeGate: "thinking-finish" },
-          { text: "第一块文字", beforeGate: "answer-head" },
-          { text: "，第二块文字", beforeGate: "browser-tail" },
-          { text: "。", beforeGate: "browser-finish" },
-        ],
-        finishReason: "stop",
-      },
-      { fault: { kind: "http", status: 401 } },
-      {
-        chunks: [
-          { text: "需要保留的半截回答" },
-          { text: "不能出现在会话里的文字", beforeGate: "stop-tail" },
-        ],
-        finishReason: "stop",
-      },
-      {
-        chunks: [{ text: "从原处续写的回答", beforeGate: "continue-first" }],
-        finishReason: "stop",
-      },
-      {
-        chunks: [
-          { reasoning: "第一次作废的思考", text: "第一次作废的内容" },
-          { text: "第一处断流", beforeGate: "disconnect-first" },
-        ],
-        fault: { kind: "disconnect", afterChunks: 2 },
-      },
-      {
-        chunks: [
-          { text: "第二次作废的内容", beforeGate: "retry-first" },
-          { text: "第二处断流", beforeGate: "disconnect-second" },
-        ],
-        fault: { kind: "disconnect", afterChunks: 2 },
-      },
-      {
-        chunks: [{ text: "重连后的完整回答", beforeGate: "retry-second" }],
-        finishReason: "stop",
-      },
-      { fault: { kind: "quotaExceeded" } },
-      { fault: { kind: "http", status: 404 } },
-      { fault: { kind: "http", status: 400 } },
-      ...Array.from({ length: 5 }, () => ({
-        fault: { kind: "http", status: 500 },
-      })),
-      {
-        chunks: [
-          { text: "断开实时连接前收到的内容" },
-          { text: "停止后不应出现", beforeGate: "offline-stop-tail" },
-        ],
-        finishReason: "stop",
-      },
-      {
-        chunks: [
-          { text: "即将保存的回答" },
-          { text: "。", beforeGate: "storage-tail" },
-        ],
-        finishReason: "stop",
-      },
-    ],
-  },
-});
-
-test("日常会话支持流式回答、停止、继续、重连和模型错误提示", async ({
-  page,
-  instance,
-  fakeModel,
-}) => {
-  // 同一会话串联多窗口续传、两次模型重试和多次刷新，降速下全流程会超过默认的 30 秒。
-  test.setTimeout(60_000);
-  await page.addInitScript(() => {
-    window.EventSource = class extends EventSource {
-      constructor(url: string | URL, options?: EventSourceInit) {
-        super(url, options);
-        if (
-          /^\/api\/conversations\/[^/]+\/events$/.test(
-            new URL(this.url).pathname,
-          )
-        ) {
-          window.addEventListener(
-            "test-disconnect-conversation",
-            () => {
-              this.close();
-              this.dispatchEvent(new Event("error"));
-            },
-            { once: true },
-          );
-        }
-      }
-    };
+test.describe("会话续传与中断", () => {
+  test.use({
+    modelScript: {
+      models: ["deepseek-flash"],
+      responses: [
+        {
+          chunks: [
+            { reasoning: "**分析问题**" },
+            { reasoning: "，核对条件", beforeGate: "thinking-tail" },
+            { reasoning: finalThought, beforeGate: "thinking-finish" },
+            { text: "第一块文字", beforeGate: "answer-head" },
+            { text: "，第二块文字", beforeGate: "browser-tail" },
+            { text: "。", beforeGate: "browser-finish" },
+          ],
+          finishReason: "stop",
+        },
+        { fault: { kind: "http", status: 401 } },
+        {
+          chunks: [
+            { text: "需要保留的半截回答" },
+            { text: "不能出现在会话里的文字", beforeGate: "stop-tail" },
+          ],
+          finishReason: "stop",
+        },
+        {
+          chunks: [{ text: "从原处续写的回答", beforeGate: "continue-first" }],
+          finishReason: "stop",
+        },
+        {
+          chunks: [
+            { text: "断开实时连接前收到的内容" },
+            { text: "停止后不应出现", beforeGate: "offline-stop-tail" },
+          ],
+          finishReason: "stop",
+        },
+        {
+          chunks: [
+            { text: "即将保存的回答" },
+            { text: "。", beforeGate: "storage-tail" },
+          ],
+          finishReason: "stop",
+        },
+      ],
+    },
   });
-  const proxy = await conversationStreamProxy(instance.url);
-  const thoughtRequests: string[] = [];
-  const recordThoughtRequests = (request: { url(): string }) => {
-    if (request.url().startsWith("https://thinking.example.test/"))
-      thoughtRequests.push(request.url());
-  };
-  try {
-    page.on("request", recordThoughtRequests);
-    const token = await issueLoginToken(page.request);
-    expect(
-      (await page.request.post("/login", { data: { token } })).status(),
-    ).toBe(200);
 
-    await page.goto("/");
-    await expect(page).toHaveURL(/\/conversations$/);
-    await expect(
-      page.getByRole("heading", { name: "会话", exact: true }),
-    ).toBeVisible();
-    await fakeModel.register(page.request, "deepseek");
+  test("多窗口续传、停止继续和会话保存故障", async ({
+    page,
+    instance,
+    fakeModel,
+  }) => {
+    // 多窗口和多次刷新会反复加载会话页，降速下全流程会超过默认的 30 秒。
+    test.setTimeout(60_000);
+    await page.addInitScript(() => {
+      window.EventSource = class extends EventSource {
+        constructor(url: string | URL, options?: EventSourceInit) {
+          super(url, options);
+          if (
+            /^\/api\/conversations\/[^/]+\/events$/.test(
+              new URL(this.url).pathname,
+            )
+          ) {
+            window.addEventListener(
+              "test-disconnect-conversation",
+              () => {
+                this.close();
+                this.dispatchEvent(new Event("error"));
+              },
+              { once: true },
+            );
+          }
+        }
+      };
+    });
+    const proxy = await conversationStreamProxy(instance.url);
+    const thoughtRequests: string[] = [];
+    const recordThoughtRequests = (request: { url(): string }) => {
+      if (request.url().startsWith("https://thinking.example.test/"))
+        thoughtRequests.push(request.url());
+    };
+    try {
+      page.on("request", recordThoughtRequests);
+      await loginToWorkspace(page);
+      await fakeModel.register(page.request, "deepseek");
 
-    const peer = await page.context().newPage();
-    peer.on("request", recordThoughtRequests);
-    const peerList = peer.getByRole("navigation", { name: "会话列表" });
-    const subscribed = peer.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/conversations/events" &&
-        response.ok(),
-    );
-    await peer.goto(proxy.origin + "/conversations");
-    await subscribed;
-    await expect(peerList.getByRole("link")).toHaveCount(0);
+      const peer = await page.context().newPage();
+      peer.on("request", recordThoughtRequests);
+      const peerList = peer.getByRole("navigation", { name: "会话列表" });
+      const subscribed = peer.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/conversations/events" &&
+          response.ok(),
+      );
+      await peer.goto(proxy.origin + "/conversations");
+      await subscribed;
+      await expect(peerList.getByRole("link")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "新建会话" }).click();
-    await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
-    await expect(
-      page.getByRole("navigation", { name: "会话列表" }).getByRole("link"),
-    ).toHaveCount(1);
-    await expect(peerList.getByRole("link")).toHaveCount(1);
-    await peerList.getByRole("link").click();
-    const peerAnswer = peer.getByLabel("回答内容");
-    await expect(peer).toHaveURL(proxy.origin + new URL(page.url()).pathname);
-    const sameOriginPages =
-      await test.step("同源三个详情页同时订阅时，列表和新建请求可完成", async () => {
-        const detail = page.url();
-        const views = await Promise.all(
-          [0, 1].map(async () => {
+      await page.getByRole("button", { name: "新建会话" }).click();
+      await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
+      await expect(
+        page.getByRole("navigation", { name: "会话列表" }).getByRole("link"),
+      ).toHaveCount(1);
+      await expect(peerList.getByRole("link")).toHaveCount(1);
+      await peerList.getByRole("link").click();
+      const peerAnswer = peer.getByLabel("回答内容");
+      await expect(peer).toHaveURL(proxy.origin + new URL(page.url()).pathname);
+      const sameOriginPages =
+        await test.step("同源三个详情页同时订阅时，列表和新建请求可完成", async () => {
+          const detail = page.url();
+          const detailEvents = "/api" + new URL(detail).pathname + "/events";
+          const views = [];
+          // 等每个窗口加载会话页后再计量详情订阅，两个订阅都保持打开。
+          for (let index = 0; index < 2; index++) {
             const view = await page.context().newPage();
+            await view.goto("/conversations");
+            const session = view
+              .getByRole("navigation", { name: "会话列表" })
+              .getByRole("link");
+            await expect(session).toBeVisible();
             const connected = view.waitForResponse(
               (response) =>
-                new URL(response.url()).pathname ===
-                  "/api" + new URL(detail).pathname + "/events" &&
+                new URL(response.url()).pathname === detailEvents &&
                 response.ok(),
               { timeout: 5000 },
             );
-            await view.goto(detail);
+            await session.click();
             await connected;
-            return view;
-          }),
-        );
-        expect(
-          await page.evaluate(async () => {
-            const response = await fetch("/api/conversations", {
-              signal: AbortSignal.timeout(5000),
-            });
-            return response.status;
-          }),
-        ).toBe(200);
-        const third = views[1];
-        const nextDetail = third.waitForResponse(
-          (response) =>
-            /^\/api\/conversations\/[^/]+\/events$/.test(
-              new URL(response.url()).pathname,
-            ) &&
-            new URL(response.url()).pathname !==
-              "/api" + new URL(detail).pathname + "/events" &&
-            response.ok(),
-          { timeout: 5000 },
-        );
-        await third.getByRole("button", { name: "新建会话" }).click();
-        await expect(third).not.toHaveURL(detail, { timeout: 5000 });
-        await nextDetail;
-        await expect(peerList.getByRole("link")).toHaveCount(2, {
-          timeout: 5000,
+            views.push(view);
+          }
+          expect(
+            await page.evaluate(async () => {
+              const response = await fetch("/api/conversations", {
+                signal: AbortSignal.timeout(5000),
+              });
+              return response.status;
+            }),
+          ).toBe(200);
+          const third = views[1];
+          const nextDetail = third.waitForResponse(
+            (response) =>
+              /^\/api\/conversations\/[^/]+\/events$/.test(
+                new URL(response.url()).pathname,
+              ) &&
+              new URL(response.url()).pathname !==
+                "/api" + new URL(detail).pathname + "/events" &&
+              response.ok(),
+            { timeout: 5000 },
+          );
+          await third.getByRole("button", { name: "新建会话" }).click();
+          await expect(third).not.toHaveURL(detail, { timeout: 5000 });
+          await nextDetail;
+          await expect(peerList.getByRole("link")).toHaveCount(2, {
+            timeout: 5000,
+          });
+          return views;
         });
-        return views;
-      });
-    const input = page.getByRole("textbox", { name: "提问" });
-    const send = page.getByRole("button", { name: "发送" });
-    const levels = page.getByRole("combobox", { name: "思考档位" });
-    await levels.click();
-    await page.getByText("high", { exact: true }).click();
-    await input.fill("请分三块回答");
-    const asked = page.waitForResponse(
-      (response) =>
-        response.url().endsWith("/ask") && response.status() === 202,
-      { timeout: 5000 },
-    );
-    await send.click();
-    await asked;
-    const answer = page.getByLabel("回答内容");
-    const journalPath = async () => {
-      const id = new URL(page.url()).pathname.split("/").at(-1);
-      const root = join(
-        instance.dataDir,
-        "plugins",
-        "conversations",
-        "files",
-        "sessions",
-      );
-      const file = (await readdir(root, { recursive: true })).find((name) =>
-        name.endsWith(id + ".jsonl"),
-      );
-      if (!file) throw new Error("找不到当前会话的日志文件");
-      return join(root, file);
-    };
-    const thoughts = page.getByLabel("思考内容");
-    const peerThoughts = peer.getByLabel("思考内容");
-    await expect(thoughts).toBeVisible();
-    await expect(thoughts).toHaveText("分析问题");
-    await expect(peerThoughts).toHaveText("分析问题");
-    await expect(thoughts.locator("strong")).toHaveText("分析问题");
-    await expect(answer).toHaveCount(0);
-
-    await test.step("断线补发思考增量，刷新后从条目快照接续同一段思考", async () => {
-      const resume = proxy.disconnectDetail();
-      try {
-        await expect(peer.getByRole("alert")).toContainText("已断开");
-        await fakeModel.release("thinking-tail");
-        await expect(thoughts).toHaveText("分析问题，核对条件");
-        await expect(peerThoughts).toHaveText("分析问题");
-      } finally {
-        resume();
-      }
-      await expect(peerThoughts).toHaveText("分析问题，核对条件");
-      expect(proxy.lastEventID()).toMatch(/^\d+\.\d+$/);
-
-      await peer.reload();
-      await expect(peer.getByText("正在思考", { exact: true })).toBeVisible();
-      await expect(peerThoughts).toBeVisible();
-      await expect(peerThoughts).toHaveText("分析问题，核对条件");
-      await expect(peerThoughts.locator("strong")).toHaveText("分析问题");
-      await expect(peerAnswer).toHaveCount(0);
-      await fakeModel.release("thinking-finish");
-      for (const content of [thoughts, peerThoughts]) {
-        await expect(content.locator("p")).toHaveText([
-          "分析问题，核对条件，再确认",
-          thoughtImage,
-        ]);
-        await expect(content.locator("img, [src]")).toHaveCount(0);
-      }
-      expect(thoughtRequests).toEqual([]);
-      await expect(peerThoughts).toHaveCount(1);
-    });
-
-    await fakeModel.release("answer-head");
-    await expect(answer).toHaveText("第一块文字");
-    await expect(peerAnswer).toHaveText("第一块文字");
-    await expect(thoughts).toBeHidden();
-    await expect(peerThoughts).toBeHidden();
-    await page.getByText("思考过程", { exact: true }).click();
-    await expect(thoughts).toBeVisible();
-    await test.step("另一窗口断线后使用 Last-Event-ID 补发，再接收实时增量", async () => {
-      const resume = proxy.disconnectDetail();
-      try {
-        await expect(peer.getByRole("alert")).toContainText("已断开");
-        await fakeModel.release("browser-tail");
-        await expect(answer).toHaveText("第一块文字，第二块文字");
-        await expect(peerAnswer).toHaveText("第一块文字");
-      } finally {
-        resume();
-      }
-      await expect(peerAnswer).toHaveText("第一块文字，第二块文字");
-      expect(proxy.lastEventID()).toMatch(/^\d+\.\d+$/);
-      await expect(peer.getByRole("alert")).toHaveCount(0);
-      await page.reload();
-      await expect(answer).toHaveText("第一块文字，第二块文字");
-      await fakeModel.release("browser-finish");
-      await expect(peerAnswer).toHaveText("第一块文字，第二块文字。");
-    });
-    await expect(answer).toHaveText("第一块文字，第二块文字。");
-    await expect(page.getByText("正在生成回答…")).toBeHidden();
-    await peer.close();
-    const completed = (await readFile(await journalPath(), "utf8"))
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line))
-      .filter((record) => record.type === "item_completed");
-    expect(completed).toHaveLength(2);
-    expect(completed[0].run.itemCompleted.thinking).toEqual({
-      text: "**分析问题**，核对条件" + finalThought,
-    });
-    expect(completed[1].run.itemCompleted.message.content).toEqual([
-      { text: { text: "第一块文字，第二块文字。" } },
-    ]);
-    await page.reload();
-    await expect(page.getByText("思考过程", { exact: true })).toBeVisible();
-    await expect(thoughts).toBeHidden();
-    await page.getByText("思考过程", { exact: true }).click();
-    await expect(thoughts).toBeVisible();
-    await expect(thoughts.locator("strong")).toHaveText("分析问题");
-    await expect(
-      thoughts.getByText(thoughtImage, { exact: true }),
-    ).toBeVisible();
-    await expect(thoughts.locator("img, [src]")).toHaveCount(0);
-    expect(thoughtRequests).toEqual([]);
-
-    await levels.click();
-    await page.getByText("关闭思考", { exact: true }).click();
-    await input.fill("检查 API Key");
-    await send.click();
-    await expect(page.getByRole("alert")).toContainText(
-      "模型服务拒绝了 API Key",
-    );
-    await expect(page.getByRole("alert")).toContainText("请检查模型服务的配置");
-    const firstRequests = await fakeModel.requests();
-    expect(firstRequests).toHaveLength(2);
-    expect(firstRequests[0]).toMatchObject({
-      thinking: { type: "enabled" },
-      reasoning_effort: "high",
-    });
-    expect(firstRequests[1]).toMatchObject({ thinking: { type: "disabled" } });
-    expect(firstRequests[1]).not.toHaveProperty("reasoning_effort");
-
-    await test.step("停止后保留未完成回答，继续时在原回答下方续写", async () => {
-      await input.fill("请写一段可以停止的回答");
-      await send.click();
-      await expect(answer.last()).toHaveText("需要保留的半截回答");
-      const stopped = page.waitForResponse(
-        (response) => response.url().endsWith("/stop") && response.ok(),
+      const input = page.getByRole("textbox", { name: "提问" });
+      const send = page.getByRole("button", { name: "发送" });
+      const levels = page.getByRole("combobox", { name: "思考档位" });
+      await levels.click();
+      await page.getByText("high", { exact: true }).click();
+      await input.fill("请分三块回答");
+      const asked = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/ask") && response.status() === 202,
         { timeout: 5000 },
       );
-      await page.getByRole("button", { name: "停止", exact: true }).click();
-      await stopped;
-      const history = page.getByRole("log", { name: "会话内容" });
-      await expect(history.getByText("未完成", { exact: true })).toBeVisible();
-      await expect(answer.last()).toHaveText("需要保留的半截回答");
-      await expect(page.getByText("正在生成回答…")).toBeHidden();
-      await Promise.all(sameOriginPages.map((view) => view.close()));
+      await send.click();
+      await asked;
+      const answer = page.getByLabel("回答内容");
+      const thoughts = page.getByLabel("思考内容");
+      const peerThoughts = peer.getByLabel("思考内容");
+      await expect(thoughts).toBeVisible();
+      await expect(thoughts).toHaveText("分析问题");
+      await expect(peerThoughts).toHaveText("分析问题");
+      await expect(thoughts.locator("strong")).toHaveText("分析问题");
+      await expect(answer).toHaveCount(0);
 
-      await page.reload();
-      await expect(answer.last()).toHaveText("需要保留的半截回答");
-      await expect(history.getByText("未完成", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "继续", exact: true }).click();
-      await expect(history.getByText("继续", { exact: true })).toBeVisible();
-      await fakeModel.release("continue-first");
-      await expect(answer).toHaveText([
-        "第一块文字，第二块文字。",
-        "需要保留的半截回答",
-        "从原处续写的回答",
+      await test.step("断线补发思考增量，刷新后从条目快照接续同一段思考", async () => {
+        const resume = proxy.disconnectDetail();
+        try {
+          await expect(peer.getByRole("alert")).toContainText("已断开");
+          await fakeModel.release("thinking-tail");
+          await expect(thoughts).toHaveText("分析问题，核对条件");
+          await expect(peerThoughts).toHaveText("分析问题");
+        } finally {
+          resume();
+        }
+        await expect(peerThoughts).toHaveText("分析问题，核对条件");
+        expect(proxy.lastEventID()).toMatch(/^\d+\.\d+$/);
+
+        await reloadConversation(peer);
+        await expect(peer.getByText("正在思考", { exact: true })).toBeVisible();
+        await expect(peerThoughts).toBeVisible();
+        await expect(peerThoughts).toHaveText("分析问题，核对条件");
+        await expect(peerThoughts.locator("strong")).toHaveText("分析问题");
+        await expect(peerAnswer).toHaveCount(0);
+        await fakeModel.release("thinking-finish");
+        for (const content of [thoughts, peerThoughts]) {
+          await expect(content.locator("p")).toHaveText([
+            "分析问题，核对条件，再确认",
+            thoughtImage,
+          ]);
+          await expect(content.locator("img, [src]")).toHaveCount(0);
+        }
+        expect(thoughtRequests).toEqual([]);
+        await expect(peerThoughts).toHaveCount(1);
+      });
+
+      await fakeModel.release("answer-head");
+      await expect(answer).toHaveText("第一块文字");
+      await expect(peerAnswer).toHaveText("第一块文字");
+      await expect(thoughts).toBeHidden();
+      await expect(peerThoughts).toBeHidden();
+      await page.getByText("思考过程", { exact: true }).click();
+      await expect(thoughts).toBeVisible();
+      await test.step("另一窗口断线后使用 Last-Event-ID 补发，再接收实时增量", async () => {
+        const resume = proxy.disconnectDetail();
+        try {
+          await expect(peer.getByRole("alert")).toContainText("已断开");
+          await fakeModel.release("browser-tail");
+          await expect(answer).toHaveText("第一块文字，第二块文字");
+          await expect(peerAnswer).toHaveText("第一块文字");
+        } finally {
+          resume();
+        }
+        await expect(peerAnswer).toHaveText("第一块文字，第二块文字");
+        expect(proxy.lastEventID()).toMatch(/^\d+\.\d+$/);
+        await expect(peer.getByRole("alert")).toHaveCount(0);
+        await reloadConversation(page);
+        await expect(answer).toHaveText("第一块文字，第二块文字");
+        await fakeModel.release("browser-finish");
+        await expect(peerAnswer).toHaveText("第一块文字，第二块文字。");
+      });
+      await expect(answer).toHaveText("第一块文字，第二块文字。");
+      await expect(page.getByText("正在生成回答…")).toBeHidden();
+      await peer.close();
+      const completed = (
+        await readFile(
+          await conversationJournalPath(page, instance.dataDir),
+          "utf8",
+        )
+      )
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .filter((record) => record.type === "item_completed");
+      expect(completed).toHaveLength(2);
+      expect(completed[0].run.itemCompleted.thinking).toEqual({
+        text: "**分析问题**，核对条件" + finalThought,
+      });
+      expect(completed[1].run.itemCompleted.message.content).toEqual([
+        { text: { text: "第一块文字，第二块文字。" } },
       ]);
-      await expect(page.getByText("正在生成回答…")).toBeHidden();
-      await page.reload();
-      await expect(history.getByText("继续", { exact: true })).toBeVisible();
-      await expect(answer.last()).toHaveText("从原处续写的回答");
-      await expect(history.getByText("从中断处接着写")).toHaveCount(0);
-    });
+      await reloadConversation(page);
+      await expect(page.getByText("思考过程", { exact: true })).toBeVisible();
+      await expect(thoughts).toBeHidden();
+      await page.getByText("思考过程", { exact: true }).click();
+      await expect(thoughts).toBeVisible();
+      await expect(thoughts.locator("strong")).toHaveText("分析问题");
+      await expect(
+        thoughts.getByText(thoughtImage, { exact: true }),
+      ).toBeVisible();
+      await expect(thoughts.locator("img, [src]")).toHaveCount(0);
+      expect(thoughtRequests).toEqual([]);
 
+      await levels.click();
+      await page.getByText("关闭思考", { exact: true }).click();
+      await input.fill("检查 API Key");
+      await send.click();
+      await expect(page.getByRole("alert")).toContainText(
+        "模型服务拒绝了 API Key",
+      );
+      await expect(page.getByRole("alert")).toContainText(
+        "请检查模型服务的配置",
+      );
+      const firstRequests = await fakeModel.requests();
+      expect(firstRequests).toHaveLength(2);
+      expect(firstRequests[0]).toMatchObject({
+        thinking: { type: "enabled" },
+        reasoning_effort: "high",
+      });
+      expect(firstRequests[1]).toMatchObject({
+        thinking: { type: "disabled" },
+      });
+      expect(firstRequests[1]).not.toHaveProperty("reasoning_effort");
+
+      await test.step("停止后保留未完成回答，继续时在原回答下方续写", async () => {
+        await input.fill("请写一段可以停止的回答");
+        await send.click();
+        await expect(answer.last()).toHaveText("需要保留的半截回答");
+        const stopped = page.waitForResponse(
+          (response) => response.url().endsWith("/stop") && response.ok(),
+          { timeout: 5000 },
+        );
+        await page.getByRole("button", { name: "停止", exact: true }).click();
+        await stopped;
+        const history = page.getByRole("log", { name: "会话内容" });
+        await expect(
+          history.getByText("未完成", { exact: true }),
+        ).toBeVisible();
+        await expect(answer.last()).toHaveText("需要保留的半截回答");
+        await expect(page.getByText("正在生成回答…")).toBeHidden();
+        await Promise.all(sameOriginPages.map((view) => view.close()));
+
+        await reloadConversation(page);
+        await expect(answer.last()).toHaveText("需要保留的半截回答");
+        await expect(
+          history.getByText("未完成", { exact: true }),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "继续", exact: true }).click();
+        await expect(history.getByText("继续", { exact: true })).toBeVisible();
+        await fakeModel.release("continue-first");
+        await expect(answer).toHaveText([
+          "第一块文字，第二块文字。",
+          "需要保留的半截回答",
+          "从原处续写的回答",
+        ]);
+        await expect(page.getByText("正在生成回答…")).toBeHidden();
+        await reloadConversation(page);
+        await expect(history.getByText("继续", { exact: true })).toBeVisible();
+        await expect(answer.last()).toHaveText("从原处续写的回答");
+        await expect(history.getByText("从中断处接着写")).toHaveCount(0);
+      });
+
+      await test.step("只断开 SSE 时仍能停止并读取已落盘的回答", async () => {
+        await input.fill("请在断开实时连接后停止");
+        await send.click();
+        await expect(answer.last()).toHaveText("断开实时连接前收到的内容");
+        await page.evaluate(() =>
+          window.dispatchEvent(new Event("test-disconnect-conversation")),
+        );
+        await expect(page.getByRole("alert")).toContainText("已断开");
+
+        const stop = page.getByRole("button", { name: "停止", exact: true });
+        await expect(stop).toBeEnabled({ timeout: 2000 });
+        const stopped = page.waitForResponse(
+          (response) =>
+            response.request().method() === "POST" &&
+            response.url().endsWith("/stop"),
+        );
+        const snapshot = page.waitForResponse(
+          (response) =>
+            response.request().method() === "GET" &&
+            new URL(response.url()).pathname ===
+              "/api" + new URL(page.url()).pathname,
+        );
+        await stop.click();
+        expect((await stopped).status()).toBe(200);
+        expect((await snapshot).status()).toBe(200);
+        await expect(stop).toBeHidden();
+        await expect(page.getByText("已停止", { exact: true })).toBeVisible();
+        await expect(page.getByText("正在生成回答…")).toBeHidden();
+        await expect(answer.last()).toContainText("断开实时连接前收到的内容");
+        await expect(page.getByText("未完成", { exact: true })).toHaveCount(2);
+        await page.reload();
+      });
+
+      await test.step("已受理运行写入失败时退出等待并提示存储问题", async () => {
+        await input.fill("验证保存失败");
+        await send.click();
+        await expect(answer.last()).toHaveText("即将保存的回答");
+        const path = await conversationJournalPath(page, instance.dataDir);
+        await rename(path, path + ".held");
+        await fakeModel.release("storage-tail");
+        await expect(page.getByRole("alert")).toContainText("无法保存会话");
+        await expect(page.getByText("正在生成回答…")).toBeHidden();
+      });
+    } finally {
+      await proxy.close();
+    }
+  });
+});
+
+test.describe("模型重试与诊断", () => {
+  test.use({
+    modelScript: {
+      models: ["deepseek-flash"],
+      responses: [
+        {
+          chunks: [
+            { reasoning: "旧提示词下的思考" },
+            { text: "重试前已保存的回答" },
+          ],
+          finishReason: "stop",
+        },
+        {
+          chunks: [
+            { reasoning: "第一次作废的思考", text: "第一次作废的内容" },
+            { text: "第一处断流", beforeGate: "disconnect-first" },
+          ],
+          fault: { kind: "disconnect", afterChunks: 2 },
+        },
+        {
+          chunks: [
+            { text: "第二次作废的内容", beforeGate: "retry-first" },
+            { text: "第二处断流", beforeGate: "disconnect-second" },
+          ],
+          fault: { kind: "disconnect", afterChunks: 2 },
+        },
+        {
+          chunks: [{ text: "重连后的完整回答", beforeGate: "retry-second" }],
+          finishReason: "stop",
+        },
+        { fault: { kind: "quotaExceeded" } },
+        { fault: { kind: "http", status: 404 } },
+        { fault: { kind: "http", status: 400 } },
+      ],
+    },
+  });
+
+  test("两次模型断流时保留本轮提示词、作废旧输出并显示重连进度", async ({
+    page,
+    instance,
+    fakeModel,
+  }) => {
+    await loginToWorkspace(page);
+    await fakeModel.register(page.request, "deepseek");
+    await page.getByRole("button", { name: "新建会话" }).click();
+    const input = page.getByRole("textbox", { name: "提问" });
+    const send = page.getByRole("button", { name: "发送" });
+    const answer = page.getByLabel("回答内容");
+    const thoughts = page.getByLabel("思考内容");
+    await input.fill("先生成一轮可回放的历史");
+    await send.click();
+    await expect(answer).toHaveText("重试前已保存的回答");
+    await expect(
+      page.getByRole("button", { name: "停止", exact: true }),
+    ).toBeHidden();
+    const path = await conversationJournalPath(page, instance.dataDir);
     const retryPrompt = "本轮重连使用同一份系统提示词";
     const nextPrompt = "设置变化从下一轮运行开始生效";
     await test.step("断流两次时显示重连进度，保留本轮系统提示词并丢弃作废条目", async () => {
@@ -373,7 +448,6 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await send.click();
       await expect(answer.last()).toHaveText("第一次作废的内容");
       await expect(thoughts.last()).toHaveText("第一次作废的思考");
-      const path = await journalPath();
       const beforeRetry = await readFile(path, "utf8");
       expect(beforeRetry.match(/"type":"system_prompt_changed"/g)).toHaveLength(
         1,
@@ -383,7 +457,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(
         page.getByRole("status").filter({ hasText: "重新连接 1/5" }),
       ).toBeVisible();
-      await expect(answer).toHaveCount(3);
+      await expect(answer).toHaveCount(1);
       await expect(thoughts).toHaveCount(1);
       expect((await setPrompt(nextPrompt)).status()).toBe(200);
       await fakeModel.release("retry-first");
@@ -392,16 +466,14 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(
         page.getByRole("status").filter({ hasText: "重新连接 2/5" }),
       ).toBeVisible();
-      await expect(answer).toHaveCount(3);
-      await page.reload();
+      await expect(answer).toHaveCount(1);
+      await reloadConversation(page);
       await expect(
         page.getByRole("status").filter({ hasText: "重新连接 2/5" }),
       ).toBeVisible();
       await fakeModel.release("retry-second");
       await expect(answer).toHaveText([
-        "第一块文字，第二块文字。",
-        "需要保留的半截回答",
-        "从原处续写的回答",
+        "重试前已保存的回答",
         "重连后的完整回答",
       ]);
       await expect(
@@ -415,18 +487,22 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       expect(journal).not.toContain(nextPrompt);
       expect(journal).not.toContain("作废的内容");
       const upstream = await fakeModel.requests();
-      expect(upstream).toHaveLength(7);
-      expect(upstream[4]).toMatchObject({
+      expect(upstream).toHaveLength(4);
+      expect(upstream[1]).toMatchObject({
         messages: expect.arrayContaining([
           { role: "system", content: retryPrompt },
+          expect.objectContaining({
+            role: "assistant",
+            content: "重试前已保存的回答",
+          }),
         ]),
       });
-      expect(upstream[5]).toEqual(upstream[4]);
-      expect(upstream[6]).toEqual(upstream[4]);
+      expect(JSON.stringify(upstream[1])).not.toContain("旧提示词下的思考");
+      expect(upstream[2]).toEqual(upstream[1]);
+      expect(upstream[3]).toEqual(upstream[1]);
     });
 
     await test.step("额度用尽、模型不存在和请求无效均给出建议", async () => {
-      const path = await journalPath();
       for (const [index, suggestion] of [
         "请检查账户额度",
         "请检查模型 ID",
@@ -436,8 +512,8 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         await send.click();
         await expect(page.getByRole("alert")).toContainText(suggestion);
         const upstream = await fakeModel.requests();
-        expect(upstream).toHaveLength(8 + index);
-        expect(upstream[7 + index]).toMatchObject({
+        expect(upstream).toHaveLength(5 + index);
+        expect(upstream[4 + index]).toMatchObject({
           messages: expect.arrayContaining([
             { role: "system", content: nextPrompt },
           ]),
@@ -446,124 +522,113 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         expect(journal.match(/"type":"retry_scheduled"/g)).toHaveLength(2);
       }
     });
-
-    await test.step("模型服务设置显示该服务的熔断状态", async () => {
-      await withConsole(async ({ url }) => {
-        const circuit = await page.context().newPage();
-        try {
-          const token = await issueLoginToken(circuit.request, url);
-          expect(
-            (
-              await circuit.request.post(url + "/login", { data: { token } })
-            ).status(),
-          ).toBe(200);
-          await circuit.goto(url + "/settings");
-          const status = circuit.getByRole("region", {
-            name: "模型服务",
-            exact: true,
-          });
-          await expect(status.getByText("还没有模型服务。")).toBeVisible();
-          const registration = await circuit.request.post(
-            url + "/api/models/providers",
-            {
-              data: {
-                name: "熔断演示模型",
-                modelId: "browser-model",
-                protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
-                baseUrl: fakeModel.baseUrl,
-                retryPolicy: { maxAttemptsBeforeOutput: 0 },
-              },
-            },
-          );
-          expect(registration.status()).toBe(201);
-          await circuit.reload();
-          await expect(
-            status.getByText("熔断演示模型", { exact: true }),
-          ).toBeVisible();
-          await expect(
-            status.getByText("未熔断", { exact: true }),
-          ).toBeVisible();
-          await circuit
-            .getByRole("link", { name: "会话", exact: true })
-            .click();
-          await circuit.getByRole("button", { name: "新建会话" }).click();
-          for (let attempt = 1; attempt <= 5; attempt++) {
-            await circuit
-              .getByRole("textbox", { name: "提问" })
-              .fill("验证第 " + attempt + " 次服务故障");
-            const asked = circuit.waitForResponse(
-              (response) =>
-                response.url().endsWith("/ask") &&
-                response.request().method() === "POST",
-            );
-            await circuit.getByRole("button", { name: "发送" }).click();
-            expect((await asked).status()).toBe(202);
-            await expect(circuit.getByRole("alert")).toContainText(
-              "模型服务暂时无法处理请求",
-            );
-            await expect
-              .poll(async () => (await fakeModel.requests()).length)
-              .toBe(10 + attempt);
-          }
-          await circuit
-            .getByRole("link", { name: "设置", exact: true })
-            .click();
-          await expect(
-            status.getByText("已熔断 · 后台请求暂停", { exact: true }),
-          ).toBeVisible();
-        } finally {
-          await circuit.close();
-        }
-      });
-    });
-
-    await test.step("只断开 SSE 时仍能停止并读取已落盘的回答", async () => {
-      await input.fill("请在断开实时连接后停止");
-      await send.click();
-      await expect(answer.last()).toHaveText("断开实时连接前收到的内容");
-      await page.evaluate(() =>
-        window.dispatchEvent(new Event("test-disconnect-conversation")),
-      );
-      await expect(page.getByRole("alert")).toContainText("已断开");
-
-      const stop = page.getByRole("button", { name: "停止", exact: true });
-      await expect(stop).toBeEnabled({ timeout: 2000 });
-      const stopped = page.waitForResponse(
-        (response) =>
-          response.request().method() === "POST" &&
-          response.url().endsWith("/stop"),
-      );
-      const snapshot = page.waitForResponse(
-        (response) =>
-          response.request().method() === "GET" &&
-          new URL(response.url()).pathname ===
-            "/api" + new URL(page.url()).pathname,
-      );
-      await stop.click();
-      expect((await stopped).status()).toBe(200);
-      expect((await snapshot).status()).toBe(200);
-      await expect(stop).toBeHidden();
-      await expect(page.getByText("已停止", { exact: true })).toBeVisible();
-      await expect(page.getByText("正在生成回答…")).toBeHidden();
-      await expect(answer.last()).toContainText("断开实时连接前收到的内容");
-      await expect(page.getByText("未完成", { exact: true })).toHaveCount(2);
-      await page.reload();
-    });
-
-    await test.step("已受理运行写入失败时退出等待并提示存储问题", async () => {
-      await input.fill("验证保存失败");
-      await send.click();
-      await expect(answer.last()).toHaveText("即将保存的回答");
-      const path = await journalPath();
-      await rename(path, path + ".held");
-      await fakeModel.release("storage-tail");
-      await expect(page.getByRole("alert")).toContainText("无法保存会话");
-      await expect(page.getByText("正在生成回答…")).toBeHidden();
-    });
-  } finally {
-    await proxy.close();
-  }
+  });
 });
+
+test.describe("模型服务熔断", () => {
+  test.use({
+    modelScript: {
+      models: ["deepseek-flash"],
+      responses: [
+        ...Array.from({ length: 5 }, () => ({
+          fault: { kind: "http", status: 500 },
+        })),
+      ],
+    },
+  });
+
+  test("模型服务设置显示该服务的熔断状态", async ({ page, fakeModel }) => {
+    const token = await issueLoginToken(page.request);
+    expect(
+      (await page.request.post("/login", { data: { token } })).status(),
+    ).toBe(200);
+    await page.goto("/settings");
+    const status = page.getByRole("region", {
+      name: "模型服务",
+      exact: true,
+    });
+    await expect(status.getByText("还没有模型服务。")).toBeVisible();
+    const registration = await page.request.post("/api/models/providers", {
+      data: {
+        name: "熔断演示模型",
+        modelId: "browser-model",
+        protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+        baseUrl: fakeModel.baseUrl,
+        retryPolicy: { maxAttemptsBeforeOutput: 0 },
+      },
+    });
+    expect(registration.status()).toBe(201);
+    await page.reload();
+    await expect(
+      status.getByText("熔断演示模型", { exact: true }),
+    ).toBeVisible();
+    await expect(status.getByText("未熔断", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "会话", exact: true }).click();
+    await page.getByRole("button", { name: "新建会话" }).click();
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await page
+        .getByRole("textbox", { name: "提问" })
+        .fill("验证第 " + attempt + " 次服务故障");
+      const asked = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/ask") &&
+          response.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "发送" }).click();
+      expect((await asked).status()).toBe(202);
+      await expect(page.getByRole("alert")).toContainText(
+        "模型服务暂时无法处理请求",
+      );
+      await expect
+        .poll(async () => (await fakeModel.requests()).length)
+        .toBe(attempt);
+    }
+    await page.getByRole("link", { name: "设置", exact: true }).click();
+    await expect(
+      status.getByText("已熔断 · 后台请求暂停", { exact: true }),
+    ).toBeVisible();
+  });
+});
+
+async function loginToWorkspace(page: Page) {
+  const token = await issueLoginToken(page.request);
+  expect(
+    (await page.request.post("/login", { data: { token } })).status(),
+  ).toBe(200);
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/conversations$/);
+  await expect(
+    page.getByRole("heading", { name: "会话", exact: true }),
+  ).toBeVisible();
+}
+
+async function conversationJournalPath(page: Page, dataDir: string) {
+  const id = new URL(page.url()).pathname.split("/").at(-1);
+  const root = join(dataDir, "plugins", "conversations", "files", "sessions");
+  const file = (await readdir(root, { recursive: true })).find((name) =>
+    name.endsWith(id + ".jsonl"),
+  );
+  if (!file) throw new Error("找不到当前会话的日志文件");
+  return join(root, file);
+}
+
+async function reloadConversation(page: Page) {
+  const snapshotURL = new URL(
+    "/api" + new URL(page.url()).pathname,
+    page.url(),
+  );
+  const [snapshot] = await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "GET" &&
+        response.url() === snapshotURL.href &&
+        response.ok(),
+    ),
+    page.reload(),
+  ]);
+  expect(await snapshot.finished()).toBeNull();
+}
 
 // 保留真实的 HTTP 流，只在测试指定时结束另一窗口的会话连接。
 async function conversationStreamProxy(origin: string) {
