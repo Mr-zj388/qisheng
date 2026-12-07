@@ -60,19 +60,32 @@ func (s service) authorizeSecret(ctx context.Context, name string) (secretKey, e
 	return secretKey{pluginID: id, name: name}, nil
 }
 
-func (s service) writeSecret(ctx context.Context, name string, value []byte, create bool) error {
-	key, err := s.authorizeSecret(ctx, name)
+func (s service) createSecret(ctx context.Context, name string, value []byte) error {
+	key, ciphertext, err := s.encryptSecretForCaller(ctx, name, value)
 	if err != nil {
 		return err
 	}
-	ciphertext, err := protectSecret(value, key.entropy())
+	return s.repo.insertSecret(ctx, key, ciphertext)
+}
+
+func (s service) updateSecret(ctx context.Context, name string, value []byte) error {
+	key, ciphertext, err := s.encryptSecretForCaller(ctx, name, value)
 	if err != nil {
-		return fmt.Errorf("加密密钥: %w", err)
-	}
-	if create {
-		return s.repo.insertSecret(ctx, key, ciphertext)
+		return err
 	}
 	return s.repo.updateSecret(ctx, key, ciphertext)
+}
+
+func (s service) encryptSecretForCaller(ctx context.Context, name string, value []byte) (secretKey, []byte, error) {
+	key, err := s.authorizeSecret(ctx, name)
+	if err != nil {
+		return secretKey{}, nil, err
+	}
+	ciphertext, err := protectSecret(value, key.entropy())
+	if err != nil {
+		return secretKey{}, nil, fmt.Errorf("加密密钥: %w", err)
+	}
+	return key, ciphertext, nil
 }
 
 func (s service) getSecret(ctx context.Context, name string) ([]byte, error) {

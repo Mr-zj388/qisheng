@@ -50,7 +50,7 @@ func routeProbe(handler http.Handler) testPlugin {
 	return testPlugin{
 		manifest: &kernelv1.Manifest{
 			Id: "routeprobe", Http: &kernelv1.HTTPManifest{Enabled: true, PublicPaths: []string{
-				probeAPI + "/public", "/api/other/public", probeAPI + "/", probeAPI + "/a%2Fb",
+				probeAPI + "/public", probeAPI + "/", probeAPI + "/a%2Fb",
 				probeAPI + "/stream", probeAPI + "/early", probeAPI + "/multipart", probeAPI + "/long-response",
 			}},
 			Provides: []*kernelv1.ServiceProvision{{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
@@ -798,33 +798,25 @@ func (l *pipeListener) dial(ctx context.Context, _, _ string) (conn net.Conn, er
 	return nil, err
 }
 
-func TestHTTPRouteServesStaticFilesAndQueriesPublicPaths(t *testing.T) {
+func TestHTTPRouteServesStaticFilesAndChecksPublicPaths(t *testing.T) {
 	logs := newServerLog()
 	files := fstest.MapFS{"app.123.js": {Data: []byte("export {};\n")}}
 	probe := routeProbe(http.StripPrefix("/plugins/routeprobe", http.FileServerFS(files)))
 	probe.manifest.Http.Enabled = false
 	probe.manifest.Http.PublicPaths = append(probe.manifest.Http.PublicPaths, "/plugins/routeprobe/app.123.js")
-	var manifests kernelv1.PluginServiceClient
-	reader := testPlugin{
-		manifest: &kernelv1.Manifest{Id: "routereader", Dependencies: []*kernelv1.ServiceDependency{
-			{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
-		}},
-		start: func(_ context.Context, host sdk.Host) error {
-			conn, err := host.Dependency(kernelv1.PluginService_ServiceDesc.ServiceName)
-			if err != nil {
-				return err
-			}
-			manifests = kernelv1.NewPluginServiceClient(conn)
-			return nil
-		},
-	}
-	startServer(t, logs, probe, reader)
+	startServer(t, logs, probe)
 	base := await(t, logs.address)
 	client := testClient(t)
 	const asset = "/plugins/routeprobe/app.123.js"
 	res, err := client.Get(base + asset)
 	if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || body != "export {};\n" {
 		t.Fatalf("插件前端包响应不符：%d %q", res.StatusCode, body)
+	}
+	for _, path := range []string{asset + "/child", probeAPI + "/public"} {
+		t.Run(path, func(t *testing.T) {
+			res, err := client.Get(base + path)
+			assertHTTPError(t, res, err, http.StatusUnauthorized, "UNAUTHORIZED", "")
+		})
 	}
 	res, err = client.Post(base+"/login", "application/json", strings.NewReader(`{"token":"test"}`))
 	if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || len(res.Cookies()) != 1 {
@@ -840,10 +832,42 @@ func TestHTTPRouteServesStaticFilesAndQueriesPublicPaths(t *testing.T) {
 		res, err := client.Do(req)
 		assertHTTPError(t, res, err, http.StatusNotFound, "NOT_FOUND", "")
 	}
-	for path, want := range map[string]bool{asset: true, asset + "/child": false, "/api/other/public": false, probeAPI + "/public": false} {
-		got, err := IsPublicPath(t.Context(), manifests, path)
-		if err != nil || got != want {
-			t.Errorf("免登录查询 %q = %t (%v)，期望 %t", path, got, err, want)
-		}
+}
+
+func TestHTTPRoutePublicPathsApplyOnlyToOwningPlugin(t *testing.T) {
+	const path = "/api/other/public"
+	logs := newServerLog()
+	declaring := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "routeprobe")
+	}))
+	declaring.manifest.Http.PublicPaths = append(declaring.manifest.Http.PublicPaths, path)
+	owner := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "other")
+	}))
+	owner.manifest.Id = "other"
+	owner.manifest.Http.PublicPaths = nil
+	startServer(t, logs, declaring, owner)
+	base := await(t, logs.address)
+	client := testClient(t)
+
+	res, err := client.Get(base + probeAPI + "/public")
+	if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || body != "routeprobe" {
+		t.Fatalf("声明方的自身免登录接口响应不符：%d %q", res.StatusCode, body)
+	}
+	res, err = client.Get(base + path)
+	assertHTTPError(t, res, err, http.StatusUnauthorized, "UNAUTHORIZED", "")
+
+	res, err = client.Post(base+"/login", "application/json", strings.NewReader(`{"token":"test"}`))
+	if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || len(res.Cookies()) != 1 {
+		t.Fatalf("测试登录失败：%d %s", res.StatusCode, body)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(res.Cookies()[0])
+	res, err = client.Do(req)
+	if body := readHTTP(t, res, err); res.StatusCode != http.StatusOK || body != "other" {
+		t.Fatalf("登录请求应命中所属插件 other：%d %q", res.StatusCode, body)
 	}
 }

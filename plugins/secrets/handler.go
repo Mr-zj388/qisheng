@@ -17,7 +17,7 @@ func (h *handler) CreateSecret(ctx context.Context, req *secretsv1.CreateSecretR
 	if err := validateSecretInput(req.GetName(), req.GetValue()); err != nil {
 		return nil, err
 	}
-	if err := h.service.writeSecret(ctx, req.GetName(), req.GetValue(), true); err != nil {
+	if err := h.service.createSecret(ctx, req.GetName(), req.GetValue()); err != nil {
 		return nil, err
 	}
 	return &secretsv1.CreateSecretResponse{}, nil
@@ -38,7 +38,7 @@ func (h *handler) UpdateSecret(ctx context.Context, req *secretsv1.UpdateSecretR
 	if err := validateSecretInput(req.GetName(), req.GetValue()); err != nil {
 		return nil, err
 	}
-	if err := h.service.writeSecret(ctx, req.GetName(), req.GetValue(), false); err != nil {
+	if err := h.service.updateSecret(ctx, req.GetName(), req.GetValue()); err != nil {
 		return nil, err
 	}
 	return &secretsv1.UpdateSecretResponse{}, nil

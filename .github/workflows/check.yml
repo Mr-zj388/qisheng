@@ -10,54 +10,20 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    name: check
+  verify:
+    name: verify
     runs-on: windows-2025
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v7
+      - uses: ./.github/actions/setup-windows
         with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            tools/go.sum
-      - uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/golangci-lint
-          key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum') }}-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-      - name: 获取 pnpm 存储路径
-        id: pnpm-store
-        shell: pwsh
-        run: |
-          $store = corepack pnpm store path
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "path=$store" >> $env:GITHUB_OUTPUT
-      - uses: actions/cache@v6
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-pnpm-
-      - uses: actions/cache@v6
-        with:
-          path: ${{ runner.temp }}/playwright
-          key: ${{ runner.os }}-${{ runner.arch }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
-      - name: 安装前端依赖
-        run: corepack pnpm install --frozen-lockfile
-      - name: 安装 Chromium
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright
-        run: corepack pnpm exec playwright install chromium --only-shell
+          with-golangci-lint-cache: 'true'
       - name: 生成并核对 Go、TypeScript 契约代码与插件配置结构
         shell: pwsh
         run: |
@@ -69,15 +35,58 @@ jobs:
             $changes | Write-Output
             throw '生成代码有变更，请运行 task gen 并提交产物'
           }
-      - name: 运行工程检查
+      - name: 运行静态检查与单元测试
+        shell: pwsh
         env:
           GOLANGCI_LINT_CACHE: ${{ runner.temp }}/golangci-lint
+        run: go tool '-modfile=tools/go.mod' task verify
+
+  e2e-go:
+    name: e2e-go
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-windows
+      - name: 运行 Go 端到端测试
+        shell: pwsh
+        run: go tool '-modfile=tools/go.mod' task e2e:go
+
+  e2e-web:
+    name: e2e-web (${{ matrix.shard }}/2)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-windows
+        with:
+          with-playwright: 'true'
+      - name: 运行 Chromium 端到端测试
+        shell: pwsh
+        env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright
-        run: go tool '-modfile=tools/go.mod' task check
+        run: go tool '-modfile=tools/go.mod' task e2e:web "PLAYWRIGHT_ARGS=--shard=${{ matrix.shard }}/2"
+      - name: 上传失败的 Playwright 诊断结果
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-test-results-shard-${{ matrix.shard }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   race:
     name: race
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -90,3 +99,23 @@ jobs:
             tools/go.sum
       - name: 运行 Go 竞态检测
         run: go tool '-modfile=tools/go.mod' task test:race
+
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [verify, e2e-go, e2e-web, race]
+    if: ${{ !cancelled() && always() }}
+    steps:
+      - name: 汇总所有检查结果
+        shell: bash
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          E2E_GO_RESULT: ${{ needs.e2e-go.result }}
+          E2E_WEB_RESULT: ${{ needs.e2e-web.result }}
+          RACE_RESULT: ${{ needs.race.result }}
+        run: |
+          echo "verify=$VERIFY_RESULT e2e-go=$E2E_GO_RESULT e2e-web=$E2E_WEB_RESULT race=$RACE_RESULT"
+          if [[ "$VERIFY_RESULT" != "success" || "$E2E_GO_RESULT" != "success" || "$E2E_WEB_RESULT" != "success" || "$RACE_RESULT" != "success" ]]; then
+            exit 1
+          fi

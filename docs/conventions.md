@@ -18,8 +18,9 @@
 | `task typecheck` | `go build ./...`，分别用 `e2e`、`e2e,dev` 构建标签运行 `go vet ./...`，再运行 `tsc --noEmit` |
 | `task test` | `go test ./...`、`go -C tools test ./archlint`、Vitest |
 | `task test:race` | 用 `go test -race` 检查内核、SDK 和可在 Linux 运行的插件，需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
+| `task verify` | 依次运行 `fmt:check`、`lint`、`typecheck` 和 `test` |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
-| `task e2e` | 构建测试程序，运行临时数据目录中的 Go 控制台版和无窗口桌面版端到端测试，以及 Playwright Chromium 测试 |
+| `task e2e` | 构建测试程序，依次运行 `e2e:go`（Go 控制台版与桌面版端到端测试）和 `e2e:web`（Playwright Chromium 测试，可用 `PLAYWRIGHT_ARGS` 传参） |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
 | `task check` | 依次运行 `fmt:check`（只检查格式）、`lint`、`typecheck`、`test`、`build` 和 `e2e`，提交前须全部通过 |
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
@@ -112,7 +113,10 @@ go tool '-modfile=tools/go.mod' task dev
 | 插件目录与包名 | 与插件 ID 相同：小写字母开头，只含小写字母和数字，2–32 位。业务插件用复数名词，如 `notes`、`todos`、`conversations`，不可数名词保持原形，如 `knowledge`、`usage`；框架层插件和提供方插件用角色名或产品名，如 `server`、`shell`、`auth`、`openai`、`llamacpp` | Go 包名不能含短横线，因此不用 skill 的“短横线目录”；保留的 ID 见 ADR-0020 |
 | 分层文件 | `handler.go`（入口层）、`service.go`（管理层）、`rules.go`（执行层）、`repository.go`（读写数据库）、`api.go`（调用外部 HTTP 接口）、`types.go`、`errors.go` | 按 skill 的 Go 写法 |
 | 按功能点拆分 | `<功能点>_<层>.go`，如 `ingest_service.go` | Go 文件名习惯用下划线 |
-| 测试文件 | `<文件名>_test.go` | Go 工具链的要求 |
+| 机制文件 | 按机制命名，如 `dpapi_windows.go`、`window_windows.go` | 用于平台适配、运行时等没有业务层归属的实现 |
+| 平台变体 | Windows 用 `_windows.go`；其他平台的共同实现用 `_other.go`，并加 `//go:build !windows` | 与构建变体组合时，平台后缀放在构建后缀之后，显式约束用 `&&` 合并 |
+| 构建变体 | 开发用 `_dev.go` 和 `//go:build dev`，发布用 `_release.go` 和 `//go:build !dev`，端到端构建用 `_e2e.go` 和 `//go:build e2e` | 构建标签替换同一机制时，沿用相同的基础文件名。如 `webview2_windows.go` 加 `//go:build !e2e`，与 `webview2_e2e_windows.go` 配对 |
+| 测试文件 | 按被测文件或行为命名，以 `_test.go` 结尾，如 `hook_test.go`、`supervision_test.go` | 平台后缀在 `_test.go` 之前；`e2e/` 中的测试直接用构建约束声明 `e2e` |
 | 入口层与管理层函数 | `Get<Entity>`（查不到返回 NOT_FOUND 错误）、`List<Entities>`、`Count<Entities>`、`Create<Entity>`、`Update<Entity>`、`Delete<Entity>`，业务动作用动词加实体名，如 `Archive<Entity>` | 导出与否按 Go 规则决定首字母大小写 |
 | 数据访问层函数 | `find<Entity>By<Field>`（查不到返回空）、`find<Entities>`、`count<Entities>`、`insert<Entity>`、`update<Entity>`、`delete<Entity>` | |
 | 执行层函数 | 计算用 `calculate`，校验不通过就返回错误用 `assert`，判断用 `is`、`has`、`can`，返回变化后的新值用 `apply` | |
@@ -203,7 +207,7 @@ go tool '-modfile=tools/go.mod' task dev
 
 - **分支**：`main` 加短期分支：`feat/<插件>-<简述>`、`fix/<插件>-<简述>`、`hotfix/<简述>`；文档和杂项用 `docs/<简述>`、`chore/<简述>`。`<简述>` 用小写英文和短横线，一个分支只做一件事。
 - **提交信息**：Conventional Commits，格式为 `<类型>(<范围>): <说明>`。范围写插件名，说明用中文、以动词开头，正文说明为什么改。
-- **合并**：`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。M0 起，合并前 CI（GitHub Actions，`windows-2025`）的 `check` 必须通过：先运行 `task gen` 并确认生成代码已提交，再运行 `task check`，不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
+- **合并**：`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。M0 起，合并前 CI（GitHub Actions）的 `check` 必须通过：并行执行 Windows 的 `verify`（含 `task gen` 产物核对）、`e2e-go`、`e2e-web`（分片）与 Linux 的 `race`，再由 `check` 汇总门禁，不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
 - **合并请求**：标题沿用提交信息的格式；描述写明改了什么、为什么改、如何验证、影响范围和未验证项；发起前 `task check` 全部通过。
 
 ## 错误、日志与配置
