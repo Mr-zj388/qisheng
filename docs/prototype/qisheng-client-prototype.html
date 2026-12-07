@@ -1095,13 +1095,22 @@
     };
 
     const streamingTimers = new Map();
-    let noteSaveTimer = null;
+    const ingestTimers = new Map();
+    const noteSaveTimers = new Map();
 
     function clearStreamingTimer(convId) {
       const timer = streamingTimers.get(convId);
       if (timer) {
         clearInterval(timer);
         streamingTimers.delete(convId);
+      }
+    }
+
+    function clearIngestTimer(docId) {
+      const timer = ingestTimers.get(docId);
+      if (timer) {
+        clearInterval(timer);
+        ingestTimers.delete(docId);
       }
     }
 
@@ -1936,7 +1945,7 @@
           });
         } else { kb.contextualRetrieval = false; renderStage(); }
       };
-      $$("[data-retry-doc]", stage).forEach(btn => { btn.onclick = () => { const doc = kb.docs.find(x => x.id === btn.dataset.retryDoc); if (doc) animateIngestion(doc); }; });
+      $$("[data-retry-doc]", stage).forEach(btn => { btn.onclick = () => { const doc = kb.docs.find(x => x.id === btn.dataset.retryDoc); if (doc) animateIngestion(kb, doc); }; });
       $$("[data-del-doc]", stage).forEach(btn => {
         btn.onclick = () => {
           const doc = kb.docs.find(x => x.id === btn.dataset.delDoc);
@@ -1944,7 +1953,7 @@
             title: `删除文档「${doc.name}」？`,
             desc: `将永久删除该文档及 ${doc.chunks} 个块与向量索引。`,
             confirmText: `删除文档及 ${doc.chunks} 个块`,
-            onConfirm: () => { kb.docs = kb.docs.filter(x => x.id !== doc.id); renderAll(); }
+            onConfirm: () => { clearIngestTimer(doc.id); kb.docs = kb.docs.filter(x => x.id !== doc.id); renderAll(); }
           });
         };
       });
@@ -1966,27 +1975,42 @@
           desc: "替换将保留历史版本并支持回滚，且仅增量向量化变化块。",
           confirmText: "作为新版本替换",
           confirmStyle: "btn-accent",
-          extraBtn: { label: "作为新文档添加", onClick: () => { const doc = { id: `doc-${Date.now()}`, name: "architecture-副本.md", ext: "MD", stage: "排队中", chunks: 0, updatedAt: "刚刚", version: 1 }; kb.docs.unshift(doc); animateIngestion(doc); } },
-          onConfirm: () => { exists.version += 1; exists.updatedAt = "刚刚"; animateIngestion(exists); }
+          extraBtn: { label: "作为新文档添加", onClick: () => { const doc = { id: `doc-${Date.now()}`, name: "architecture-副本.md", ext: "MD", stage: "排队中", chunks: 0, updatedAt: "刚刚", version: 1 }; kb.docs.unshift(doc); animateIngestion(kb, doc); } },
+          onConfirm: () => { exists.version += 1; exists.updatedAt = "刚刚"; animateIngestion(kb, exists); }
         });
       } else {
         const doc = { id: `doc-${Date.now()}`, name: "新文档.md", ext: "MD", stage: "排队中", chunks: 0, updatedAt: "刚刚", version: 1 };
         kb.docs.unshift(doc);
-        animateIngestion(doc);
+        animateIngestion(kb, doc);
       }
     }
 
-    function animateIngestion(doc) {
+    function animateIngestion(kb, doc) {
       const seq = ["排队中", "解析", "切块", "向量化", "完成"];
       let i = 0;
+      const docId = doc.id;
+      clearIngestTimer(docId);
       doc.stage = seq[0];
-      renderAll();
+      if (state.module === "kb" && state.activeKbId === kb.id) renderAll();
+      else { updateBadges(); if (state.module === "kb") renderSidebar(); }
       const timer = setInterval(() => {
+        if (!kb.docs.includes(doc)) {
+          clearInterval(timer);
+          if (ingestTimers.get(docId) === timer) ingestTimers.delete(docId);
+          return;
+        }
         i++;
         doc.stage = seq[i];
-        if (doc.stage === "完成") { doc.chunks = doc.chunks || 24; doc.updatedAt = "刚刚"; clearInterval(timer); }
-        renderAll();
+        if (doc.stage === "完成") {
+          doc.chunks = doc.chunks || 24;
+          doc.updatedAt = "刚刚";
+          clearInterval(timer);
+          if (ingestTimers.get(docId) === timer) ingestTimers.delete(docId);
+        }
+        if (state.module === "kb" && state.activeKbId === kb.id) renderAll();
+        else { updateBadges(); if (state.module === "kb") renderSidebar(); }
       }, 520);
+      ingestTimers.set(docId, timer);
     }
 
     function renderNotesStage(stage) {
@@ -1999,14 +2023,22 @@
         note.syncStatus = "保存中";
         const pill = $("#note-sync-pill");
         if (pill) { pill.className = "pill"; pill.textContent = "保存中"; }
-        clearTimeout(noteSaveTimer);
-        noteSaveTimer = setTimeout(() => {
+        const noteId = note.id;
+        const prevTimer = noteSaveTimers.get(noteId);
+        if (prevTimer) clearTimeout(prevTimer);
+        const timer = setTimeout(() => {
+          if (noteSaveTimers.get(noteId) === timer) noteSaveTimers.delete(noteId);
           note.syncStatus = "已入库";
           note.updatedAt = "刚刚";
-          const p = $("#note-sync-pill");
-          if (p) { p.className = "pill success"; p.textContent = "已入库"; }
-          renderSidebar();
+          if (state.module === "notes") {
+            if (state.activeNoteId === noteId) {
+              const p = $("#note-sync-pill");
+              if (p) { p.className = "pill success"; p.textContent = "已入库"; }
+            }
+            renderSidebar();
+          }
         }, 650);
+        noteSaveTimers.set(noteId, timer);
       };
       $("#note-title-input", stage).oninput = handleEdit;
       $("#note-body-input", stage).oninput = handleEdit;
