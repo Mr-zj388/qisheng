@@ -145,7 +145,7 @@ func testConsoleServeInDataDir(t *testing.T, path, dataDir string, withConfig bo
 	cmd.Dir = dir
 	cmd.Env = append(cmd.Environ(), "QISHENG_PROFILE=", "QISHENG_DATA_DIR="+filepath.Join(dir, "unused"))
 
-	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}}
 	t.Cleanup(client.CloseIdleConnections)
 	process := launchConsole(t, cmd, stop)
 	url, err := waitForConsoleReady(t, ctx, process, client)

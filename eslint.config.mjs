@@ -48,6 +48,7 @@ const boundaries = {
 
       if (
         ownFile ||
+        (specifier === "vitest" && file.endsWith(".test.ts")) ||
         specifier === "@qisheng/ui-sdk" ||
         specifier === "@qisheng/ui-sdk/motion.css" ||
         frameworkPackages.has(packageName) ||

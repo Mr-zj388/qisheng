@@ -7,6 +7,7 @@ const filePath = "plugins/shell/web/src/BoundaryProbe.ts";
 describe("插件前端依赖边界", () => {
   test.each([
     'import "@qisheng/plugin-system";',
+    'import "vitest";',
     'import "@ant-design/x";',
     'import "@ant-design/x-markdown";',
     'export * from "../../../system/web/src/index";',
@@ -49,6 +50,16 @@ describe("插件前端依赖边界", () => {
       filePath: "plugins/shell/web/BoundaryProbe.ts",
     });
     expect(result.messages[0]?.ruleId).toBe("module-boundaries/imports");
+  });
+
+  test("测试文件可导入 Vitest，仍受插件依赖边界约束", async () => {
+    const [result] = await eslint.lintText(
+      'import "vitest";\nimport "@qisheng/plugin-system";',
+      { filePath: "plugins/shell/web/src/BoundaryProbe.test.ts" },
+    );
+    expect(result.messages).toMatchObject([
+      { ruleId: "module-boundaries/imports", severity: 2, line: 2 },
+    ]);
   });
 
   test("允许会话插件在自己的包内接入 Ant Design X", async () => {

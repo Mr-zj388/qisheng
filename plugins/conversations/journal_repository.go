@@ -27,7 +27,7 @@ type journalEntry struct {
 	journalPosition
 }
 
-// appendRecord 由持有会话锁的唯一写入者调用，只有同步成功后才允许发布。
+// appendRecord 由持有写入锁的唯一写入者调用，只有同步成功后才允许发布。
 func appendRecord(path string, record *conversationsv1.ConversationEvent, create bool) (position journalPosition, err error) {
 	data, err := protojson.Marshal(record)
 	if err != nil {

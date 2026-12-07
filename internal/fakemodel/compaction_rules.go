@@ -3,7 +3,7 @@ package fakemodel
 import (
 	"encoding/json"
 
-	"github.com/Mr-zj388/qisheng/internal/modelcontext"
+	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 )
 
 func (r modelRequest) requestsCompaction(path string, gemini bool) bool {

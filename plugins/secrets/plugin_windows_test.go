@@ -1,4 +1,4 @@
-package main
+package secrets_test
 
 import (
 	"bytes"
@@ -12,6 +12,7 @@ import (
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	secretsv1 "github.com/Mr-zj388/qisheng/gen/go/secrets/v1"
+	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
@@ -51,14 +52,7 @@ func (p *consumer) Start(_ context.Context, host sdk.Host) error {
 
 func startSecrets(t *testing.T, dataDir string, logger *slog.Logger, consumers ...*consumer) {
 	t.Helper()
-	var plugins []sdk.Plugin
-	// 只取 storage 和 secrets，server 不在此启动，无需实例锁。
-	for _, p := range builtinPlugins(dataDir, nil) {
-		switch p.Manifest().GetId() {
-		case "storage", "secrets":
-			plugins = append(plugins, p)
-		}
-	}
+	plugins := []sdk.Plugin{plugintest.NewStorage(dataDir), secrets.New("test")}
 	criticalIDs := []string{"storage", "secrets"}
 	for _, p := range consumers {
 		plugins = append(plugins, p)

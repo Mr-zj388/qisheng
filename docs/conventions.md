@@ -17,6 +17,7 @@
 | `task lint` | archlint 和 golangci-lint 分别检查 `e2e`、`e2e,dev` 构建；同时运行 buf lint 和 ESLint（含 boundaries 规则） |
 | `task typecheck` | `go build ./...`，分别用 `e2e`、`e2e,dev` 构建标签运行 `go vet ./...`，再运行 `tsc --noEmit` |
 | `task test` | `go test ./...`、`go -C tools test ./archlint`、Vitest |
+| `task test:race` | 用 `go test -race` 检查内核、SDK 和可在 Linux 运行的插件，需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
 | `task e2e` | 构建测试程序，运行临时数据目录中的 Go 控制台版和无窗口桌面版端到端测试，以及 Playwright Chromium 测试 |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
@@ -64,6 +65,8 @@ go tool '-modfile=tools/go.mod' task dev
 - Go 每次获取经 Vite 转换的外壳 HTML，再渲染插件 import map 和当次响应的 CSP nonce。插件入口 `/plugins/<id>/dev/index.js` 映射到 `plugins/<id>/web/src/index.ts`，模块和资源通过 `/plugins/shell/dev/plugins/<id>/web/src/` 加载。两类请求均需有效的登录会话，且当前组合中对应插件须在运行并在清单声明该开发入口。匿名页面可继续加载外壳源码、Vite 客户端和共享依赖。
 - 唯一的 CSP 放宽是在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
 - [HTTP 端到端测试](../e2e/dev_test.go) 对照两种构建的请求防护，检查开发 CSP 只出现在 HTML 上，并确认常规构建即使收到 Vite 端口也不会转发资源、接受 WebSocket 或调整 CSP。
+
+在 `pnpm-workspace.yaml` 的默认 catalog 中统一维护 `web/shared-modules.ts` 所列模块的所属包及 `@types/react`、`@types/react-dom`。各工作区包在声明这些依赖时使用 `catalog:`，其中 `@qisheng/ui-sdk` 通过 catalog 中的 `workspace:*` 链接本地包。除外壳外，插件将用到的共享模块声明在 `peerDependencies`，并在 `devDependencies` 中提供本地构建和类型检查所需的依赖。外壳在 `dependencies` 声明它提供的共享模块，类型包仍作为开发依赖。`task test` 检查清单中的共享依赖是否使用默认 catalog。
 
 新增带前端包的内置插件时：
 

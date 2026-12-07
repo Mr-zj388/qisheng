@@ -1,4 +1,4 @@
-package storage_test
+package sqlite_test
 
 import (
 	"context"
@@ -13,7 +13,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/Mr-zj388/qisheng/plugins/storage"
+	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
+	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
@@ -21,6 +22,22 @@ import (
 
 //go:embed testdata
 var migrations embed.FS
+
+type databasePlugin struct {
+	id    string
+	start func(context.Context, sdk.Host) error
+}
+
+func (p databasePlugin) Manifest() *kernelv1.Manifest {
+	return &kernelv1.Manifest{
+		Id: p.id,
+		Dependencies: []*kernelv1.ServiceDependency{
+			{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
+		},
+	}
+}
+
+func (p databasePlugin) Start(ctx context.Context, host sdk.Host) error { return p.start(ctx, host) }
 
 func TestSQLiteMigrations(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), "数据目录 #100%")
@@ -50,11 +67,11 @@ func TestSQLiteMigrations(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := fstest.MapFS{"migrations/" + tc.file: {Data: []byte("SELECT 1;")}}
-			plugin := consumer{id: "journal", start: func(ctx context.Context, host sdk.Host) error {
+			plugin := databasePlugin{id: "journal", start: func(ctx context.Context, host sdk.Host) error {
 				_, err := sqlite.Open(ctx, host, files)
 				return err
 			}}
-			err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{plugin.id}}, storage.New("test", dataDir), plugin)
+			err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{plugin.id}}, plugintest.NewStorage(dataDir), plugin)
 			if err == nil || !strings.Contains(err.Error(), tc.message) {
 				t.Fatalf("启动应失败并说明版本问题，得到 %v", err)
 			}
@@ -65,11 +82,11 @@ func TestSQLiteMigrations(t *testing.T) {
 func TestSQLiteMigrationRollback(t *testing.T) {
 	dataDir := t.TempDir()
 	broken := migrationFiles(t, "broken")
-	plugin := consumer{id: "journal", start: func(ctx context.Context, host sdk.Host) error {
+	plugin := databasePlugin{id: "journal", start: func(ctx context.Context, host sdk.Host) error {
 		_, err := sqlite.Open(ctx, host, broken)
 		return err
 	}}
-	err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{plugin.id}}, storage.New("test", dataDir), plugin)
+	err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{plugin.id}}, plugintest.NewStorage(dataDir), plugin)
 	if err == nil || !strings.Contains(err.Error(), "关键插件 journal 启动失败") ||
 		!strings.Contains(err.Error(), "0002_break_entries.sql") || !strings.Contains(err.Error(), "missing_entries") {
 		t.Fatalf("启动失败应说明插件、迁移文件和 SQL 错误，得到 %v", err)
@@ -167,12 +184,12 @@ func migrationFiles(t *testing.T, name string) fs.FS {
 func startDatabase(t *testing.T, dir string, files fs.FS) *sqlite.DB {
 	t.Helper()
 	var db *sqlite.DB
-	plugin := consumer{id: "journal", start: func(ctx context.Context, host sdk.Host) error {
+	plugin := databasePlugin{id: "journal", start: func(ctx context.Context, host sdk.Host) error {
 		var err error
 		db, err = sqlite.Open(ctx, host, files)
 		return err
 	}}
-	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{plugin.id}}, storage.New("test", dir), plugin); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{plugin.id}}, plugintest.NewStorage(dir), plugin); err != nil {
 		t.Fatal(err)
 	}
 	return db

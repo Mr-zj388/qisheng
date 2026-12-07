@@ -122,7 +122,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		archive: filepath.Join(paths.GetFilesDir(), "archived_sessions"), db: db, logger: host.Logger(),
 		agents: agentsv1.NewAgentServiceClient(agents), models: modelsv1.NewModelServiceClient(models),
 		projects: projectsv1.NewProjectServiceClient(projects),
-		sessions: make(map[string]*session),
+		sessions: make(map[string]*session), writeRecord: appendRecord,
 	}
 	if err := s.loadSessions(ctx); err != nil {
 		return err

@@ -1,4 +1,4 @@
-package main
+package auth_test
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/plugins/auth"
-	"github.com/Mr-zj388/qisheng/plugins/storage"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"google.golang.org/grpc/codes"
@@ -50,7 +49,7 @@ func startLoginClient(t *testing.T) (*loginClient, func(time.Duration)) {
 	clock.Store(time.Now().UnixMilli())
 	client := &loginClient{}
 	now := func() time.Time { return time.UnixMilli(clock.Load()) }
-	if err := plugintest.Start(t, plugintest.Options{}, storage.New("test", t.TempDir()), auth.New("test", now), client); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"loginprobe"}}, plugintest.NewStorage(t.TempDir()), auth.New("test", now), client); err != nil {
 		t.Fatal(err)
 	}
 	return client, func(d time.Duration) { clock.Add(d.Milliseconds()) }

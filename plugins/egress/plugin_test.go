@@ -1,4 +1,4 @@
-package main
+package egress_test
 
 import (
 	"bufio"
@@ -18,8 +18,6 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/plugins/egress"
-	"github.com/Mr-zj388/qisheng/plugins/secrets"
-	"github.com/Mr-zj388/qisheng/plugins/storage"
 	"github.com/Mr-zj388/qisheng/sdk"
 	sdkegress "github.com/Mr-zj388/qisheng/sdk/egress"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
@@ -90,7 +88,7 @@ func startEgressWithLogger(t *testing.T, network sdk.Plugin, logger *slog.Logger
 	t.Helper()
 	consumer := &egressConsumer{server: &egressTestServer{}}
 	if err := plugintest.Start(t, plugintest.Options{Logger: logger, CriticalPluginIDs: []string{"networkprobe", "server"}},
-		storage.New("0.0.0", t.TempDir()), secrets.New("0.0.0"), network, consumer, consumer.server,
+		plugintest.NewStorage(t.TempDir()), plugintest.NewSecrets(), network, consumer, consumer.server,
 	); err != nil {
 		t.Fatal(err)
 	}

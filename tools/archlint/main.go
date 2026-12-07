@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -21,6 +22,13 @@ var analyzer = &analysis.Analyzer{
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "check-plugin-layers" {
+		if err := checkPluginLayers("plugins", pluginLayers); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	singlechecker.Main(analyzer)
 }
 
@@ -54,6 +62,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	pluginID, _, _ := strings.Cut(subpath, "/")
 	for _, file := range pass.Files {
+		isTest := strings.HasSuffix(pass.Fset.PositionFor(file.Package, false).Filename, "_test.go")
 		if layer == "plugins" {
 			checkEgress(pass, file)
 		}
@@ -65,7 +74,7 @@ func run(pass *analysis.Pass) (any, error) {
 			if layer == "pkg" && imported == testedPackage {
 				continue
 			}
-			if rule := violatedRule(layer, pluginID, imported); rule != "" {
+			if rule := violatedRule(layer, pluginID, imported, isTest); rule != "" {
 				pass.ReportRangef(spec.Path, "%s：%s 导入了 %s", rule, importer, imported)
 			}
 		}
@@ -73,7 +82,7 @@ func run(pass *analysis.Pass) (any, error) {
 	return nil, nil
 }
 
-func violatedRule(layer, pluginID, imported string) string {
+func violatedRule(layer, pluginID, imported string, isTest bool) string {
 	target, local := strings.CutPrefix(imported, modulePath+"/")
 	if !local && imported != modulePath {
 		return ""
@@ -94,21 +103,21 @@ func violatedRule(layer, pluginID, imported string) string {
 		if targetPluginID, _, _ := strings.Cut(targetPluginPath, "/"); isPlugin && targetPluginID != pluginID {
 			return "插件不得导入其他插件的包，应通过生成的契约调用"
 		}
-		if contract, ok := strings.CutPrefix(target, "gen/go/"); ok && isFrameworkPlugin(pluginID) {
+		if pluginLayers[pluginID] == business && (target == "internal" || strings.HasPrefix(target, "internal/")) {
+			switch target {
+			case "internal/fakemodel", "internal/modeltest", "internal/testpath":
+				if isTest {
+					return ""
+				}
+			}
+			return "业务层插件仅可在测试文件中导入登记的根目录 internal 测试替身"
+		}
+		if contract, ok := strings.CutPrefix(target, "gen/go/"); ok && pluginLayers[pluginID] == framework {
 			owner, version, _ := strings.Cut(contract, "/")
-			if version == "v1" && owner != "common" && owner != "kernel" && !isFrameworkPlugin(owner) {
+			if version == "v1" && owner != "common" && owner != "kernel" && pluginLayers[owner] != framework {
 				return "框架层插件不得导入业务插件的契约"
 			}
 		}
 	}
 	return ""
-}
-
-func isFrameworkPlugin(id string) bool {
-	switch id {
-	case "storage", "server", "auth", "secrets", "egress", "scheduler", "notifications", "shell", "system", "desktop":
-		return true
-	default:
-		return false
-	}
 }

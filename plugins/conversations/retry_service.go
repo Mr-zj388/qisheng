@@ -134,8 +134,8 @@ func planRetry(failure *commonv1.RunError, policy *modelsv1.RetryPolicy, attempt
 
 func (s *service) scheduleRetry(ctx context.Context, current *session, run *activeRun,
 	retry *commonv1.RetryScheduled) (bool, error) {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if ctx.Err() != nil {
 		return false, nil
 	}
