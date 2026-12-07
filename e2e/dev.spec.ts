@@ -1,6 +1,5 @@
 import { exec, spawn } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expect, test as base, type Request } from "@playwright/test";
@@ -80,9 +79,15 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
     });
   },
   development: [
-    async ({}, use) => {
-      const dir = await mkdtemp(join(tmpdir(), "qs-dev-"));
+    async ({}, use, testInfo) => {
+      // 与工程的 pnpm 存储同卷时可创建硬链接，避免系统临时盘触发跨卷复制。
+      const dir = await mkdtemp(join(dirname(devBinary), "qs-dev-"));
+      const start = performance.now();
+      const phases: string[] = [];
+      const phase = (label: string) =>
+        phases.push(Math.round(performance.now() - start) + " ms " + label);
       try {
+        phase("复制工作区源码");
         for (const path of [
           "package.json",
           "pnpm-lock.yaml",
@@ -104,7 +109,9 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
           });
         }
         // 按锁文件从现有缓存离线建立依赖链接，使 workspace 包也指向临时目录。
+        phase("查找 pnpm 存储");
         const { stdout: store } = await run("corepack pnpm store path");
+        phase("离线安装依赖");
         await run(
           "corepack pnpm --filter @qisheng/plugin-shell... --filter @qisheng/plugin-system... --filter @qisheng/plugin-egress... --filter @qisheng/plugin-agents... --filter @qisheng/plugin-conversations... install --offline --frozen-lockfile --frozen-store --ignore-scripts",
           {
@@ -115,6 +122,7 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
             },
           },
         );
+        phase("准备测试插件");
         // 当前组合只登记第一个插件。两个源码目录都能被 Vite 发现。
         for (const id of ["testplugin", "unloaded"]) {
           const src = join(dir, "plugins", id, "web/src");
@@ -128,6 +136,7 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
             "export function ItemPage() { return <h1>开发测试条目</h1>; }\n",
           );
         }
+        phase("启动 Vite 和 Go");
         const child = spawn(
           process.execPath,
           ["scripts/dev.mjs", devBinary, join(dir, "data")],
@@ -156,6 +165,18 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
             )?.[1];
             return addr && "http://" + addr;
           });
+          phase("Go 已就绪，检查 Vite 转发");
+          const viteClient = await fetch(
+            url + "/plugins/shell/dev/@vite/client",
+            {
+              signal: AbortSignal.timeout(10_000),
+            },
+          );
+          await viteClient.body?.cancel();
+          expect(viteClient.ok, "Go 应成功转发已预热的 Vite 客户端模块").toBe(
+            true,
+          );
+          phase("开发环境已就绪");
           await use({ dir, url });
         } finally {
           child.kill();
@@ -166,6 +187,10 @@ const test = base.extend<{ development: { dir: string; url: string } }>({
           });
         }
       } finally {
+        await testInfo.attach("开发环境准备阶段", {
+          body: phases.join("\n"),
+          contentType: "text/plain",
+        });
         await rm(dir, { recursive: true, force: true, maxRetries: 5 });
       }
     },
