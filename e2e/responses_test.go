@@ -426,7 +426,8 @@ data: {"type":"response.output_text.delta","item_id":"msg_first","delta":"未完
 		api.waitReady(modelProvidersAPI, http.StatusOK)
 		api.waitReady(conversationsAPI, http.StatusOK)
 		api.waitForAdapter()
-		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":"openai","baseUrl":%q}`, upstream.URL), http.StatusCreated, nil)
+		// 断流后保留失败终态以验证下一轮，避免默认五次指数退避耗尽测试超时。
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":"openai","baseUrl":%q,"retryPolicy":{"maxAttemptsAfterOutput":0}}`, upstream.URL), http.StatusCreated, nil)
 		conversation := api.create()
 		stream := api.subscribe(conversation)
 		defer stream.close()
