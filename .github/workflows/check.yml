@@ -104,12 +104,12 @@ jobs:
             exit 1
           fi
       - name: 运行 Windows Go 单元测试
-        shell: pwsh
+        shell: bash
         env:
           CGO_ENABLED: '0'
         run: go test ./...
       - name: 运行 Go 端到端测试
-        shell: pwsh
+        shell: bash
         env:
           CGO_ENABLED: '0'
         run: >-
