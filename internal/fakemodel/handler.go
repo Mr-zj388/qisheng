@@ -202,6 +202,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if path == "/responses" {
 				s.serveResponses(w, r, input.Model, index, response)
 			} else {
+				if window := s.script.ChatContextWindowTokens; window > 0 && exceedsChatWindow(body, window) {
+					writeChatFault(w, Fault{Kind: FaultContextOverflow})
+					return
+				}
 				s.serveChatCompletion(w, r, input.Model, index, response)
 			}
 			return

@@ -6,13 +6,15 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { CompactionItem, CompactionItemJson, ConversationItem, ConversationItemJson, ModelRef, ModelRefJson } from "./conversation_item_pb.js";
 import { file_common_v1_conversation_item } from "./conversation_item_pb.js";
+import type { Requester, RequesterJson } from "./requester_pb.js";
+import { file_common_v1_requester } from "./requester_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file common/v1/run_event.proto.
  */
 export const file_common_v1_run_event: GenFile = /*@__PURE__*/
-  fileDesc("Chljb21tb24vdjEvcnVuX2V2ZW50LnByb3RvEgljb21tb24udjEiaAoIUnVuRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhEKCXJldHJ5YWJsZRgDIAEoCBISCgpoYXNfb3V0cHV0GAQgASgIEhYKDnJldHJ5X2FmdGVyX21zGAUgASgDIoUBCgpUb2tlblVzYWdlEhQKDGlucHV0X3Rva2VucxgBIAEoBRIVCg1vdXRwdXRfdG9rZW5zGAIgASgFEhQKDHRvdGFsX3Rva2VucxgDIAEoBRIbChNjYWNoZWRfaW5wdXRfdG9rZW5zGAQgASgFEhcKD3RoaW5raW5nX3Rva2VucxgFIAEoBSLSAQoKUnVuU3RhcnRlZBIiCgVtb2RlbBgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIQCghhZ2VudF9pZBgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJEhYKDnRoaW5raW5nX2xldmVsGAQgASgJEhIKCm1vZGVsX25hbWUYBSABKAkSFQoNcHJvdmlkZXJfbmFtZRgGIAEoCRIdChVjb250ZXh0X3dpbmRvd190b2tlbnMYByABKAUSFQoNaXNfY29tcGFjdGlvbhgIIAEoCCKeAQoLUnVuRmluaXNoZWQSJAoGc3RhdHVzGAEgASgOMhQuY29tbW9uLnYxLlJ1blN0YXR1cxIuCg1maW5pc2hfcmVhc29uGAIgASgOMhcuY29tbW9uLnYxLkZpbmlzaFJlYXNvbhIiCgVlcnJvchgDIAEoCzITLmNvbW1vbi52MS5SdW5FcnJvchIVCg1pc19jb21wYWN0aW9uGAQgASgIIncKCUl0ZW1EZWx0YRIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkSEAoIdGhpbmtpbmcYAyABKAkSHAoUdG9vbF9hcmd1bWVudHNfZGVsdGEYBCABKAkSGwoTcHJvdmlkZXJfZGF0YV9kZWx0YRgFIAEoDCIiCg9JdGVtSW52YWxpZGF0ZWQSDwoHaXRlbV9pZBgBIAEoCSJtCg5SZXRyeVNjaGVkdWxlZBIPCgdhdHRlbXB0GAEgASgFEhAKCGRlbGF5X21zGAIgASgDEiIKBWVycm9yGAMgASgLMhMuY29tbW9uLnYxLlJ1bkVycm9yEhQKDG1heF9hdHRlbXB0cxgEIAEoBSI5ChFBcHByb3ZhbFJlcXVlc3RlZBITCgthcHByb3ZhbF9pZBgBIAEoCRIPCgdjYWxsX2lkGAIgASgJIskECghSdW5FdmVudBIOCgZydW5faWQYASABKAkSLAoLcnVuX3N0YXJ0ZWQYAiABKAsyFS5jb21tb24udjEuUnVuU3RhcnRlZEgAEjMKDGl0ZW1fc3RhcnRlZBgDIAEoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtSAASKgoKaXRlbV9kZWx0YRgEIAEoCzIULmNvbW1vbi52MS5JdGVtRGVsdGFIABI1Cg5pdGVtX2NvbXBsZXRlZBgFIAEoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtSAASLgoMcnVuX2ZpbmlzaGVkGAYgASgLMhYuY29tbW9uLnYxLlJ1bkZpbmlzaGVkSAASJgoFdXNhZ2UYByABKAsyFS5jb21tb24udjEuVG9rZW5Vc2FnZUgAEiQKBWVycm9yGAggASgLMhMuY29tbW9uLnYxLlJ1bkVycm9ySAASNAoPcmV0cnlfc2NoZWR1bGVkGAkgASgLMhkuY29tbW9uLnYxLlJldHJ5U2NoZWR1bGVkSAASNgoQaXRlbV9pbnZhbGlkYXRlZBgKIAEoCzIaLmNvbW1vbi52MS5JdGVtSW52YWxpZGF0ZWRIABI2ChFjb250ZXh0X2NvbXBhY3RlZBgLIAEoCzIZLmNvbW1vbi52MS5Db21wYWN0aW9uSXRlbUgAEjoKEmFwcHJvdmFsX3JlcXVlc3RlZBgMIAEoCzIcLmNvbW1vbi52MS5BcHByb3ZhbFJlcXVlc3RlZEgAQgcKBWV2ZW50KtwBCglSdW5TdGF0dXMSGgoWUlVOX1NUQVRVU19VTlNQRUNJRklFRBAAEhUKEVJVTl9TVEFUVVNfUVVFVUVEEAESFgoSUlVOX1NUQVRVU19SVU5OSU5HEAISHwobUlVOX1NUQVRVU19XQUlUSU5HX0FQUFJPVkFMEAMSGAoUUlVOX1NUQVRVU19DT01QTEVURUQQBBIVChFSVU5fU1RBVFVTX0ZBSUxFRBAFEhYKElJVTl9TVEFUVVNfU1RPUFBFRBAGEhoKFlJVTl9TVEFUVVNfSU5URVJSVVBURUQQByq4AQoMRmluaXNoUmVhc29uEh0KGUZJTklTSF9SRUFTT05fVU5TUEVDSUZJRUQQABIWChJGSU5JU0hfUkVBU09OX1NUT1AQARIYChRGSU5JU0hfUkVBU09OX0xFTkdUSBACEhwKGEZJTklTSF9SRUFTT05fVE9PTF9DQUxMUxADEiAKHEZJTklTSF9SRUFTT05fQ09OVEVOVF9GSUxURVIQBBIXChNGSU5JU0hfUkVBU09OX09USEVSEAUqpQIKDk1vZGVsRXJyb3JDb2RlEiAKHE1PREVMX0VSUk9SX0NPREVfVU5TUEVDSUZJRUQQABIVChFNT0RFTF9BVVRIX0ZBSUxFRBABEhgKFE1PREVMX1FVT1RBX0VYQ0VFREVEEAISFgoSTU9ERUxfUkFURV9MSU1JVEVEEAMSFgoSTU9ERUxfU0VSVkVSX0VSUk9SEAQSEQoNTU9ERUxfVElNRU9VVBAFEhkKFU1PREVMX1RSQU5TUE9SVF9FUlJPUhAGEhoKFk1PREVMX0NPTlRFWFRfT1ZFUkZMT1cQBxIZChVNT0RFTF9JTlZBTElEX1JFUVVFU1QQCBITCg9NT0RFTF9OT1RfRk9VTkQQCRIWChJNT0RFTF9DSVJDVUlUX09QRU4QCkI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2NvbW1vbi92MTtjb21tb252MWIGcHJvdG8z", [file_common_v1_conversation_item]);
+  fileDesc("Chljb21tb24vdjEvcnVuX2V2ZW50LnByb3RvEgljb21tb24udjEiaAoIUnVuRXJyb3ISDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhEKCXJldHJ5YWJsZRgDIAEoCBISCgpoYXNfb3V0cHV0GAQgASgIEhYKDnJldHJ5X2FmdGVyX21zGAUgASgDIoUBCgpUb2tlblVzYWdlEhQKDGlucHV0X3Rva2VucxgBIAEoBRIVCg1vdXRwdXRfdG9rZW5zGAIgASgFEhQKDHRvdGFsX3Rva2VucxgDIAEoBRIbChNjYWNoZWRfaW5wdXRfdG9rZW5zGAQgASgFEhcKD3RoaW5raW5nX3Rva2VucxgFIAEoBSL7AQoKUnVuU3RhcnRlZBIiCgVtb2RlbBgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIQCghhZ2VudF9pZBgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJEhYKDnRoaW5raW5nX2xldmVsGAQgASgJEhIKCm1vZGVsX25hbWUYBSABKAkSFQoNcHJvdmlkZXJfbmFtZRgGIAEoCRIdChVjb250ZXh0X3dpbmRvd190b2tlbnMYByABKAUSFQoNaXNfY29tcGFjdGlvbhgIIAEoCBInCglyZXF1ZXN0ZXIYCSABKAsyFC5jb21tb24udjEuUmVxdWVzdGVyIp4BCgtSdW5GaW5pc2hlZBIkCgZzdGF0dXMYASABKA4yFC5jb21tb24udjEuUnVuU3RhdHVzEi4KDWZpbmlzaF9yZWFzb24YAiABKA4yFy5jb21tb24udjEuRmluaXNoUmVhc29uEiIKBWVycm9yGAMgASgLMhMuY29tbW9uLnYxLlJ1bkVycm9yEhUKDWlzX2NvbXBhY3Rpb24YBCABKAgidwoJSXRlbURlbHRhEg8KB2l0ZW1faWQYASABKAkSDAoEdGV4dBgCIAEoCRIQCgh0aGlua2luZxgDIAEoCRIcChR0b29sX2FyZ3VtZW50c19kZWx0YRgEIAEoCRIbChNwcm92aWRlcl9kYXRhX2RlbHRhGAUgASgMIiIKD0l0ZW1JbnZhbGlkYXRlZBIPCgdpdGVtX2lkGAEgASgJIm0KDlJldHJ5U2NoZWR1bGVkEg8KB2F0dGVtcHQYASABKAUSEAoIZGVsYXlfbXMYAiABKAMSIgoFZXJyb3IYAyABKAsyEy5jb21tb24udjEuUnVuRXJyb3ISFAoMbWF4X2F0dGVtcHRzGAQgASgFIjkKEUFwcHJvdmFsUmVxdWVzdGVkEhMKC2FwcHJvdmFsX2lkGAEgASgJEg8KB2NhbGxfaWQYAiABKAkiqQEKD0NvbXBhY3Rpb25JbnB1dBIiCgVtb2RlbBgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIVCg1zeXN0ZW1fcHJvbXB0GAIgASgJEhMKC2luc3RydWN0aW9uGAMgASgJEhAKCGl0ZW1faWRzGAQgAygJEhkKEXJldGFpbmVkX2l0ZW1faWRzGAUgAygJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAYgASgFIoUFCghSdW5FdmVudBIOCgZydW5faWQYASABKAkSLAoLcnVuX3N0YXJ0ZWQYAiABKAsyFS5jb21tb24udjEuUnVuU3RhcnRlZEgAEjMKDGl0ZW1fc3RhcnRlZBgDIAEoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtSAASKgoKaXRlbV9kZWx0YRgEIAEoCzIULmNvbW1vbi52MS5JdGVtRGVsdGFIABI1Cg5pdGVtX2NvbXBsZXRlZBgFIAEoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtSAASLgoMcnVuX2ZpbmlzaGVkGAYgASgLMhYuY29tbW9uLnYxLlJ1bkZpbmlzaGVkSAASJgoFdXNhZ2UYByABKAsyFS5jb21tb24udjEuVG9rZW5Vc2FnZUgAEiQKBWVycm9yGAggASgLMhMuY29tbW9uLnYxLlJ1bkVycm9ySAASNAoPcmV0cnlfc2NoZWR1bGVkGAkgASgLMhkuY29tbW9uLnYxLlJldHJ5U2NoZWR1bGVkSAASNgoQaXRlbV9pbnZhbGlkYXRlZBgKIAEoCzIaLmNvbW1vbi52MS5JdGVtSW52YWxpZGF0ZWRIABI2ChFjb250ZXh0X2NvbXBhY3RlZBgLIAEoCzIZLmNvbW1vbi52MS5Db21wYWN0aW9uSXRlbUgAEjoKEmFwcHJvdmFsX3JlcXVlc3RlZBgMIAEoCzIcLmNvbW1vbi52MS5BcHByb3ZhbFJlcXVlc3RlZEgAEjoKFGNvbXBhY3Rpb25fcmVxdWVzdGVkGA0gASgLMhouY29tbW9uLnYxLkNvbXBhY3Rpb25JbnB1dEgAQgcKBWV2ZW50KtwBCglSdW5TdGF0dXMSGgoWUlVOX1NUQVRVU19VTlNQRUNJRklFRBAAEhUKEVJVTl9TVEFUVVNfUVVFVUVEEAESFgoSUlVOX1NUQVRVU19SVU5OSU5HEAISHwobUlVOX1NUQVRVU19XQUlUSU5HX0FQUFJPVkFMEAMSGAoUUlVOX1NUQVRVU19DT01QTEVURUQQBBIVChFSVU5fU1RBVFVTX0ZBSUxFRBAFEhYKElJVTl9TVEFUVVNfU1RPUFBFRBAGEhoKFlJVTl9TVEFUVVNfSU5URVJSVVBURUQQByq4AQoMRmluaXNoUmVhc29uEh0KGUZJTklTSF9SRUFTT05fVU5TUEVDSUZJRUQQABIWChJGSU5JU0hfUkVBU09OX1NUT1AQARIYChRGSU5JU0hfUkVBU09OX0xFTkdUSBACEhwKGEZJTklTSF9SRUFTT05fVE9PTF9DQUxMUxADEiAKHEZJTklTSF9SRUFTT05fQ09OVEVOVF9GSUxURVIQBBIXChNGSU5JU0hfUkVBU09OX09USEVSEAUqpQIKDk1vZGVsRXJyb3JDb2RlEiAKHE1PREVMX0VSUk9SX0NPREVfVU5TUEVDSUZJRUQQABIVChFNT0RFTF9BVVRIX0ZBSUxFRBABEhgKFE1PREVMX1FVT1RBX0VYQ0VFREVEEAISFgoSTU9ERUxfUkFURV9MSU1JVEVEEAMSFgoSTU9ERUxfU0VSVkVSX0VSUk9SEAQSEQoNTU9ERUxfVElNRU9VVBAFEhkKFU1PREVMX1RSQU5TUE9SVF9FUlJPUhAGEhoKFk1PREVMX0NPTlRFWFRfT1ZFUkZMT1cQBxIZChVNT0RFTF9JTlZBTElEX1JFUVVFU1QQCBITCg9NT0RFTF9OT1RfRk9VTkQQCRIWChJNT0RFTF9DSVJDVUlUX09QRU4QCkI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL2NvbW1vbi92MTtjb21tb252MWIGcHJvdG8z", [file_common_v1_conversation_item, file_common_v1_requester]);
 
 /**
  * @generated from message common.v1.RunError
@@ -195,6 +197,13 @@ export type RunStarted = Message<"common.v1.RunStarted"> & {
    * @generated from field: bool is_compaction = 8;
    */
   isCompaction: boolean;
+
+  /**
+   * 手动压缩受理时保存的可信请求者。
+   *
+   * @generated from field: common.v1.Requester requester = 9;
+   */
+  requester?: Requester | undefined;
 };
 
 /**
@@ -240,6 +249,13 @@ export type RunStartedJson = {
    * @generated from field: bool is_compaction = 8;
    */
   isCompaction?: boolean;
+
+  /**
+   * 手动压缩受理时保存的可信请求者。
+   *
+   * @generated from field: common.v1.Requester requester = 9;
+   */
+  requester?: RequesterJson;
 };
 
 /**
@@ -499,6 +515,87 @@ export const ApprovalRequestedSchema: GenMessage<ApprovalRequested, {jsonType: A
   messageDesc(file_common_v1_run_event, 7);
 
 /**
+ * 模型请求前持久化的压缩输入。原文按条目 ID 引用同一分支的日志。
+ *
+ * @generated from message common.v1.CompactionInput
+ */
+export type CompactionInput = Message<"common.v1.CompactionInput"> & {
+  /**
+   * @generated from field: common.v1.ModelRef model = 1;
+   */
+  model?: ModelRef | undefined;
+
+  /**
+   * @generated from field: string system_prompt = 2;
+   */
+  systemPrompt: string;
+
+  /**
+   * @generated from field: string instruction = 3;
+   */
+  instruction: string;
+
+  /**
+   * @generated from field: repeated string item_ids = 4;
+   */
+  itemIds: string[];
+
+  /**
+   * @generated from field: repeated string retained_item_ids = 5;
+   */
+  retainedItemIds: string[];
+
+  /**
+   * @generated from field: int32 max_output_tokens = 6;
+   */
+  maxOutputTokens: number;
+};
+
+/**
+ * 模型请求前持久化的压缩输入。原文按条目 ID 引用同一分支的日志。
+ *
+ * @generated from message common.v1.CompactionInput
+ */
+export type CompactionInputJson = {
+  /**
+   * @generated from field: common.v1.ModelRef model = 1;
+   */
+  model?: ModelRefJson;
+
+  /**
+   * @generated from field: string system_prompt = 2;
+   */
+  systemPrompt?: string;
+
+  /**
+   * @generated from field: string instruction = 3;
+   */
+  instruction?: string;
+
+  /**
+   * @generated from field: repeated string item_ids = 4;
+   */
+  itemIds?: string[];
+
+  /**
+   * @generated from field: repeated string retained_item_ids = 5;
+   */
+  retainedItemIds?: string[];
+
+  /**
+   * @generated from field: int32 max_output_tokens = 6;
+   */
+  maxOutputTokens?: number;
+};
+
+/**
+ * Describes the message common.v1.CompactionInput.
+ * Use `create(CompactionInputSchema)` to create a new message.
+ */
+export const CompactionInputSchema: GenMessage<CompactionInput, {jsonType: CompactionInputJson}> = /*@__PURE__*/
+  messageDesc(file_common_v1_run_event, 8);
+
+/**
  * RunEvent 是模型流、智能体推进与会话 SSE 共用的生命周期。
  *
  * @generated from message common.v1.RunEvent
@@ -578,6 +675,12 @@ export type RunEvent = Message<"common.v1.RunEvent"> & {
      */
     value: ApprovalRequested;
     case: "approvalRequested";
+  } | {
+    /**
+     * @generated from field: common.v1.CompactionInput compaction_requested = 13;
+     */
+    value: CompactionInput;
+    case: "compactionRequested";
   } | { case: undefined; value?: undefined };
 };
 
@@ -646,6 +749,11 @@ export type RunEventJson = {
    * @generated from field: common.v1.ApprovalRequested approval_requested = 12;
    */
   approvalRequested?: ApprovalRequestedJson;
+
+  /**
+   * @generated from field: common.v1.CompactionInput compaction_requested = 13;
+   */
+  compactionRequested?: CompactionInputJson;
 };
 
 /**
@@ -653,7 +761,7 @@ export type RunEventJson = {
  * Use `create(RunEventSchema)` to create a new message.
  */
 export const RunEventSchema: GenMessage<RunEvent, {jsonType: RunEventJson}> = /*@__PURE__*/
-  messageDesc(file_common_v1_run_event, 8);
+  messageDesc(file_common_v1_run_event, 9);
 
 /**
  * @generated from enum common.v1.RunStatus

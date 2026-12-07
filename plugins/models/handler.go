@@ -6,6 +6,7 @@ import (
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	"github.com/Mr-zj388/qisheng/internal/modelcontext"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"google.golang.org/grpc/codes"
@@ -163,8 +164,7 @@ func filterItems(request *modelsv1.ChatRequest, revision int64) []*commonv1.Conv
 				Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
 					Role: commonv1.MessageRole_MESSAGE_ROLE_USER,
 					Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{
-						Text: &commonv1.TextContent{Text: "以下摘要记录了先前的会话背景。请根据后续原文继续。\n\n<compacted-summary>\n" +
-							summary.GetSummary() + "\n</compacted-summary>"},
+						Text: &commonv1.TextContent{Text: modelcontext.FrameSummary(summary.GetSummary())},
 					}}},
 				}},
 			})

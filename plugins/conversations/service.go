@@ -101,8 +101,8 @@ func (s *service) loadSessions(ctx context.Context) error {
 			current.state.DeletedAt = deletedAt.Format(logTimeFormat)
 		}
 		var recovery interruptedRun
-		err = s.readSession(ctx, current, func(record *conversationsv1.ConversationEvent) {
-			current.apply(record)
+		err = s.readSession(ctx, current, func(record *conversationsv1.ConversationEvent, position journalPosition) {
+			current.apply(record, position)
 			recovery.apply(record)
 		})
 		if err != nil {
@@ -241,9 +241,9 @@ func (s *service) findSession(id string) (*session, error) {
 	return current, nil
 }
 
-func (s *service) readSession(ctx context.Context, current *session, visit func(*conversationsv1.ConversationEvent)) error {
-	return readJournal(ctx, current.path, 0, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent) error {
-		visit(record)
+func (s *service) readSession(ctx context.Context, current *session, visit func(*conversationsv1.ConversationEvent, journalPosition)) error {
+	return readJournal(ctx, current.path, 0, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent, position journalPosition) error {
+		visit(record, position)
 		return nil
 	})
 }
@@ -495,15 +495,16 @@ func (s *service) appendJournal(current *session, record *conversationsv1.Conver
 	if record.GetParentId() == "" {
 		record.ParentId = current.state.GetBranchLeafEventId()
 	}
-	if err := appendRecord(current.path, record, create); err != nil {
+	position, err := appendRecord(current.path, record, create)
+	if err != nil {
 		current.writeFailed = true
 		return err
 	}
-	current.apply(record)
+	current.apply(record, position)
 	return nil
 }
 
-func (c *session) apply(record *conversationsv1.ConversationEvent) {
+func (c *session) apply(record *conversationsv1.ConversationEvent, position journalPosition) {
 	sequenceGap := record.GetSequence() > c.sequence+1
 	c.sequence = record.GetSequence()
 	if title := record.GetTitleSet(); title != nil {
@@ -520,7 +521,7 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 		return
 	}
 	c.state.UpdatedAt = record.GetAt()
-	c.applyBranch(record, sequenceGap)
+	c.applyBranch(record, sequenceGap, position)
 	if metadata := record.GetMetadata(); metadata != nil {
 		c.state.Metadata = metadata
 		c.state.CreatedAt = record.GetAt()

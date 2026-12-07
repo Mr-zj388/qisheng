@@ -3,6 +3,7 @@ syntax = "proto3";
 package common.v1;
 
 import "common/v1/conversation_item.proto";
+import "common/v1/requester.proto";
 
 option go_package = "github.com/Mr-zj388/qisheng/gen/go/common/v1;commonv1";
 
@@ -76,6 +77,8 @@ message RunStarted {
   string provider_name = 6;
   int32 context_window_tokens = 7;
   bool is_compaction = 8;
+  // 手动压缩受理时保存的可信请求者。
+  Requester requester = 9;
 }
 
 message RunFinished {
@@ -110,6 +113,16 @@ message ApprovalRequested {
   string call_id = 2;
 }
 
+// 模型请求前持久化的压缩输入。原文按条目 ID 引用同一分支的日志。
+message CompactionInput {
+  ModelRef model = 1;
+  string system_prompt = 2;
+  string instruction = 3;
+  repeated string item_ids = 4;
+  repeated string retained_item_ids = 5;
+  int32 max_output_tokens = 6;
+}
+
 // RunEvent 是模型流、智能体推进与会话 SSE 共用的生命周期。
 message RunEvent {
   string run_id = 1;
@@ -125,5 +138,6 @@ message RunEvent {
     ItemInvalidated item_invalidated = 10;
     CompactionItem context_compacted = 11;
     ApprovalRequested approval_requested = 12;
+    CompactionInput compaction_requested = 13;
   }
 }

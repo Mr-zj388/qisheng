@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"context"
-	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -51,7 +50,7 @@ func (p *compactionModelProbe) Start(_ context.Context, host sdk.Host) error {
 }
 
 func (*compactionModelProbe) GetModel(_ context.Context, request *modelsv1.GetModelRequest) (*modelsv1.GetModelResponse, error) {
-	return &modelsv1.GetModelResponse{Model: &modelsv1.Model{Ref: request.GetRef(), Capabilities: &modelsv1.ModelCapabilities{
+	return &modelsv1.GetModelResponse{Model: &modelsv1.Model{Ref: request.GetRef(), IsEnabled: true, Capabilities: &modelsv1.ModelCapabilities{
 		ContextWindowTokens: 350_000, MaxOutputTokens: 4096,
 	}}}, nil
 }
@@ -95,35 +94,42 @@ func TestAgentCompactionAtEightyPercent(t *testing.T) {
 		name       string
 		input      int32
 		inputCount int32
-		wantError  error
+		shouldPlan bool
 		invalid    bool
 	}{
-		{"位置无效", 224_656, 3, nil, true},
-		{"低于阈值一个 token", 224_655, 1, io.EOF, false},
-		{"恰好达到阈值", 224_656, 1, nil, false},
+		{"位置无效", 224_656, 3, false, true},
+		{"低于阈值一个 token", 224_655, 1, false, false},
+		{"恰好达到阈值", 224_656, 1, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			stream, err := client.CompactContext(t.Context(), &agentsv1.CompactContextRequest{
-				RunId: "run", Model: ref, Items: items, LastInputItemCount: tc.inputCount,
+			plan, err := client.PlanCompaction(t.Context(), &agentsv1.PlanCompactionRequest{
+				Model: ref, Items: items, LastInputItemCount: tc.inputCount,
 				LastUsage:    &commonv1.TokenUsage{InputTokens: tc.input},
 				LastAnswer:   &commonv1.RunStarted{Model: ref, SystemPrompt: "原系统提示"},
 				SystemPrompt: "原系统提示", Trigger: agentsv1.CompactionTrigger_COMPACTION_TRIGGER_PRESSURE,
+			})
+			wantCode := codes.OK
+			if tc.invalid {
+				wantCode = codes.InvalidArgument
+			}
+			if status.Code(err) != wantCode || (plan.GetInput() != nil) != tc.shouldPlan {
+				t.Fatalf("压缩计划不符：%v，%v", plan, err)
+			}
+			select {
+			case <-models.calls:
+				t.Fatal("规划阶段调用了模型")
+			default:
+			}
+			if !tc.shouldPlan {
+				return
+			}
+			stream, err := client.CompactContext(t.Context(), &agentsv1.CompactContextRequest{
+				RunId: "run", Items: items[:1], Input: plan.GetInput(),
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
 			response, err := stream.Recv()
-			if tc.invalid || tc.wantError != nil {
-				if (tc.invalid && status.Code(err) != codes.InvalidArgument) || (!tc.invalid && err != tc.wantError) {
-					t.Fatalf("得到压缩响应 %v 或非预期错误 %v", response, err)
-				}
-				select {
-				case <-models.calls:
-					t.Fatal("不需要压缩时调用了模型")
-				default:
-				}
-				return
-			}
 			item := response.GetEvent().GetContextCompacted()
 			if err != nil || item.GetSummary() != "契约摘要" || !slices.Equal(item.GetRetainedItemIds(), []string{"recent"}) {
 				t.Fatalf("压缩契约返回的结果不符：%v，%v", response, err)

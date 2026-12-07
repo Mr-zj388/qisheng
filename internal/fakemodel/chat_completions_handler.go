@@ -28,6 +28,32 @@ type chatUsage struct {
 	TotalTokens      int `json:"total_tokens"`
 }
 
+func exceedsChatWindow(body []byte, window int) bool {
+	var request struct {
+		Messages            []struct{ Role, Content string }
+		MaxTokens           int `json:"max_tokens"`
+		MaxCompletionTokens int `json:"max_completion_tokens"`
+	}
+	if err := json.Unmarshal(body, &request); err != nil {
+		return true
+	}
+	tokens := max(request.MaxTokens, request.MaxCompletionTokens)
+	for _, message := range request.Messages {
+		var units int
+		for _, char := range message.Content {
+			units++
+			if char > 0xffff {
+				units++
+			}
+		}
+		tokens += (units+3)/4 + 4
+		if message.Role != "system" && message.Role != "developer" {
+			tokens += 4
+		}
+	}
+	return tokens > window
+}
+
 func (s *Server) listChatModels(w http.ResponseWriter) {
 	type model struct {
 		ID      string `json:"id"`

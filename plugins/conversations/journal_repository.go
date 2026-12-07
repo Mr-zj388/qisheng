@@ -17,15 +17,25 @@ import (
 
 const logVersion = 1
 
+type journalPosition struct {
+	offset int64
+	size   int
+}
+
+type journalEntry struct {
+	id string
+	journalPosition
+}
+
 // appendRecord 由持有会话锁的唯一写入者调用，只有同步成功后才允许发布。
-func appendRecord(path string, record *conversationsv1.ConversationEvent, create bool) (err error) {
+func appendRecord(path string, record *conversationsv1.ConversationEvent, create bool) (position journalPosition, err error) {
 	data, err := protojson.Marshal(record)
 	if err != nil {
-		return fmt.Errorf("编码会话日志: %w", err)
+		return position, fmt.Errorf("编码会话日志: %w", err)
 	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, data); err != nil {
-		return fmt.Errorf("整理会话日志 JSON: %w", err)
+		return position, fmt.Errorf("整理会话日志 JSON: %w", err)
 	}
 	compact.WriteByte('\n')
 	data = compact.Bytes()
@@ -35,7 +45,7 @@ func appendRecord(path string, record *conversationsv1.ConversationEvent, create
 	}
 	file, err := os.OpenFile(path, flags, 0o600)
 	if err != nil {
-		return fmt.Errorf("打开会话日志: %w", err)
+		return position, fmt.Errorf("打开会话日志: %w", err)
 	}
 	defer func() {
 		if closeErr := file.Close(); closeErr != nil {
@@ -44,29 +54,31 @@ func appendRecord(path string, record *conversationsv1.ConversationEvent, create
 	}()
 	end, err := file.Seek(0, io.SeekEnd)
 	if err != nil {
-		return fmt.Errorf("定位会话日志尾部: %w", err)
+		return position, fmt.Errorf("定位会话日志尾部: %w", err)
 	}
+	position = journalPosition{offset: end, size: len(data)}
 	if end > 0 {
 		var tail [1]byte
 		if _, err := file.ReadAt(tail[:], end-1); err != nil {
-			return fmt.Errorf("读取会话日志尾部: %w", err)
+			return position, fmt.Errorf("读取会话日志尾部: %w", err)
 		}
 		if tail[0] != '\n' {
 			data = append([]byte{'\n'}, data...)
+			position.offset++
 		}
 	}
 	if _, err := file.Write(data); err != nil {
-		return errors.Join(fmt.Errorf("追加会话日志: %w", err), file.Truncate(end), file.Sync())
+		return position, errors.Join(fmt.Errorf("追加会话日志: %w", err), file.Truncate(end), file.Sync())
 	}
 	if err := file.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("同步会话日志: %w", err), file.Truncate(end), file.Sync())
+		return position, errors.Join(fmt.Errorf("同步会话日志: %w", err), file.Truncate(end), file.Sync())
 	}
-	return nil
+	return position, nil
 }
 
 // through 为零时读到文件末尾，否则在指定的已提交事件处停止。
 func readJournal(ctx context.Context, path string, through int64, warn func(int),
-	visit func(*conversationsv1.ConversationEvent) error) (err error) {
+	visit func(*conversationsv1.ConversationEvent, journalPosition) error) error {
 	file, err := openJournal(path)
 	if err != nil {
 		return err
@@ -89,7 +101,7 @@ func openJournal(path string) (*os.File, error) {
 }
 
 func scanJournal(ctx context.Context, file *os.File, through int64, warn func(int),
-	visit func(*conversationsv1.ConversationEvent) error) (err error) {
+	visit func(*conversationsv1.ConversationEvent, journalPosition) error) (err error) {
 	defer func() {
 		if closeErr := file.Close(); closeErr != nil {
 			err = errors.Join(err, fmt.Errorf("关闭会话日志: %w", closeErr))
@@ -97,12 +109,14 @@ func scanJournal(ctx context.Context, file *os.File, through int64, warn func(in
 	}()
 	reader := bufio.NewReader(file)
 	decode := protojson.UnmarshalOptions{DiscardUnknown: true}
-	var sequence int64
+	var sequence, offset int64
 	for number := 1; ; number++ {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		line, readErr := reader.ReadBytes('\n')
+		position := journalPosition{offset: offset, size: len(line)}
+		offset += int64(len(line))
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -126,7 +140,7 @@ func scanJournal(ctx context.Context, file *os.File, through int64, warn func(in
 					return fmt.Errorf("会话日志版本 %d 不受支持", record.GetVersion())
 				}
 				sequence = record.GetSequence()
-				if err := visit(record); err != nil {
+				if err := visit(record, position); err != nil {
 					return err
 				}
 				if sequence == through {
@@ -141,4 +155,38 @@ func scanJournal(ctx context.Context, file *os.File, through int64, warn func(in
 			return nil
 		}
 	}
+}
+
+// 快照及保留条目已经有日志位置，按分支顺序直接读取这些行。
+func readJournalEntries(ctx context.Context, path string, entries []journalEntry,
+	visit func(*conversationsv1.ConversationEvent)) (err error) {
+	file, err := openJournal(path)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("关闭会话日志: %w", closeErr))
+		}
+	}()
+	decode := protojson.UnmarshalOptions{DiscardUnknown: true}
+	var line []byte
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if cap(line) < entry.size {
+			line = make([]byte, entry.size)
+		}
+		line = line[:entry.size]
+		if _, err := file.ReadAt(line, entry.offset); err != nil {
+			return errors.Join(errBranchDamaged, err)
+		}
+		record := &conversationsv1.ConversationEvent{}
+		if err := decode.Unmarshal(line, record); err != nil || record.GetId() != entry.id || record.GetVersion() != logVersion || record.GetType() == "" {
+			return errBranchDamaged
+		}
+		visit(record)
+	}
+	return nil
 }

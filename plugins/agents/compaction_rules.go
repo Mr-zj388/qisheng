@@ -5,6 +5,7 @@ import (
 
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	"github.com/Mr-zj388/qisheng/internal/modelcontext"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -38,12 +39,19 @@ func estimateItemTokens(item *commonv1.ConversationItem) int64 {
 	case item.GetThinking() != nil:
 		tokens += estimateTextTokens(item.GetThinking().GetText()) + tokenFramingOverhead
 	case item.GetCompaction() != nil:
-		tokens += estimateTextTokens(item.GetCompaction().GetSummary()) + tokenFramingOverhead
+		tokens += estimateTextTokens(modelcontext.FrameSummary(item.GetCompaction().GetSummary())) + tokenFramingOverhead
 	}
 	return tokens
 }
 
-func estimateContextTokens(request *agentsv1.CompactContextRequest) int64 {
+func estimateSystemTokens(prompt string) int64 {
+	if prompt == "" {
+		return 0
+	}
+	return estimateTextTokens(prompt) + tokenFramingOverhead
+}
+
+func estimateContextTokens(request *agentsv1.PlanCompactionRequest) int64 {
 	var tokens int64
 	items := request.GetItems()
 	sameModel := proto.Equal(request.GetModel(), request.GetLastAnswer().GetModel())
@@ -52,8 +60,8 @@ func estimateContextTokens(request *agentsv1.CompactContextRequest) int64 {
 		sameModel && prompt == strings.TrimSpace(request.GetLastAnswer().GetSystemPrompt()) {
 		tokens = int64(usage)
 		items = items[request.GetLastInputItemCount():]
-	} else if prompt != "" {
-		tokens = estimateTextTokens(prompt) + tokenFramingOverhead
+	} else {
+		tokens = estimateSystemTokens(request.GetSystemPrompt())
 	}
 	for _, item := range items {
 		if item.GetThinking() == nil || proto.Equal(item.GetModel(), request.GetModel()) {
@@ -65,9 +73,9 @@ func estimateContextTokens(request *agentsv1.CompactContextRequest) int64 {
 
 // 由末尾往前保留完整条目，越过额度的那条也保留原文。
 // 思考不会跨过压缩点，所以不占保留额度。
-func selectCompactionPrefix(items []*commonv1.ConversationItem, retainTokens int64) int {
+func selectCompactionPrefix(items []*commonv1.ConversationItem, retainTokens int64, interruptions map[string]bool) int {
 	for i := len(items) - 1; i > 0; i-- {
-		if items[i].GetThinking() == nil {
+		if items[i].GetThinking() == nil && !interruptions[items[i].GetId()] {
 			retainTokens -= estimateItemTokens(items[i])
 			if retainTokens <= 0 {
 				return i
@@ -75,4 +83,14 @@ func selectCompactionPrefix(items []*commonv1.ConversationItem, retainTokens int
 		}
 	}
 	return 0
+}
+
+func summaryBudget(items []*commonv1.ConversationItem, systemPrompt string, budget int64) int64 {
+	remaining := budget - estimateSystemTokens(systemPrompt) - estimateTextTokens(modelcontext.FrameSummary("")) - 2*tokenFramingOverhead
+	for _, item := range items {
+		if item.GetThinking() == nil {
+			remaining -= estimateItemTokens(item)
+		}
+	}
+	return remaining
 }

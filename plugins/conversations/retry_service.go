@@ -38,14 +38,14 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 			return s.finishRun(ctx, current, run, nil, nil, err)
 		}
 		request.Items = projection.items
-		compaction := &agentsv1.CompactContextRequest{
-			RunId: run.id, Model: request.GetModel(), Items: request.Items, LastAnswer: projection.lastAnswer,
+		compaction := &agentsv1.PlanCompactionRequest{
+			Model: request.GetModel(), Items: request.Items, LastAnswer: projection.lastAnswer, InterruptionItemIds: projection.interruptionIDs,
 			LastUsage: projection.lastUsage, LastInputItemCount: projection.inputCount, SystemPrompt: request.GetAgent().GetSystemPrompt(),
 		}
 		if !checkedPressure && len(request.Items) > 1 {
 			checkedPressure = true
 			compaction.Trigger = agentsv1.CompactionTrigger_COMPACTION_TRIGGER_PRESSURE
-			event, err := s.generateCompaction(ctx, compaction)
+			event, err := s.generateCompaction(ctx, current, run.id, compaction)
 			if err != nil {
 				return s.finishRun(ctx, current, run, nil, nil, err)
 			}
@@ -65,7 +65,7 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 		if !retriedOverflow && ctx.Err() == nil && failure.GetCode() == commonv1.ModelErrorCode_MODEL_CONTEXT_OVERFLOW.String() {
 			retriedOverflow = true
 			compaction.Trigger = agentsv1.CompactionTrigger_COMPACTION_TRIGGER_OVERFLOW
-			event, err := s.generateCompaction(ctx, compaction)
+			event, err := s.generateCompaction(ctx, current, run.id, compaction)
 			if err != nil {
 				return s.finishRun(ctx, current, run, output.snapshots(), nil, err)
 			}

@@ -8,6 +8,8 @@ type Script struct {
 	Responses      []Response `json:"responses"`
 	TitleResponses []Response `json:"titleResponses,omitempty"`
 	SnapshotFile   string     `json:"snapshotFile,omitempty"`
+	// Chat Completions 请求按估算输入和请求声明的输出上限检查窗口。
+	ChatContextWindowTokens int `json:"chatContextWindowTokens,omitempty"`
 }
 
 // FileSnapshot 保存聊天请求进入处理器时读取的文件内容或读取错误。
