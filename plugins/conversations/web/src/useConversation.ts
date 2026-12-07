@@ -20,6 +20,11 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { ApiError } from "@qisheng/ui-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  isServiceUnavailable,
+  maxStartupRetries,
+  startupRetryIntervalMs,
+} from "./conversation-startup";
 import * as api from "./conversations.api";
 
 export const conversationListKey = ["conversations", "list"];
@@ -31,6 +36,7 @@ export interface Message {
   continued?: boolean;
   pending?: boolean;
   thinking?: boolean;
+  compaction?: boolean;
   streaming?: boolean;
   status?: ItemStatus;
   incompleteReason?: IncompleteReason;
@@ -41,9 +47,11 @@ interface ConversationView {
   sequence: bigint;
   messages: Message[];
   runId: string;
+  compacting: boolean;
   lastRunStatus: RunStatus;
   lastRunId: string;
   error: string;
+  compactionError: string;
   thinkingLevels: string[];
   modelName: string;
   model?: ModelRef;
@@ -65,6 +73,14 @@ function toMessage(
   continued = false,
   label = "",
 ): Message | undefined {
+  if (item.content.case === "compaction") {
+    return {
+      id: item.id,
+      user: false,
+      compaction: true,
+      text: item.content.value.summary,
+    };
+  }
   if (item.content.case === "thinking") {
     return item.content.value.text
       ? {
@@ -111,9 +127,11 @@ function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
       return message ? [message] : [];
     }),
     runId: snapshot.activeRunId,
+    compacting: snapshot.activeCompaction,
     lastRunStatus: snapshot.lastRun?.status ?? RunStatus.UNSPECIFIED,
     lastRunId: snapshot.lastRunId,
     error: snapshot.lastRun?.error?.message ?? "",
+    compactionError: snapshot.compactionError?.message ?? "",
     thinkingLevels: snapshot.thinkingLevels,
     modelName: snapshot.modelName,
     model: snapshot.model,
@@ -135,7 +153,13 @@ function applyEvent(
   const run =
     record.content.case === "run" ? record.content.value.event : undefined;
   if (record.type === "run_storage_failed" && run?.case === "error") {
-    return { ...view, runId: "", retry: undefined, error: run.value.message };
+    return {
+      ...view,
+      runId: "",
+      compacting: false,
+      retry: undefined,
+      error: run.value.message,
+    };
   }
   if (run?.case === "itemStarted" || run?.case === "itemDelta") {
     if (record.runId !== view.runId || record.sequence < view.sequence)
@@ -194,9 +218,13 @@ function applyEvent(
   const next = { ...view, sequence: record.sequence };
   if (record.content.case === "question" || run?.case === "runStarted") {
     next.runId = record.runId;
-    next.lastRunStatus = RunStatus.UNSPECIFIED;
-    next.lastRunId = "";
-    next.error = "";
+    next.compacting = run?.case === "runStarted" && run.value.isCompaction;
+    if (!next.compacting) {
+      next.lastRunStatus = RunStatus.UNSPECIFIED;
+      next.lastRunId = "";
+      next.error = "";
+    }
+    next.compactionError = "";
     next.retry = undefined;
     next.activeModelLabel =
       run?.case === "runStarted"
@@ -214,6 +242,12 @@ function applyEvent(
   }
   if (run?.case === "retryScheduled") next.retry = run.value;
   if (run?.case === "itemCompleted") next.retry = undefined;
+  if (run?.case === "contextCompacted") {
+    next.messages = [
+      ...view.messages,
+      { id: record.id, user: false, compaction: true, text: run.value.summary },
+    ];
+  }
   const item =
     record.content.case === "question"
       ? record.content.value.item
@@ -240,10 +274,15 @@ function applyEvent(
   if (run?.case === "runFinished") {
     next.messages = next.messages.filter((message) => !message.pending);
     next.runId = "";
+    next.compacting = false;
     next.retry = undefined;
-    next.lastRunStatus = run.value.status;
-    next.lastRunId = record.runId;
-    next.error = run.value.error?.message ?? "";
+    if (run.value.isCompaction) {
+      next.compactionError = run.value.error?.message ?? "";
+    } else {
+      next.lastRunStatus = run.value.status;
+      next.lastRunId = record.runId;
+      next.error = run.value.error?.message ?? "";
+    }
   }
   return next;
 }
@@ -257,7 +296,8 @@ type ConversationAction =
       { itemId: string } | { runId: string }
     ))
   | { kind: "branch"; leafEventId: string }
-  | { kind: "model"; model: ModelRef };
+  | { kind: "model"; model: ModelRef }
+  | { kind: "compact" };
 
 function isMissingConversation(error: unknown) {
   return error instanceof ApiError && error.status === 404;
@@ -270,6 +310,8 @@ export function useConversation(
 ) {
   const [view, setView] = useState<ConversationView>();
   const [loadError, setLoadError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [reload, setReload] = useState(0);
   const [disconnected, setDisconnected] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const refreshRequest = useRef<AbortController>(null);
@@ -338,6 +380,9 @@ export function useConversation(
         case "model":
           await api.setModel(id, action.model, viewRevision);
           break;
+        case "compact":
+          await api.compact(id, { viewRevision });
+          break;
       }
     },
     onError: (error) => {
@@ -360,11 +405,13 @@ export function useConversation(
     const abort = new AbortController();
     let unsubscribe: (() => void) | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const load = async (replaceView: boolean) => {
+    const load = async (replaceView: boolean, startupRetries = 0) => {
       try {
         const snapshot = await api.getConversation(id, abort.signal);
         if (abort.signal.aborted) return;
         setView(fromSnapshot(snapshot));
+        setLoadError("");
+        setStarting(false);
         setRefreshing(false);
         unsubscribe = api.subscribeConversation(
           id,
@@ -404,12 +451,23 @@ export function useConversation(
           onMissing();
           return;
         }
-        if (replaceView) {
+        if (isServiceUnavailable(error)) {
+          if (startupRetries < maxStartupRetries) {
+            setStarting(true);
+            retry = setTimeout(
+              () => void load(replaceView, startupRetries + 1),
+              startupRetryIntervalMs,
+            );
+            return;
+          }
+        } else if (replaceView) {
+          setStarting(false);
           setDisconnected(true);
           retry = setTimeout(() => void load(true), 1000);
-        } else {
-          setLoadError(error instanceof Error ? error.message : "无法读取会话");
+          return;
         }
+        setStarting(false);
+        setLoadError(error instanceof Error ? error.message : "无法读取会话");
       }
     };
     void load(false);
@@ -421,7 +479,18 @@ export function useConversation(
       window.removeEventListener("focus", refreshCapabilities);
       unsubscribe?.();
     };
-  }, [id, onListChange, onMissing, refreshCapabilities]);
+  }, [id, onListChange, onMissing, refreshCapabilities, reload]);
 
-  return { view, loadError, disconnected, refreshing, mutation };
+  return {
+    view,
+    loadError,
+    starting,
+    disconnected,
+    refreshing,
+    mutation,
+    retryLoad: () => {
+      setLoadError("");
+      setReload((previous) => previous + 1);
+    },
+  };
 }

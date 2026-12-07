@@ -878,6 +878,85 @@ test.describe("会话分支与模型", () => {
   });
 });
 
+test.describe("会话压缩", () => {
+  test.use({
+    modelScript: {
+      responses: [
+        { chunks: [{ text: "原始回答" }], finishReason: "stop" },
+        {
+          chunks: [{ text: "停止后不得出现", beforeGate: "stop-first" }],
+          finishReason: "stop",
+        },
+        { chunks: [{ text: "重新生成的回答" }], finishReason: "stop" },
+      ],
+      compactionResponses: [
+        { chunks: [{ text: "可接续的会话摘要", beforeGate: "summary" }] },
+        { chunks: [{ text: "停止后压缩的摘要" }] },
+      ],
+    },
+  });
+
+  test("手动压缩在两个窗口标记位置并可展开摘要", async ({
+    page,
+    context,
+    fakeModel,
+  }) => {
+    await loginToWorkspace(page);
+    await fakeModel.register(page.request);
+    await page.getByRole("button", { name: "新建会话" }).click();
+    await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
+    await page.getByRole("textbox", { name: "提问" }).fill("原始提问");
+    await page.getByRole("button", { name: "发送" }).click();
+    await expect(page.getByLabel("回答内容")).toHaveText("原始回答");
+    const peer = await context.newPage();
+    await peer.goto(page.url());
+    await expect(peer.getByLabel("回答内容")).toHaveText("原始回答");
+    await page.getByRole("button", { name: "压缩", exact: true }).click();
+    await expect(peer.getByText("正在压缩上下文…")).toBeVisible();
+    await expect(
+      peer.getByRole("button", { name: "压缩", exact: true }),
+    ).toBeDisabled();
+    await fakeModel.release("summary");
+    for (const window of [page, peer]) {
+      const marker = window.getByText("已压缩上下文", { exact: true });
+      await expect(marker).toBeVisible();
+      await expect(window.getByLabel("压缩摘要")).toBeHidden();
+      await marker.click();
+      await expect(window.getByLabel("压缩摘要")).toHaveText(
+        "可接续的会话摘要",
+      );
+      await expect(window.getByLabel("提问内容")).toHaveText("原始提问");
+      await expect(window.getByLabel("回答内容")).toHaveText("原始回答");
+    }
+    await peer.reload();
+    await peer.getByText("已压缩上下文", { exact: true }).click();
+    await expect(peer.getByLabel("压缩摘要")).toHaveText("可接续的会话摘要");
+
+    await page.getByRole("textbox", { name: "提问" }).fill("等待首个回答");
+    await page.getByRole("button", { name: "发送" }).click();
+    await expect.poll(async () => (await fakeModel.requests()).length).toBe(2);
+    await page.getByRole("button", { name: "停止", exact: true }).click();
+    const regenerate = page.getByRole("button", { name: "重新生成本次回答" });
+    await expect(regenerate).toBeVisible();
+    await page.getByRole("button", { name: "压缩", exact: true }).click();
+    await expect(page.getByText("已压缩上下文", { exact: true })).toHaveCount(
+      2,
+    );
+    await expect(regenerate).toBeVisible();
+    await page.reload();
+    await regenerate.click();
+    await expect(page.getByLabel("回答内容")).toHaveText([
+      "原始回答",
+      "重新生成的回答",
+    ]);
+    await expect(page.getByLabel("提问内容")).toHaveText([
+      "原始提问",
+      "等待首个回答",
+    ]);
+    expect(await fakeModel.requests("compaction")).toHaveLength(2);
+  });
+});
+
 async function loginToWorkspace(page: Page) {
   const token = await issueLoginToken(page.request);
   expect(

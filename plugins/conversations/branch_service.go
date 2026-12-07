@@ -14,17 +14,25 @@ import (
 
 // 分支节点缓存父链、运行状态和待生成标题时需要的首问。
 type branchNode struct {
-	parent        string
-	sequence      int64
-	runID         string
-	lastRun       *commonv1.RunFinished
-	systemPrompt  *string
-	firstQuestion *conversationsv1.ConversationEvent
-	damaged       bool
-	unlinked      bool
+	parent          string
+	sequence        int64
+	runID           string
+	lastRun         *commonv1.RunFinished
+	systemPrompt    *string
+	firstQuestion   *conversationsv1.ConversationEvent
+	damaged         bool
+	unlinked        bool
+	compactionError *commonv1.RunError
+	compaction      *compactionPosition
+	position        journalPosition
+	contextItemID   string
+	started         *commonv1.RunStarted
+	hasAnswer       bool
+	lastAnswer      *commonv1.RunStarted
+	lastAnswerRunID string
 }
 
-func (c *session) applyBranch(record *conversationsv1.ConversationEvent, sequenceGap bool) {
+func (c *session) applyBranch(record *conversationsv1.ConversationEvent, sequenceGap bool, position journalPosition) {
 	if c.nodes == nil {
 		c.nodes = make(map[string]branchNode)
 		c.leaves = make(map[string]int64)
@@ -51,16 +59,47 @@ func (c *session) applyBranch(record *conversationsv1.ConversationEvent, sequenc
 		question.GetType() != conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
 		node.firstQuestion = record
 	}
+	node.position, node.contextItemID = position, contextRecordItemID(record)
+	run := record.GetRun()
 	switch {
 	case record.GetQuestion() != nil || record.GetRegeneration() != nil:
 		node.lastRun = nil
-	case record.GetRun().GetRunFinished() != nil:
-		node.lastRun = record.GetRun().GetRunFinished()
+		node.compactionError = nil
+		node.started, node.hasAnswer = nil, false
+	case run.GetRunFinished() != nil:
+		if finished := run.GetRunFinished(); finished.GetIsCompaction() {
+			node.compactionError = finished.GetError()
+		} else {
+			node.lastRun = finished
+			if node.hasAnswer && node.started != nil {
+				node.lastAnswer, node.lastAnswerRunID = node.started, record.GetRunId()
+			}
+		}
+	case run.GetRunStarted() != nil:
+		started := run.GetRunStarted()
+		if started.GetIsCompaction() {
+			node.compactionError = nil
+		} else {
+			node.started, node.hasAnswer = started, false
+			if started.GetAgentId() != "" {
+				// 运行快照也为曳光弹写出的会话日志提供基线。
+				node.systemPrompt = new(started.GetSystemPrompt())
+			}
+		}
 	case record.GetSystemPromptChanged() != nil:
 		node.systemPrompt = new(record.GetSystemPromptChanged().GetSystemPrompt())
-	case record.GetRun().GetRunStarted().GetAgentId() != "":
-		// 运行快照也为曳光弹写出的会话日志提供基线。
-		node.systemPrompt = new(record.GetRun().GetRunStarted().GetSystemPrompt())
+	case run.GetRetryScheduled() != nil:
+		node.hasAnswer = false
+	case isContextAnswer(run.GetItemCompleted()):
+		node.hasAnswer = true
+	case run.GetContextCompacted() != nil:
+		node.hasAnswer = false
+		ids := run.GetContextCompacted().GetRetainedItemIds()
+		retained := c.retainedJournalEntries(parent, ids)
+		node.compaction = &compactionPosition{
+			id: id, sequence: node.sequence, retained: retained,
+		}
+		node.damaged = node.damaged || len(retained) != len(ids)
 	}
 	order, extendsLeaf := c.leaves[parent]
 	if extendsLeaf {
@@ -87,7 +126,7 @@ func (s *service) readBranch(ctx context.Context, current *session, visit func(*
 		ancestors[id] = struct{}{}
 		id = node.parent
 	}
-	err := readJournal(ctx, current.path, current.sequence, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent) error {
+	err := readJournal(ctx, current.path, current.sequence, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent, _ journalPosition) error {
 		if _, visible := ancestors[record.GetId()]; visible {
 			delete(ancestors, record.GetId())
 			visit(record)
@@ -172,7 +211,8 @@ func (s *service) forkParent(ctx context.Context, current *session, input runInp
 			run := record.GetRun()
 			item := run.GetItemCompleted()
 			if input.targetRunID != "" {
-				if record.GetRunId() == input.targetRunID && canContinue(run.GetRunFinished().GetStatus()) {
+				finished := run.GetRunFinished()
+				if record.GetRunId() == input.targetRunID && !finished.GetIsCompaction() && canContinue(finished.GetStatus()) {
 					parent = questionID
 				}
 			} else if item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT && item.GetId() == input.itemID {

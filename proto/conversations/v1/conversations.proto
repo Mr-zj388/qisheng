@@ -171,6 +171,8 @@ message GetConversationResponse {
   string last_run_id = 16;
   map<string, string> answer_provider_names = 17;
   string active_provider_name = 18;
+  bool active_compaction = 19;
+  common.v1.RunError compaction_error = 20;
 }
 
 message BranchNavigation {
@@ -244,4 +246,13 @@ message ContinueResponse {
 // HTTP PATCH /api/conversations/{id}。
 message RenameConversationRequest {
   string title = 1;
+}
+
+message CompactRequest {
+  string view_revision = 1;
+}
+
+message CompactResponse {
+  string run_id = 1;
+  string events_url = 2;
 }

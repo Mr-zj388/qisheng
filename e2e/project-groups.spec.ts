@@ -1,7 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { expect, test } from "@playwright/test";
-import { withConsole } from "./console.fixture";
+import { expect, type Page } from "@playwright/test";
+import {
+  browserTest as test,
+  throttlePage,
+  withConsole,
+} from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
 test("登记、拖动和移除项目后，侧栏按登记状态分组", async ({ page }) => {
@@ -58,6 +62,7 @@ test("登记、拖动和移除项目后，侧栏按登记状态分组", async ({
 
     const peer = await page.context().newPage();
     try {
+      await throttlePage(peer);
       const events = peer.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/api/conversations/events" &&
@@ -108,31 +113,11 @@ test("登记、拖动和移除项目后，侧栏按登记状态分组", async ({
 test("项目列表读取失败时保留已知分组，首次失败可重试", async ({ page }) => {
   await withConsole(async ({ url, dataDir }) => {
     const directory = join(dirname(dataDir), "读取失败项目");
-    await mkdir(directory);
-    const token = await issueLoginToken(page.request, url);
-    const login = await page.request.post(url + "/login", { data: { token } });
-    expect(login.status()).toBe(200);
-    const projectsURL = url + "/api/conversations/projects";
-    await expect
-      .poll(async () => {
-        const response = await page.request.get(projectsURL);
-        const status = response.status();
-        await response.dispose();
-        return status;
-      })
-      .toBe(200);
-    const project = await page.request.post(projectsURL, {
-      data: { directory },
-    });
-    expect(project.status()).toBe(201);
-    const projectPath = project.headers()["location"];
-    const projectId = projectPath.split("/").at(-1);
-    for (const data of [{ projectId }, {}]) {
-      const response = await page.request.post(url + "/api/conversations", {
-        data,
-      });
-      expect(response.status()).toBe(201);
-    }
+    const { projectsURL, projectPath } = await seedProjectGroups(
+      page,
+      url,
+      directory,
+    );
 
     let unavailable = true;
     await page.route(projectsURL, async (route) => {
@@ -196,3 +181,80 @@ test("项目列表读取失败时保留已知分组，首次失败可重试", as
     await expect(retry).toBeHidden();
   });
 });
+
+test("项目服务晚就绪时自动恢复分组", async ({ page }) => {
+  await withConsole(async ({ url, dataDir }) => {
+    const directory = join(dirname(dataDir), "晚就绪项目");
+    const { projectsURL } = await seedProjectGroups(page, url, directory);
+    let ready = false;
+    let attempts = 0;
+    await page.route(projectsURL, async (route) => {
+      if (ready) return route.continue();
+      attempts++;
+      await route.fulfill({
+        status: 503,
+        json: {
+          code: 503,
+          message: "插件暂不可用",
+          errorCode: "SERVICE_UNAVAILABLE",
+          data: null,
+        },
+      });
+    });
+    await page.goto(url + "/conversations");
+    const sidebar = page.getByRole("navigation", { name: "会话列表" });
+    const ungrouped = sidebar.getByRole("region", { name: "未分组" });
+    const retry = page.getByRole("button", { name: "重试项目分组" });
+    const starting = page.getByText("正在等待项目服务启动…", { exact: true });
+    await expect(
+      page.getByRole("heading", { name: "会话", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "新建会话", exact: true }),
+    ).toBeEnabled();
+    await expect(starting).toBeVisible();
+    await expect(
+      ungrouped.getByRole("link", { name: /日常会话/ }),
+    ).toBeVisible();
+    await expect(ungrouped.getByRole("link", { name: /项目会话/ })).toHaveCount(
+      0,
+    );
+    await expect(retry).toBeHidden();
+    // 普通指数退避的第四次尝试至少要等七秒。
+    await expect
+      .poll(() => attempts, { timeout: 5000 })
+      .toBeGreaterThanOrEqual(4);
+    ready = true;
+    const group = sidebar.getByRole("region", { name: "晚就绪项目" });
+    await expect(group.getByRole("link", { name: /项目会话/ })).toBeVisible();
+    await expect(starting).toBeHidden();
+    await expect(retry).toBeHidden();
+  });
+});
+
+async function seedProjectGroups(page: Page, url: string, directory: string) {
+  await mkdir(directory);
+  const token = await issueLoginToken(page.request, url);
+  const login = await page.request.post(url + "/login", { data: { token } });
+  expect(login.status()).toBe(200);
+  const projectsURL = url + "/api/conversations/projects";
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(projectsURL);
+      const status = response.status();
+      await response.dispose();
+      return status;
+    })
+    .toBe(200);
+  const project = await page.request.post(projectsURL, { data: { directory } });
+  expect(project.status()).toBe(201);
+  const projectPath = project.headers()["location"];
+  const projectId = projectPath.split("/").at(-1);
+  for (const data of [{ projectId }, {}]) {
+    const response = await page.request.post(url + "/api/conversations", {
+      data,
+    });
+    expect(response.status()).toBe(201);
+  }
+  return { projectsURL, projectPath };
+}

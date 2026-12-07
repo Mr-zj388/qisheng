@@ -3,7 +3,7 @@ import {
   WebContributionsSchema,
   type WebContributions,
 } from "@qisheng/proto/shell/v1/web_contributions_pb";
-import type { ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import { isValidElementType } from "react-is";
 import {
   matchRoutes,
@@ -53,6 +53,66 @@ function createPluginComponentLoader(pluginId: string, entry: string) {
   };
 }
 
+async function loadPluginPage(
+  entry: string,
+  load: () => Promise<ComponentType>,
+  pageSignal: AbortSignal,
+) {
+  try {
+    return await load();
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    // 导入失败后探测同源入口，避免在插件启动期间重复导入失败的模块。
+    const signal = AbortSignal.any([pageSignal, AbortSignal.timeout(10_000)]);
+    while (!signal.aborted) {
+      const response = await fetch(entry, {
+        method: "HEAD",
+        cache: "no-store",
+        signal,
+      });
+      // 即使第一次探测已经成功，原导入也可能早于插件就绪。
+      if (response.ok) return load();
+      if (response.status !== 503) throw error;
+      await new Promise<void>((resolve) => setTimeout(resolve, 250));
+    }
+    throw error;
+  }
+}
+
+function PluginPage({
+  label,
+  load,
+}: {
+  label?: string;
+  load: (signal: AbortSignal) => Promise<ComponentType>;
+}) {
+  const [result, setResult] = useState<
+    { Content: ComponentType } | { error: unknown }
+  >();
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal).then(
+      (Content) => {
+        if (!controller.signal.aborted) setResult({ Content });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setResult({ error });
+      },
+    );
+    return () => controller.abort();
+  }, [load]);
+  if (result) {
+    if ("error" in result) throw result.error;
+    return <result.Content />;
+  }
+  return (
+    <>
+      {label && <h1 className="shell__heading">{label}</h1>}
+      <p role="status">正在加载插件页面…</p>
+    </>
+  );
+}
+
 export function createPluginWeb() {
   const json: JsonValue = JSON.parse(
     document.getElementById("plugin-web")?.textContent ?? "{}",
@@ -79,11 +139,22 @@ export function createPluginWeb() {
         ErrorBoundary: () => (
           <p role="alert">无法加载插件页面。请检查插件状态后重试。</p>
         ),
-        lazy: async () => {
-          if (!web.entry)
-            return { Component: () => <p role="status">插件前端未构建。</p> };
-          return { Component: await loadComponent(exportName) };
-        },
+        element: web.entry ? (
+          <PluginPage
+            key={`${pluginId}/${exportName}`}
+            label={
+              web.navigation.find(
+                (item) =>
+                  item.route === route || route.startsWith(item.route + "/"),
+              )?.label
+            }
+            load={(signal) =>
+              loadPluginPage(web.entry, () => loadComponent(exportName), signal)
+            }
+          />
+        ) : (
+          <p role="status">插件前端未构建。</p>
+        ),
       })),
     }),
   );

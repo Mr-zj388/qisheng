@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { expect, test as base } from "@playwright/test";
+import { expect, test as base, type Page } from "@playwright/test";
 
 const TRANSIENT_NETWORK_ERRORS = new Set<unknown>([
   "ECONNREFUSED",
@@ -125,7 +125,27 @@ async function runConsole(
   }
 }
 
-export const test = base.extend<
+export async function throttlePage(
+  page: Page,
+  rate = Number(process.env.QISHENG_E2E_CPU_RATE ?? 1),
+) {
+  if (rate === 1) return;
+  if (!Number.isFinite(rate) || rate < 1) {
+    throw new Error("CPU 降速倍率必须大于或等于 1");
+  }
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setCPUThrottlingRate", { rate });
+}
+
+export const browserTest = base.extend<{ cpuRate: number }>({
+  cpuRate: [Number(process.env.QISHENG_E2E_CPU_RATE ?? 1), { option: true }],
+  page: async ({ page, cpuRate }, use) => {
+    await throttlePage(page, cpuRate);
+    await use(page);
+  },
+});
+
+export const test = browserTest.extend<
   object,
   { instance: ConsoleInstance; consoleOptions: ConsoleOptions }
 >({

@@ -15,6 +15,9 @@ import (
 var gateName = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 func snapshotScript(script Script) (Script, error) {
+	if script.ChatContextWindowTokens < 0 {
+		return Script{}, fmt.Errorf("chatContextWindowTokens 不能为负数")
+	}
 	script.Models = slices.Clone(script.Models)
 	for i, model := range script.Models {
 		if strings.TrimSpace(model) == "" {
@@ -27,6 +30,10 @@ func snapshotScript(script Script) (Script, error) {
 		return Script{}, err
 	}
 	script.TitleResponses, err = snapshotResponses("titleResponses", script.TitleResponses)
+	if err != nil {
+		return Script{}, err
+	}
+	script.CompactionResponses, err = snapshotResponses("compactionResponses", script.CompactionResponses)
 	if err != nil {
 		return Script{}, err
 	}

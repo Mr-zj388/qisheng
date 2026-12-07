@@ -22,6 +22,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	AgentService_GetDefaultAgent_FullMethodName = "/agents.v1.AgentService/GetDefaultAgent"
 	AgentService_AdvanceRun_FullMethodName      = "/agents.v1.AgentService/AdvanceRun"
+	AgentService_PlanCompaction_FullMethodName  = "/agents.v1.AgentService/PlanCompaction"
 	AgentService_CompactContext_FullMethodName  = "/agents.v1.AgentService/CompactContext"
 )
 
@@ -32,6 +33,9 @@ type AgentServiceClient interface {
 	GetDefaultAgent(ctx context.Context, in *GetDefaultAgentRequest, opts ...grpc.CallOption) (*GetDefaultAgentResponse, error)
 	// 用调用方已记入日志的智能体快照和上下文，推进一次模型调用。
 	AdvanceRun(ctx context.Context, in *AdvanceRunRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AdvanceRunResponse], error)
+	// 只计算压缩输入，无需压缩时不返回 input。
+	PlanCompaction(ctx context.Context, in *PlanCompactionRequest, opts ...grpc.CallOption) (*PlanCompactionResponse, error)
+	// 使用调用方已持久化的压缩输入生成压缩快照。
 	CompactContext(ctx context.Context, in *CompactContextRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CompactContextResponse], error)
 }
 
@@ -72,6 +76,16 @@ func (c *agentServiceClient) AdvanceRun(ctx context.Context, in *AdvanceRunReque
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_AdvanceRunClient = grpc.ServerStreamingClient[AdvanceRunResponse]
 
+func (c *agentServiceClient) PlanCompaction(ctx context.Context, in *PlanCompactionRequest, opts ...grpc.CallOption) (*PlanCompactionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PlanCompactionResponse)
+	err := c.cc.Invoke(ctx, AgentService_PlanCompaction_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentServiceClient) CompactContext(ctx context.Context, in *CompactContextRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CompactContextResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[1], AgentService_CompactContext_FullMethodName, cOpts...)
@@ -98,6 +112,9 @@ type AgentServiceServer interface {
 	GetDefaultAgent(context.Context, *GetDefaultAgentRequest) (*GetDefaultAgentResponse, error)
 	// 用调用方已记入日志的智能体快照和上下文，推进一次模型调用。
 	AdvanceRun(*AdvanceRunRequest, grpc.ServerStreamingServer[AdvanceRunResponse]) error
+	// 只计算压缩输入，无需压缩时不返回 input。
+	PlanCompaction(context.Context, *PlanCompactionRequest) (*PlanCompactionResponse, error)
+	// 使用调用方已持久化的压缩输入生成压缩快照。
 	CompactContext(*CompactContextRequest, grpc.ServerStreamingServer[CompactContextResponse]) error
 	mustEmbedUnimplementedAgentServiceServer()
 }
@@ -114,6 +131,9 @@ func (UnimplementedAgentServiceServer) GetDefaultAgent(context.Context, *GetDefa
 }
 func (UnimplementedAgentServiceServer) AdvanceRun(*AdvanceRunRequest, grpc.ServerStreamingServer[AdvanceRunResponse]) error {
 	return status.Error(codes.Unimplemented, "method AdvanceRun not implemented")
+}
+func (UnimplementedAgentServiceServer) PlanCompaction(context.Context, *PlanCompactionRequest) (*PlanCompactionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method PlanCompaction not implemented")
 }
 func (UnimplementedAgentServiceServer) CompactContext(*CompactContextRequest, grpc.ServerStreamingServer[CompactContextResponse]) error {
 	return status.Error(codes.Unimplemented, "method CompactContext not implemented")
@@ -168,6 +188,24 @@ func _AgentService_AdvanceRun_Handler(srv interface{}, stream grpc.ServerStream)
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_AdvanceRunServer = grpc.ServerStreamingServer[AdvanceRunResponse]
 
+func _AgentService_PlanCompaction_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PlanCompactionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).PlanCompaction(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_PlanCompaction_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).PlanCompaction(ctx, req.(*PlanCompactionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AgentService_CompactContext_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(CompactContextRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -189,6 +227,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDefaultAgent",
 			Handler:    _AgentService_GetDefaultAgent_Handler,
+		},
+		{
+			MethodName: "PlanCompaction",
+			Handler:    _AgentService_PlanCompaction_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

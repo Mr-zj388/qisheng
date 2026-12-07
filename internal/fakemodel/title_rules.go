@@ -18,10 +18,13 @@ type modelRequest struct {
 			Text string `json:"text"`
 		} `json:"parts"`
 	} `json:"systemInstruction"`
-	Messages []struct {
-		Role    string          `json:"role"`
-		Content json.RawMessage `json:"content"`
-	} `json:"messages"`
+	Messages []requestMessage `json:"messages"`
+	Input    json.RawMessage  `json:"input"`
+}
+
+type requestMessage struct {
+	Role    string          `json:"role"`
+	Content json.RawMessage `json:"content"`
 }
 
 func (r modelRequest) requestsTitle(path string, gemini bool) bool {

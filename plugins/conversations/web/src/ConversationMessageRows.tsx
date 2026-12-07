@@ -6,6 +6,7 @@ import {
 } from "@qisheng/proto/common/v1/conversation_item_pb";
 import { useContext } from "react";
 import { EditQuestion, RegenerateAnswer } from "./ConversationBranches";
+import { ConversationCompaction } from "./ConversationCompaction";
 import { ConversationMarkdown } from "./ConversationMarkdown";
 import { ConversationThinking } from "./ConversationThinking";
 import type { Message } from "./useConversation";
@@ -32,6 +33,11 @@ export default function ConversationMessageRows({
     <>
       <style nonce={csp?.nonce}>{markdownStyles}</style>
       {messages.map((message) => {
+        if (message.compaction) {
+          return (
+            <ConversationCompaction key={message.id} text={message.text} />
+          );
+        }
         const incomplete =
           message.status !== ItemStatus.INCOMPLETE
             ? undefined

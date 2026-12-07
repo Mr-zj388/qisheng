@@ -1,22 +1,27 @@
 import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { expect, test as base, type APIRequestContext } from "@playwright/test";
-import { withConsole, type ConsoleInstance } from "./console.fixture";
+import { expect, type APIRequestContext } from "@playwright/test";
+import {
+  browserTest,
+  withConsole,
+  type ConsoleInstance,
+} from "./console.fixture";
 
 interface FakeModel {
   baseUrl: string;
-  requests: (purpose?: "title") => Promise<unknown[]>;
+  requests: (purpose?: "title" | "compaction") => Promise<unknown[]>;
   register: (request: APIRequestContext, preset?: string) => Promise<void>;
   release: (name: string) => Promise<void>;
 }
 
-export const test = base.extend<{
+export const test = browserTest.extend<{
   instance: ConsoleInstance;
   modelScript: {
     models?: [string, ...string[]];
     responses: unknown[];
     titleResponses?: unknown[];
+    compactionResponses?: unknown[];
   };
   fakeModel: FakeModel;
 }>({
@@ -55,7 +60,7 @@ export const test = base.extend<{
       await use({
         baseUrl,
         async requests(purpose) {
-          const query = purpose === "title" ? "?purpose=title" : "";
+          const query = purpose ? "?purpose=" + purpose : "";
           const response = await fetch(
             baseUrl + "/__fakemodel/requests" + query,
           );

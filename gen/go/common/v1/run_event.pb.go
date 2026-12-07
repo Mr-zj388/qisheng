@@ -381,13 +381,17 @@ func (x *TokenUsage) GetThinkingTokens() int32 {
 }
 
 type RunStarted struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Model         *ModelRef              `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
-	AgentId       string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	SystemPrompt  string                 `protobuf:"bytes,3,opt,name=system_prompt,json=systemPrompt,proto3" json:"system_prompt,omitempty"`
-	ThinkingLevel string                 `protobuf:"bytes,4,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
-	ModelName     string                 `protobuf:"bytes,5,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
-	ProviderName  string                 `protobuf:"bytes,6,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Model               *ModelRef              `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	AgentId             string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
+	SystemPrompt        string                 `protobuf:"bytes,3,opt,name=system_prompt,json=systemPrompt,proto3" json:"system_prompt,omitempty"`
+	ThinkingLevel       string                 `protobuf:"bytes,4,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
+	ModelName           string                 `protobuf:"bytes,5,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
+	ProviderName        string                 `protobuf:"bytes,6,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
+	ContextWindowTokens int32                  `protobuf:"varint,7,opt,name=context_window_tokens,json=contextWindowTokens,proto3" json:"context_window_tokens,omitempty"`
+	IsCompaction        bool                   `protobuf:"varint,8,opt,name=is_compaction,json=isCompaction,proto3" json:"is_compaction,omitempty"`
+	// 手动压缩受理时保存的可信请求者。
+	Requester     *Requester `protobuf:"bytes,9,opt,name=requester,proto3" json:"requester,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -464,11 +468,33 @@ func (x *RunStarted) GetProviderName() string {
 	return ""
 }
 
+func (x *RunStarted) GetContextWindowTokens() int32 {
+	if x != nil {
+		return x.ContextWindowTokens
+	}
+	return 0
+}
+
+func (x *RunStarted) GetIsCompaction() bool {
+	if x != nil {
+		return x.IsCompaction
+	}
+	return false
+}
+
+func (x *RunStarted) GetRequester() *Requester {
+	if x != nil {
+		return x.Requester
+	}
+	return nil
+}
+
 type RunFinished struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Status        RunStatus              `protobuf:"varint,1,opt,name=status,proto3,enum=common.v1.RunStatus" json:"status,omitempty"`
 	FinishReason  FinishReason           `protobuf:"varint,2,opt,name=finish_reason,json=finishReason,proto3,enum=common.v1.FinishReason" json:"finish_reason,omitempty"`
 	Error         *RunError              `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`
+	IsCompaction  bool                   `protobuf:"varint,4,opt,name=is_compaction,json=isCompaction,proto3" json:"is_compaction,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -522,6 +548,13 @@ func (x *RunFinished) GetError() *RunError {
 		return x.Error
 	}
 	return nil
+}
+
+func (x *RunFinished) GetIsCompaction() bool {
+	if x != nil {
+		return x.IsCompaction
+	}
+	return false
 }
 
 type ItemDelta struct {
@@ -765,6 +798,91 @@ func (x *ApprovalRequested) GetCallId() string {
 	return ""
 }
 
+// 模型请求前持久化的压缩输入。原文按条目 ID 引用同一分支的日志。
+type CompactionInput struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Model           *ModelRef              `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	SystemPrompt    string                 `protobuf:"bytes,2,opt,name=system_prompt,json=systemPrompt,proto3" json:"system_prompt,omitempty"`
+	Instruction     string                 `protobuf:"bytes,3,opt,name=instruction,proto3" json:"instruction,omitempty"`
+	ItemIds         []string               `protobuf:"bytes,4,rep,name=item_ids,json=itemIds,proto3" json:"item_ids,omitempty"`
+	RetainedItemIds []string               `protobuf:"bytes,5,rep,name=retained_item_ids,json=retainedItemIds,proto3" json:"retained_item_ids,omitempty"`
+	MaxOutputTokens int32                  `protobuf:"varint,6,opt,name=max_output_tokens,json=maxOutputTokens,proto3" json:"max_output_tokens,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *CompactionInput) Reset() {
+	*x = CompactionInput{}
+	mi := &file_common_v1_run_event_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CompactionInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CompactionInput) ProtoMessage() {}
+
+func (x *CompactionInput) ProtoReflect() protoreflect.Message {
+	mi := &file_common_v1_run_event_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CompactionInput.ProtoReflect.Descriptor instead.
+func (*CompactionInput) Descriptor() ([]byte, []int) {
+	return file_common_v1_run_event_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *CompactionInput) GetModel() *ModelRef {
+	if x != nil {
+		return x.Model
+	}
+	return nil
+}
+
+func (x *CompactionInput) GetSystemPrompt() string {
+	if x != nil {
+		return x.SystemPrompt
+	}
+	return ""
+}
+
+func (x *CompactionInput) GetInstruction() string {
+	if x != nil {
+		return x.Instruction
+	}
+	return ""
+}
+
+func (x *CompactionInput) GetItemIds() []string {
+	if x != nil {
+		return x.ItemIds
+	}
+	return nil
+}
+
+func (x *CompactionInput) GetRetainedItemIds() []string {
+	if x != nil {
+		return x.RetainedItemIds
+	}
+	return nil
+}
+
+func (x *CompactionInput) GetMaxOutputTokens() int32 {
+	if x != nil {
+		return x.MaxOutputTokens
+	}
+	return 0
+}
+
 // RunEvent 是模型流、智能体推进与会话 SSE 共用的生命周期。
 type RunEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -782,6 +900,7 @@ type RunEvent struct {
 	//	*RunEvent_ItemInvalidated
 	//	*RunEvent_ContextCompacted
 	//	*RunEvent_ApprovalRequested
+	//	*RunEvent_CompactionRequested
 	Event         isRunEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -789,7 +908,7 @@ type RunEvent struct {
 
 func (x *RunEvent) Reset() {
 	*x = RunEvent{}
-	mi := &file_common_v1_run_event_proto_msgTypes[8]
+	mi := &file_common_v1_run_event_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -801,7 +920,7 @@ func (x *RunEvent) String() string {
 func (*RunEvent) ProtoMessage() {}
 
 func (x *RunEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_common_v1_run_event_proto_msgTypes[8]
+	mi := &file_common_v1_run_event_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -814,7 +933,7 @@ func (x *RunEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunEvent.ProtoReflect.Descriptor instead.
 func (*RunEvent) Descriptor() ([]byte, []int) {
-	return file_common_v1_run_event_proto_rawDescGZIP(), []int{8}
+	return file_common_v1_run_event_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RunEvent) GetRunId() string {
@@ -930,6 +1049,15 @@ func (x *RunEvent) GetApprovalRequested() *ApprovalRequested {
 	return nil
 }
 
+func (x *RunEvent) GetCompactionRequested() *CompactionInput {
+	if x != nil {
+		if x, ok := x.Event.(*RunEvent_CompactionRequested); ok {
+			return x.CompactionRequested
+		}
+	}
+	return nil
+}
+
 type isRunEvent_Event interface {
 	isRunEvent_Event()
 }
@@ -978,6 +1106,10 @@ type RunEvent_ApprovalRequested struct {
 	ApprovalRequested *ApprovalRequested `protobuf:"bytes,12,opt,name=approval_requested,json=approvalRequested,proto3,oneof"`
 }
 
+type RunEvent_CompactionRequested struct {
+	CompactionRequested *CompactionInput `protobuf:"bytes,13,opt,name=compaction_requested,json=compactionRequested,proto3,oneof"`
+}
+
 func (*RunEvent_RunStarted) isRunEvent_Event() {}
 
 func (*RunEvent_ItemStarted) isRunEvent_Event() {}
@@ -1000,11 +1132,13 @@ func (*RunEvent_ContextCompacted) isRunEvent_Event() {}
 
 func (*RunEvent_ApprovalRequested) isRunEvent_Event() {}
 
+func (*RunEvent_CompactionRequested) isRunEvent_Event() {}
+
 var File_common_v1_run_event_proto protoreflect.FileDescriptor
 
 const file_common_v1_run_event_proto_rawDesc = "" +
 	"\n" +
-	"\x19common/v1/run_event.proto\x12\tcommon.v1\x1a!common/v1/conversation_item.proto\"\x9b\x01\n" +
+	"\x19common/v1/run_event.proto\x12\tcommon.v1\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/requester.proto\"\x9b\x01\n" +
 	"\bRunError\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1c\n" +
@@ -1018,7 +1152,7 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\routput_tokens\x18\x02 \x01(\x05R\foutputTokens\x12!\n" +
 	"\ftotal_tokens\x18\x03 \x01(\x05R\vtotalTokens\x12.\n" +
 	"\x13cached_input_tokens\x18\x04 \x01(\x05R\x11cachedInputTokens\x12'\n" +
-	"\x0fthinking_tokens\x18\x05 \x01(\x05R\x0ethinkingTokens\"\xe2\x01\n" +
+	"\x0fthinking_tokens\x18\x05 \x01(\x05R\x0ethinkingTokens\"\xef\x02\n" +
 	"\n" +
 	"RunStarted\x12)\n" +
 	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x12\x19\n" +
@@ -1027,11 +1161,15 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\x0ethinking_level\x18\x04 \x01(\tR\rthinkingLevel\x12\x1d\n" +
 	"\n" +
 	"model_name\x18\x05 \x01(\tR\tmodelName\x12#\n" +
-	"\rprovider_name\x18\x06 \x01(\tR\fproviderName\"\xa4\x01\n" +
+	"\rprovider_name\x18\x06 \x01(\tR\fproviderName\x122\n" +
+	"\x15context_window_tokens\x18\a \x01(\x05R\x13contextWindowTokens\x12#\n" +
+	"\ris_compaction\x18\b \x01(\bR\fisCompaction\x122\n" +
+	"\trequester\x18\t \x01(\v2\x14.common.v1.RequesterR\trequester\"\xc9\x01\n" +
 	"\vRunFinished\x12,\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x14.common.v1.RunStatusR\x06status\x12<\n" +
 	"\rfinish_reason\x18\x02 \x01(\x0e2\x17.common.v1.FinishReasonR\ffinishReason\x12)\n" +
-	"\x05error\x18\x03 \x01(\v2\x13.common.v1.RunErrorR\x05error\"\xb6\x01\n" +
+	"\x05error\x18\x03 \x01(\v2\x13.common.v1.RunErrorR\x05error\x12#\n" +
+	"\ris_compaction\x18\x04 \x01(\bR\fisCompaction\"\xb6\x01\n" +
 	"\tItemDelta\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x1a\n" +
@@ -1048,7 +1186,14 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\x11ApprovalRequested\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x17\n" +
-	"\acall_id\x18\x02 \x01(\tR\x06callId\"\xe4\x05\n" +
+	"\acall_id\x18\x02 \x01(\tR\x06callId\"\xf6\x01\n" +
+	"\x0fCompactionInput\x12)\n" +
+	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x12#\n" +
+	"\rsystem_prompt\x18\x02 \x01(\tR\fsystemPrompt\x12 \n" +
+	"\vinstruction\x18\x03 \x01(\tR\vinstruction\x12\x19\n" +
+	"\bitem_ids\x18\x04 \x03(\tR\aitemIds\x12*\n" +
+	"\x11retained_item_ids\x18\x05 \x03(\tR\x0fretainedItemIds\x12*\n" +
+	"\x11max_output_tokens\x18\x06 \x01(\x05R\x0fmaxOutputTokens\"\xb5\x06\n" +
 	"\bRunEvent\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x128\n" +
 	"\vrun_started\x18\x02 \x01(\v2\x15.common.v1.RunStartedH\x00R\n" +
@@ -1064,7 +1209,8 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\x10item_invalidated\x18\n" +
 	" \x01(\v2\x1a.common.v1.ItemInvalidatedH\x00R\x0fitemInvalidated\x12H\n" +
 	"\x11context_compacted\x18\v \x01(\v2\x19.common.v1.CompactionItemH\x00R\x10contextCompacted\x12M\n" +
-	"\x12approval_requested\x18\f \x01(\v2\x1c.common.v1.ApprovalRequestedH\x00R\x11approvalRequestedB\a\n" +
+	"\x12approval_requested\x18\f \x01(\v2\x1c.common.v1.ApprovalRequestedH\x00R\x11approvalRequested\x12O\n" +
+	"\x14compaction_requested\x18\r \x01(\v2\x1a.common.v1.CompactionInputH\x00R\x13compactionRequestedB\a\n" +
 	"\x05event*\xdc\x01\n" +
 	"\tRunStatus\x12\x1a\n" +
 	"\x16RUN_STATUS_UNSPECIFIED\x10\x00\x12\x15\n" +
@@ -1109,7 +1255,7 @@ func file_common_v1_run_event_proto_rawDescGZIP() []byte {
 }
 
 var file_common_v1_run_event_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_common_v1_run_event_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_common_v1_run_event_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_common_v1_run_event_proto_goTypes = []any{
 	(RunStatus)(0),            // 0: common.v1.RunStatus
 	(FinishReason)(0),         // 1: common.v1.FinishReason
@@ -1122,33 +1268,38 @@ var file_common_v1_run_event_proto_goTypes = []any{
 	(*ItemInvalidated)(nil),   // 8: common.v1.ItemInvalidated
 	(*RetryScheduled)(nil),    // 9: common.v1.RetryScheduled
 	(*ApprovalRequested)(nil), // 10: common.v1.ApprovalRequested
-	(*RunEvent)(nil),          // 11: common.v1.RunEvent
-	(*ModelRef)(nil),          // 12: common.v1.ModelRef
-	(*ConversationItem)(nil),  // 13: common.v1.ConversationItem
-	(*CompactionItem)(nil),    // 14: common.v1.CompactionItem
+	(*CompactionInput)(nil),   // 11: common.v1.CompactionInput
+	(*RunEvent)(nil),          // 12: common.v1.RunEvent
+	(*ModelRef)(nil),          // 13: common.v1.ModelRef
+	(*Requester)(nil),         // 14: common.v1.Requester
+	(*ConversationItem)(nil),  // 15: common.v1.ConversationItem
+	(*CompactionItem)(nil),    // 16: common.v1.CompactionItem
 }
 var file_common_v1_run_event_proto_depIdxs = []int32{
-	12, // 0: common.v1.RunStarted.model:type_name -> common.v1.ModelRef
-	0,  // 1: common.v1.RunFinished.status:type_name -> common.v1.RunStatus
-	1,  // 2: common.v1.RunFinished.finish_reason:type_name -> common.v1.FinishReason
-	3,  // 3: common.v1.RunFinished.error:type_name -> common.v1.RunError
-	3,  // 4: common.v1.RetryScheduled.error:type_name -> common.v1.RunError
-	5,  // 5: common.v1.RunEvent.run_started:type_name -> common.v1.RunStarted
-	13, // 6: common.v1.RunEvent.item_started:type_name -> common.v1.ConversationItem
-	7,  // 7: common.v1.RunEvent.item_delta:type_name -> common.v1.ItemDelta
-	13, // 8: common.v1.RunEvent.item_completed:type_name -> common.v1.ConversationItem
-	6,  // 9: common.v1.RunEvent.run_finished:type_name -> common.v1.RunFinished
-	4,  // 10: common.v1.RunEvent.usage:type_name -> common.v1.TokenUsage
-	3,  // 11: common.v1.RunEvent.error:type_name -> common.v1.RunError
-	9,  // 12: common.v1.RunEvent.retry_scheduled:type_name -> common.v1.RetryScheduled
-	8,  // 13: common.v1.RunEvent.item_invalidated:type_name -> common.v1.ItemInvalidated
-	14, // 14: common.v1.RunEvent.context_compacted:type_name -> common.v1.CompactionItem
-	10, // 15: common.v1.RunEvent.approval_requested:type_name -> common.v1.ApprovalRequested
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	13, // 0: common.v1.RunStarted.model:type_name -> common.v1.ModelRef
+	14, // 1: common.v1.RunStarted.requester:type_name -> common.v1.Requester
+	0,  // 2: common.v1.RunFinished.status:type_name -> common.v1.RunStatus
+	1,  // 3: common.v1.RunFinished.finish_reason:type_name -> common.v1.FinishReason
+	3,  // 4: common.v1.RunFinished.error:type_name -> common.v1.RunError
+	3,  // 5: common.v1.RetryScheduled.error:type_name -> common.v1.RunError
+	13, // 6: common.v1.CompactionInput.model:type_name -> common.v1.ModelRef
+	5,  // 7: common.v1.RunEvent.run_started:type_name -> common.v1.RunStarted
+	15, // 8: common.v1.RunEvent.item_started:type_name -> common.v1.ConversationItem
+	7,  // 9: common.v1.RunEvent.item_delta:type_name -> common.v1.ItemDelta
+	15, // 10: common.v1.RunEvent.item_completed:type_name -> common.v1.ConversationItem
+	6,  // 11: common.v1.RunEvent.run_finished:type_name -> common.v1.RunFinished
+	4,  // 12: common.v1.RunEvent.usage:type_name -> common.v1.TokenUsage
+	3,  // 13: common.v1.RunEvent.error:type_name -> common.v1.RunError
+	9,  // 14: common.v1.RunEvent.retry_scheduled:type_name -> common.v1.RetryScheduled
+	8,  // 15: common.v1.RunEvent.item_invalidated:type_name -> common.v1.ItemInvalidated
+	16, // 16: common.v1.RunEvent.context_compacted:type_name -> common.v1.CompactionItem
+	10, // 17: common.v1.RunEvent.approval_requested:type_name -> common.v1.ApprovalRequested
+	11, // 18: common.v1.RunEvent.compaction_requested:type_name -> common.v1.CompactionInput
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_common_v1_run_event_proto_init() }
@@ -1157,7 +1308,8 @@ func file_common_v1_run_event_proto_init() {
 		return
 	}
 	file_common_v1_conversation_item_proto_init()
-	file_common_v1_run_event_proto_msgTypes[8].OneofWrappers = []any{
+	file_common_v1_requester_proto_init()
+	file_common_v1_run_event_proto_msgTypes[9].OneofWrappers = []any{
 		(*RunEvent_RunStarted)(nil),
 		(*RunEvent_ItemStarted)(nil),
 		(*RunEvent_ItemDelta)(nil),
@@ -1169,6 +1321,7 @@ func file_common_v1_run_event_proto_init() {
 		(*RunEvent_ItemInvalidated)(nil),
 		(*RunEvent_ContextCompacted)(nil),
 		(*RunEvent_ApprovalRequested)(nil),
+		(*RunEvent_CompactionRequested)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1176,7 +1329,7 @@ func file_common_v1_run_event_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_v1_run_event_proto_rawDesc), len(file_common_v1_run_event_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

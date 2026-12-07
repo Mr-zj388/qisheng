@@ -19,6 +19,7 @@ const BOTTOM_TOLERANCE_PX = 2;
 
 export function ConversationMessages({
   messages,
+  loadingLabel = "正在读取会话…",
   pendingLabel,
   runNotice,
   hasActiveRun,
@@ -27,6 +28,7 @@ export function ConversationMessages({
   onRegenerate,
 }: {
   messages?: Message[];
+  loadingLabel?: string;
   pendingLabel?: string;
   runNotice?: string;
   hasActiveRun: boolean;
@@ -116,7 +118,7 @@ export function ConversationMessages({
             </Typography.Text>
           )}
           {!messages && (
-            <Typography.Text role="status">正在读取会话…</Typography.Text>
+            <Typography.Text role="status">{loadingLabel}</Typography.Text>
           )}
           {runNotice && (
             <Typography.Text type="secondary" role="status">

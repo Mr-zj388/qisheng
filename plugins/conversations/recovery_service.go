@@ -10,15 +10,17 @@ import (
 // 每个会话只会为当前运行写检查点。回放时同时记录已经落盘或作废的条目，
 // 以便在最后一个检查点之后或恢复途中再次崩溃时跳过它们。
 type interruptedRun struct {
-	id      string
-	settled map[string]bool
+	id           string
+	settled      map[string]bool
+	isCompaction bool
 }
 
 func (run *interruptedRun) apply(record *conversationsv1.ConversationEvent) {
 	switch {
 	case record.GetQuestion() != nil || record.GetRegeneration() != nil || record.GetRun().GetRunStarted() != nil:
 		if run.id != record.GetRunId() {
-			*run = interruptedRun{id: record.GetRunId(), settled: make(map[string]bool)}
+			*run = interruptedRun{id: record.GetRunId(), settled: make(map[string]bool),
+				isCompaction: record.GetRun().GetRunStarted().GetIsCompaction()}
 		}
 	case run.id == "" || run.id != record.GetRunId():
 		return
@@ -46,6 +48,6 @@ func (s *service) recoverRun(ctx context.Context, current *session, run interrup
 		}
 	}
 	return s.appendJournal(current, finishedRun(run.id, &commonv1.RunFinished{
-		Status: commonv1.RunStatus_RUN_STATUS_INTERRUPTED,
+		Status: commonv1.RunStatus_RUN_STATUS_INTERRUPTED, IsCompaction: run.isCompaction,
 	}), false)
 }

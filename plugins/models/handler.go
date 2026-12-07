@@ -6,6 +6,7 @@ import (
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	"github.com/Mr-zj388/qisheng/internal/modelcontext"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"google.golang.org/grpc/codes"
@@ -157,6 +158,18 @@ func chatError(err error, hasOutput bool) (*commonv1.RunEvent, error) {
 func filterItems(request *modelsv1.ChatRequest, revision int64) []*commonv1.ConversationItem {
 	items := make([]*commonv1.ConversationItem, 0, len(request.GetItems()))
 	for _, item := range request.GetItems() {
+		if summary := item.GetCompaction(); summary != nil {
+			items = append(items, &commonv1.ConversationItem{
+				Id: item.GetId(), Status: item.GetStatus(),
+				Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+					Role: commonv1.MessageRole_MESSAGE_ROLE_USER,
+					Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{
+						Text: &commonv1.TextContent{Text: modelcontext.FrameSummary(summary.GetSummary())},
+					}}},
+				}},
+			})
+			continue
+		}
 		data := item.GetProviderData()
 		sameSource := data.GetProviderRevision() > 0 && data.GetProviderRevision() == revision &&
 			proto.Equal(data.GetModel(), request.GetModel())

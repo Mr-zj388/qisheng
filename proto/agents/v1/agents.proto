@@ -11,6 +11,9 @@ service AgentService {
   rpc GetDefaultAgent(GetDefaultAgentRequest) returns (GetDefaultAgentResponse);
   // 用调用方已记入日志的智能体快照和上下文，推进一次模型调用。
   rpc AdvanceRun(AdvanceRunRequest) returns (stream AdvanceRunResponse);
+  // 只计算压缩输入，无需压缩时不返回 input。
+  rpc PlanCompaction(PlanCompactionRequest) returns (PlanCompactionResponse);
+  // 使用调用方已持久化的压缩输入生成压缩快照。
   rpc CompactContext(CompactContextRequest) returns (stream CompactContextResponse);
 }
 
@@ -44,11 +47,37 @@ message AdvanceRunResponse {
   common.v1.RunEvent event = 1;
 }
 
-message CompactContextRequest {
-  string run_id = 1;
+enum CompactionTrigger {
+  COMPACTION_TRIGGER_UNSPECIFIED = 0;
+  COMPACTION_TRIGGER_PRESSURE = 1;
+  COMPACTION_TRIGGER_OVERFLOW = 2;
+  COMPACTION_TRIGGER_MANUAL = 3;
+}
+
+message PlanCompactionRequest {
+  reserved 1;
+  // 使用这个模型的窗口和输出上限确定压缩范围。
   common.v1.ModelRef model = 2;
   repeated common.v1.ConversationItem items = 3;
   common.v1.TokenUsage last_usage = 4;
+  int32 last_input_item_count = 5;
+  common.v1.RunStarted last_answer = 6;
+  string system_prompt = 7;
+  CompactionTrigger trigger = 8;
+  repeated string interruption_item_ids = 9;
+  // 上次选择的摘要模型明确不可用时，用当前模型重新规划。
+  bool use_target_model = 10;
+}
+
+message PlanCompactionResponse {
+  common.v1.CompactionInput input = 1;
+}
+
+message CompactContextRequest {
+  reserved 2, 4 to 8;
+  string run_id = 1;
+  repeated common.v1.ConversationItem items = 3;
+  common.v1.CompactionInput input = 9;
 }
 
 message CompactContextResponse {

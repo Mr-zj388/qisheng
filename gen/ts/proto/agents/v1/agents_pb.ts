@@ -2,11 +2,11 @@
 // @generated from file agents/v1/agents.proto (package agents.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { ConversationItem, ConversationItemJson, ModelRef, ModelRefJson } from "../../common/v1/conversation_item_pb.js";
 import { file_common_v1_conversation_item } from "../../common/v1/conversation_item_pb.js";
-import type { RunEvent, RunEventJson, TokenUsage, TokenUsageJson } from "../../common/v1/run_event_pb.js";
+import type { CompactionInput, CompactionInputJson, RunEvent, RunEventJson, RunStarted, RunStartedJson, TokenUsage, TokenUsageJson } from "../../common/v1/run_event_pb.js";
 import { file_common_v1_run_event } from "../../common/v1/run_event_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file agents/v1/agents.proto.
  */
 export const file_agents_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChZhZ2VudHMvdjEvYWdlbnRzLnByb3RvEglhZ2VudHMudjEiOAoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJIhgKFkdldERlZmF1bHRBZ2VudFJlcXVlc3QiOgoXR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC5hZ2VudHMudjEuQWdlbnQiSQoZVXBkYXRlRGVmYXVsdEFnZW50UmVxdWVzdBIaCg1zeXN0ZW1fcHJvbXB0GAEgASgJSACIAQFCEAoOX3N5c3RlbV9wcm9tcHQixwEKEUFkdmFuY2VSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIfCgVhZ2VudBgCIAEoCzIQLmFnZW50cy52MS5BZ2VudBIiCgVtb2RlbBgDIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgEIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhYKDnRoaW5raW5nX2xldmVsGAUgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAYgASgFIjgKEkFkdmFuY2VSdW5SZXNwb25zZRIiCgVldmVudBgBIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudCKiAQoVQ29tcGFjdENvbnRleHRSZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIiCgVtb2RlbBgCIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgDIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEikKCmxhc3RfdXNhZ2UYBCABKAsyFS5jb21tb24udjEuVG9rZW5Vc2FnZSI8ChZDb21wYWN0Q29udGV4dFJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50Mo4CCgxBZ2VudFNlcnZpY2USWAoPR2V0RGVmYXVsdEFnZW50EiEuYWdlbnRzLnYxLkdldERlZmF1bHRBZ2VudFJlcXVlc3QaIi5hZ2VudHMudjEuR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USSwoKQWR2YW5jZVJ1bhIcLmFnZW50cy52MS5BZHZhbmNlUnVuUmVxdWVzdBodLmFnZW50cy52MS5BZHZhbmNlUnVuUmVzcG9uc2UwARJXCg5Db21wYWN0Q29udGV4dBIgLmFnZW50cy52MS5Db21wYWN0Q29udGV4dFJlcXVlc3QaIS5hZ2VudHMudjEuQ29tcGFjdENvbnRleHRSZXNwb25zZTABQjdaNWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vYWdlbnRzL3YxO2FnZW50c3YxYgZwcm90bzM", [file_common_v1_conversation_item, file_common_v1_run_event]);
+  fileDesc("ChZhZ2VudHMvdjEvYWdlbnRzLnByb3RvEglhZ2VudHMudjEiOAoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJIhgKFkdldERlZmF1bHRBZ2VudFJlcXVlc3QiOgoXR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC5hZ2VudHMudjEuQWdlbnQiSQoZVXBkYXRlRGVmYXVsdEFnZW50UmVxdWVzdBIaCg1zeXN0ZW1fcHJvbXB0GAEgASgJSACIAQFCEAoOX3N5c3RlbV9wcm9tcHQixwEKEUFkdmFuY2VSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIfCgVhZ2VudBgCIAEoCzIQLmFnZW50cy52MS5BZ2VudBIiCgVtb2RlbBgDIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgEIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhYKDnRoaW5raW5nX2xldmVsGAUgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAYgASgFIjgKEkFkdmFuY2VSdW5SZXNwb25zZRIiCgVldmVudBgBIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudCLiAgoVUGxhbkNvbXBhY3Rpb25SZXF1ZXN0EiIKBW1vZGVsGAIgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmEioKBWl0ZW1zGAMgAygLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SKQoKbGFzdF91c2FnZRgEIAEoCzIVLmNvbW1vbi52MS5Ub2tlblVzYWdlEh0KFWxhc3RfaW5wdXRfaXRlbV9jb3VudBgFIAEoBRIqCgtsYXN0X2Fuc3dlchgGIAEoCzIVLmNvbW1vbi52MS5SdW5TdGFydGVkEhUKDXN5c3RlbV9wcm9tcHQYByABKAkSLQoHdHJpZ2dlchgIIAEoDjIcLmFnZW50cy52MS5Db21wYWN0aW9uVHJpZ2dlchIdChVpbnRlcnJ1cHRpb25faXRlbV9pZHMYCSADKAkSGAoQdXNlX3RhcmdldF9tb2RlbBgKIAEoCEoECAEQAiJDChZQbGFuQ29tcGFjdGlvblJlc3BvbnNlEikKBWlucHV0GAEgASgLMhouY29tbW9uLnYxLkNvbXBhY3Rpb25JbnB1dCKKAQoVQ29tcGFjdENvbnRleHRSZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIqCgVpdGVtcxgDIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEikKBWlucHV0GAkgASgLMhouY29tbW9uLnYxLkNvbXBhY3Rpb25JbnB1dEoECAIQA0oECAQQCSI8ChZDb21wYWN0Q29udGV4dFJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50KpgBChFDb21wYWN0aW9uVHJpZ2dlchIiCh5DT01QQUNUSU9OX1RSSUdHRVJfVU5TUEVDSUZJRUQQABIfChtDT01QQUNUSU9OX1RSSUdHRVJfUFJFU1NVUkUQARIfChtDT01QQUNUSU9OX1RSSUdHRVJfT1ZFUkZMT1cQAhIdChlDT01QQUNUSU9OX1RSSUdHRVJfTUFOVUFMEAMy5QIKDEFnZW50U2VydmljZRJYCg9HZXREZWZhdWx0QWdlbnQSIS5hZ2VudHMudjEuR2V0RGVmYXVsdEFnZW50UmVxdWVzdBoiLmFnZW50cy52MS5HZXREZWZhdWx0QWdlbnRSZXNwb25zZRJLCgpBZHZhbmNlUnVuEhwuYWdlbnRzLnYxLkFkdmFuY2VSdW5SZXF1ZXN0Gh0uYWdlbnRzLnYxLkFkdmFuY2VSdW5SZXNwb25zZTABElUKDlBsYW5Db21wYWN0aW9uEiAuYWdlbnRzLnYxLlBsYW5Db21wYWN0aW9uUmVxdWVzdBohLmFnZW50cy52MS5QbGFuQ29tcGFjdGlvblJlc3BvbnNlElcKDkNvbXBhY3RDb250ZXh0EiAuYWdlbnRzLnYxLkNvbXBhY3RDb250ZXh0UmVxdWVzdBohLmFnZW50cy52MS5Db21wYWN0Q29udGV4dFJlc3BvbnNlMAFCN1o1Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL2dlbi9nby9hZ2VudHMvdjE7YWdlbnRzdjFiBnByb3RvMw", [file_common_v1_conversation_item, file_common_v1_run_event]);
 
 /**
  * @generated from message agents.v1.Agent
@@ -245,15 +245,12 @@ export const AdvanceRunResponseSchema: GenMessage<AdvanceRunResponse, {jsonType:
   messageDesc(file_agents_v1_agents, 5);
 
 /**
- * @generated from message agents.v1.CompactContextRequest
+ * @generated from message agents.v1.PlanCompactionRequest
  */
-export type CompactContextRequest = Message<"agents.v1.CompactContextRequest"> & {
+export type PlanCompactionRequest = Message<"agents.v1.PlanCompactionRequest"> & {
   /**
-   * @generated from field: string run_id = 1;
-   */
-  runId: string;
-
-  /**
+   * 使用这个模型的窗口和输出上限确定压缩范围。
+   *
    * @generated from field: common.v1.ModelRef model = 2;
    */
   model?: ModelRef | undefined;
@@ -267,18 +264,47 @@ export type CompactContextRequest = Message<"agents.v1.CompactContextRequest"> &
    * @generated from field: common.v1.TokenUsage last_usage = 4;
    */
   lastUsage?: TokenUsage | undefined;
+
+  /**
+   * @generated from field: int32 last_input_item_count = 5;
+   */
+  lastInputItemCount: number;
+
+  /**
+   * @generated from field: common.v1.RunStarted last_answer = 6;
+   */
+  lastAnswer?: RunStarted | undefined;
+
+  /**
+   * @generated from field: string system_prompt = 7;
+   */
+  systemPrompt: string;
+
+  /**
+   * @generated from field: agents.v1.CompactionTrigger trigger = 8;
+   */
+  trigger: CompactionTrigger;
+
+  /**
+   * @generated from field: repeated string interruption_item_ids = 9;
+   */
+  interruptionItemIds: string[];
+
+  /**
+   * 上次选择的摘要模型明确不可用时，用当前模型重新规划。
+   *
+   * @generated from field: bool use_target_model = 10;
+   */
+  useTargetModel: boolean;
 };
 
 /**
- * @generated from message agents.v1.CompactContextRequest
+ * @generated from message agents.v1.PlanCompactionRequest
  */
-export type CompactContextRequestJson = {
+export type PlanCompactionRequestJson = {
   /**
-   * @generated from field: string run_id = 1;
-   */
-  runId?: string;
-
-  /**
+   * 使用这个模型的窗口和输出上限确定压缩范围。
+   *
    * @generated from field: common.v1.ModelRef model = 2;
    */
   model?: ModelRefJson;
@@ -292,6 +318,112 @@ export type CompactContextRequestJson = {
    * @generated from field: common.v1.TokenUsage last_usage = 4;
    */
   lastUsage?: TokenUsageJson;
+
+  /**
+   * @generated from field: int32 last_input_item_count = 5;
+   */
+  lastInputItemCount?: number;
+
+  /**
+   * @generated from field: common.v1.RunStarted last_answer = 6;
+   */
+  lastAnswer?: RunStartedJson;
+
+  /**
+   * @generated from field: string system_prompt = 7;
+   */
+  systemPrompt?: string;
+
+  /**
+   * @generated from field: agents.v1.CompactionTrigger trigger = 8;
+   */
+  trigger?: CompactionTriggerJson;
+
+  /**
+   * @generated from field: repeated string interruption_item_ids = 9;
+   */
+  interruptionItemIds?: string[];
+
+  /**
+   * 上次选择的摘要模型明确不可用时，用当前模型重新规划。
+   *
+   * @generated from field: bool use_target_model = 10;
+   */
+  useTargetModel?: boolean;
+};
+
+/**
+ * Describes the message agents.v1.PlanCompactionRequest.
+ * Use `create(PlanCompactionRequestSchema)` to create a new message.
+ */
+export const PlanCompactionRequestSchema: GenMessage<PlanCompactionRequest, {jsonType: PlanCompactionRequestJson}> = /*@__PURE__*/
+  messageDesc(file_agents_v1_agents, 6);
+
+/**
+ * @generated from message agents.v1.PlanCompactionResponse
+ */
+export type PlanCompactionResponse = Message<"agents.v1.PlanCompactionResponse"> & {
+  /**
+   * @generated from field: common.v1.CompactionInput input = 1;
+   */
+  input?: CompactionInput | undefined;
+};
+
+/**
+ * @generated from message agents.v1.PlanCompactionResponse
+ */
+export type PlanCompactionResponseJson = {
+  /**
+   * @generated from field: common.v1.CompactionInput input = 1;
+   */
+  input?: CompactionInputJson;
+};
+
+/**
+ * Describes the message agents.v1.PlanCompactionResponse.
+ * Use `create(PlanCompactionResponseSchema)` to create a new message.
+ */
+export const PlanCompactionResponseSchema: GenMessage<PlanCompactionResponse, {jsonType: PlanCompactionResponseJson}> = /*@__PURE__*/
+  messageDesc(file_agents_v1_agents, 7);
+
+/**
+ * @generated from message agents.v1.CompactContextRequest
+ */
+export type CompactContextRequest = Message<"agents.v1.CompactContextRequest"> & {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: repeated common.v1.ConversationItem items = 3;
+   */
+  items: ConversationItem[];
+
+  /**
+   * @generated from field: common.v1.CompactionInput input = 9;
+   */
+  input?: CompactionInput | undefined;
+};
+
+/**
+ * @generated from message agents.v1.CompactContextRequest
+ */
+export type CompactContextRequestJson = {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId?: string;
+
+  /**
+   * @generated from field: repeated common.v1.ConversationItem items = 3;
+   */
+  items?: ConversationItemJson[];
+
+  /**
+   * @generated from field: common.v1.CompactionInput input = 9;
+   */
+  input?: CompactionInputJson;
 };
 
 /**
@@ -299,7 +431,7 @@ export type CompactContextRequestJson = {
  * Use `create(CompactContextRequestSchema)` to create a new message.
  */
 export const CompactContextRequestSchema: GenMessage<CompactContextRequest, {jsonType: CompactContextRequestJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 6);
+  messageDesc(file_agents_v1_agents, 8);
 
 /**
  * @generated from message agents.v1.CompactContextResponse
@@ -326,7 +458,43 @@ export type CompactContextResponseJson = {
  * Use `create(CompactContextResponseSchema)` to create a new message.
  */
 export const CompactContextResponseSchema: GenMessage<CompactContextResponse, {jsonType: CompactContextResponseJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 7);
+  messageDesc(file_agents_v1_agents, 9);
+
+/**
+ * @generated from enum agents.v1.CompactionTrigger
+ */
+export enum CompactionTrigger {
+  /**
+   * @generated from enum value: COMPACTION_TRIGGER_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: COMPACTION_TRIGGER_PRESSURE = 1;
+   */
+  PRESSURE = 1,
+
+  /**
+   * @generated from enum value: COMPACTION_TRIGGER_OVERFLOW = 2;
+   */
+  OVERFLOW = 2,
+
+  /**
+   * @generated from enum value: COMPACTION_TRIGGER_MANUAL = 3;
+   */
+  MANUAL = 3,
+}
+
+/**
+ * @generated from enum agents.v1.CompactionTrigger
+ */
+export type CompactionTriggerJson = "COMPACTION_TRIGGER_UNSPECIFIED" | "COMPACTION_TRIGGER_PRESSURE" | "COMPACTION_TRIGGER_OVERFLOW" | "COMPACTION_TRIGGER_MANUAL";
+
+/**
+ * Describes the enum agents.v1.CompactionTrigger.
+ */
+export const CompactionTriggerSchema: GenEnum<CompactionTrigger, CompactionTriggerJson> = /*@__PURE__*/
+  enumDesc(file_agents_v1_agents, 0);
 
 /**
  * @generated from service agents.v1.AgentService
@@ -351,6 +519,18 @@ export const AgentService: GenService<{
     output: typeof AdvanceRunResponseSchema;
   },
   /**
+   * 只计算压缩输入，无需压缩时不返回 input。
+   *
+   * @generated from rpc agents.v1.AgentService.PlanCompaction
+   */
+  planCompaction: {
+    methodKind: "unary";
+    input: typeof PlanCompactionRequestSchema;
+    output: typeof PlanCompactionResponseSchema;
+  },
+  /**
+   * 使用调用方已持久化的压缩输入生成压缩快照。
+   *
    * @generated from rpc agents.v1.AgentService.CompactContext
    */
   compactContext: {

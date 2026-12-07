@@ -1,4 +1,7 @@
-import type { Conversation } from "@qisheng/proto/conversations/v1/conversations_pb";
+import type {
+  Conversation,
+  ConversationListEvent,
+} from "@qisheng/proto/conversations/v1/conversations_pb";
 import type { SidebarProject } from "@qisheng/proto/conversations/v1/projects_pb";
 import {
   useInfiniteQuery,
@@ -7,10 +10,14 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Alert, Button, Card, Flex, Input, Modal, Typography } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { ConversationSidebarItems } from "./ConversationSidebarItems";
 import { ProjectGroupHeader } from "./ProjectGroupHeader";
+import {
+  conversationReadRetries,
+  isServiceUnavailable,
+} from "./conversation-startup";
 import * as conversations from "./conversations.api";
 import * as api from "./projects.api";
 import { conversationListKey } from "./useConversation";
@@ -27,10 +34,12 @@ type ProjectAction =
 export function ConversationSidebar({
   selectedId,
   onChange,
+  onListChange,
   onDelete,
 }: {
   selectedId: string | undefined;
   onChange: () => void;
+  onListChange: (event?: ConversationListEvent) => void;
   onDelete: (id: string) => void;
 }) {
   const client = useQueryClient();
@@ -44,10 +53,17 @@ export function ConversationSidebar({
     queryFn: ({ pageParam, signal }) =>
       conversations.listConversations(pageParam, signal),
     getNextPageParam: (last) => last.nextCursor || undefined,
+    ...conversationReadRetries,
   });
+  const hasList = list.data !== undefined;
+  useEffect(() => {
+    if (!selectedId && hasList)
+      return conversations.subscribeConversationList(onListChange);
+  }, [hasList, onListChange, selectedId]);
   const projectsQuery = useQuery({
     queryKey: api.projectListKey,
     queryFn: ({ signal }) => api.listProjects(signal),
+    ...conversationReadRetries,
   });
   const create = useMutation({
     mutationFn: conversations.createConversation,
@@ -117,7 +133,7 @@ export function ConversationSidebar({
       (byProject.get(projectId) ?? ungrouped).push(item);
     }
   }
-  const createDisabled = list.isPending || create.isPending;
+  const createDisabled = !hasList || create.isPending;
   const sidebarError =
     create.error ??
     list.error ??
@@ -142,6 +158,17 @@ export function ConversationSidebar({
           新建项目
         </Button>
         {sidebarError && <Alert type="error" title={sidebarError.message} />}
+        {list.isError && (
+          <Button loading={list.isFetching} onClick={() => void list.refetch()}>
+            重试读取会话列表
+          </Button>
+        )}
+        {projectsQuery.isFetching &&
+          isServiceUnavailable(projectsQuery.failureReason) && (
+            <Typography.Text type="secondary" role="status">
+              正在等待项目服务启动…
+            </Typography.Text>
+          )}
         {projectsQuery.isError && (
           <Alert
             type="warning"
@@ -158,6 +185,13 @@ export function ConversationSidebar({
           />
         )}
         <Flex vertical gap="small" role="navigation" aria-label="会话列表">
+          {list.isPending && (
+            <Typography.Text type="secondary" role="status">
+              {isServiceUnavailable(list.failureReason)
+                ? "正在等待会话服务启动…"
+                : "正在读取会话列表…"}
+            </Typography.Text>
+          )}
           <ConversationSidebarItems
             groups={[
               ...projects.map((project) => ({

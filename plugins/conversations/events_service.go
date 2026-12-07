@@ -103,7 +103,7 @@ func (s *service) writeReplay(ctx context.Context, replay sessionReplay, write f
 		if err != nil {
 			return err
 		}
-		err = scanJournal(ctx, file, replay.through, s.warnJournalLine(path), func(record *conversationsv1.ConversationEvent) error {
+		err = scanJournal(ctx, file, replay.through, s.warnJournalLine(path), func(record *conversationsv1.ConversationEvent, _ journalPosition) error {
 			if record.GetSequence() <= replay.after {
 				return nil
 			}

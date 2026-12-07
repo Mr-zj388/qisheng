@@ -6,13 +6,12 @@ import {
   type ConversationListEvent,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { ConversationBranches, RegenerateAnswer } from "./ConversationBranches";
 import { ConversationMessages } from "./ConversationMessages";
 import { ConversationModelPicker, modelKey } from "./ConversationModelPicker";
 import { ConversationSidebar } from "./ConversationSidebar";
-import * as api from "./conversations.api";
 import { projectListKey } from "./projects.api";
 import { conversationListKey, useConversation } from "./useConversation";
 
@@ -54,9 +53,6 @@ export function ConversationPage() {
     },
     [client, conversationId, leaveUnavailable, refreshList],
   );
-  useEffect(() => {
-    if (!conversationId) return api.subscribeConversationList(onListChange);
-  }, [conversationId, onListChange]);
   return (
     <>
       <Typography.Title level={1}>会话</Typography.Title>
@@ -74,6 +70,7 @@ export function ConversationPage() {
         <ConversationSidebar
           selectedId={conversationId}
           onChange={refreshList}
+          onListChange={onListChange}
           onDelete={(id) => {
             if (id === conversationId) void navigate("/conversations");
           }}
@@ -87,7 +84,17 @@ export function ConversationPage() {
               onMissing={leaveUnavailable}
             />
           ) : (
-            <Card>新建会话或从侧栏打开已有会话。</Card>
+            <Card>
+              <Flex vertical gap="small">
+                新建会话或从侧栏打开已有会话。
+                <Input.TextArea
+                  aria-label="提问"
+                  placeholder="输入你的问题"
+                  rows={3}
+                  disabled
+                />
+              </Flex>
+            </Card>
           )}
         </div>
       </Flex>
@@ -104,18 +111,30 @@ function ConversationPanel({
   onListChange: (event?: ConversationListEvent) => void;
   onMissing: () => void;
 }) {
-  const { view, loadError, disconnected, refreshing, mutation } =
-    useConversation(id, onListChange, onMissing);
+  const {
+    view,
+    loadError,
+    starting,
+    disconnected,
+    refreshing,
+    mutation,
+    retryLoad,
+  } = useConversation(id, onListChange, onMissing);
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState<{ model?: string; level: string }>();
-  const pending = mutation.isPending || refreshing || Boolean(view?.runId);
+  const pending =
+    !view || mutation.isPending || refreshing || Boolean(view.runId);
   const generateDisabled =
     pending || disconnected || Boolean(view?.branchDamaged);
+  const compacting =
+    view?.compacting ||
+    (mutation.isPending && mutation.variables?.kind === "compact");
   const generating =
-    Boolean(view?.runId) ||
-    (mutation.isPending &&
-      mutation.variables?.kind !== "branch" &&
-      mutation.variables?.kind !== "model");
+    !compacting &&
+    (Boolean(view?.runId) ||
+      (mutation.isPending &&
+        mutation.variables?.kind !== "branch" &&
+        mutation.variables?.kind !== "model"));
   const currentModel = modelKey(view?.model);
   const thinkingLevel =
     thinking &&
@@ -128,21 +147,27 @@ function ConversationPanel({
   const canContinue =
     view?.lastRunStatus === RunStatus.STOPPED ||
     view?.lastRunStatus === RunStatus.INTERRUPTED;
+  const recentMessages = canContinue
+    ? view.messages.filter((message) => !message.compaction)
+    : [];
   const runNotice =
     canContinue &&
     (view.lastRunStatus === RunStatus.STOPPED ||
-      view.messages.at(-1)?.status !== ItemStatus.INCOMPLETE)
+      recentMessages.at(-1)?.status !== ItemStatus.INCOMPLETE)
       ? view.lastRunStatus === RunStatus.INTERRUPTED
         ? "已中断"
         : "已停止"
       : undefined;
   const regenerateRunId =
     canContinue &&
-    view.messages.filter((message) => !message.thinking).at(-1)?.user
+    recentMessages.filter((message) => !message.thinking).at(-1)?.user
       ? view.lastRunId
       : "";
-
-  if (loadError) return <Alert type="error" title={loadError} />;
+  const problem =
+    loadError ||
+    mutation.error?.message ||
+    view?.compactionError ||
+    view?.error;
 
   return (
     <Flex vertical gap="middle">
@@ -160,7 +185,8 @@ function ConversationPanel({
         />
       )}
       <ConversationMessages
-        messages={view?.messages}
+        messages={loadError && !view ? [] : view?.messages}
+        loadingLabel={starting ? "正在等待会话服务启动…" : undefined}
         actionsDisabled={generateDisabled}
         onEdit={(itemId, text, onSuccess) =>
           mutation.mutate(
@@ -172,26 +198,25 @@ function ConversationPanel({
           mutation.mutate({ kind: "regenerate", itemId, thinkingLevel })
         }
         pendingLabel={
-          generating
-            ? view?.retry
-              ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
-              : "正在生成回答…"
-            : undefined
+          compacting
+            ? "正在压缩上下文…"
+            : generating
+              ? view?.retry
+                ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
+                : "正在生成回答…"
+              : undefined
         }
         runNotice={runNotice}
         hasActiveRun={Boolean(view?.runId)}
       />
-      {(mutation.error?.message || view?.error || disconnected) && (
+      {(problem || disconnected) && (
         <Alert
           role="alert"
           type="error"
-          title={
-            mutation.error?.message ||
-            view?.error ||
-            "会话实时连接已断开，正在重新连接。"
-          }
+          title={problem || "会话实时连接已断开，正在重新连接。"}
         />
       )}
+      {loadError && <Button onClick={retryLoad}>重试读取会话</Button>}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -246,6 +271,13 @@ function ConversationPanel({
                 ]}
               />
             )}
+            <Button
+              autoInsertSpace={false}
+              disabled={generateDisabled || !view?.messages.length}
+              onClick={() => mutation.mutate({ kind: "compact" })}
+            >
+              压缩
+            </Button>
             {regenerateRunId && !generateDisabled && (
               <RegenerateAnswer
                 disabled={false}
