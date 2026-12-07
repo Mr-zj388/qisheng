@@ -4,7 +4,7 @@ package shell.v1;
 
 import "kernel/v1/manifest.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/shell/v1;shellv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/shell/v1;shellv1";
 
 // WebContributions 是外壳随入口 HTML 提供的静态界面贡献。
 message WebContributions {

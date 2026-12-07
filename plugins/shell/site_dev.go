@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"time"
 
-	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
-	"github.com/Mr-zj388/qisheng/internal/devweb"
+	"github.com/Mr-zj388/qisheng/sdk/devweb"
+	shellv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/shell/v1"
 )
 
 func loadFrontend(contributions *shellv1.WebContributions) ([]byte, *siteContributions, error) {

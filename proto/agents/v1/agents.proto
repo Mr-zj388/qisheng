@@ -5,7 +5,7 @@ package agents.v1;
 import "common/v1/conversation_item.proto";
 import "common/v1/run_event.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/agents/v1;agentsv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1;agentsv1";
 
 service AgentService {
   rpc GetDefaultAgent(GetDefaultAgentRequest) returns (GetDefaultAgentResponse);

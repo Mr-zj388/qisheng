@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	"google.golang.org/protobuf/proto"
 )
 

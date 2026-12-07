@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
 )
 
 var errUnusableWindowsProxy = errors.New("系统未返回可用的代理路由")

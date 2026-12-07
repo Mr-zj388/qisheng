@@ -12,8 +12,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"

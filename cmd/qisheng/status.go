@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/internal/datadir"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
 )

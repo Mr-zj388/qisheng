@@ -14,9 +14,9 @@ import (
 	"slices"
 	"strings"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	"github.com/Mr-zj388/qisheng/internal/devweb"
+	"github.com/Mr-zj388/qisheng/sdk/devweb"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"google.golang.org/grpc/codes"
 )

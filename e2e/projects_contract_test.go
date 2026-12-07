@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	projectsv1 "github.com/Mr-zj388/qisheng/gen/go/projects/v1"
 	"github.com/Mr-zj388/qisheng/plugins/projects"
 	"github.com/Mr-zj388/qisheng/plugins/storage"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	projectsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/projects/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 )
 

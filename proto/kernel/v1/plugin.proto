@@ -5,7 +5,7 @@ package kernel.v1;
 import "google/protobuf/timestamp.proto";
 import "kernel/v1/manifest.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/kernel/v1;kernelv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1;kernelv1";
 
 service PluginService {
   rpc ListPlugins(ListPluginsRequest) returns (ListPluginsResponse);

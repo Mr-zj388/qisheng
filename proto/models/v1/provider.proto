@@ -7,7 +7,7 @@ import "google/protobuf/struct.proto";
 import "kernel/v1/service_options.proto";
 import "models/v1/models.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/models/v1;modelsv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1;modelsv1";
 
 // Provider 是无状态的模型适配器，由 models 提供配置和密钥。
 // buf:lint:ignore SERVICE_SUFFIX

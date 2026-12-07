@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package egress.v1;
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/egress/v1;egressv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1;egressv1";
 
 // EgressService 供声明依赖的插件解析出网路由。
 service EgressService {

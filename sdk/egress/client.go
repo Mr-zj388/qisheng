@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"net/url"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
-	"github.com/Mr-zj388/qisheng/internal/egresshttp"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/egresshttp"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
 )
 
 // ErrProxyUnavailable 表示无法连接到出网策略指定的代理。

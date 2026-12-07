@@ -2,10 +2,10 @@ version: v2
 clean: true
 plugins:
   - local: [go, tool, -modfile=tools/go.mod, protoc-gen-go]
-    out: gen/go
+    out: sdk/gen/go
     opt: paths=source_relative
   - local: [go, tool, -modfile=tools/go.mod, protoc-gen-go-grpc]
-    out: gen/go
+    out: sdk/gen/go
     opt: paths=source_relative
   - local: [node, node_modules/@bufbuild/protoc-gen-es/bin/protoc-gen-es]
     out: gen/ts/proto

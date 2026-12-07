@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package projects.v1;
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/projects/v1;projectsv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/projects/v1;projectsv1";
 
 service ProjectService {
   // 登记已存在的绝对目录；已经登记时返回现有项目。

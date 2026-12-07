@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	_ "modernc.org/sqlite"
 )
 

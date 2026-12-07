@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package common.v1;
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/common/v1;commonv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1;commonv1";
 
 // Requester 表示一次操作替谁发起，供请求传递和审计使用。
 message Requester {

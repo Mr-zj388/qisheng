@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 )
 
 const stopKernelTestDataDir = "QISHENG_TEST_STOP_KERNEL_DATA_DIR"

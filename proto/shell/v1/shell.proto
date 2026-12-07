@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package shell.v1;
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/shell/v1;shellv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/shell/v1;shellv1";
 
 // ShellService 提供已就绪的前端外壳入口。
 service ShellService {

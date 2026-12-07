@@ -3,7 +3,7 @@ package sdk
 import (
 	"context"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"

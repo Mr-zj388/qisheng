@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/internal/modeltest"
 	"github.com/Mr-zj388/qisheng/plugins/models"
 	"github.com/Mr-zj388/qisheng/sdk"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"google.golang.org/protobuf/proto"
 )

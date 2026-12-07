@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file common/v1/login_token.proto.
  */
 export const file_common_v1_login_token: GenFile = /*@__PURE__*/
-  fileDesc("Chtjb21tb24vdjEvbG9naW5fdG9rZW4ucHJvdG8SCWNvbW1vbi52MSIbCgpMb2dpblRva2VuEg0KBXRva2VuGAEgASgJQjdaNWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vY29tbW9uL3YxO2NvbW1vbnYxYgZwcm90bzM");
+  fileDesc("Chtjb21tb24vdjEvbG9naW5fdG9rZW4ucHJvdG8SCWNvbW1vbi52MSIbCgpMb2dpblRva2VuEg0KBXRva2VuGAEgASgJQjtaOWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL2NvbW1vbi92MTtjb21tb252MWIGcHJvdG8z");
 
 /**
  * LoginToken 携带浏览器和登录服务之间兑换一次性登录令牌所用的凭据。

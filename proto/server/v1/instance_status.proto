@@ -4,7 +4,7 @@ package server.v1;
 
 import "kernel/v1/plugin.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/server/v1;serverv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1;serverv1";
 
 // InstanceStatus 是本机套接字 GET /api/server/status 的响应数据。
 message InstanceStatus {

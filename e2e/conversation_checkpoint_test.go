@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 )
 
 func TestConsoleConversationCheckpointDoesNotBlockStream(t *testing.T) {

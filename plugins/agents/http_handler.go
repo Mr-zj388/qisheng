@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 )
 

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )

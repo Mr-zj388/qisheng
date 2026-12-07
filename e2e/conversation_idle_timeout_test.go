@@ -14,9 +14,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/plugins/llmapi"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 )
 
 func TestConversationRetriesIdleTimeout(t *testing.T) {

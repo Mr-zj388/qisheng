@@ -6,9 +6,9 @@ import (
 	"io"
 	"log/slog"
 
-	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

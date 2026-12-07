@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
-	"github.com/Mr-zj388/qisheng/internal/egresshttp"
+	"github.com/Mr-zj388/qisheng/sdk/egresshttp"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
 )
 
 // HTTP/2 会在 Transport.Proxy 之前查连接池，所以每个代理和直连各自持有传输。

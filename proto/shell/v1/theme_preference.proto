@@ -4,7 +4,7 @@ package shell.v1;
 
 import "common/v1/requester.proto";
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/shell/v1;shellv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/shell/v1;shellv1";
 
 message GetThemePreferenceResponse {
   // system、light 或 dark。

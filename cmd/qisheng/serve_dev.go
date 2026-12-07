@@ -6,7 +6,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/Mr-zj388/qisheng/internal/devweb"
+	"github.com/Mr-zj388/qisheng/sdk/devweb"
 )
 
 func watchDevelopmentShutdown(ctx context.Context) (context.Context, error) {

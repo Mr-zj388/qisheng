@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	secretsv1 "github.com/Mr-zj388/qisheng/gen/go/secrets/v1"
+	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
 )
 
 type handler struct {

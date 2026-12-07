@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file desktop/v1/external_link.proto.
  */
 export const file_desktop_v1_external_link: GenFile = /*@__PURE__*/
-  fileDesc("Ch5kZXNrdG9wL3YxL2V4dGVybmFsX2xpbmsucHJvdG8SCmRlc2t0b3AudjEiJgoXT3BlbkV4dGVybmFsTGlua1JlcXVlc3QSCwoDdXJsGAEgASgJQjlaN2dpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vZGVza3RvcC92MTtkZXNrdG9wdjFiBnByb3RvMw");
+  fileDesc("Ch5kZXNrdG9wL3YxL2V4dGVybmFsX2xpbmsucHJvdG8SCmRlc2t0b3AudjEiJgoXT3BlbkV4dGVybmFsTGlua1JlcXVlc3QSCwoDdXJsGAEgASgJQj1aO2dpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL2Rlc2t0b3AvdjE7ZGVza3RvcHYxYgZwcm90bzM");
 
 /**
  * @generated from message desktop.v1.OpenExternalLinkRequest

@@ -3,9 +3,9 @@ package agents
 import (
 	"strings"
 
-	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
-	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
+	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	"google.golang.org/protobuf/proto"
 )
 

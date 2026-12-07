@@ -105,23 +105,45 @@ import _ "github.com/Mr-zj388/qisheng/plugins/server/listener" // want "插件�
 
 func TestSDKCannotImportKernel(t *testing.T) {
 	dir, cleanup, err := analysistest.WriteFiles(map[string]string{
-		modulePath + "/kernel/kernel.go": "package kernel\n",
+		modulePath + "/internal/datadir/datadir.go": "package datadir\n",
+		modulePath + "/sdk/kernel/kernel.go":        "package kernel\n",
+		modulePath + "/sdk/tracecontext/request.go": "package tracecontext\n",
+		modulePath + "/sdk/egresshttp/transport.go": "package egresshttp\n",
+		modulePath + "/sdk/devweb/vite_dev.go":      "package devweb\n",
 		modulePath + "/sdk/sdk.go": `package sdk
 
-import _ "github.com/Mr-zj388/qisheng/kernel" // want "除 sdk/plugintest 外，SDK 不得导入内核包：github[.]com/Mr-zj388/qisheng/sdk 导入了 github[.]com/Mr-zj388/qisheng/kernel"
+import (
+	_ "github.com/Mr-zj388/qisheng/internal/datadir" // want "平台模块不得导入应用模块的包：github[.]com/Mr-zj388/qisheng/sdk 导入了 github[.]com/Mr-zj388/qisheng/internal/datadir"
+	_ "github.com/Mr-zj388/qisheng/sdk/kernel"       // want "除 sdk/plugintest 外，SDK 不得导入内核包：github[.]com/Mr-zj388/qisheng/sdk 导入了 github[.]com/Mr-zj388/qisheng/sdk/kernel"
+)
 `,
 		modulePath + "/sdk/httpx/httpx.go": `package httpx
 
-import _ "github.com/Mr-zj388/qisheng/kernel" // want "除 sdk/plugintest 外，SDK 不得导入内核包：github[.]com/Mr-zj388/qisheng/sdk/httpx 导入了 github[.]com/Mr-zj388/qisheng/kernel"
+import _ "github.com/Mr-zj388/qisheng/sdk/kernel" // want "除 sdk/plugintest 外，SDK 不得导入内核包：github[.]com/Mr-zj388/qisheng/sdk/httpx 导入了 github[.]com/Mr-zj388/qisheng/sdk/kernel"
 `,
 		modulePath + "/sdk/plugintest/plugintest.go": `package plugintest
 
-import _ "github.com/Mr-zj388/qisheng/kernel"
+import _ "github.com/Mr-zj388/qisheng/sdk/kernel"
+`,
+		modulePath + "/plugins/llmapi/llmapi.go": `package llmapi
+
+import (
+	_ "github.com/Mr-zj388/qisheng/sdk/devweb"       // want "业务层插件不得导入平台底层辅助包：github[.]com/Mr-zj388/qisheng/plugins/llmapi 导入了 github[.]com/Mr-zj388/qisheng/sdk/devweb"
+	_ "github.com/Mr-zj388/qisheng/sdk/egresshttp"   // want "业务层插件不得导入平台底层辅助包：github[.]com/Mr-zj388/qisheng/plugins/llmapi 导入了 github[.]com/Mr-zj388/qisheng/sdk/egresshttp"
+	_ "github.com/Mr-zj388/qisheng/sdk/tracecontext" // want "业务层插件不得导入平台底层辅助包：github[.]com/Mr-zj388/qisheng/plugins/llmapi 导入了 github[.]com/Mr-zj388/qisheng/sdk/tracecontext"
+)
+`,
+		modulePath + "/plugins/server/server.go": `package server
+
+import (
+	_ "github.com/Mr-zj388/qisheng/sdk/devweb"
+	_ "github.com/Mr-zj388/qisheng/sdk/tracecontext"
+)
 `,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(cleanup)
-	analysistest.Run(t, dir, analyzer, modulePath+"/sdk/...")
+	analysistest.Run(t, dir, analyzer, modulePath+"/sdk/...", modulePath+"/plugins/...")
 }

@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package desktop.v1;
 
-option go_package = "github.com/Mr-zj388/qisheng/gen/go/desktop/v1;desktopv1";
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/desktop/v1;desktopv1";
 
 service DialogService {
   rpc GetDialogCapabilities(GetDialogCapabilitiesRequest) returns (GetDialogCapabilitiesResponse);

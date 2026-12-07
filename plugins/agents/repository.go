@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
+	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 )
 

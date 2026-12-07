@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file server/v1/http.proto.
  */
 export const file_server_v1_http: GenFile = /*@__PURE__*/
-  fileDesc("ChRzZXJ2ZXIvdjEvaHR0cC5wcm90bxIJc2VydmVyLnYxIhIKEEdldE9yaWdpblJlcXVlc3QiIwoRR2V0T3JpZ2luUmVzcG9uc2USDgoGb3JpZ2luGAEgASgJMlUKC0hUVFBTZXJ2aWNlEkYKCUdldE9yaWdpbhIbLnNlcnZlci52MS5HZXRPcmlnaW5SZXF1ZXN0Ghwuc2VydmVyLnYxLkdldE9yaWdpblJlc3BvbnNlQjdaNWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vc2VydmVyL3YxO3NlcnZlcnYxYgZwcm90bzM");
+  fileDesc("ChRzZXJ2ZXIvdjEvaHR0cC5wcm90bxIJc2VydmVyLnYxIhIKEEdldE9yaWdpblJlcXVlc3QiIwoRR2V0T3JpZ2luUmVzcG9uc2USDgoGb3JpZ2luGAEgASgJMlUKC0hUVFBTZXJ2aWNlEkYKCUdldE9yaWdpbhIbLnNlcnZlci52MS5HZXRPcmlnaW5SZXF1ZXN0Ghwuc2VydmVyLnYxLkdldE9yaWdpblJlc3BvbnNlQjtaOWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL3NlcnZlci92MTtzZXJ2ZXJ2MWIGcHJvdG8z");
 
 /**
  * @generated from message server.v1.GetOriginRequest
