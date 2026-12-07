@@ -1094,8 +1094,16 @@
       ]
     };
 
-    let streamingTimer = null;
+    const streamingTimers = new Map();
     let noteSaveTimer = null;
+
+    function clearStreamingTimer(convId) {
+      const timer = streamingTimers.get(convId);
+      if (timer) {
+        clearInterval(timer);
+        streamingTimers.delete(convId);
+      }
+    }
 
     const $ = (sel, root = document) => root.querySelector(sel);
     const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
@@ -1352,12 +1360,20 @@
           if (idx === -1) return;
           row.classList.add("removing");
           setTimeout(() => {
-            const [removed] = state.conversations.splice(idx, 1);
+            const currentIdx = state.conversations.findIndex(c => c.id === id);
+            if (currentIdx === -1) return;
+            const [removed] = state.conversations.splice(currentIdx, 1);
+            if (removed.status === "running") {
+              clearStreamingTimer(removed.id);
+              removed.status = "interrupted";
+              const last = removed.messages[removed.messages.length - 1];
+              if (last && last.role === "assistant") { last.incomplete = true; last.incompleteReason = "已停止，保留已生成内容"; }
+            }
             if (state.activeConvId === id) state.activeConvId = state.conversations[0]?.id || null;
             renderAll();
             showUndoToast(`已删除「${removed.title}」`, {
               undoLabel: "撤销",
-              onUndo: () => { state.conversations.splice(idx, 0, removed); state.activeConvId = removed.id; renderAll(); }
+              onUndo: () => { state.conversations.splice(Math.min(currentIdx, state.conversations.length), 0, removed); state.activeConvId = removed.id; renderAll(); }
             });
           }, state.reducedMotion ? 1 : 150);
         };
@@ -1795,7 +1811,9 @@
       renderAll();
 
       let pos = 0;
-      streamingTimer = setInterval(() => {
+      const convId = conv.id;
+      clearStreamingTimer(convId);
+      const timer = setInterval(() => {
         pos += 3;
         aiMsg.branches[0].content = replyText.slice(0, pos);
         const target = $(`[data-stream-target="${aiMsg.id}"]`);
@@ -1808,16 +1826,18 @@
           else $("#scroll-jump")?.classList.add("show");
         }
         if (pos >= replyText.length) {
-          clearInterval(streamingTimer);
-          streamingTimer = null;
+          clearInterval(timer);
+          if (streamingTimers.get(convId) === timer) streamingTimers.delete(convId);
           conv.status = "idle";
-          renderAll();
+          if (state.module === "conversations" && state.activeConvId === convId) renderAll();
+          else { updateBadges(); renderSidebar(); }
         }
       }, 32);
+      streamingTimers.set(convId, timer);
     }
 
     function stopStreaming(conv) {
-      if (streamingTimer) { clearInterval(streamingTimer); streamingTimer = null; }
+      clearStreamingTimer(conv.id);
       conv.status = "interrupted";
       const last = conv.messages[conv.messages.length - 1];
       if (last && last.role === "assistant") { last.incomplete = true; last.incompleteReason = "已停止，保留已生成内容"; }
