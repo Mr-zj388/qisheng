@@ -91,6 +91,10 @@ func TestConsoleConversationDamagedBranch(t *testing.T) {
 				if code != http.StatusServiceUnavailable || !bytes.Contains(body, []byte("CONVERSATION_BRANCH_DAMAGED")) {
 					t.Fatalf("损坏分支没有拒绝生成：HTTP %d %s", code, body)
 				}
+				code, body = api.send(http.MethodPost, path+"/compact", "")
+				if code != http.StatusServiceUnavailable || !bytes.Contains(body, []byte("CONVERSATION_BRANCH_DAMAGED")) {
+					t.Fatalf("损坏分支没有拒绝压缩：HTTP %d %s", code, body)
+				}
 				after, err := os.ReadFile(logPath)
 				if err != nil || !bytes.Equal(after, before) {
 					t.Fatalf("损坏分支的日志被改写：%v", err)
