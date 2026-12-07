@@ -17,7 +17,9 @@ async function visitWithToken(page: Page, origin: string, token: string) {
   );
   await page.goto(`${origin}/#login=${token}`);
   const response = await exchange;
-  await expect(page).toHaveURL(origin + "/");
+  await expect(page).toHaveURL(
+    origin + (response.ok() ? "/conversations" : "/"),
+  );
   return response;
 }
 
