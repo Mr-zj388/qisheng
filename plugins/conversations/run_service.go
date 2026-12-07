@@ -269,6 +269,10 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 		finished = &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_FAILED, Error: failure}
 	}
 	for _, item := range partials {
+		if reason == commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR {
+			// 模型失败的增量只保留可见内容，停止和进程恢复的快照仍可保留专有数据。
+			item.ProviderData = nil
+		}
 		if err := s.append(current, incompleteItem(run.id, item, reason), false); err != nil {
 			return err
 		}

@@ -52,7 +52,7 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 		line := scanner.Text()
 		if field, value, ok := strings.Cut(line, ":"); ok && field == "data" {
 			if frame.Len()+len(value)+1 > maxSSEEventBytes {
-				break
+				return transportFailure(ctx, nil, hasOutput), nil
 			}
 			frame.WriteString(strings.TrimPrefix(value, " "))
 			frame.WriteByte('\n')
@@ -100,23 +100,31 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 					}
 					output := &geminiOutput{id: id.String(), thought: part.Thought}
 					outputs = append(outputs, output)
-					if err := send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemStarted{ItemStarted: output.item(model, "")}}); err != nil {
+					item := output.item(model, "")
+					// models 在条目开始时为专有数据标记来源，供停止快照保留。
+					item.ProviderData = &commonv1.ProviderData{}
+					if err := send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemStarted{ItemStarted: item}}); err != nil {
 						return nil, err
 					}
 				}
 				output := outputs[len(outputs)-1]
 				output.parts = append(output.parts, part)
 				output.signed = output.signed || part.Signature != ""
-				if part.Text == nil || *part.Text == "" {
-					continue
+				data, err := json.Marshal(part)
+				if err != nil {
+					return nil, err
 				}
-				hasOutput = true
-				output.text.WriteString(*part.Text)
-				delta := &commonv1.ItemDelta{ItemId: output.id}
+				var content string
+				if part.Text != nil {
+					content = *part.Text
+				}
+				hasOutput = hasOutput || content != "" || part.Signature != ""
+				output.text.WriteString(content)
+				delta := &commonv1.ItemDelta{ItemId: output.id, ProviderDataDelta: append(data, '\n')}
 				if part.Thought {
-					delta.Thinking = *part.Text
+					delta.Thinking = content
 				} else {
-					delta.Text = *part.Text
+					delta.Text = content
 				}
 				if err := send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemDelta{ItemDelta: delta}}); err != nil {
 					return nil, err
@@ -138,9 +146,7 @@ func (o *geminiOutput) item(model *commonv1.ModelRef, text string) *commonv1.Con
 	if !o.thought {
 		return assistantItem(o.id, model, text)
 	}
-	return &commonv1.ConversationItem{Id: o.id, Model: model, Content: &commonv1.ConversationItem_Thinking{
-		Thinking: &commonv1.ThinkingItem{Text: text},
-	}}
+	return thinkingItem(o.id, model, text)
 }
 
 func completeGemini(outputs []*geminiOutput, model *commonv1.ModelRef, finished *commonv1.RunFinished, usage *commonv1.TokenUsage, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {

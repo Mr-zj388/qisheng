@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"mime"
 	"net/http"
 	"regexp"
@@ -127,10 +128,10 @@ func geminiHistory(chat *modelsv1.ChatRequest) ([]geminiContent, bool) {
 	history := make([]geminiContent, 0, len(chat.GetItems()))
 	var role string
 	var plainParts, replayParts []geminiPart
-	var completeAnswer bool
+	var pairedAnswer bool
 	flush := func() {
 		parts := plainParts
-		if role == "model" && completeAnswer {
+		if role == "model" && pairedAnswer {
 			parts = replayParts
 		}
 		if len(parts) > 0 {
@@ -140,7 +141,7 @@ func geminiHistory(chat *modelsv1.ChatRequest) ([]geminiContent, bool) {
 				history = append(history, geminiContent{Role: role, Parts: parts})
 			}
 		}
-		plainParts, replayParts, completeAnswer = nil, nil, false
+		plainParts, replayParts, pairedAnswer = nil, nil, false
 	}
 	for _, item := range chat.GetItems() {
 		var nextRole string
@@ -173,19 +174,18 @@ func geminiHistory(chat *modelsv1.ChatRequest) ([]geminiContent, bool) {
 		if role == "user" {
 			continue
 		}
-		// 只有同模型的完整回答能带回此轮的思考和签名。中断时保留可见文本作为续写上下文。
-		if item.GetStatus() != commonv1.ItemStatus_ITEM_STATUS_COMPLETED || !proto.Equal(item.GetModel(), chat.GetModel()) {
+		// 完整回答和用户主动停止时保留的可见回答可以配对，异常中断只带回已有的可见文本。
+		canReplay := item.GetStatus() == commonv1.ItemStatus_ITEM_STATUS_COMPLETED ||
+			item.GetIncompleteReason() == commonv1.IncompleteReason_INCOMPLETE_REASON_USER_STOPPED
+		if !canReplay || !proto.Equal(item.GetModel(), chat.GetModel()) {
 			replayParts = append(replayParts, parts...)
 			continue
 		}
-		completeAnswer = completeAnswer || len(parts) > 0
-		data := item.GetProviderData()
-		if data != nil && proto.Equal(data.GetModel(), chat.GetModel()) {
-			var signedParts []geminiPart
-			if err := json.Unmarshal(data.GetData(), &signedParts); err == nil && len(signedParts) > 0 {
-				replayParts = append(replayParts, signedParts...)
-				continue
-			}
+		pairedAnswer = pairedAnswer || len(parts) > 0
+		// 来源已由 models 按服务、模型和服务修订号校验。这里恢复 Gemini Part 的边界。
+		if privateParts := geminiReplayParts(item.GetProviderData().GetData()); len(privateParts) > 0 {
+			replayParts = append(replayParts, privateParts...)
+			continue
 		}
 		if value := item.GetThinking().GetText(); value != "" {
 			parts = []geminiPart{{Text: &value, Thought: true}}
@@ -194,4 +194,29 @@ func geminiHistory(chat *modelsv1.ChatRequest) ([]geminiContent, bool) {
 	}
 	flush()
 	return history, true
+}
+
+func geminiReplayParts(data []byte) []geminiPart {
+	if len(data) == 0 {
+		return nil
+	}
+	var parts []geminiPart
+	// 完成条目保存 Part 数组。停止快照保存按接收顺序附加的 Part 增量。
+	if data[0] == '[' {
+		if err := json.Unmarshal(data, &parts); err != nil {
+			return nil
+		}
+		return parts
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	for {
+		var part geminiPart
+		if err := decoder.Decode(&part); err != nil {
+			if err == io.EOF {
+				return parts
+			}
+			return nil
+		}
+		parts = append(parts, part)
+	}
 }

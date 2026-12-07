@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -18,8 +19,90 @@ import (
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestGeminiReplayAfterProviderAddressChange(t *testing.T) {
+	reply := fakemodel.Response{Chunks: []fakemodel.Chunk{{Text: "追问的回答"}}, FinishReason: "stop"}
+	fixture := newChatContract(t, []fakemodel.Response{
+		{
+			Chunks: []fakemodel.Chunk{
+				{Reasoning: "旧端点思考", Fields: map[string]json.RawMessage{"thoughtSignature": json.RawMessage(`"AQI="`)}},
+				{Text: "公开回答", Fields: map[string]json.RawMessage{"thoughtSignature": json.RawMessage(`"AwQ="`)}},
+			},
+			FinishReason: "stop",
+		},
+		reply, reply,
+	})
+	fixture.baseURL += "/v1beta"
+	ref := fixture.register(t, "google", `{}`)
+	question := chatContractMessage(commonv1.MessageRole_MESSAGE_ROLE_USER, "首轮提问")
+	followUp := chatContractMessage(commonv1.MessageRole_MESSAGE_ROLE_USER, "继续提问")
+	request := &modelsv1.ChatRequest{Model: ref, MaxOutputTokens: 128, Items: []*commonv1.ConversationItem{question}}
+	_, finish, history, _ := fixture.chat(t, request)
+	if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP || len(history) != 2 ||
+		history[0].GetThinking().GetText() != "旧端点思考" ||
+		len(history[0].GetProviderData().GetData()) == 0 || len(history[1].GetProviderData().GetData()) == 0 {
+		t.Fatalf("旧端点未返回思考及带签名的历史：%v，%v", finish, history)
+	}
+	request.Items = append(request.Items, history...)
+	request.Items = append(request.Items, followUp)
+	checkChat := func() {
+		t.Helper()
+		_, finish, _, _ := fixture.chat(t, request)
+		if finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
+			t.Fatalf("Gemini 追问失败：%v", finish)
+		}
+	}
+	assertRequest := func(server *fakemodel.Server, index int, contents string) {
+		t.Helper()
+		requests := server.Requests()
+		if len(requests) != index+1 {
+			t.Fatalf("假模型收到 %d 次请求，期望 %d", len(requests), index+1)
+		}
+		got := requests[index]
+		expectedPath := "/v1beta/models/" + request.GetModel().GetModelId() + ":streamGenerateContent?alt=sse"
+		var body struct{ Contents []any }
+		var expected []any
+		if err := json.Unmarshal([]byte(contents), &expected); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(got.Body, &body); err != nil || got.Method != http.MethodPost ||
+			got.Path != expectedPath || !reflect.DeepEqual(body.Contents, expected) {
+			t.Fatalf("Gemini 上游请求不符：%s %s，正文 %s，期望 contents %s，错误 %v", got.Method, got.Path, got.Body, contents, err)
+		}
+	}
+	checkChat()
+	assertRequest(fixture.server, 1, `[
+		{"role":"user","parts":[{"text":"首轮提问"}]},
+		{"role":"model","parts":[{"text":"旧端点思考","thought":true,"thoughtSignature":"AQI="},{"text":"公开回答","thoughtSignature":"AwQ="}]},
+		{"role":"user","parts":[{"text":"继续提问"}]}
+	]`)
+
+	const visibleHistory = `[
+		{"role":"user","parts":[{"text":"首轮提问"}]},
+		{"role":"model","parts":[{"text":"公开回答"}]},
+		{"role":"user","parts":[{"text":"继续提问"}]}
+	]`
+	providerPath := modelProvidersAPI + "/" + ref.GetProviderId()
+	fixture.settingsCall(t, http.MethodPost, providerPath+"/models", `{"modelIds":["gemini-other"]}`, http.StatusCreated)
+	request.Model = &commonv1.ModelRef{ProviderId: ref.GetProviderId(), ModelId: "gemini-other"}
+	checkChat()
+	assertRequest(fixture.server, 2, visibleHistory)
+
+	newGateway, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{reply}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(newGateway)
+	defer server.Close()
+	fixture.settingsCall(t, http.MethodPut, providerPath, fmt.Sprintf(
+		`{"name":"改址后的 Gemini","baseUrl":%q,"protocol":"MODEL_PROTOCOL_GEMINI"}`, server.URL+"/v1beta"), http.StatusOK)
+	request.Model = ref
+	checkChat()
+	assertRequest(newGateway, 0, visibleHistory)
+}
 
 func TestConsoleGeminiPresetConversation(t *testing.T) {
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
@@ -56,6 +139,12 @@ func TestConsoleGeminiPresetConversation(t *testing.T) {
 				},
 				{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusTooManyRequests, RetryAfter: "1"}},
 				{Chunks: []fakemodel.Chunk{{Text: "断流后继续会话"}}, FinishReason: "stop"},
+				{Chunks: []fakemodel.Chunk{
+					{Reasoning: "停止前思考", Fields: map[string]json.RawMessage{"thoughtSignature": json.RawMessage(`"CQo="`)}},
+					{Text: "停止前回答", Fields: map[string]json.RawMessage{"thoughtSignature": json.RawMessage(`"Cww="`)}},
+					{Text: "等待停止", BeforeGate: "stop-gemini-tail"},
+				}, FinishReason: "stop"},
+				{Chunks: []fakemodel.Chunk{{Text: "继续完成"}}, FinishReason: "stop"},
 			},
 		})
 		var provider modelsv1.CreateProviderResponse
@@ -137,6 +226,8 @@ func TestConsoleGeminiPresetConversation(t *testing.T) {
 		if len(items) < 3 || !proto.Equal(items[1], thought) || !proto.Equal(items[2], answer) {
 			t.Fatalf("会话 %s 的读取接口未正确返回思考和回答：%v", id, items)
 		}
+
+		assertGeminiStopAndContinue(t, api, path, upstream, stream)
 	})
 }
 
@@ -177,6 +268,23 @@ func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string)
 			t.Fatal("限流重试到达上游前没有记入会话日志")
 		}
 	}
+	var failedItems int
+	for line := range strings.SplitSeq(strings.TrimSpace(inputs[2].Snapshot.Content), "\n") {
+		var record conversationsv1.ConversationEvent
+		if err := protojson.Unmarshal([]byte(line), &record); err != nil {
+			t.Fatal(err)
+		}
+		item := record.GetRun().GetItemCompleted()
+		if item.GetIncompleteReason() == commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR {
+			failedItems++
+			if item.GetProviderData() != nil {
+				t.Fatalf("断流条目的日志仍包含签名：%v", item)
+			}
+		}
+	}
+	if failedItems != 2 {
+		t.Fatalf("断流前的两个条目应作为未完成条目写入日志，实际 %d 个", failedItems)
+	}
 	followUp := []part{{Text: new("第二问")}, {Text: new("第三问")}}
 	for index, wantUser := range [][]part{{{Text: new("第二问")}}, followUp, followUp} {
 		contents := inputs[index+1].Body.Contents
@@ -185,5 +293,49 @@ func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string)
 			contents[2].Role != "user" || !reflect.DeepEqual(contents[2].Parts, wantUser) {
 			t.Fatalf("第 %d 轮回传的 Part 顺序、签名或上下文不正确：%+v", index+2, contents)
 		}
+	}
+}
+
+func assertGeminiStopAndContinue(t *testing.T, api conversationRequests, path, upstream string, stream *conversationStream) {
+	t.Helper()
+	runID := api.ask(path, "准备停止")
+	for _, text := range []string{"停止前思考", "停止前回答"} {
+		event := stream.until("item_delta")
+		delta := event.GetRun().GetItemDelta()
+		if event.GetRunId() != runID || delta.GetThinking()+delta.GetText() != text || len(delta.GetProviderDataDelta()) != 0 {
+			t.Fatalf("浏览器 SSE 应只返回可见增量：%v", delta)
+		}
+	}
+	api.json(http.MethodPost, path+"/runs/"+runID+"/stop", "", http.StatusOK, nil)
+	for range 2 {
+		item := stream.until("item_completed").GetRun().GetItemCompleted()
+		if item.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_USER_STOPPED || item.GetProviderData() != nil {
+			t.Fatalf("浏览器 SSE 的停止快照不正确：%v", item)
+		}
+	}
+	if got := stream.until("run_finished").GetRun().GetRunFinished(); got.GetStatus() != commonv1.RunStatus_RUN_STATUS_STOPPED {
+		t.Fatalf("Gemini 会话未正确停止：%v", got)
+	}
+	api.continueRun(path, "")
+	api.waitForAnswer(path, "继续完成")
+	type content struct {
+		Role  string
+		Parts []any
+	}
+	var inputs []struct{ Contents []content }
+	status, body, err := request(api.ctx, api.client, http.MethodGet, upstream+"/__fakemodel/requests")
+	if err != nil || status != http.StatusOK || json.Unmarshal(body, &inputs) != nil || len(inputs) != 6 {
+		t.Fatalf("无法读取 Gemini 停止和继续的请求：HTTP %d，%s，%v", status, body, err)
+	}
+	contents := inputs[5].Contents
+	const stoppedParts = `[{"text":"停止前思考","thought":true,"thoughtSignature":"CQo="},{"text":"停止前回答","thoughtSignature":"Cww="}]`
+	var expected []any
+	if err := json.Unmarshal([]byte(stoppedParts), &expected); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(contents, func(turn content) bool {
+		return turn.Role == "model" && reflect.DeepEqual(turn.Parts, expected)
+	}) {
+		t.Fatalf("继续请求未原样回放停止前配对的文本与签名：%s", body)
 	}
 }

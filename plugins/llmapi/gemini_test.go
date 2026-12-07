@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -197,6 +198,48 @@ func TestGeminiStreamUnexpectedEOFAndInlineError(t *testing.T) {
 		}) {
 			t.Fatalf("异常流没有保留增量或错误分类不正确：%v", result.events)
 		}
+	}
+}
+
+func TestGeminiSignatureOnlyThinkingLifecycle(t *testing.T) {
+	const part = `{"candidates":[{"content":{"parts":[{"thought":true,"thoughtSignature":"AQI="}]}}]}`
+	for _, tc := range []struct {
+		name string
+		tail string
+		ok   bool
+	}{
+		{"正常收尾", "data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\n", true},
+		{"缺少结束原因", "", false},
+		{"结束原因后收到超限事件", "data: {\"candidates\":[{\"finishReason\":\"STOP\"}]}\n\ndata:" + strings.Repeat(" ", 600_000) + "\ndata:" + strings.Repeat(" ", 600_000) + "\n\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, "data: "+part+"\n\n"+tc.tail)
+			}))
+			defer server.Close()
+			adapter, credentials := geminiTestProvider(server)
+			result := geminiTestChat(t, adapter, credentials, "gemini-4-hydrogen", "high")
+			if len(result.events) < 3 || result.events[0].GetItemStarted().GetThinking() == nil ||
+				result.events[1].GetItemDelta().GetItemId() != result.events[0].GetItemStarted().GetId() ||
+				len(result.events[1].GetItemDelta().GetProviderDataDelta()) == 0 {
+				t.Fatalf("只有签名的思考应先发开始事件，再发送签名增量：%v", result.events)
+			}
+			if !tc.ok {
+				failure := result.finished.GetError()
+				if len(result.events) != 3 || failure.GetCode() != "MODEL_TRANSPORT_ERROR" || !failure.GetHasOutput() {
+					t.Fatalf("异常结束时应报告已有输出且不提交签名：%v", result.events)
+				}
+				return
+			}
+			started := result.events[0].GetItemStarted()
+			completed := result.events[2].GetItemCompleted()
+			if len(result.events) != 4 || completed.GetId() != started.GetId() || completed.GetThinking() == nil ||
+				completed.GetThinking().GetText() != "" || len(completed.GetProviderData().GetData()) == 0 ||
+				result.finished.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
+				t.Fatalf("只有签名的思考条目未按生命周期完成：%v", result.events)
+			}
+		})
 	}
 }
 
