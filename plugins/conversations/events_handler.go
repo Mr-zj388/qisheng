@@ -26,10 +26,15 @@ func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *s
 			return err
 		}
 	}
+	current.mu.Lock()
+	if current.state.GetDeletedAt() != "" {
+		current.mu.Unlock()
+		return errNotFound
+	}
 	if r.Method == http.MethodHead {
+		current.mu.Unlock()
 		return h.serveEventStream(w, r, streamSubscription{})
 	}
-	current.mu.Lock()
 	if cursor.sequence > current.sequence {
 		current.mu.Unlock()
 		return errInvalidEventCursor

@@ -1,0 +1,84 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { withConsole } from "./console.fixture";
+import { issueLoginToken } from "./login.fixture";
+
+test("会话改名、导出、删除和撤销同步到另一个页面", async ({ page }) => {
+  await withConsole(async ({ url, dataDir }) => {
+    const token = await issueLoginToken(page.request, url);
+    expect(
+      (await page.request.post(url + "/login", { data: { token } })).status(),
+    ).toBe(200);
+    await page.goto(url + "/conversations");
+    await page.getByRole("button", { name: "新建会话" }).click();
+    await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
+    const detailURL = new URL(page.url());
+    const id = detailURL.pathname.split("/").at(-1);
+    const list = page.getByRole("navigation", { name: "会话列表" });
+    const peer = await page.context().newPage();
+    try {
+      const connected = peer.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/conversations/events") && response.ok(),
+      );
+      await peer.goto(url + "/conversations");
+      await connected;
+      const peerList = peer.getByRole("navigation", { name: "会话列表" });
+      const peerItem = peerList.locator(`a[href="${detailURL.pathname}"]`);
+      await expect(peerItem).toContainText("日常会话");
+
+      await list
+        .locator('a[aria-current="page"]')
+        .locator("..")
+        .getByRole("button", { name: "管理会话：日常会话" })
+        .click();
+      await page.getByRole("menuitem", { name: "改名" }).click();
+      const dialog = page.getByRole("dialog", { name: "会话改名" });
+      const newTitle = "双窗口管理测试";
+      await dialog.getByRole("textbox", { name: "会话标题" }).fill(newTitle);
+      await dialog.getByRole("button", { name: "保存" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(peerItem).toContainText(newTitle);
+
+      const manage = list.getByRole("button", {
+        name: "管理会话：" + newTitle,
+      });
+      await manage.click();
+      const downloading = page.waitForEvent("download");
+      await page.getByRole("link", { name: "导出 JSONL" }).click();
+      const download = await downloading;
+      expect(download.suggestedFilename()).toBe(id + ".jsonl");
+      const files = join(dataDir, "plugins", "conversations", "files");
+      const sessions = join(files, "sessions");
+      const journal = (await readdir(sessions, { recursive: true })).find(
+        (entry) => entry.endsWith(id + ".jsonl"),
+      );
+      if (!journal) throw new Error("找不到会话日志");
+      expect(await readFile(await download.path())).toEqual(
+        await readFile(join(sessions, journal)),
+      );
+
+      await manage.click();
+      await page.getByRole("menuitem", { name: "删除" }).click();
+      await expect(peerItem).toHaveCount(0);
+      await expect(
+        list.getByRole("link", { name: /双窗口管理测试/ }),
+      ).toHaveCount(0);
+      const archive = await readdir(join(files, "archived_sessions"), {
+        recursive: true,
+      });
+      expect(archive.some((entry) => entry.endsWith(id + ".jsonl"))).toBe(true);
+      await list.getByRole("button", { name: "撤销" }).click();
+      await expect(peerItem).toContainText(newTitle);
+      await expect(
+        list.getByRole("link", { name: /双窗口管理测试/ }),
+      ).toBeVisible();
+      expect(await readFile(join(sessions, journal))).toEqual(
+        await readFile(await download.path()),
+      );
+    } finally {
+      await peer.close();
+    }
+  });
+});

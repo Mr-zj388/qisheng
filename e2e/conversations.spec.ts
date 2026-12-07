@@ -24,6 +24,7 @@ test.describe("会话续传与中断", () => {
           ],
           finishReason: "stop",
         },
+        { chunks: [{ text: "分段回答" }], finishReason: "stop" },
         { fault: { kind: "http", status: 401 } },
         {
           chunks: [
@@ -50,6 +51,8 @@ test.describe("会话续传与中断", () => {
           ],
           finishReason: "stop",
         },
+        { chunks: [{ text: "标题失败前的回答" }], finishReason: "stop" },
+        { fault: { kind: "http", status: 401 } },
       ],
     },
   });
@@ -244,6 +247,9 @@ test.describe("会话续传与中断", () => {
       });
       await expect(answer).toHaveText("第一块文字，第二块文字。");
       await expect(page.getByText("正在生成回答…")).toBeHidden();
+      await expect(
+        peerList.getByRole("link", { name: /分段回答/ }),
+      ).toBeVisible();
       await peer.close();
       const completed = (
         await readFile(
@@ -285,15 +291,15 @@ test.describe("会话续传与中断", () => {
         "请检查模型服务的配置",
       );
       const firstRequests = await fakeModel.requests();
-      expect(firstRequests).toHaveLength(2);
+      expect(firstRequests).toHaveLength(3);
       expect(firstRequests[0]).toMatchObject({
         thinking: { type: "enabled" },
         reasoning_effort: "high",
       });
-      expect(firstRequests[1]).toMatchObject({
+      expect(firstRequests[2]).toMatchObject({
         thinking: { type: "disabled" },
       });
-      expect(firstRequests[1]).not.toHaveProperty("reasoning_effort");
+      expect(firstRequests[2]).not.toHaveProperty("reasoning_effort");
 
       await test.step("停止后保留未完成回答，继续时在原回答下方续写", async () => {
         await input.fill("请写一段可以停止的回答");
@@ -375,6 +381,20 @@ test.describe("会话续传与中断", () => {
         await fakeModel.release("storage-tail");
         await expect(page.getByRole("alert")).toContainText("无法保存会话");
         await expect(page.getByText("正在生成回答…")).toBeHidden();
+      });
+      await test.step("自动标题失败时侧栏使用提问的前二十个字", async () => {
+        const original = page.url();
+        const prefix = "甲乙丙丁戊己庚辛壬癸一二三四五六七八九十";
+        await page.getByRole("button", { name: "新建会话" }).click();
+        await expect(page).not.toHaveURL(original);
+        await input.fill(prefix + "这里不显示");
+        await send.click();
+        await expect(answer.last()).toHaveText("标题失败前的回答");
+        await expect(
+          page
+            .getByRole("navigation", { name: "会话列表" })
+            .getByRole("link", { name: new RegExp("^" + prefix + " ") }),
+        ).toBeVisible();
       });
     } finally {
       await proxy.close();

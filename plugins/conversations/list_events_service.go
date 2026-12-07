@@ -8,12 +8,12 @@ import (
 )
 
 type conversationListEntry struct {
-	title   string
-	deleted bool
+	title     string
+	deletedAt string
 }
 
 func listEntry(state *conversationsv1.Conversation) conversationListEntry {
-	return conversationListEntry{title: state.GetTitle(), deleted: state.GetDeletedAt() != ""}
+	return conversationListEntry{title: state.GetTitle(), deletedAt: state.GetDeletedAt()}
 }
 
 // 按实际提交的索引快照判断改名和删除，与积累的运行通知一起发布。
@@ -26,9 +26,9 @@ func (s *service) publishIndexedListChanges(current *session, state *conversatio
 			Type: conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_RENAMED, ConversationId: id,
 		})
 	}
-	if before.deleted != after.deleted {
+	if (before.deletedAt == "") != (after.deletedAt == "") {
 		kind := conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_DELETED
-		if !after.deleted {
+		if after.deletedAt == "" {
 			// 会话恢复后重新进入列表。
 			kind = conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_CREATED
 		}

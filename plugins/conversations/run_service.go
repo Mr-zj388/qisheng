@@ -33,6 +33,10 @@ type activeRun struct {
 
 func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
 	current.mu.Lock()
+	if current.state.GetDeletedAt() != "" {
+		current.mu.Unlock()
+		return errNotFound
+	}
 	run := current.activeRun
 	if run == nil || run.id != runID {
 		current.mu.Unlock()
@@ -283,10 +287,17 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 			return err
 		}
 	}
+	question := current.firstQuestion
+	shouldTitle := !current.firstCompleted && question != "" && current.state.GetTitle() == "" &&
+		finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED
 	if err := s.append(current, finishedRun(run.id, finished), false); err != nil {
 		return err
 	}
 	current.activeRun = nil
+	if shouldTitle {
+		model := current.model
+		s.titles.Go(func() { s.generateTitle(current, model, question) })
+	}
 	return nil
 }
 

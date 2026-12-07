@@ -165,6 +165,8 @@ go tool '-modfile=tools/go.mod' task dev
 - **SSE**：`Content-Type` 为 `text/event-stream`；持久事件的 `id` 是会话内的事件序号，条目增量的 `id` 是“事件序号.增量序号”（如 `12.37`）；`event` 是事件类型（运行开始、条目开始、条目增量、条目完成、运行结束等，见 ADR-0012），`data` 是 JSON。断线后客户端带上 `Last-Event-ID` 重连续传；建立连接之前发生的错误仍返回统一响应体。
 - 会话流的增量以前一条持久事件序号为前缀，流中的续传游标按发送顺序推进。浏览器首次连接用 `after` 传入详情响应的 `lastSequence`。浏览器若终止了自动重连，重新订阅时也可用 `after` 提交上次收到的游标。重连时 `Last-Event-ID` 优先于 `after`。需要恢复未落盘内容时，`items_snapshot` 的 ID 标记快照所覆盖的最后位置，`data` 中的 `itemsSnapshot` 替换客户端持有的未落盘条目和重试进度。
 - 会话列表流和详情流都用 `conversation_list_changed` 通知会话的新建、改名、删除和运行状态变化，`data` 为 `ConversationListEvent`。列表通知沿用所在流当前的 SSE ID。订阅者在连接建立和收到通知时读取列表。
+- 会话改名用 `PATCH /api/conversations/{id}`，请求体由 `RenameConversationRequest` 定义。标题去掉首尾空白后须为 1 到 30 个字的单行文本。软删除和撤销分别用 `DELETE /api/conversations/{id}` 和 `POST /api/conversations/{id}/restore`，已有目标状态时直接成功。运行中的会话需先停止再删除。
+- `GET /api/conversations/{id}/export` 以 `application/x-ndjson` 和附件文件名 `<会话ID>.jsonl` 返回原始日志。
 - 浏览器会话流在写出实时事件、日志补发和条目快照时省略条目的 `providerData`。会话日志和模型回放保留原始专有数据。
 - 日志写入失败时，已受理的会话运行可发送 `run_storage_failed`，携带 `CONVERSATION_STORAGE_FAILED`。通知不分配持久事件序号，页面据此退出等待并显示存储问题。
 - 会话重试使用持久事件 `item_invalidated` 和 `retry_scheduled`。后者记录重试序号、适用上限、等待毫秒数及失败原因。后续增量以最新持久事件的序号作为 SSE ID 的前缀。

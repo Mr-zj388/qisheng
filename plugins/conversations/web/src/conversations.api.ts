@@ -10,6 +10,7 @@ import {
   type AskRequestJson,
   type ContinueRequestJson,
   type ConversationEvent,
+  type RenameConversationRequestJson,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import { request } from "@qisheng/ui-sdk";
 
@@ -33,6 +34,33 @@ export function getConversation(id: string, signal?: AbortSignal) {
     GetConversationResponseSchema,
     { signal },
   );
+}
+
+export function renameConversation(
+  id: string,
+  data: RenameConversationRequestJson,
+) {
+  return request(path + "/" + encodeURIComponent(id), null, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteConversation(id: string) {
+  return request(path + "/" + encodeURIComponent(id), null, {
+    method: "DELETE",
+  });
+}
+
+export function restoreConversation(id: string) {
+  return request(path + "/" + encodeURIComponent(id) + "/restore", null, {
+    method: "POST",
+  });
+}
+
+export function conversationExportURL(id: string) {
+  return path + "/" + encodeURIComponent(id) + "/export";
 }
 
 export function ask(id: string, data: AskRequestJson) {

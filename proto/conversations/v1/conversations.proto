@@ -151,3 +151,8 @@ message ContinueResponse {
   string run_id = 1;
   string events_url = 2;
 }
+
+// HTTP PATCH /api/conversations/{id}。
+message RenameConversationRequest {
+  string title = 1;
+}

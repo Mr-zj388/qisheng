@@ -31,6 +31,7 @@ func TestConsoleConversationStop(t *testing.T) {
 		Responses: []fakemodel.Response{
 			{Chunks: []fakemodel.Chunk{{Text: "保留这段"}, {Text: "不会到达", BeforeGate: "stop-tail"}}},
 			{Chunks: []fakemodel.Chunk{{Text: "接着写完", BeforeGate: "continue-first"}}, FinishReason: "stop"},
+			{Chunks: []fakemodel.Chunk{{Text: "停止后续写"}}, FinishReason: "stop"},
 		},
 	}, nil)
 	if err != nil {
@@ -118,9 +119,10 @@ func TestConsoleConversationStop(t *testing.T) {
 			t.Fatal("假模型找不到续写闸门")
 		}
 		api.waitForAnswer(path, "接着写完")
+		api.waitForTitle(path, "停止后续写")
 		requests := fake.Requests()
-		if len(requests) != 2 {
-			t.Fatalf("模型收到 %d 次请求，期望 2 次", len(requests))
+		if len(requests) != 3 {
+			t.Fatalf("模型收到 %d 次请求，期望提问、继续和标题各一次", len(requests))
 		}
 		var continuedRequest struct{ Model string }
 		if err := json.Unmarshal(requests[1].Body, &continuedRequest); err != nil || continuedRequest.Model != bound.GetModelId() {
@@ -144,6 +146,7 @@ func TestConsoleConversationStopKeepsThinkingReplay(t *testing.T) {
 			{Text: "不应出现", BeforeGate: "stop-thinking-tail"},
 		}},
 		{Chunks: []fakemodel.Chunk{{Text: "接着完成"}}, FinishReason: "stop"},
+		{Chunks: []fakemodel.Chunk{{Text: "保留思考的会话"}}, FinishReason: "stop"},
 	}}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -197,9 +200,10 @@ func TestConsoleConversationStopKeepsThinkingReplay(t *testing.T) {
 		}
 		api.continueRun(path, "")
 		api.waitForAnswer(path, "接着完成")
+		api.waitForTitle(path, "保留思考的会话")
 		requests := fake.Requests()
-		if len(requests) != 2 {
-			t.Fatalf("模型收到 %d 次请求，期望 2 次", len(requests))
+		if len(requests) != 3 {
+			t.Fatalf("模型收到 %d 次请求，期望提问、继续和标题各一次", len(requests))
 		}
 		var continued struct {
 			Messages []struct {

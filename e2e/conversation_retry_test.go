@@ -64,8 +64,8 @@ func TestConversationWaitsForRetryAfter(t *testing.T) {
 		}
 		time.Sleep(time.Nanosecond)
 		synctest.Wait()
-		if got := upstream.requests.Load(); got != 2 {
-			t.Fatalf("等待满 3 秒后共有 %d 次请求，期望 2 次", got)
+		if got := upstream.requests.Load(); got != 3 {
+			t.Fatalf("等待满 3 秒后共有 %d 次请求，期望初次、重试和标题请求各一次", got)
 		}
 		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("重试未成功结束：%v", got)
@@ -113,7 +113,7 @@ func TestConversationUsesTheBoundProvidersRetryPolicy(t *testing.T) {
 		}
 		time.Sleep(time.Duration(retry.GetDelayMs()) * time.Millisecond)
 		synctest.Wait()
-		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED || upstream.requests.Load() != 2 {
+		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED || upstream.requests.Load() != 3 {
 			t.Fatalf("重试后应成功结束，实际请求 %d 次，终态 %v", upstream.requests.Load(), got)
 		}
 		api.json(t, http.MethodPut, providerPath, `{`+fields+`,"retryPolicy":{}}`, http.StatusOK, nil)
@@ -360,8 +360,9 @@ func TestModelCircuitSuccessResetsConsecutiveFailures(t *testing.T) {
 
 type reliabilityProvider struct {
 	modelsv1.UnimplementedProviderServer
-	requests atomic.Int32
-	respond  func(int32, modelsv1.Provider_ChatServer) error
+	requests      atomic.Int32
+	titleRequests atomic.Int32
+	respond       func(int32, modelsv1.Provider_ChatServer) error
 }
 
 func (*reliabilityProvider) Manifest() *kernelv1.Manifest {
@@ -379,7 +380,10 @@ func (*reliabilityProvider) Describe(context.Context, *modelsv1.DescribeRequest)
 	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS}}, nil
 }
 
-func (p *reliabilityProvider) Chat(_ *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
+func (p *reliabilityProvider) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
+	if request.GetChat().GetPurpose() == modelsv1.ChatPurpose_CHAT_PURPOSE_TITLE {
+		p.titleRequests.Add(1)
+	}
 	return p.respond(p.requests.Add(1), stream)
 }
 

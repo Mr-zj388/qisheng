@@ -62,6 +62,7 @@ func TestConsoleConversationTracer(t *testing.T) {
 					Chunks:       []fakemodel.Chunk{{Text: "先到", BeforeGate: "first-request"}, {Text: "后到", BeforeGate: "first-tail"}},
 					FinishReason: "stop", Usage: &fakemodel.Usage{InputTokens: 17, OutputTokens: 2},
 				},
+				{Chunks: []fakemodel.Chunk{{Text: "首轮标题", BeforeGate: "title-request"}}, FinishReason: "stop"},
 				{
 					Chunks:       []fakemodel.Chunk{{Text: "仍在", BeforeGate: "second-request"}, {Text: "生成", BeforeGate: "second-tail"}},
 					FinishReason: "stop",
@@ -105,10 +106,16 @@ func TestConsoleConversationTracer(t *testing.T) {
 		if finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED || finished.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
 			t.Fatalf("运行未正常结束：%v", finished)
 		}
+		sent, logged := api.waitForModelRequest(upstream, 2)
+		if len(sent) != 2 || sent[1] != "user:第一问" || logged[len(logged)-1].GetRun().GetRunFinished().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("标题请求应在首轮终态刷盘后发出：%v", sent)
+		}
+		api.releaseGate(upstream, "title-request")
+		stream.until("title_set")
 		checkConversationJournal(t, dataDir, id)
 
 		second := api.ask(conversationPath, "第二问")
-		api.assertUpstreamContext(upstream, conversationPath, second, 2, "user:第一问", "assistant:先到后到", "user:第二问")
+		api.assertUpstreamContext(upstream, conversationPath, second, 3, "user:第一问", "assistant:先到后到", "user:第二问")
 		api.releaseGate(upstream, "second-request")
 		if delta := stream.until("item_delta"); delta.GetRunId() != second || delta.GetRun().GetItemDelta().GetText() != "仍在" {
 			t.Fatalf("第二次运行未开始输出：%v", delta)
@@ -157,8 +164,12 @@ func TestConsoleConversationTracer(t *testing.T) {
 func TestConversationAskLatencyWithBusyIndex(t *testing.T) {
 	const samples = 5
 	script := filepath.Join(t.TempDir(), "latency.json")
-	responses := append([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "预热"}}, FinishReason: "stop"}},
+	responses := append([]fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Text: "预热"}}, FinishReason: "stop"},
+		{Chunks: []fakemodel.Chunk{{Text: "预热标题"}}, FinishReason: "stop"},
+	},
 		slices.Repeat([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "完成", BeforeGate: "measured"}}, FinishReason: "stop"}}, samples)...)
+	responses = append(responses, slices.Repeat([]fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "完成标题"}}, FinishReason: "stop"}}, samples)...)
 	data, err := json.Marshal(fakemodel.Script{Models: []string{"e2e-model"}, Responses: responses})
 	if err != nil {
 		t.Fatal(err)
@@ -173,8 +184,12 @@ func TestConversationAskLatencyWithBusyIndex(t *testing.T) {
 		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
 		api.registerModel(upstream)
 		warm := api.create()
+		stream := api.subscribe(warm)
+		defer stream.close()
 		api.ask(warm, "预热")
 		api.waitForAnswer(warm, "预热")
+		stream.until("title_set")
+		stream.close()
 
 		paths := make([]string, samples)
 		for i := range paths {
@@ -212,6 +227,7 @@ func TestConversationAskLatencyWithBusyIndex(t *testing.T) {
 		if median >= 100*time.Millisecond {
 			t.Fatalf("提问耗时中位数为 %v，要求低于 100 毫秒", median)
 		}
+		waitForUpstreamRequests(api, upstream, 2+samples)
 		api.releaseGate(upstream, "measured")
 		for _, path := range paths {
 			api.waitForAnswer(path, "完成")
@@ -623,10 +639,10 @@ func checkConversationJournal(t *testing.T, dataDir, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const records = 6
+	const records = 7
 	lines := bytes.Split(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")), []byte("\n"))
 	if len(lines) != records+1 || len(lines[records]) != 0 {
-		t.Fatalf("会话日志应包含六个完整记录：%s", data)
+		t.Fatalf("会话日志应包含 %d 个完整记录：%s", records, data)
 	}
 	for i, line := range lines[:records] {
 		var event conversationsv1.ConversationEvent

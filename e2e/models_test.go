@@ -32,7 +32,9 @@ func TestConsoleModelSettings(t *testing.T) {
 		"models": ["deepseek-flash", "custom/unknown:latest"],
 		"responses": [
 			{"chunks":[{"text":"预设回答"}],"finishReason":"stop"},
-			{"chunks":[{"text":"默认模型回答"}],"finishReason":"stop"}
+			{"chunks":[{"text":"预设模型会话"}],"finishReason":"stop"},
+			{"chunks":[{"text":"默认模型回答"}],"finishReason":"stop"},
+			{"chunks":[{"text":"默认模型会话"}],"finishReason":"stop"}
 		]
 	}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -68,6 +70,7 @@ func TestConsoleModelSettings(t *testing.T) {
 			t.Fatalf("预设模型的回复不正确：%v", item)
 		}
 		stream.until("run_finished")
+		stream.until("title_set")
 
 		modelPath := modelProvidersAPI + "/" + first.GetRef().GetProviderId() + "/models?modelId=deepseek-flash"
 		api.json(http.MethodPut, modelPath, `{"name":"DeepSeek Flash","isEnabled":true,"capabilityOverrides":{"maxOutputTokens":16,"thinking":{}}}`, http.StatusOK, nil)
@@ -112,6 +115,7 @@ func TestConsoleModelSettings(t *testing.T) {
 			t.Fatalf("新会话没有使用新的默认模型：%v", item)
 		}
 		stream.until("run_finished")
+		stream.until("title_set")
 		modelPath := manualPath + "/models?modelId=" + url.QueryEscape(selected.GetModelId())
 		api.json(http.MethodDelete, modelPath, "", http.StatusOK, nil)
 		api.json(http.MethodGet, modelPath, "", http.StatusNotFound, nil)

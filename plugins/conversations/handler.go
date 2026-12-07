@@ -74,12 +74,30 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 	stopID, hasStop := strings.CutSuffix(runPath, "/stop")
 	switch {
 	case !hasAction:
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+			result, err := h.service.getConversation(r.Context(), current)
+			return writeData(w, http.StatusOK, result, err)
+		case http.MethodPatch:
+			return h.serveRename(w, r, current)
+		case http.MethodDelete:
+			return writeData(w, http.StatusOK, nil, h.service.setArchived(r.Context(), current, true))
+		default:
+			w.Header().Set("Allow", "GET, HEAD, PATCH, DELETE")
+			return errMethodNotAllowed
+		}
+	case action == "restore":
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			return errMethodNotAllowed
+		}
+		return writeData(w, http.StatusOK, nil, h.service.setArchived(r.Context(), current, false))
+	case action == "export":
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			return errMethodNotAllowed
 		}
-		result, err := h.service.getConversation(r.Context(), current)
-		return writeData(w, http.StatusOK, result, err)
+		return serveExport(w, r, current, id)
 	case action == "ask":
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")

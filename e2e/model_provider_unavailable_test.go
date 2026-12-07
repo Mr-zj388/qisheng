@@ -22,7 +22,7 @@ import (
 func TestModelProviderUnavailableWhileOpeningChat(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		upstream := &reliabilityProvider{respond: func(attempt int32, stream modelsv1.Provider_ChatServer) error {
-			if attempt == 1 {
+			if attempt <= 2 {
 				return sendModelResult(stream, nil)
 			}
 			return sendModelResult(stream, &commonv1.RunError{Code: "MODEL_SERVER_ERROR", Retryable: true})
@@ -41,8 +41,8 @@ func TestModelProviderUnavailableWhileOpeningChat(t *testing.T) {
 		time.Sleep(time.Duration(retry.GetDelayMs()) * time.Millisecond)
 		synctest.Wait()
 		if got := api.get(t, path).GetLastRun().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED ||
-			upstream.requests.Load() != 1 {
-			t.Fatalf("重试未向上游请求或成功结束：%v", got)
+			upstream.requests.Load() != 2 || upstream.titleRequests.Load() != 1 {
+			t.Fatalf("预期重试成功并随后请求标题，终态 %v，上游请求 %d 次（标题 %d 次）", got, upstream.requests.Load(), upstream.titleRequests.Load())
 		}
 
 		for range 5 {
@@ -60,7 +60,7 @@ func TestModelProviderUnavailableWhileOpeningChat(t *testing.T) {
 		}
 		api.assertCircuitState(t, modelsv1.CircuitState_CIRCUIT_STATE_OPEN)
 		if result := api.chat(t.Context(), model); result.GetError().GetCode() != "MODEL_CIRCUIT_OPEN" ||
-			upstream.requests.Load() != 6 {
+			upstream.requests.Load() != 7 {
 			t.Fatalf("试探失败后应重新冷却，系统请求不应抵达上游：%v", result)
 		}
 	})

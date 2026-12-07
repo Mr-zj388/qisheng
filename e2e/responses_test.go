@@ -275,6 +275,7 @@ func TestConsoleOpenAIResponsesPreset(t *testing.T) {
 		Models: []string{"gpt-6.1-terra"},
 		Responses: []fakemodel.Response{
 			{Chunks: []fakemodel.Chunk{{Reasoning: "会话思考摘要"}, {Text: "Responses 会话回答"}}, EncryptedReasoningContent: encrypted, FinishReason: "length"},
+			{Chunks: []fakemodel.Chunk{{Text: "Responses 会话标题"}}},
 			{Chunks: []fakemodel.Chunk{{Text: "Responses 会话追问"}}},
 		},
 	})
@@ -345,6 +346,7 @@ func TestConsoleOpenAIResponsesPreset(t *testing.T) {
 		if !proto.Equal(replayed, thinking) || replayed.GetProviderData() != nil {
 			t.Fatal("从日志续传的思考条目应与实时条目一致且省略专有数据")
 		}
+		stream.until("title_set")
 		api.ask(conversation, "继续追问")
 		if next := stream.until("run_finished").GetRun().GetRunFinished(); next.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("回传已配对的推理条目后追问失败：%v", next)
@@ -355,10 +357,10 @@ func TestConsoleOpenAIResponsesPreset(t *testing.T) {
 				EncryptedContent string `json:"encrypted_content"`
 			}
 		}
-		if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil || len(requests) != 2 {
-			t.Fatalf("读取 Responses 两轮网络请求失败：HTTP %d，%v", status, err)
+		if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil || len(requests) != 3 {
+			t.Fatalf("读取 Responses 两轮对话和标题请求失败：HTTP %d，%v", status, err)
 		}
-		for _, input := range requests[1].Input {
+		for _, input := range requests[2].Input {
 			if input.EncryptedContent == encrypted {
 				return
 			}
@@ -445,6 +447,7 @@ func TestConsoleResponsesReplayBelongsToSuccessfulAttempt(t *testing.T) {
 	const paired = "paired-new-reasoning"
 	fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
 		{Chunks: []fakemodel.Chunk{{Reasoning: "重试思考"}, {Text: "重试回答"}}, EncryptedReasoningContent: paired},
+		{Chunks: []fakemodel.Chunk{{Text: "重试会话"}}},
 		{Chunks: []fakemodel.Chunk{{Text: "下一轮回答"}}},
 	}}, nil)
 	if err != nil {
@@ -487,13 +490,14 @@ data: {"type":"response.output_text.delta","item_id":"msg_abandoned","delta":"�
 		if finish := stream.until("run_finished").GetRun().GetRunFinished(); finish.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("重试未完成：%v", finish)
 		}
+		stream.until("title_set")
 		api.ask(conversation, "第二轮")
 		if next := stream.until("run_finished").GetRun().GetRunFinished(); next.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("后续会话未完成：%v", next)
 		}
 		requests := fake.Requests()
-		if len(requests) != 2 {
-			t.Fatalf("需观察到重试和后续请求：%d", len(requests))
+		if len(requests) != 3 {
+			t.Fatalf("需观察到重试、标题和后续请求：%d", len(requests))
 		}
 		var payload struct {
 			Input []struct {
@@ -501,12 +505,12 @@ data: {"type":"response.output_text.delta","item_id":"msg_abandoned","delta":"�
 				EncryptedContent string `json:"encrypted_content"`
 			}
 		}
-		if err := json.Unmarshal(requests[1].Body, &payload); err != nil {
+		if err := json.Unmarshal(requests[2].Body, &payload); err != nil {
 			t.Fatal(err)
 		}
 		if len(payload.Input) != 4 || payload.Input[1].EncryptedContent != paired ||
 			payload.Input[2].Role != "assistant" || payload.Input[2].Content != "重试回答" {
-			t.Fatalf("后续请求应仅回放与重试回答配对的推理：%s", requests[1].Body)
+			t.Fatalf("后续请求应仅回放与重试回答配对的推理：%s", requests[2].Body)
 		}
 	})
 }

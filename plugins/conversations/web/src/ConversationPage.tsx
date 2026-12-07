@@ -6,7 +6,6 @@ import {
   Input,
   Select,
   Typography,
-  theme,
 } from "antd";
 import { ItemStatus } from "@qisheng/proto/common/v1/conversation_item_pb";
 import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
@@ -16,16 +15,16 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { ConversationMessages } from "./ConversationMessages";
 import * as api from "./conversations.api";
+import { ConversationSidebarItems } from "./ConversationSidebarItems";
 import { conversationListKey, useConversation } from "./useConversation";
 
 export function ConversationPage() {
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const { token } = theme.useToken();
   const refreshList = useCallback(() => {
     // 列表首次读取可能早于订阅建立，重新读取以覆盖这段间隔。
     void client
@@ -72,36 +71,14 @@ export function ConversationPage() {
               />
             )}
             <Flex vertical gap="small" role="navigation" aria-label="会话列表">
-              {list.data?.pages
-                .flatMap((page) => page.items)
-                .map((item) => {
-                  const id = item.metadata?.id;
-                  return (
-                    <Link
-                      key={id}
-                      to={"/conversations/" + id}
-                      aria-current={id === conversationId ? "page" : undefined}
-                      style={{
-                        color:
-                          id === conversationId
-                            ? token.colorPrimaryText
-                            : token.colorText,
-                        background:
-                          id === conversationId
-                            ? token.colorPrimaryBg
-                            : undefined,
-                        borderRadius: token.borderRadius,
-                        padding: token.paddingXS,
-                      }}
-                    >
-                      {item.title || "日常会话"}
-                      <br />
-                      <Typography.Text type="secondary">
-                        {new Date(item.createdAt).toLocaleString()}
-                      </Typography.Text>
-                    </Link>
-                  );
-                })}
+              <ConversationSidebarItems
+                items={list.data?.pages.flatMap((page) => page.items) ?? []}
+                selectedId={conversationId}
+                onChange={refreshList}
+                onDelete={(id) => {
+                  if (id === conversationId) void navigate("/conversations");
+                }}
+              />
               {list.hasNextPage && (
                 <Button
                   loading={list.isFetchingNextPage}
