@@ -31,3 +31,8 @@ var (
 	errInvalidModel       = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请选择一个模型")
 	errUnavailableModel   = errs.New("MODEL_NOT_FOUND", http.StatusNotFound, codes.NotFound, "所选模型不可用，请改选其他模型")
 )
+
+var (
+	errProjectPickerForbidden   = errs.New("DESKTOP_CLIENT_REQUIRED", http.StatusForbidden, codes.PermissionDenied, "请在浏览器中输入项目目录的绝对路径")
+	errProjectPickerUnavailable = errs.New("DIRECTORY_PICKER_UNAVAILABLE", http.StatusServiceUnavailable, codes.Unavailable, "文件夹选择框暂不可用，请输入项目目录的绝对路径")
+)

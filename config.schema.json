@@ -251,6 +251,30 @@
                 "type": "object",
                 "properties": {
                   "config": {
+                    "$ref": "#/$defs/projects"
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "项目",
+                    "const": "projects"
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
                     "$ref": "#/$defs/conversations"
                   },
                   "critical": {
@@ -323,6 +347,9 @@
             "models": {
               "$ref": "#/$defs/models"
             },
+            "projects": {
+              "$ref": "#/$defs/projects"
+            },
             "secrets": {
               "$ref": "#/$defs/secrets"
             },
@@ -381,6 +408,10 @@
       "additionalProperties": false
     },
     "models": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "projects": {
       "type": "object",
       "additionalProperties": false
     },

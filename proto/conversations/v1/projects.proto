@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package conversations.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/gen/go/conversations/v1;conversationsv1";
+
+message SidebarProject {
+  string id = 1;
+  string name = 2;
+  string directory = 3;
+}
+
+message ListSidebarProjectsResponse {
+  repeated SidebarProject projects = 1;
+  bool can_pick_directory = 2;
+}
+
+message CreateSidebarProjectRequest {
+  string directory = 1;
+}
+
+message SidebarProjectResponse {
+  SidebarProject project = 1;
+}
+
+message RenameSidebarProjectRequest {
+  string name = 1;
+}
+
+message MoveSidebarProjectRequest {
+  // 省略时移到最后。
+  string before_project_id = 1;
+}
+
+message PickProjectDirectoryResponse {
+  // 用户取消时为空。
+  string directory = 1;
+}

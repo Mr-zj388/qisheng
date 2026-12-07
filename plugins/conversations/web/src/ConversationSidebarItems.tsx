@@ -1,4 +1,7 @@
-import type { Conversation } from "@qisheng/proto/conversations/v1/conversations_pb";
+import {
+  ConversationType,
+  type Conversation,
+} from "@qisheng/proto/conversations/v1/conversations_pb";
 import { useMutation } from "@tanstack/react-query";
 import {
   Alert,
@@ -10,7 +13,7 @@ import {
   Typography,
   theme,
 } from "antd";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import * as api from "./conversations.api";
 
@@ -19,13 +22,20 @@ interface SidebarItem {
   title: string;
 }
 
+interface SidebarGroup {
+  id: string;
+  label: string;
+  heading: ReactNode;
+  items: Conversation[];
+}
+
 export function ConversationSidebarItems({
-  items,
+  groups,
   selectedId,
   onChange,
   onDelete,
 }: {
-  items: Conversation[];
+  groups: SidebarGroup[];
   selectedId: string | undefined;
   onChange: () => void;
   onDelete: (id: string) => void;
@@ -91,79 +101,92 @@ export function ConversationSidebarItems({
           }}
         />
       ))}
-      {items.map((conversation) => {
-        const id = conversation.metadata?.id;
-        if (!id) return null;
-        const item = { id, title: conversation.title || "日常会话" };
-        const selected = id === selectedId;
-        return (
-          <Flex
-            key={id}
-            align="center"
-            style={{
-              background: selected ? token.colorPrimaryBg : undefined,
-              borderRadius: token.borderRadius,
-              padding: token.paddingXS,
-            }}
-          >
-            <Link
-              to={"/conversations/" + id}
-              aria-current={selected ? "page" : undefined}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                overflowWrap: "anywhere",
-                color: selected ? token.colorPrimaryText : token.colorText,
-              }}
-            >
-              {item.title}
-              <br />
-              <Typography.Text type="secondary">
-                {new Date(conversation.updatedAt).toLocaleString()}
-              </Typography.Text>
-            </Link>
-            <Dropdown
-              trigger={["click"]}
-              menu={{
-                items: [
-                  { key: "rename", label: "改名" },
-                  {
-                    key: "export",
-                    label: (
-                      <a href={api.conversationExportURL(id)} download>
-                        导出 JSONL
-                      </a>
-                    ),
-                  },
-                  {
-                    key: "delete",
-                    label: "删除",
-                    danger: true,
-                    disabled: archive.isPending,
-                  },
-                ],
-                onClick: ({ key }) => {
-                  if (key === "rename") {
-                    rename.reset();
-                    setTitle(conversation.title);
-                    setEditing(item);
-                  }
-                  if (key === "delete")
-                    archive.mutate({ item, restore: false });
-                },
-              }}
-            >
-              <Button
-                type="text"
-                size="small"
-                aria-label={`管理会话：${item.title}`}
-              >
-                ⋯
-              </Button>
-            </Dropdown>
+      {groups.map((group) => (
+        <section key={group.id} aria-label={group.label}>
+          <Flex vertical gap="small">
+            {group.heading}
+            {group.items.map((conversation) => {
+              const id = conversation.metadata?.id;
+              if (!id) return null;
+              const defaultTitle =
+                conversation.metadata?.type === ConversationType.PROJECT
+                  ? "项目会话"
+                  : "日常会话";
+              const item = { id, title: conversation.title || defaultTitle };
+              const selected = id === selectedId;
+              return (
+                <Flex
+                  key={id}
+                  align="center"
+                  style={{
+                    background: selected ? token.colorPrimaryBg : undefined,
+                    borderRadius: token.borderRadius,
+                    padding: token.paddingXS,
+                  }}
+                >
+                  <Link
+                    to={"/conversations/" + id}
+                    aria-current={selected ? "page" : undefined}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      overflowWrap: "anywhere",
+                      color: selected
+                        ? token.colorPrimaryText
+                        : token.colorText,
+                    }}
+                  >
+                    {item.title}
+                    <br />
+                    <Typography.Text type="secondary">
+                      {new Date(conversation.updatedAt).toLocaleString()}
+                    </Typography.Text>
+                  </Link>
+                  <Dropdown
+                    trigger={["click"]}
+                    menu={{
+                      items: [
+                        { key: "rename", label: "改名" },
+                        {
+                          key: "export",
+                          label: (
+                            <a href={api.conversationExportURL(id)} download>
+                              导出 JSONL
+                            </a>
+                          ),
+                        },
+                        {
+                          key: "delete",
+                          label: "删除",
+                          danger: true,
+                          disabled: archive.isPending,
+                        },
+                      ],
+                      onClick: ({ key }) => {
+                        if (key === "rename") {
+                          rename.reset();
+                          setTitle(conversation.title);
+                          setEditing(item);
+                        }
+                        if (key === "delete")
+                          archive.mutate({ item, restore: false });
+                      },
+                    }}
+                  >
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-label={`管理会话：${item.title}`}
+                    >
+                      ⋯
+                    </Button>
+                  </Dropdown>
+                </Flex>
+              );
+            })}
           </Flex>
-        );
-      })}
+        </section>
+      ))}
       <Modal
         title="会话改名"
         open={editing !== undefined}

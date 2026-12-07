@@ -278,14 +278,15 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	for _, match := range stops {
 		order[log[match[2]:match[3]]] = match[0]
 	}
-	if activation < 0 || len(stops) != 13 || len(order) != 13 {
-		t.Fatalf("已有桌面进程应收到激活请求并停止全部十二个插件和内核服务：%s", log)
+	if activation < 0 || len(stops) != 14 || len(order) != 14 {
+		t.Fatalf("已有桌面进程应收到激活请求并停止全部十三个插件和内核服务：%s", log)
 	}
 	for _, edge := range [][2]string{
 		{"desktop", "server"}, {"desktop", "shell"}, {"desktop", "auth"},
 		{"server", "auth"}, {"auth", "storage"}, {"shell", "storage"}, {"secrets", "storage"},
 		{"storage", "kernel"}, {"system", "kernel"}, {"egress", "secrets"}, {"egress", "storage"},
 		{"conversations", "agents"}, {"conversations", "storage"}, {"agents", "models"}, {"agents", "storage"},
+		{"conversations", "projects"}, {"conversations", "desktop"}, {"projects", "storage"},
 		{"models", "secrets"}, {"models", "storage"}, {"llmapi", "egress"},
 	} {
 		if order[edge[0]] <= activation || order[edge[1]] <= order[edge[0]] {

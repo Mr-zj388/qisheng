@@ -26,6 +26,7 @@ import (
 	"github.com/Mr-zj388/qisheng/plugins/agents"
 	"github.com/Mr-zj388/qisheng/plugins/conversations"
 	"github.com/Mr-zj388/qisheng/plugins/models"
+	"github.com/Mr-zj388/qisheng/plugins/projects"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/storage"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -457,11 +458,11 @@ func launchReliabilityPlugins(t *testing.T, upstream sdk.Plugin, dataDir string,
 	}
 	plugins := []sdk.Plugin{
 		storage.New("test", dataDir), secrets.New("test"), options.modelPlugin,
-		agents.New("test"), conversations.New("test"), upstream, api,
+		agents.New("test"), projects.New("test"), conversations.New("test"), upstream, api,
 	}
 	kernelOptions := plugintest.Options{
 		Logger:            options.logger,
-		CriticalPluginIDs: []string{"storage", "secrets", "models", "agents", "conversations", upstream.Manifest().GetId(), "server"},
+		CriticalPluginIDs: []string{"storage", "secrets", "models", "agents", "projects", "conversations", upstream.Manifest().GetId(), "server"},
 	}
 	stop, err := plugintest.Launch(t, kernelOptions, plugins...)
 	if err != nil {

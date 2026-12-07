@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"strconv"
@@ -14,10 +15,12 @@ import (
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	desktopv1 "github.com/Mr-zj388/qisheng/gen/go/desktop/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -29,7 +32,10 @@ const (
 	maxPageSize             = 100
 )
 
-type handler struct{ service *service }
+type handler struct {
+	service *service
+	dialogs desktopv1.DialogServiceClient
+}
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	err := h.serveHTTP(w, r)
@@ -53,6 +59,9 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 	}
 	if r.URL.Path == conversationsPath {
 		return h.serveCollection(w, r)
+	}
+	if r.URL.Path == projectsPath || strings.HasPrefix(r.URL.Path, projectsPath+"/") {
+		return h.serveProjects(w, r)
 	}
 	if r.URL.Path == conversationsPath+"/events" {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -210,7 +219,13 @@ func (h *handler) serveQuestion(w http.ResponseWriter, r *http.Request, current 
 func (h *handler) serveCollection(w http.ResponseWriter, r *http.Request) error {
 	switch r.Method {
 	case http.MethodPost:
-		conversation, err := h.service.createConversation(r.Context())
+		var request conversationsv1.CreateConversationRequest
+		// 旧客户端没有请求正文，隧道也可能用一个空流表示。
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxQuestionRequestBytes))
+		if err != nil || (len(body) != 0 && protojson.Unmarshal(body, &request) != nil) {
+			return errInvalidJSON
+		}
+		conversation, err := h.service.createConversation(r.Context(), request.GetProjectId())
 		if err == nil {
 			w.Header().Set("Location", conversationsPath+"/"+conversation.GetMetadata().GetId())
 		}

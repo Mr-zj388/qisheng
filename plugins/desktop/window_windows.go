@@ -64,6 +64,7 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 	defer close(done)
 	app.Event.OnApplicationEvent(events.Windows.ApplicationStarted, func(*application.ApplicationEvent) {
 		var window *application.WebviewWindow
+		var pickingDirectory bool // 只在窗口线程访问，包括原生对话框的嵌套消息循环。
 		show := func() {
 			application.InvokeAsync(func() {
 				if ctx.Err() != nil {
@@ -150,6 +151,24 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 				show()
 			case request := <-options.externalLinks:
 				request.result <- request.dispatch(ctx, done, application.InvokeAsync, openExternalLink)
+			case request := <-options.directories:
+				application.InvokeAsync(func() {
+					if ctx.Err() != nil || hwnd == 0 {
+						request.result <- directoryResult{err: errDialogUnavailable}
+						return
+					}
+					if request.ctx.Err() != nil {
+						return
+					}
+					if pickingDirectory {
+						request.result <- directoryResult{err: errDialogBusy}
+						return
+					}
+					pickingDirectory = true
+					defer func() { pickingDirectory = false }()
+					path, err := pickDirectory(app, window)
+					request.result <- directoryResult{path: path, err: err}
+				})
 			}
 		}
 	})

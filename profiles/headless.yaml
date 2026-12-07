@@ -18,4 +18,5 @@ plugins:
   - id: models
   - id: llmapi
   - id: agents
+  - id: projects
   - id: conversations
