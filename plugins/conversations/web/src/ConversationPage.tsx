@@ -111,11 +111,15 @@ function ConversationPanel({
   const pending = mutation.isPending || refreshing || Boolean(view?.runId);
   const generateDisabled =
     pending || disconnected || Boolean(view?.branchDamaged);
+  const compacting =
+    view?.compacting ||
+    (mutation.isPending && mutation.variables?.kind === "compact");
   const generating =
-    Boolean(view?.runId) ||
-    (mutation.isPending &&
-      mutation.variables?.kind !== "branch" &&
-      mutation.variables?.kind !== "model");
+    !compacting &&
+    (Boolean(view?.runId) ||
+      (mutation.isPending &&
+        mutation.variables?.kind !== "branch" &&
+        mutation.variables?.kind !== "model"));
   const currentModel = modelKey(view?.model);
   const thinkingLevel =
     thinking &&
@@ -128,19 +132,24 @@ function ConversationPanel({
   const canContinue =
     view?.lastRunStatus === RunStatus.STOPPED ||
     view?.lastRunStatus === RunStatus.INTERRUPTED;
+  const recentMessages = canContinue
+    ? view.messages.filter((message) => !message.compaction)
+    : [];
   const runNotice =
     canContinue &&
     (view.lastRunStatus === RunStatus.STOPPED ||
-      view.messages.at(-1)?.status !== ItemStatus.INCOMPLETE)
+      recentMessages.at(-1)?.status !== ItemStatus.INCOMPLETE)
       ? view.lastRunStatus === RunStatus.INTERRUPTED
         ? "已中断"
         : "已停止"
       : undefined;
   const regenerateRunId =
     canContinue &&
-    view.messages.filter((message) => !message.thinking).at(-1)?.user
+    recentMessages.filter((message) => !message.thinking).at(-1)?.user
       ? view.lastRunId
       : "";
+  const problem =
+    mutation.error?.message || view?.compactionError || view?.error;
 
   if (loadError) return <Alert type="error" title={loadError} />;
 
@@ -172,24 +181,22 @@ function ConversationPanel({
           mutation.mutate({ kind: "regenerate", itemId, thinkingLevel })
         }
         pendingLabel={
-          generating
-            ? view?.retry
-              ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
-              : "正在生成回答…"
-            : undefined
+          compacting
+            ? "正在压缩上下文…"
+            : generating
+              ? view?.retry
+                ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
+                : "正在生成回答…"
+              : undefined
         }
         runNotice={runNotice}
         hasActiveRun={Boolean(view?.runId)}
       />
-      {(mutation.error?.message || view?.error || disconnected) && (
+      {(problem || disconnected) && (
         <Alert
           role="alert"
           type="error"
-          title={
-            mutation.error?.message ||
-            view?.error ||
-            "会话实时连接已断开，正在重新连接。"
-          }
+          title={problem || "会话实时连接已断开，正在重新连接。"}
         />
       )}
       <form
@@ -246,6 +253,13 @@ function ConversationPanel({
                 ]}
               />
             )}
+            <Button
+              autoInsertSpace={false}
+              disabled={generateDisabled || !view?.messages.length}
+              onClick={() => mutation.mutate({ kind: "compact" })}
+            >
+              压缩
+            </Button>
             {regenerateRunId && !generateDisabled && (
               <RegenerateAnswer
                 disabled={false}

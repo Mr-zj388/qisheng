@@ -9,7 +9,6 @@ import (
 
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 )
 
@@ -22,9 +21,10 @@ const (
 
 func (s *service) runWithRetries(ctx context.Context, current *session, run *activeRun,
 	request *agentsv1.AdvanceRunRequest, policy *modelsv1.RetryPolicy) error {
-	for attempt := int32(1); ctx.Err() == nil; attempt++ {
+	attempt := int32(1)
+	checkedPressure, retriedOverflow := false, false
+	for ctx.Err() == nil {
 		// 已经持久化的条目构成本次尝试的上下文，包括本轮的提问。
-		request.Items = nil
 		var output runOutput
 		current.mu.Lock()
 		run.output = &output
@@ -32,19 +32,56 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 			// 每次尝试都使用会话日志推导出的提示词。设置修改在下一次运行生效。
 			request.Agent.SystemPrompt = *prompt
 		}
-		err := s.readBranch(ctx, current, func(record *conversationsv1.ConversationEvent) {
-			request.Items = appendContext(request.Items, record)
-		})
+		projection, err := s.readBranchContext(ctx, current)
 		current.mu.Unlock()
 		if err != nil {
 			return s.finishRun(ctx, current, run, nil, nil, err)
+		}
+		request.Items = projection.items
+		compaction := &agentsv1.CompactContextRequest{
+			RunId: run.id, Model: request.GetModel(), Items: request.Items, LastAnswer: projection.lastAnswer,
+			LastUsage: projection.lastUsage, LastInputItemCount: projection.inputCount, SystemPrompt: request.GetAgent().GetSystemPrompt(),
+		}
+		if !checkedPressure && len(request.Items) > 1 {
+			checkedPressure = true
+			compaction.Trigger = agentsv1.CompactionTrigger_COMPACTION_TRIGGER_PRESSURE
+			event, err := s.generateCompaction(ctx, compaction)
+			if err != nil {
+				return s.finishRun(ctx, current, run, nil, nil, err)
+			}
+			if event != nil {
+				if _, err := s.saveCompaction(ctx, current, run, event, false); err != nil {
+					return err
+				}
+				continue
+			}
 		}
 
 		result, err := s.advanceAttempt(ctx, current, run, request, &output)
 		if err != nil {
 			return err
 		}
-		retry := planRetry(result.finished.GetError(), policy, attempt, rand.Float64())
+		failure := result.finished.GetError()
+		if !retriedOverflow && ctx.Err() == nil && failure.GetCode() == commonv1.ModelErrorCode_MODEL_CONTEXT_OVERFLOW.String() {
+			retriedOverflow = true
+			compaction.Trigger = agentsv1.CompactionTrigger_COMPACTION_TRIGGER_OVERFLOW
+			event, err := s.generateCompaction(ctx, compaction)
+			if err != nil {
+				return s.finishRun(ctx, current, run, output.snapshots(), nil, err)
+			}
+			if event != nil {
+				saved, err := s.saveCompaction(ctx, current, run, event, true)
+				if err != nil {
+					return err
+				}
+				if !saved {
+					return s.finishRun(ctx, current, run, output.snapshots(), result.finished, result.cause)
+				}
+				// 超长恢复共用当前尝试的退避预算。
+				continue
+			}
+		}
+		retry := planRetry(failure, policy, attempt, rand.Float64())
 		if retry == nil {
 			return s.finishRun(ctx, current, run, output.snapshots(), result.finished, result.cause)
 		}
@@ -61,6 +98,7 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 		case <-ctx.Done():
 			timer.Stop()
 		}
+		attempt++
 	}
 	return s.finishRun(ctx, current, run, nil, nil, ctx.Err())
 }
@@ -101,14 +139,8 @@ func (s *service) scheduleRetry(ctx context.Context, current *session, run *acti
 	if ctx.Err() != nil {
 		return false, nil
 	}
-	for _, item := range slices.Clone(run.output.items) {
-		event := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_ItemInvalidated{
-			ItemInvalidated: &commonv1.ItemInvalidated{ItemId: item.item.GetId()},
-		}}
-		// 恢复时跳过已经作废的检查点条目，即使进程在等待期间退出。
-		if err := s.append(current, runRecord("item_invalidated", event), false); err != nil {
-			return false, err
-		}
+	if err := s.invalidatePending(current, run); err != nil {
+		return false, err
 	}
 	event := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_RetryScheduled{RetryScheduled: retry}}
 	if err := s.append(current, runRecord("retry_scheduled", event), false); err != nil {
@@ -116,4 +148,17 @@ func (s *service) scheduleRetry(ctx context.Context, current *session, run *acti
 	}
 	run.retry = retry
 	return true, nil
+}
+
+func (s *service) invalidatePending(current *session, run *activeRun) error {
+	for _, item := range slices.Clone(run.output.items) {
+		event := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_ItemInvalidated{
+			ItemInvalidated: &commonv1.ItemInvalidated{ItemId: item.item.GetId()},
+		}}
+		// 恢复时跳过已经作废的检查点条目，即使进程在等待期间退出。
+		if err := s.append(current, runRecord("item_invalidated", event), false); err != nil {
+			return err
+		}
+	}
+	return nil
 }

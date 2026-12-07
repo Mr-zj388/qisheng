@@ -19,6 +19,7 @@ type activeRun struct {
 	id            string
 	model         *commonv1.ModelRef
 	thinkingLevel string
+	isCompaction  bool
 	cancel        context.CancelFunc
 	stopping      bool // 由会话锁保护，与运行终态的写入互斥。
 	done          chan struct{}
@@ -58,17 +59,18 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	ref := run.model
 	var preparationErr error
 	var policy *modelsv1.RetryPolicy
-	var modelName, providerName string
+	var configured *modelsv1.Model
+	var providerName string
 	if ref == nil {
 		model, err := s.models.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
 		ref, preparationErr = model.GetModel().GetRef(), err
 		policy = model.GetRetryPolicy()
-		modelName = model.GetModel().GetName()
+		configured = model.GetModel()
 		providerName = model.GetProviderName()
 	} else {
 		model, err := s.models.GetModel(ctx, &modelsv1.GetModelRequest{Ref: ref})
 		policy, preparationErr = model.GetRetryPolicy(), err
-		modelName = model.GetModel().GetName()
+		configured = model.GetModel()
 		providerName = model.GetProviderName()
 	}
 	var agent *agentsv1.GetDefaultAgentResponse
@@ -78,7 +80,8 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	request := &agentsv1.AdvanceRunRequest{RunId: run.id, Model: ref, Agent: agent.GetAgent(), ThinkingLevel: run.thinkingLevel}
 	start := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_RunStarted{RunStarted: &commonv1.RunStarted{
 		Model: request.Model, AgentId: request.GetAgent().GetId(), SystemPrompt: request.GetAgent().GetSystemPrompt(),
-		ThinkingLevel: request.GetThinkingLevel(), ModelName: modelName, ProviderName: providerName,
+		ThinkingLevel: request.GetThinkingLevel(), ModelName: configured.GetName(), ProviderName: providerName,
+		ContextWindowTokens: configured.GetCapabilities().GetContextWindowTokens(),
 	}}}
 	startRecord := runRecord("run_started", start)
 	current.mu.Lock()
@@ -271,6 +274,9 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 	}
 	if cause != nil {
 		failure := &commonv1.RunError{Code: "INTERNAL_ERROR", Message: "生成回答时发生错误，请稍后再试"}
+		if run.isCompaction {
+			failure.Message = "压缩上下文时发生错误，请稍后再试"
+		}
 		if appErr, ok := errs.FromGRPC(cause); ok {
 			failure.Code, failure.Message = appErr.Code, appErr.Message
 		} else {
@@ -278,6 +284,7 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 		}
 		finished = &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_FAILED, Error: failure}
 	}
+	finished.IsCompaction = run.isCompaction
 	for _, item := range partials {
 		if reason == commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR {
 			// 模型失败的增量只保留可见内容，停止和进程恢复的快照仍可保留专有数据。

@@ -139,6 +139,21 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 		return writeData(w, http.StatusAccepted, &conversationsv1.ContinueResponse{
 			RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
 		}, err)
+	case action == "compact":
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			return errMethodNotAllowed
+		}
+		var request conversationsv1.CompactRequest
+		if r.Body != http.NoBody {
+			if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxQuestionRequestBytes), &request); err != nil {
+				return errInvalidJSON
+			}
+		}
+		runID, err := h.service.compact(r.Context(), current, &request)
+		return writeData(w, http.StatusAccepted, &conversationsv1.CompactResponse{
+			RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
+		}, err)
 	case action == "branch" || action == "model":
 		if r.Method != http.MethodPut {
 			w.Header().Set("Allow", "PUT")

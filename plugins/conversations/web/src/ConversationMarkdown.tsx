@@ -210,7 +210,7 @@ export function ConversationMarkdown({
 }: {
   text: string;
   streaming: boolean;
-  label: "回答内容" | "思考内容";
+  label: "回答内容" | "思考内容" | "压缩摘要";
 }) {
   const streamingOptions = useMemo(
     () => ({ hasNextChunk: streaming, incremental: true }),

@@ -14,14 +14,16 @@ import (
 
 // 分支节点缓存父链、运行状态和待生成标题时需要的首问。
 type branchNode struct {
-	parent        string
-	sequence      int64
-	runID         string
-	lastRun       *commonv1.RunFinished
-	systemPrompt  *string
-	firstQuestion *conversationsv1.ConversationEvent
-	damaged       bool
-	unlinked      bool
+	parent          string
+	sequence        int64
+	runID           string
+	lastRun         *commonv1.RunFinished
+	systemPrompt    *string
+	firstQuestion   *conversationsv1.ConversationEvent
+	damaged         bool
+	unlinked        bool
+	compactionError *commonv1.RunError
+	compaction      *compactionPosition
 }
 
 func (c *session) applyBranch(record *conversationsv1.ConversationEvent, sequenceGap bool) {
@@ -54,13 +56,26 @@ func (c *session) applyBranch(record *conversationsv1.ConversationEvent, sequenc
 	switch {
 	case record.GetQuestion() != nil || record.GetRegeneration() != nil:
 		node.lastRun = nil
+		node.compactionError = nil
 	case record.GetRun().GetRunFinished() != nil:
-		node.lastRun = record.GetRun().GetRunFinished()
+		if finished := record.GetRun().GetRunFinished(); finished.GetIsCompaction() {
+			node.compactionError = finished.GetError()
+		} else {
+			node.lastRun = finished
+		}
+	case record.GetRun().GetRunStarted().GetIsCompaction():
+		node.compactionError = nil
 	case record.GetSystemPromptChanged() != nil:
 		node.systemPrompt = new(record.GetSystemPromptChanged().GetSystemPrompt())
 	case record.GetRun().GetRunStarted().GetAgentId() != "":
 		// 运行快照也为曳光弹写出的会话日志提供基线。
 		node.systemPrompt = new(record.GetRun().GetRunStarted().GetSystemPrompt())
+	case record.GetRun().GetContextCompacted() != nil:
+		retained := record.GetRun().GetContextCompacted().GetRetainedItemIds()
+		node.compaction = &compactionPosition{sequence: record.GetSequence(), retained: make(map[string]struct{}, len(retained))}
+		for _, id := range retained {
+			node.compaction.retained[id] = struct{}{}
+		}
 	}
 	order, extendsLeaf := c.leaves[parent]
 	if extendsLeaf {
@@ -172,7 +187,8 @@ func (s *service) forkParent(ctx context.Context, current *session, input runInp
 			run := record.GetRun()
 			item := run.GetItemCompleted()
 			if input.targetRunID != "" {
-				if record.GetRunId() == input.targetRunID && canContinue(run.GetRunFinished().GetStatus()) {
+				finished := run.GetRunFinished()
+				if record.GetRunId() == input.targetRunID && !finished.GetIsCompaction() && canContinue(finished.GetStatus()) {
 					parent = questionID
 				}
 			} else if item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT && item.GetId() == input.itemID {

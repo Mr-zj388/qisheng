@@ -26,6 +26,8 @@ func appendContext(items []*commonv1.ConversationItem, record *conversationsv1.C
 		})
 	case record.GetQuestion().GetItem() != nil:
 		return append(items, record.GetQuestion().GetItem())
+	case record.GetRun().GetContextCompacted() != nil:
+		return applyCompaction(items, record)
 	case record.GetRun().GetItemCompleted() != nil:
 		item := record.GetRun().GetItemCompleted()
 		if item.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR {
@@ -36,7 +38,7 @@ func appendContext(items []*commonv1.ConversationItem, record *conversationsv1.C
 		for len(items) > 0 && items[len(items)-1].GetThinking() != nil {
 			items = items[:len(items)-1]
 		}
-	case record.GetRun().GetRunFinished() != nil:
+	case record.GetRun().GetRunFinished() != nil && !record.GetRun().GetRunFinished().GetIsCompaction():
 		// 终态紧跟未完成条目。没有输出时，仍让模型知道上一轮为何结束。
 		switch record.GetRun().GetRunFinished().GetStatus() {
 		case commonv1.RunStatus_RUN_STATUS_STOPPED:

@@ -157,6 +157,19 @@ func chatError(err error, hasOutput bool) (*commonv1.RunEvent, error) {
 func filterItems(request *modelsv1.ChatRequest, revision int64) []*commonv1.ConversationItem {
 	items := make([]*commonv1.ConversationItem, 0, len(request.GetItems()))
 	for _, item := range request.GetItems() {
+		if summary := item.GetCompaction(); summary != nil {
+			items = append(items, &commonv1.ConversationItem{
+				Id: item.GetId(), Status: item.GetStatus(),
+				Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+					Role: commonv1.MessageRole_MESSAGE_ROLE_USER,
+					Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{
+						Text: &commonv1.TextContent{Text: "以下摘要记录了先前的会话背景。请根据后续原文继续。\n\n<compacted-summary>\n" +
+							summary.GetSummary() + "\n</compacted-summary>"},
+					}}},
+				}},
+			})
+			continue
+		}
 		data := item.GetProviderData()
 		sameSource := data.GetProviderRevision() > 0 && data.GetProviderRevision() == revision &&
 			proto.Equal(data.GetModel(), request.GetModel())

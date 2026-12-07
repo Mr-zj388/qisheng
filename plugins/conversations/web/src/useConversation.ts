@@ -31,6 +31,7 @@ export interface Message {
   continued?: boolean;
   pending?: boolean;
   thinking?: boolean;
+  compaction?: boolean;
   streaming?: boolean;
   status?: ItemStatus;
   incompleteReason?: IncompleteReason;
@@ -41,9 +42,11 @@ interface ConversationView {
   sequence: bigint;
   messages: Message[];
   runId: string;
+  compacting: boolean;
   lastRunStatus: RunStatus;
   lastRunId: string;
   error: string;
+  compactionError: string;
   thinkingLevels: string[];
   modelName: string;
   model?: ModelRef;
@@ -65,6 +68,14 @@ function toMessage(
   continued = false,
   label = "",
 ): Message | undefined {
+  if (item.content.case === "compaction") {
+    return {
+      id: item.id,
+      user: false,
+      compaction: true,
+      text: item.content.value.summary,
+    };
+  }
   if (item.content.case === "thinking") {
     return item.content.value.text
       ? {
@@ -111,9 +122,11 @@ function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
       return message ? [message] : [];
     }),
     runId: snapshot.activeRunId,
+    compacting: snapshot.activeCompaction,
     lastRunStatus: snapshot.lastRun?.status ?? RunStatus.UNSPECIFIED,
     lastRunId: snapshot.lastRunId,
     error: snapshot.lastRun?.error?.message ?? "",
+    compactionError: snapshot.compactionError?.message ?? "",
     thinkingLevels: snapshot.thinkingLevels,
     modelName: snapshot.modelName,
     model: snapshot.model,
@@ -135,7 +148,13 @@ function applyEvent(
   const run =
     record.content.case === "run" ? record.content.value.event : undefined;
   if (record.type === "run_storage_failed" && run?.case === "error") {
-    return { ...view, runId: "", retry: undefined, error: run.value.message };
+    return {
+      ...view,
+      runId: "",
+      compacting: false,
+      retry: undefined,
+      error: run.value.message,
+    };
   }
   if (run?.case === "itemStarted" || run?.case === "itemDelta") {
     if (record.runId !== view.runId || record.sequence < view.sequence)
@@ -194,9 +213,13 @@ function applyEvent(
   const next = { ...view, sequence: record.sequence };
   if (record.content.case === "question" || run?.case === "runStarted") {
     next.runId = record.runId;
-    next.lastRunStatus = RunStatus.UNSPECIFIED;
-    next.lastRunId = "";
-    next.error = "";
+    next.compacting = run?.case === "runStarted" && run.value.isCompaction;
+    if (!next.compacting) {
+      next.lastRunStatus = RunStatus.UNSPECIFIED;
+      next.lastRunId = "";
+      next.error = "";
+    }
+    next.compactionError = "";
     next.retry = undefined;
     next.activeModelLabel =
       run?.case === "runStarted"
@@ -214,6 +237,12 @@ function applyEvent(
   }
   if (run?.case === "retryScheduled") next.retry = run.value;
   if (run?.case === "itemCompleted") next.retry = undefined;
+  if (run?.case === "contextCompacted") {
+    next.messages = [
+      ...view.messages,
+      { id: record.id, user: false, compaction: true, text: run.value.summary },
+    ];
+  }
   const item =
     record.content.case === "question"
       ? record.content.value.item
@@ -240,10 +269,15 @@ function applyEvent(
   if (run?.case === "runFinished") {
     next.messages = next.messages.filter((message) => !message.pending);
     next.runId = "";
+    next.compacting = false;
     next.retry = undefined;
-    next.lastRunStatus = run.value.status;
-    next.lastRunId = record.runId;
-    next.error = run.value.error?.message ?? "";
+    if (run.value.isCompaction) {
+      next.compactionError = run.value.error?.message ?? "";
+    } else {
+      next.lastRunStatus = run.value.status;
+      next.lastRunId = record.runId;
+      next.error = run.value.error?.message ?? "";
+    }
   }
   return next;
 }
@@ -257,7 +291,8 @@ type ConversationAction =
       { itemId: string } | { runId: string }
     ))
   | { kind: "branch"; leafEventId: string }
-  | { kind: "model"; model: ModelRef };
+  | { kind: "model"; model: ModelRef }
+  | { kind: "compact" };
 
 function isMissingConversation(error: unknown) {
   return error instanceof ApiError && error.status === 404;
@@ -337,6 +372,9 @@ export function useConversation(
           break;
         case "model":
           await api.setModel(id, action.model, viewRevision);
+          break;
+        case "compact":
+          await api.compact(id, { viewRevision });
           break;
       }
     },

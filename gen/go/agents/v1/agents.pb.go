@@ -23,6 +23,58 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type CompactionTrigger int32
+
+const (
+	CompactionTrigger_COMPACTION_TRIGGER_UNSPECIFIED CompactionTrigger = 0
+	CompactionTrigger_COMPACTION_TRIGGER_PRESSURE    CompactionTrigger = 1
+	CompactionTrigger_COMPACTION_TRIGGER_OVERFLOW    CompactionTrigger = 2
+	CompactionTrigger_COMPACTION_TRIGGER_MANUAL      CompactionTrigger = 3
+)
+
+// Enum value maps for CompactionTrigger.
+var (
+	CompactionTrigger_name = map[int32]string{
+		0: "COMPACTION_TRIGGER_UNSPECIFIED",
+		1: "COMPACTION_TRIGGER_PRESSURE",
+		2: "COMPACTION_TRIGGER_OVERFLOW",
+		3: "COMPACTION_TRIGGER_MANUAL",
+	}
+	CompactionTrigger_value = map[string]int32{
+		"COMPACTION_TRIGGER_UNSPECIFIED": 0,
+		"COMPACTION_TRIGGER_PRESSURE":    1,
+		"COMPACTION_TRIGGER_OVERFLOW":    2,
+		"COMPACTION_TRIGGER_MANUAL":      3,
+	}
+)
+
+func (x CompactionTrigger) Enum() *CompactionTrigger {
+	p := new(CompactionTrigger)
+	*p = x
+	return p
+}
+
+func (x CompactionTrigger) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CompactionTrigger) Descriptor() protoreflect.EnumDescriptor {
+	return file_agents_v1_agents_proto_enumTypes[0].Descriptor()
+}
+
+func (CompactionTrigger) Type() protoreflect.EnumType {
+	return &file_agents_v1_agents_proto_enumTypes[0]
+}
+
+func (x CompactionTrigger) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CompactionTrigger.Descriptor instead.
+func (CompactionTrigger) EnumDescriptor() ([]byte, []int) {
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{0}
+}
+
 type Agent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -337,13 +389,18 @@ func (x *AdvanceRunResponse) GetEvent() *v1.RunEvent {
 }
 
 type CompactContextRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
-	Model         *v1.ModelRef           `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
-	Items         []*v1.ConversationItem `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
-	LastUsage     *v1.TokenUsage         `protobuf:"bytes,4,opt,name=last_usage,json=lastUsage,proto3" json:"last_usage,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	RunId string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	// 使用这个模型的窗口和输出上限确定压缩范围。
+	Model              *v1.ModelRef           `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	Items              []*v1.ConversationItem `protobuf:"bytes,3,rep,name=items,proto3" json:"items,omitempty"`
+	LastUsage          *v1.TokenUsage         `protobuf:"bytes,4,opt,name=last_usage,json=lastUsage,proto3" json:"last_usage,omitempty"`
+	LastInputItemCount int32                  `protobuf:"varint,5,opt,name=last_input_item_count,json=lastInputItemCount,proto3" json:"last_input_item_count,omitempty"`
+	LastAnswer         *v1.RunStarted         `protobuf:"bytes,6,opt,name=last_answer,json=lastAnswer,proto3" json:"last_answer,omitempty"`
+	SystemPrompt       string                 `protobuf:"bytes,7,opt,name=system_prompt,json=systemPrompt,proto3" json:"system_prompt,omitempty"`
+	Trigger            CompactionTrigger      `protobuf:"varint,8,opt,name=trigger,proto3,enum=agents.v1.CompactionTrigger" json:"trigger,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *CompactContextRequest) Reset() {
@@ -402,6 +459,34 @@ func (x *CompactContextRequest) GetLastUsage() *v1.TokenUsage {
 		return x.LastUsage
 	}
 	return nil
+}
+
+func (x *CompactContextRequest) GetLastInputItemCount() int32 {
+	if x != nil {
+		return x.LastInputItemCount
+	}
+	return 0
+}
+
+func (x *CompactContextRequest) GetLastAnswer() *v1.RunStarted {
+	if x != nil {
+		return x.LastAnswer
+	}
+	return nil
+}
+
+func (x *CompactContextRequest) GetSystemPrompt() string {
+	if x != nil {
+		return x.SystemPrompt
+	}
+	return ""
+}
+
+func (x *CompactContextRequest) GetTrigger() CompactionTrigger {
+	if x != nil {
+		return x.Trigger
+	}
+	return CompactionTrigger_COMPACTION_TRIGGER_UNSPECIFIED
 }
 
 type CompactContextResponse struct {
@@ -471,15 +556,25 @@ const file_agents_v1_agents_proto_rawDesc = "" +
 	"\x0ethinking_level\x18\x05 \x01(\tR\rthinkingLevel\x12*\n" +
 	"\x11max_output_tokens\x18\x06 \x01(\x05R\x0fmaxOutputTokens\"?\n" +
 	"\x12AdvanceRunResponse\x12)\n" +
-	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"\xc2\x01\n" +
+	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"\x8a\x03\n" +
 	"\x15CompactContextRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12)\n" +
 	"\x05model\x18\x02 \x01(\v2\x13.common.v1.ModelRefR\x05model\x121\n" +
 	"\x05items\x18\x03 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x124\n" +
 	"\n" +
-	"last_usage\x18\x04 \x01(\v2\x15.common.v1.TokenUsageR\tlastUsage\"C\n" +
+	"last_usage\x18\x04 \x01(\v2\x15.common.v1.TokenUsageR\tlastUsage\x121\n" +
+	"\x15last_input_item_count\x18\x05 \x01(\x05R\x12lastInputItemCount\x126\n" +
+	"\vlast_answer\x18\x06 \x01(\v2\x15.common.v1.RunStartedR\n" +
+	"lastAnswer\x12#\n" +
+	"\rsystem_prompt\x18\a \x01(\tR\fsystemPrompt\x126\n" +
+	"\atrigger\x18\b \x01(\x0e2\x1c.agents.v1.CompactionTriggerR\atrigger\"C\n" +
 	"\x16CompactContextResponse\x12)\n" +
-	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event2\x8e\x02\n" +
+	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event*\x98\x01\n" +
+	"\x11CompactionTrigger\x12\"\n" +
+	"\x1eCOMPACTION_TRIGGER_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bCOMPACTION_TRIGGER_PRESSURE\x10\x01\x12\x1f\n" +
+	"\x1bCOMPACTION_TRIGGER_OVERFLOW\x10\x02\x12\x1d\n" +
+	"\x19COMPACTION_TRIGGER_MANUAL\x10\x032\x8e\x02\n" +
 	"\fAgentService\x12X\n" +
 	"\x0fGetDefaultAgent\x12!.agents.v1.GetDefaultAgentRequest\x1a\".agents.v1.GetDefaultAgentResponse\x12K\n" +
 	"\n" +
@@ -498,42 +593,47 @@ func file_agents_v1_agents_proto_rawDescGZIP() []byte {
 	return file_agents_v1_agents_proto_rawDescData
 }
 
+var file_agents_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_agents_v1_agents_proto_goTypes = []any{
-	(*Agent)(nil),                     // 0: agents.v1.Agent
-	(*GetDefaultAgentRequest)(nil),    // 1: agents.v1.GetDefaultAgentRequest
-	(*GetDefaultAgentResponse)(nil),   // 2: agents.v1.GetDefaultAgentResponse
-	(*UpdateDefaultAgentRequest)(nil), // 3: agents.v1.UpdateDefaultAgentRequest
-	(*AdvanceRunRequest)(nil),         // 4: agents.v1.AdvanceRunRequest
-	(*AdvanceRunResponse)(nil),        // 5: agents.v1.AdvanceRunResponse
-	(*CompactContextRequest)(nil),     // 6: agents.v1.CompactContextRequest
-	(*CompactContextResponse)(nil),    // 7: agents.v1.CompactContextResponse
-	(*v1.ModelRef)(nil),               // 8: common.v1.ModelRef
-	(*v1.ConversationItem)(nil),       // 9: common.v1.ConversationItem
-	(*v1.RunEvent)(nil),               // 10: common.v1.RunEvent
-	(*v1.TokenUsage)(nil),             // 11: common.v1.TokenUsage
+	(CompactionTrigger)(0),            // 0: agents.v1.CompactionTrigger
+	(*Agent)(nil),                     // 1: agents.v1.Agent
+	(*GetDefaultAgentRequest)(nil),    // 2: agents.v1.GetDefaultAgentRequest
+	(*GetDefaultAgentResponse)(nil),   // 3: agents.v1.GetDefaultAgentResponse
+	(*UpdateDefaultAgentRequest)(nil), // 4: agents.v1.UpdateDefaultAgentRequest
+	(*AdvanceRunRequest)(nil),         // 5: agents.v1.AdvanceRunRequest
+	(*AdvanceRunResponse)(nil),        // 6: agents.v1.AdvanceRunResponse
+	(*CompactContextRequest)(nil),     // 7: agents.v1.CompactContextRequest
+	(*CompactContextResponse)(nil),    // 8: agents.v1.CompactContextResponse
+	(*v1.ModelRef)(nil),               // 9: common.v1.ModelRef
+	(*v1.ConversationItem)(nil),       // 10: common.v1.ConversationItem
+	(*v1.RunEvent)(nil),               // 11: common.v1.RunEvent
+	(*v1.TokenUsage)(nil),             // 12: common.v1.TokenUsage
+	(*v1.RunStarted)(nil),             // 13: common.v1.RunStarted
 }
 var file_agents_v1_agents_proto_depIdxs = []int32{
-	0,  // 0: agents.v1.GetDefaultAgentResponse.agent:type_name -> agents.v1.Agent
-	0,  // 1: agents.v1.AdvanceRunRequest.agent:type_name -> agents.v1.Agent
-	8,  // 2: agents.v1.AdvanceRunRequest.model:type_name -> common.v1.ModelRef
-	9,  // 3: agents.v1.AdvanceRunRequest.items:type_name -> common.v1.ConversationItem
-	10, // 4: agents.v1.AdvanceRunResponse.event:type_name -> common.v1.RunEvent
-	8,  // 5: agents.v1.CompactContextRequest.model:type_name -> common.v1.ModelRef
-	9,  // 6: agents.v1.CompactContextRequest.items:type_name -> common.v1.ConversationItem
-	11, // 7: agents.v1.CompactContextRequest.last_usage:type_name -> common.v1.TokenUsage
-	10, // 8: agents.v1.CompactContextResponse.event:type_name -> common.v1.RunEvent
-	1,  // 9: agents.v1.AgentService.GetDefaultAgent:input_type -> agents.v1.GetDefaultAgentRequest
-	4,  // 10: agents.v1.AgentService.AdvanceRun:input_type -> agents.v1.AdvanceRunRequest
-	6,  // 11: agents.v1.AgentService.CompactContext:input_type -> agents.v1.CompactContextRequest
-	2,  // 12: agents.v1.AgentService.GetDefaultAgent:output_type -> agents.v1.GetDefaultAgentResponse
-	5,  // 13: agents.v1.AgentService.AdvanceRun:output_type -> agents.v1.AdvanceRunResponse
-	7,  // 14: agents.v1.AgentService.CompactContext:output_type -> agents.v1.CompactContextResponse
-	12, // [12:15] is the sub-list for method output_type
-	9,  // [9:12] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	1,  // 0: agents.v1.GetDefaultAgentResponse.agent:type_name -> agents.v1.Agent
+	1,  // 1: agents.v1.AdvanceRunRequest.agent:type_name -> agents.v1.Agent
+	9,  // 2: agents.v1.AdvanceRunRequest.model:type_name -> common.v1.ModelRef
+	10, // 3: agents.v1.AdvanceRunRequest.items:type_name -> common.v1.ConversationItem
+	11, // 4: agents.v1.AdvanceRunResponse.event:type_name -> common.v1.RunEvent
+	9,  // 5: agents.v1.CompactContextRequest.model:type_name -> common.v1.ModelRef
+	10, // 6: agents.v1.CompactContextRequest.items:type_name -> common.v1.ConversationItem
+	12, // 7: agents.v1.CompactContextRequest.last_usage:type_name -> common.v1.TokenUsage
+	13, // 8: agents.v1.CompactContextRequest.last_answer:type_name -> common.v1.RunStarted
+	0,  // 9: agents.v1.CompactContextRequest.trigger:type_name -> agents.v1.CompactionTrigger
+	11, // 10: agents.v1.CompactContextResponse.event:type_name -> common.v1.RunEvent
+	2,  // 11: agents.v1.AgentService.GetDefaultAgent:input_type -> agents.v1.GetDefaultAgentRequest
+	5,  // 12: agents.v1.AgentService.AdvanceRun:input_type -> agents.v1.AdvanceRunRequest
+	7,  // 13: agents.v1.AgentService.CompactContext:input_type -> agents.v1.CompactContextRequest
+	3,  // 14: agents.v1.AgentService.GetDefaultAgent:output_type -> agents.v1.GetDefaultAgentResponse
+	6,  // 15: agents.v1.AgentService.AdvanceRun:output_type -> agents.v1.AdvanceRunResponse
+	8,  // 16: agents.v1.AgentService.CompactContext:output_type -> agents.v1.CompactContextResponse
+	14, // [14:17] is the sub-list for method output_type
+	11, // [11:14] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_agents_v1_agents_proto_init() }
@@ -547,13 +647,14 @@ func file_agents_v1_agents_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agents_v1_agents_proto_rawDesc), len(file_agents_v1_agents_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_agents_v1_agents_proto_goTypes,
 		DependencyIndexes: file_agents_v1_agents_proto_depIdxs,
+		EnumInfos:         file_agents_v1_agents_proto_enumTypes,
 		MessageInfos:      file_agents_v1_agents_proto_msgTypes,
 	}.Build()
 	File_agents_v1_agents_proto = out.File

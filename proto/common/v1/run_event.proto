@@ -74,12 +74,15 @@ message RunStarted {
   string thinking_level = 4;
   string model_name = 5;
   string provider_name = 6;
+  int32 context_window_tokens = 7;
+  bool is_compaction = 8;
 }
 
 message RunFinished {
   RunStatus status = 1;
   FinishReason finish_reason = 2;
   RunError error = 3;
+  bool is_compaction = 4;
 }
 
 message ItemDelta {

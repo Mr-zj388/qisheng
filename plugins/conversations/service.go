@@ -265,15 +265,17 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 		Conversation: proto.CloneOf(current.state), LastSequence: current.sequence,
 		LastRun: current.selectedBranch().lastRun, Branches: current.branchNavigation(),
 		Model: ref, ViewRevision: current.viewRevision, BranchDamaged: current.selectedBranch().damaged,
+		CompactionError: current.selectedBranch().compactionError,
 	}
 	if current.activeRun != nil {
 		result.ActiveRunId = current.activeRun.id
 		result.ActiveRetry = current.activeRun.retry
+		result.ActiveCompaction = current.activeRun.isCompaction
 	}
 	var modelRunID, answerModelName, answerProviderName string
 	err := s.readBranch(ctx, current, func(record *conversationsv1.ConversationEvent) {
 		switch {
-		case record.GetRun().GetRunStarted() != nil:
+		case record.GetRun().GetRunStarted() != nil && !record.GetRun().GetRunStarted().GetIsCompaction():
 			started := record.GetRun().GetRunStarted()
 			modelRunID = record.GetRunId()
 			answerModelName = started.GetModelName()
@@ -294,6 +296,8 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 			if question.GetType() == conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
 				result.ContinuationItemIds = append(result.ContinuationItemIds, question.GetItem().GetId())
 			}
+		case record.GetRun().GetContextCompacted() != nil:
+			result.Items = append(result.Items, compactionItem(record))
 		case record.GetRun().GetItemCompleted() != nil:
 			item := record.GetRun().GetItemCompleted()
 			item.ProviderData = nil
@@ -306,7 +310,7 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 				result.AnswerModelNames[item.GetId()] = answerModelName
 				result.AnswerProviderNames[item.GetId()] = answerProviderName
 			}
-		case record.GetRun().GetRunFinished() != nil && result.LastRun != nil:
+		case record.GetRun().GetRunFinished() != nil && !record.GetRun().GetRunFinished().GetIsCompaction() && result.LastRun != nil:
 			result.LastRunId = record.GetRunId()
 		}
 	})
@@ -403,13 +407,21 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 	if err := s.append(current, record, false); err != nil {
 		return "", err
 	}
+	run := &activeRun{id: runID.String(), model: model, thinkingLevel: input.thinkingLevel}
+	s.launchRun(ctx, current, run, s.run)
+	return run.id, nil
+}
+
+// 调用方持有会话锁，运行只向当前分支追加事件。
+func (s *service) launchRun(ctx context.Context, current *session, run *activeRun,
+	execute func(context.Context, *session, *activeRun) error) {
 	// 保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
 	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.runTimeout)
 	stop := context.AfterFunc(s.ctx, cancel)
-	run := &activeRun{id: runID.String(), cancel: cancel, done: make(chan struct{}), model: model, thinkingLevel: input.thinkingLevel}
+	run.cancel, run.done = cancel, make(chan struct{})
 	current.activeRun = run
 	s.runs.Go(func() {
-		run.err = s.run(runCtx, current, run)
+		run.err = execute(runCtx, current, run)
 		stop()
 		cancel()
 		current.mu.Lock()
@@ -422,7 +434,6 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 			s.logger.ErrorContext(runCtx, "推进会话运行失败", "run_id", run.id, "error", run.err)
 		}
 	})
-	return runID.String(), nil
 }
 
 func runRecord(kind string, event *commonv1.RunEvent) *conversationsv1.ConversationEvent {
@@ -520,7 +531,7 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 		c.firstCompleted = true
 		c.firstQuestion = c.selectedBranch().firstQuestion
 	}
-	if c.model == nil && record.GetRun().GetRunStarted() != nil {
+	if c.model == nil && record.GetRun().GetRunStarted() != nil && !record.GetRun().GetRunStarted().GetIsCompaction() {
 		c.model = record.GetRun().GetRunStarted().GetModel()
 	}
 	status := runStatus(record)

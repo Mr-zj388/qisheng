@@ -11,6 +11,7 @@ service AgentService {
   rpc GetDefaultAgent(GetDefaultAgentRequest) returns (GetDefaultAgentResponse);
   // 用调用方已记入日志的智能体快照和上下文，推进一次模型调用。
   rpc AdvanceRun(AdvanceRunRequest) returns (stream AdvanceRunResponse);
+  // 生成压缩快照供调用方落盘。无需压缩时直接结束流。
   rpc CompactContext(CompactContextRequest) returns (stream CompactContextResponse);
 }
 
@@ -44,11 +45,23 @@ message AdvanceRunResponse {
   common.v1.RunEvent event = 1;
 }
 
+enum CompactionTrigger {
+  COMPACTION_TRIGGER_UNSPECIFIED = 0;
+  COMPACTION_TRIGGER_PRESSURE = 1;
+  COMPACTION_TRIGGER_OVERFLOW = 2;
+  COMPACTION_TRIGGER_MANUAL = 3;
+}
+
 message CompactContextRequest {
   string run_id = 1;
+  // 使用这个模型的窗口和输出上限确定压缩范围。
   common.v1.ModelRef model = 2;
   repeated common.v1.ConversationItem items = 3;
   common.v1.TokenUsage last_usage = 4;
+  int32 last_input_item_count = 5;
+  common.v1.RunStarted last_answer = 6;
+  string system_prompt = 7;
+  CompactionTrigger trigger = 8;
 }
 
 message CompactContextResponse {

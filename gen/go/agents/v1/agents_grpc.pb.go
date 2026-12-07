@@ -32,6 +32,7 @@ type AgentServiceClient interface {
 	GetDefaultAgent(ctx context.Context, in *GetDefaultAgentRequest, opts ...grpc.CallOption) (*GetDefaultAgentResponse, error)
 	// 用调用方已记入日志的智能体快照和上下文，推进一次模型调用。
 	AdvanceRun(ctx context.Context, in *AdvanceRunRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AdvanceRunResponse], error)
+	// 生成压缩快照供调用方落盘。无需压缩时直接结束流。
 	CompactContext(ctx context.Context, in *CompactContextRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[CompactContextResponse], error)
 }
 
@@ -98,6 +99,7 @@ type AgentServiceServer interface {
 	GetDefaultAgent(context.Context, *GetDefaultAgentRequest) (*GetDefaultAgentResponse, error)
 	// 用调用方已记入日志的智能体快照和上下文，推进一次模型调用。
 	AdvanceRun(*AdvanceRunRequest, grpc.ServerStreamingServer[AdvanceRunResponse]) error
+	// 生成压缩快照供调用方落盘。无需压缩时直接结束流。
 	CompactContext(*CompactContextRequest, grpc.ServerStreamingServer[CompactContextResponse]) error
 	mustEmbedUnimplementedAgentServiceServer()
 }

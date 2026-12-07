@@ -2,11 +2,11 @@
 // @generated from file agents/v1/agents.proto (package agents.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { ConversationItem, ConversationItemJson, ModelRef, ModelRefJson } from "../../common/v1/conversation_item_pb.js";
 import { file_common_v1_conversation_item } from "../../common/v1/conversation_item_pb.js";
-import type { RunEvent, RunEventJson, TokenUsage, TokenUsageJson } from "../../common/v1/run_event_pb.js";
+import type { RunEvent, RunEventJson, RunStarted, RunStartedJson, TokenUsage, TokenUsageJson } from "../../common/v1/run_event_pb.js";
 import { file_common_v1_run_event } from "../../common/v1/run_event_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file agents/v1/agents.proto.
  */
 export const file_agents_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChZhZ2VudHMvdjEvYWdlbnRzLnByb3RvEglhZ2VudHMudjEiOAoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJIhgKFkdldERlZmF1bHRBZ2VudFJlcXVlc3QiOgoXR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC5hZ2VudHMudjEuQWdlbnQiSQoZVXBkYXRlRGVmYXVsdEFnZW50UmVxdWVzdBIaCg1zeXN0ZW1fcHJvbXB0GAEgASgJSACIAQFCEAoOX3N5c3RlbV9wcm9tcHQixwEKEUFkdmFuY2VSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIfCgVhZ2VudBgCIAEoCzIQLmFnZW50cy52MS5BZ2VudBIiCgVtb2RlbBgDIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgEIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhYKDnRoaW5raW5nX2xldmVsGAUgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAYgASgFIjgKEkFkdmFuY2VSdW5SZXNwb25zZRIiCgVldmVudBgBIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudCKiAQoVQ29tcGFjdENvbnRleHRSZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIiCgVtb2RlbBgCIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgDIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEikKCmxhc3RfdXNhZ2UYBCABKAsyFS5jb21tb24udjEuVG9rZW5Vc2FnZSI8ChZDb21wYWN0Q29udGV4dFJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50Mo4CCgxBZ2VudFNlcnZpY2USWAoPR2V0RGVmYXVsdEFnZW50EiEuYWdlbnRzLnYxLkdldERlZmF1bHRBZ2VudFJlcXVlc3QaIi5hZ2VudHMudjEuR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USSwoKQWR2YW5jZVJ1bhIcLmFnZW50cy52MS5BZHZhbmNlUnVuUmVxdWVzdBodLmFnZW50cy52MS5BZHZhbmNlUnVuUmVzcG9uc2UwARJXCg5Db21wYWN0Q29udGV4dBIgLmFnZW50cy52MS5Db21wYWN0Q29udGV4dFJlcXVlc3QaIS5hZ2VudHMudjEuQ29tcGFjdENvbnRleHRSZXNwb25zZTABQjdaNWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vYWdlbnRzL3YxO2FnZW50c3YxYgZwcm90bzM", [file_common_v1_conversation_item, file_common_v1_run_event]);
+  fileDesc("ChZhZ2VudHMvdjEvYWdlbnRzLnByb3RvEglhZ2VudHMudjEiOAoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJIhgKFkdldERlZmF1bHRBZ2VudFJlcXVlc3QiOgoXR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC5hZ2VudHMudjEuQWdlbnQiSQoZVXBkYXRlRGVmYXVsdEFnZW50UmVxdWVzdBIaCg1zeXN0ZW1fcHJvbXB0GAEgASgJSACIAQFCEAoOX3N5c3RlbV9wcm9tcHQixwEKEUFkdmFuY2VSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIfCgVhZ2VudBgCIAEoCzIQLmFnZW50cy52MS5BZ2VudBIiCgVtb2RlbBgDIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgEIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhYKDnRoaW5raW5nX2xldmVsGAUgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAYgASgFIjgKEkFkdmFuY2VSdW5SZXNwb25zZRIiCgVldmVudBgBIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudCKzAgoVQ29tcGFjdENvbnRleHRSZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIiCgVtb2RlbBgCIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgDIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEikKCmxhc3RfdXNhZ2UYBCABKAsyFS5jb21tb24udjEuVG9rZW5Vc2FnZRIdChVsYXN0X2lucHV0X2l0ZW1fY291bnQYBSABKAUSKgoLbGFzdF9hbnN3ZXIYBiABKAsyFS5jb21tb24udjEuUnVuU3RhcnRlZBIVCg1zeXN0ZW1fcHJvbXB0GAcgASgJEi0KB3RyaWdnZXIYCCABKA4yHC5hZ2VudHMudjEuQ29tcGFjdGlvblRyaWdnZXIiPAoWQ29tcGFjdENvbnRleHRSZXNwb25zZRIiCgVldmVudBgBIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudCqYAQoRQ29tcGFjdGlvblRyaWdnZXISIgoeQ09NUEFDVElPTl9UUklHR0VSX1VOU1BFQ0lGSUVEEAASHwobQ09NUEFDVElPTl9UUklHR0VSX1BSRVNTVVJFEAESHwobQ09NUEFDVElPTl9UUklHR0VSX09WRVJGTE9XEAISHQoZQ09NUEFDVElPTl9UUklHR0VSX01BTlVBTBADMo4CCgxBZ2VudFNlcnZpY2USWAoPR2V0RGVmYXVsdEFnZW50EiEuYWdlbnRzLnYxLkdldERlZmF1bHRBZ2VudFJlcXVlc3QaIi5hZ2VudHMudjEuR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USSwoKQWR2YW5jZVJ1bhIcLmFnZW50cy52MS5BZHZhbmNlUnVuUmVxdWVzdBodLmFnZW50cy52MS5BZHZhbmNlUnVuUmVzcG9uc2UwARJXCg5Db21wYWN0Q29udGV4dBIgLmFnZW50cy52MS5Db21wYWN0Q29udGV4dFJlcXVlc3QaIS5hZ2VudHMudjEuQ29tcGFjdENvbnRleHRSZXNwb25zZTABQjdaNWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vYWdlbnRzL3YxO2FnZW50c3YxYgZwcm90bzM", [file_common_v1_conversation_item, file_common_v1_run_event]);
 
 /**
  * @generated from message agents.v1.Agent
@@ -254,6 +254,8 @@ export type CompactContextRequest = Message<"agents.v1.CompactContextRequest"> &
   runId: string;
 
   /**
+   * 使用这个模型的窗口和输出上限确定压缩范围。
+   *
    * @generated from field: common.v1.ModelRef model = 2;
    */
   model?: ModelRef | undefined;
@@ -267,6 +269,26 @@ export type CompactContextRequest = Message<"agents.v1.CompactContextRequest"> &
    * @generated from field: common.v1.TokenUsage last_usage = 4;
    */
   lastUsage?: TokenUsage | undefined;
+
+  /**
+   * @generated from field: int32 last_input_item_count = 5;
+   */
+  lastInputItemCount: number;
+
+  /**
+   * @generated from field: common.v1.RunStarted last_answer = 6;
+   */
+  lastAnswer?: RunStarted | undefined;
+
+  /**
+   * @generated from field: string system_prompt = 7;
+   */
+  systemPrompt: string;
+
+  /**
+   * @generated from field: agents.v1.CompactionTrigger trigger = 8;
+   */
+  trigger: CompactionTrigger;
 };
 
 /**
@@ -279,6 +301,8 @@ export type CompactContextRequestJson = {
   runId?: string;
 
   /**
+   * 使用这个模型的窗口和输出上限确定压缩范围。
+   *
    * @generated from field: common.v1.ModelRef model = 2;
    */
   model?: ModelRefJson;
@@ -292,6 +316,26 @@ export type CompactContextRequestJson = {
    * @generated from field: common.v1.TokenUsage last_usage = 4;
    */
   lastUsage?: TokenUsageJson;
+
+  /**
+   * @generated from field: int32 last_input_item_count = 5;
+   */
+  lastInputItemCount?: number;
+
+  /**
+   * @generated from field: common.v1.RunStarted last_answer = 6;
+   */
+  lastAnswer?: RunStartedJson;
+
+  /**
+   * @generated from field: string system_prompt = 7;
+   */
+  systemPrompt?: string;
+
+  /**
+   * @generated from field: agents.v1.CompactionTrigger trigger = 8;
+   */
+  trigger?: CompactionTriggerJson;
 };
 
 /**
@@ -329,6 +373,42 @@ export const CompactContextResponseSchema: GenMessage<CompactContextResponse, {j
   messageDesc(file_agents_v1_agents, 7);
 
 /**
+ * @generated from enum agents.v1.CompactionTrigger
+ */
+export enum CompactionTrigger {
+  /**
+   * @generated from enum value: COMPACTION_TRIGGER_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: COMPACTION_TRIGGER_PRESSURE = 1;
+   */
+  PRESSURE = 1,
+
+  /**
+   * @generated from enum value: COMPACTION_TRIGGER_OVERFLOW = 2;
+   */
+  OVERFLOW = 2,
+
+  /**
+   * @generated from enum value: COMPACTION_TRIGGER_MANUAL = 3;
+   */
+  MANUAL = 3,
+}
+
+/**
+ * @generated from enum agents.v1.CompactionTrigger
+ */
+export type CompactionTriggerJson = "COMPACTION_TRIGGER_UNSPECIFIED" | "COMPACTION_TRIGGER_PRESSURE" | "COMPACTION_TRIGGER_OVERFLOW" | "COMPACTION_TRIGGER_MANUAL";
+
+/**
+ * Describes the enum agents.v1.CompactionTrigger.
+ */
+export const CompactionTriggerSchema: GenEnum<CompactionTrigger, CompactionTriggerJson> = /*@__PURE__*/
+  enumDesc(file_agents_v1_agents, 0);
+
+/**
  * @generated from service agents.v1.AgentService
  */
 export const AgentService: GenService<{
@@ -351,6 +431,8 @@ export const AgentService: GenService<{
     output: typeof AdvanceRunResponseSchema;
   },
   /**
+   * 生成压缩快照供调用方落盘。无需压缩时直接结束流。
+   *
    * @generated from rpc agents.v1.AgentService.CompactContext
    */
   compactContext: {

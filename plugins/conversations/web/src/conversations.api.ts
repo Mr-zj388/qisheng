@@ -2,6 +2,7 @@ import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import type { ModelRef } from "@qisheng/proto/common/v1/conversation_item_pb";
 import {
   AskResponseSchema,
+  CompactResponseSchema,
   ConversationEventSchema,
   ConversationListEventSchema,
   ContinueResponseSchema,
@@ -10,6 +11,7 @@ import {
   ListConversationModelsResponseSchema,
   ListConversationsResponseSchema,
   type AskRequestJson,
+  type CompactRequestJson,
   type ContinueRequestJson,
   type ConversationEvent,
   type ConversationListEvent,
@@ -155,6 +157,18 @@ export function continueRun(id: string, data: ContinueRequestJson) {
   );
 }
 
+export function compact(id: string, data: CompactRequestJson) {
+  return request(
+    path + "/" + encodeURIComponent(id) + "/compact",
+    CompactResponseSchema,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    },
+  );
+}
+
 export function subscribeConversation(
   id: string,
   after: bigint,
@@ -183,6 +197,7 @@ export function subscribeConversation(
       "item_delta",
       "item_invalidated",
       "item_completed",
+      "context_compacted",
       "retry_scheduled",
       "items_snapshot",
       "run_finished",
