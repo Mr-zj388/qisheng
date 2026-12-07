@@ -6,7 +6,7 @@ import {
   type ConversationListEvent,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { ConversationBranches, RegenerateAnswer } from "./ConversationBranches";
 import { ConversationMessages } from "./ConversationMessages";
@@ -54,9 +54,6 @@ export function ConversationPage() {
     },
     [client, conversationId, leaveUnavailable, refreshList],
   );
-  useEffect(() => {
-    if (!conversationId) return api.subscribeConversationList(onListChange);
-  }, [conversationId, onListChange]);
   return (
     <>
       <Typography.Title level={1}>会话</Typography.Title>
@@ -74,6 +71,7 @@ export function ConversationPage() {
         <ConversationSidebar
           selectedId={conversationId}
           onChange={refreshList}
+          onListChange={onListChange}
           onDelete={(id) => {
             if (id === conversationId) void navigate("/conversations");
           }}
@@ -87,7 +85,17 @@ export function ConversationPage() {
               onMissing={leaveUnavailable}
             />
           ) : (
-            <Card>新建会话或从侧栏打开已有会话。</Card>
+            <Card>
+              <Flex vertical gap="small">
+                新建会话或从侧栏打开已有会话。
+                <Input.TextArea
+                  aria-label="提问"
+                  placeholder="输入你的问题"
+                  rows={3}
+                  disabled
+                />
+              </Flex>
+            </Card>
           )}
         </div>
       </Flex>
@@ -104,11 +112,19 @@ function ConversationPanel({
   onListChange: (event?: ConversationListEvent) => void;
   onMissing: () => void;
 }) {
-  const { view, loadError, disconnected, refreshing, mutation } =
-    useConversation(id, onListChange, onMissing);
+  const {
+    view,
+    loadError,
+    starting,
+    disconnected,
+    refreshing,
+    mutation,
+    retryLoad,
+  } = useConversation(id, onListChange, onMissing);
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState<{ model?: string; level: string }>();
-  const pending = mutation.isPending || refreshing || Boolean(view?.runId);
+  const pending =
+    !view || mutation.isPending || refreshing || Boolean(view.runId);
   const generateDisabled =
     pending || disconnected || Boolean(view?.branchDamaged);
   const compacting =
@@ -149,9 +165,10 @@ function ConversationPanel({
       ? view.lastRunId
       : "";
   const problem =
-    mutation.error?.message || view?.compactionError || view?.error;
-
-  if (loadError) return <Alert type="error" title={loadError} />;
+    loadError ||
+    mutation.error?.message ||
+    view?.compactionError ||
+    view?.error;
 
   return (
     <Flex vertical gap="middle">
@@ -169,7 +186,8 @@ function ConversationPanel({
         />
       )}
       <ConversationMessages
-        messages={view?.messages}
+        messages={loadError && !view ? [] : view?.messages}
+        loadingLabel={starting ? "正在等待会话服务启动…" : undefined}
         actionsDisabled={generateDisabled}
         onEdit={(itemId, text, onSuccess) =>
           mutation.mutate(
@@ -199,6 +217,7 @@ function ConversationPanel({
           title={problem || "会话实时连接已断开，正在重新连接。"}
         />
       )}
+      {loadError && <Button onClick={retryLoad}>重试读取会话</Button>}
       <form
         onSubmit={(event) => {
           event.preventDefault();

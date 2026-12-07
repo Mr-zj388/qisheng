@@ -20,6 +20,11 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { ApiError } from "@qisheng/ui-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  isServiceUnavailable,
+  maxStartupRetries,
+  startupRetryIntervalMs,
+} from "./conversation-startup";
 import * as api from "./conversations.api";
 
 export const conversationListKey = ["conversations", "list"];
@@ -305,6 +310,8 @@ export function useConversation(
 ) {
   const [view, setView] = useState<ConversationView>();
   const [loadError, setLoadError] = useState("");
+  const [starting, setStarting] = useState(false);
+  const [reload, setReload] = useState(0);
   const [disconnected, setDisconnected] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const refreshRequest = useRef<AbortController>(null);
@@ -398,11 +405,13 @@ export function useConversation(
     const abort = new AbortController();
     let unsubscribe: (() => void) | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const load = async (replaceView: boolean) => {
+    const load = async (replaceView: boolean, startupRetries = 0) => {
       try {
         const snapshot = await api.getConversation(id, abort.signal);
         if (abort.signal.aborted) return;
         setView(fromSnapshot(snapshot));
+        setLoadError("");
+        setStarting(false);
         setRefreshing(false);
         unsubscribe = api.subscribeConversation(
           id,
@@ -442,12 +451,23 @@ export function useConversation(
           onMissing();
           return;
         }
-        if (replaceView) {
+        if (isServiceUnavailable(error)) {
+          if (startupRetries < maxStartupRetries) {
+            setStarting(true);
+            retry = setTimeout(
+              () => void load(replaceView, startupRetries + 1),
+              startupRetryIntervalMs,
+            );
+            return;
+          }
+        } else if (replaceView) {
+          setStarting(false);
           setDisconnected(true);
           retry = setTimeout(() => void load(true), 1000);
-        } else {
-          setLoadError(error instanceof Error ? error.message : "无法读取会话");
+          return;
         }
+        setStarting(false);
+        setLoadError(error instanceof Error ? error.message : "无法读取会话");
       }
     };
     void load(false);
@@ -459,7 +479,18 @@ export function useConversation(
       window.removeEventListener("focus", refreshCapabilities);
       unsubscribe?.();
     };
-  }, [id, onListChange, onMissing, refreshCapabilities]);
+  }, [id, onListChange, onMissing, refreshCapabilities, reload]);
 
-  return { view, loadError, disconnected, refreshing, mutation };
+  return {
+    view,
+    loadError,
+    starting,
+    disconnected,
+    refreshing,
+    mutation,
+    retryLoad: () => {
+      setLoadError("");
+      setReload((previous) => previous + 1);
+    },
+  };
 }

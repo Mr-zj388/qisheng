@@ -1,8 +1,12 @@
 import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { expect, test as base, type APIRequestContext } from "@playwright/test";
-import { withConsole, type ConsoleInstance } from "./console.fixture";
+import { expect, type APIRequestContext } from "@playwright/test";
+import {
+  browserTest,
+  withConsole,
+  type ConsoleInstance,
+} from "./console.fixture";
 
 interface FakeModel {
   baseUrl: string;
@@ -11,7 +15,7 @@ interface FakeModel {
   release: (name: string) => Promise<void>;
 }
 
-export const test = base.extend<{
+export const test = browserTest.extend<{
   instance: ConsoleInstance;
   modelScript: {
     models?: [string, ...string[]];

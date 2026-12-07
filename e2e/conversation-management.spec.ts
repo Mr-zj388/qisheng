@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
-import { withConsole } from "./console.fixture";
+import { expect } from "@playwright/test";
+import { browserTest as test, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
 test("会话改名、导出、删除和撤销同步到另一个页面", async ({ page }) => {
@@ -67,7 +67,8 @@ test("会话改名、导出、删除和撤销同步到另一个页面", async ({
       await expect(
         peer.getByText("会话已删除或无法打开", { exact: true }),
       ).toBeVisible();
-      await expect(peer.getByRole("textbox", { name: "提问" })).toHaveCount(0);
+      await expect(peer.getByRole("log", { name: "会话内容" })).toHaveCount(0);
+      await expect(peer.getByRole("textbox", { name: "提问" })).toBeDisabled();
       await expect(peerItem).toHaveCount(0);
       await expect(
         list.getByRole("link", { name: /双窗口管理测试/ }),

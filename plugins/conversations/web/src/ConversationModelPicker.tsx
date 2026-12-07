@@ -2,6 +2,10 @@ import type { ModelRef } from "@qisheng/proto/common/v1/conversation_item_pb";
 import { useQuery } from "@tanstack/react-query";
 import { Select } from "antd";
 import { listModels } from "./conversations.api";
+import {
+  conversationReadRetries,
+  isServiceUnavailable,
+} from "./conversation-startup";
 
 export function modelKey(ref?: ModelRef) {
   return ref && JSON.stringify([ref.providerId, ref.modelId]);
@@ -21,6 +25,7 @@ export function ConversationModelPicker({
   const models = useQuery({
     queryKey: ["conversations", "models"],
     queryFn: ({ signal }) => listModels(signal),
+    ...conversationReadRetries,
   });
   const options =
     models.data?.items.flatMap((item) =>
@@ -55,7 +60,11 @@ export function ConversationModelPicker({
       }
       status={models.isError ? "error" : undefined}
       notFoundContent={
-        models.isError ? "无法读取模型，重新打开可重试" : "没有可用的模型"
+        models.isError
+          ? "无法读取模型，重新打开可重试"
+          : isServiceUnavailable(models.failureReason)
+            ? "正在等待会话服务启动…"
+            : "没有可用的模型"
       }
       loading={models.isFetching}
       disabled={disabled}
