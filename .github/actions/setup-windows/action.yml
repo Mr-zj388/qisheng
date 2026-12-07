@@ -1,9 +1,9 @@
-name: 初始化 Windows 构建环境
-description: 配置 Go、Node.js、pnpm 缓存及可选的 golangci-lint 与 Chromium 缓存
+name: 初始化 Windows 运行环境
+description: 配置 Windows Defender 排除路径，并按需初始化精简 Go 缓存、Node.js、pnpm 与 Chromium
 
 inputs:
-  with-golangci-lint-cache:
-    description: 是否恢复 golangci-lint 缓存
+  with-go:
+    description: 是否安装 Go 并恢复仅含 go.sum 的精简缓存
     required: false
     default: 'false'
   with-playwright:
@@ -14,19 +14,24 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@v7
+    - name: 配置 Defender 排除路径以加速缓存解压与测试 I/O
+      shell: pwsh
+      run: |
+        $paths = @(
+          $env:GITHUB_WORKSPACE,
+          $env:RUNNER_TEMP,
+          (Join-Path $env:LOCALAPPDATA 'go-build'),
+          (Join-Path $env:USERPROFILE 'go\pkg\mod'),
+          (Join-Path $env:LOCALAPPDATA 'pnpm\store')
+        ) | Where-Object { $_ }
+        foreach ($p in $paths) {
+          try { Add-MpPreference -ExclusionPath $p -ErrorAction Stop } catch { Write-Warning "跳过 Defender 排除 ${p}: $_" }
+        }
+    - if: inputs.with-go == 'true'
+      uses: actions/setup-go@v7
       with:
         go-version-file: go.mod
-        cache-dependency-path: |
-          go.sum
-          tools/go.sum
-    - if: inputs.with-golangci-lint-cache == 'true'
-      uses: actions/cache@v6
-      with:
-        path: ${{ runner.temp }}/golangci-lint
-        key: ${{ runner.os }}-${{ runner.arch }}-golangci-lint-${{ hashFiles('go.sum', 'tools/go.sum', '.golangci.yml') }}
-        restore-keys: |
-          ${{ runner.os }}-${{ runner.arch }}-golangci-lint-
+        cache-dependency-path: go.sum
     - uses: actions/setup-node@v7
       with:
         node-version: '22'

@@ -81,7 +81,7 @@ func TestConsoleWithoutFrontend(t *testing.T) {
 			}
 			return err
 		})
-		if err != nil {
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal(err)
 		}
 	}

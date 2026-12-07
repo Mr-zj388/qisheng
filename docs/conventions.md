@@ -207,7 +207,7 @@ go tool '-modfile=tools/go.mod' task dev
 
 - **分支**：`main` 加短期分支：`feat/<插件>-<简述>`、`fix/<插件>-<简述>`、`hotfix/<简述>`；文档和杂项用 `docs/<简述>`、`chore/<简述>`。`<简述>` 用小写英文和短横线，一个分支只做一件事。
 - **提交信息**：Conventional Commits，格式为 `<类型>(<范围>): <说明>`。范围写插件名，说明用中文、以动词开头，正文说明为什么改。
-- **合并**：`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。M0 起，合并前 CI（GitHub Actions）的 `check` 必须通过：并行执行 Windows 的 `verify`（含 `task gen` 产物核对）、`e2e-go`、`e2e-web`（分片）与 Linux 的 `race`，再由 `check` 汇总门禁，不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
+- **合并**：`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。M0 起，合并前 CI（GitHub Actions）的 `check` 必须通过：Linux 并行执行 `build`（契约代码核对、前端构建与 Windows 交叉编译）、`verify`（面向 Windows 目标的静态检查与可移植测试）和 `race`，随后 Windows 并行执行 `e2e-go`（配置结构核对、Windows 单元测试与 Go 端到端测试）及 `e2e-web`（3 分片 Playwright Chromium 测试），最后由 `check` 汇总门禁，不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
 - **合并请求**：标题沿用提交信息的格式；描述写明改了什么、为什么改、如何验证、影响范围和未验证项；发起前 `task check` 全部通过。
 
 ## 错误、日志与配置
