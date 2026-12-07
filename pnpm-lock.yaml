@@ -181,6 +181,39 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@ant-design/icons':
+      specifier: 6.3.4
+      version: 6.3.4
+    '@bufbuild/protobuf':
+      specifier: 2.17.0
+      version: 2.17.0
+    '@qisheng/ui-sdk':
+      specifier: workspace:*
+      version: workspace:*
+    '@tanstack/react-query':
+      specifier: 5.108.4
+      version: 5.108.4
+    '@types/react':
+      specifier: 19.3.3
+      version: 19.3.3
+    '@types/react-dom':
+      specifier: 19.3.0
+      version: 19.3.0
+    antd:
+      specifier: 6.7.2
+      version: 6.7.2
+    react:
+      specifier: 19.3.1
+      version: 19.3.1
+    react-dom:
+      specifier: 19.3.1
+      version: 19.3.1
+    react-router:
+      specifier: 7.18.7
+      version: 7.18.7
+
 patchedDependencies:
   '@ant-design/x@2.10.0': 45a0401f0d25fb06ac247fdc002533225aadfe98b265ea28372d132f37d87d9d
 
@@ -216,7 +249,7 @@ importers:
   gen/ts:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.17.0
+        specifier: 'catalog:'
         version: 2.17.0
 
   plugins/agents/web:
@@ -224,22 +257,22 @@ importers:
       '@qisheng/proto':
         specifier: workspace:*
         version: link:../../../gen/ts
+    devDependencies:
       '@qisheng/ui-sdk':
-        specifier: workspace:*
+        specifier: 'catalog:'
         version: link:../../../web/packages/ui-sdk
       '@tanstack/react-query':
-        specifier: 5.108.4
+        specifier: 'catalog:'
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
       antd:
-        specifier: 6.7.2
+        specifier: 'catalog:'
         version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
-    devDependencies:
-      '@types/react':
-        specifier: 19.3.3
-        version: 19.3.3
       vite:
         specifier: 8.4.1
         version: 8.4.1(@types/node@22.20.7)
@@ -252,34 +285,34 @@ importers:
       '@ant-design/x-markdown':
         specifier: 2.10.0
         version: 2.10.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@bufbuild/protobuf':
-        specifier: 2.17.0
-        version: 2.17.0
       '@qisheng/proto':
         specifier: workspace:*
         version: link:../../../gen/ts
+    devDependencies:
+      '@bufbuild/protobuf':
+        specifier: 'catalog:'
+        version: 2.17.0
       '@qisheng/ui-sdk':
-        specifier: workspace:*
+        specifier: 'catalog:'
         version: link:../../../web/packages/ui-sdk
       '@tanstack/react-query':
-        specifier: 5.108.4
+        specifier: 'catalog:'
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
       antd:
-        specifier: 6.7.2
+        specifier: 'catalog:'
         version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
       react-dom:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
       react-router:
-        specifier: 7.18.7
+        specifier: 'catalog:'
         version: 7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-    devDependencies:
-      '@types/react':
-        specifier: 19.3.3
-        version: 19.3.3
       vite:
         specifier: 8.4.1
         version: 8.4.1(@types/node@22.20.7)
@@ -289,50 +322,50 @@ importers:
       '@qisheng/proto':
         specifier: workspace:*
         version: link:../../../gen/ts
+    devDependencies:
       '@qisheng/ui-sdk':
-        specifier: workspace:*
+        specifier: 'catalog:'
         version: link:../../../web/packages/ui-sdk
       '@tanstack/react-query':
-        specifier: 5.108.4
+        specifier: 'catalog:'
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
       antd:
-        specifier: 6.7.2
+        specifier: 'catalog:'
         version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
-    devDependencies:
-      '@types/react':
-        specifier: 19.3.3
-        version: 19.3.3
       vite:
         specifier: 8.4.1
         version: 8.4.1(@types/node@22.20.7)
 
   plugins/models/web:
     dependencies:
-      '@bufbuild/protobuf':
-        specifier: 2.17.0
-        version: 2.17.0
       '@qisheng/proto':
         specifier: workspace:*
         version: link:../../../gen/ts
+    devDependencies:
+      '@bufbuild/protobuf':
+        specifier: 'catalog:'
+        version: 2.17.0
       '@qisheng/ui-sdk':
-        specifier: workspace:*
+        specifier: 'catalog:'
         version: link:../../../web/packages/ui-sdk
       '@tanstack/react-query':
-        specifier: 5.108.4
+        specifier: 'catalog:'
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
       antd:
-        specifier: 6.7.2
+        specifier: 'catalog:'
         version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
-    devDependencies:
-      '@types/react':
-        specifier: 19.3.3
-        version: 19.3.3
       vite:
         specifier: 8.4.1
         version: 8.4.1(@types/node@22.20.7)
@@ -340,41 +373,41 @@ importers:
   plugins/shell/web:
     dependencies:
       '@ant-design/icons':
-        specifier: 6.3.4
+        specifier: 'catalog:'
         version: 6.3.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@bufbuild/protobuf':
-        specifier: 2.17.0
+        specifier: 'catalog:'
         version: 2.17.0
       '@qisheng/proto':
         specifier: workspace:*
         version: link:../../../gen/ts
       '@qisheng/ui-sdk':
-        specifier: workspace:*
+        specifier: 'catalog:'
         version: link:../../../web/packages/ui-sdk
       '@tanstack/react-query':
-        specifier: 5.108.4
+        specifier: 'catalog:'
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
       antd:
-        specifier: 6.7.2
+        specifier: 'catalog:'
         version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
       react-dom:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
       react-is:
         specifier: 19.3.1
         version: 19.3.1
       react-router:
-        specifier: 7.18.7
+        specifier: 'catalog:'
         version: 7.18.7(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@types/react':
-        specifier: 19.3.3
+        specifier: 'catalog:'
         version: 19.3.3
       '@types/react-dom':
-        specifier: 19.3.0
+        specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.3)
       '@types/react-is':
         specifier: 19.3.0
@@ -388,28 +421,28 @@ importers:
 
   plugins/system/web:
     dependencies:
-      '@bufbuild/protobuf':
-        specifier: 2.17.0
-        version: 2.17.0
       '@qisheng/proto':
         specifier: workspace:*
         version: link:../../../gen/ts
+    devDependencies:
+      '@bufbuild/protobuf':
+        specifier: 'catalog:'
+        version: 2.17.0
       '@qisheng/ui-sdk':
-        specifier: workspace:*
+        specifier: 'catalog:'
         version: link:../../../web/packages/ui-sdk
       '@tanstack/react-query':
-        specifier: 5.108.4
+        specifier: 'catalog:'
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
       antd:
-        specifier: 6.7.2
+        specifier: 'catalog:'
         version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
-    devDependencies:
-      '@types/react':
-        specifier: 19.3.3
-        version: 19.3.3
       vite:
         specifier: 8.4.1
         version: 8.4.1(@types/node@22.20.7)
@@ -417,20 +450,20 @@ importers:
   web/packages/ui-sdk:
     dependencies:
       '@bufbuild/protobuf':
-        specifier: 2.17.0
+        specifier: 'catalog:'
         version: 2.17.0
       antd:
-        specifier: 6.7.2
+        specifier: 'catalog:'
         version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: 19.3.1
+        specifier: 'catalog:'
         version: 19.3.1
     devDependencies:
       '@qisheng/proto':
         specifier: workspace:*
         version: link:../../../gen/ts
       '@types/react':
-        specifier: 19.3.3
+        specifier: 'catalog:'
         version: 19.3.3
 
 packages:

@@ -65,6 +65,8 @@ go tool '-modfile=tools/go.mod' task dev
 - 唯一的 CSP 放宽是在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
 - [HTTP 端到端测试](../e2e/dev_test.go) 对照两种构建的请求防护，检查开发 CSP 只出现在 HTML 上，并确认常规构建即使收到 Vite 端口也不会转发资源、接受 WebSocket 或调整 CSP。
 
+在 `pnpm-workspace.yaml` 的默认 catalog 中统一维护 `web/shared-modules.ts` 所列模块的所属包及 `@types/react`、`@types/react-dom`。各工作区包在声明这些依赖时使用 `catalog:`，其中 `@qisheng/ui-sdk` 通过 catalog 中的 `workspace:*` 链接本地包。除外壳外，插件将用到的共享模块声明在 `peerDependencies`，并在 `devDependencies` 中提供本地构建和类型检查所需的依赖。外壳在 `dependencies` 声明它提供的共享模块，类型包仍作为开发依赖。`task test` 检查清单中的共享依赖是否使用默认 catalog。
+
 新增带前端包的内置插件时：
 
 1. 在与插件 ID 同名的目录下创建 `web/package.json`（包名为 `@qisheng/plugin-<id>`，提供 `build` 脚本）和 `web/src/index.ts`，从入口导出清单中声明的组件。安装 workspace 依赖并随依赖变更提交 `pnpm-lock.yaml`。

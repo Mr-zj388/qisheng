@@ -7,12 +7,12 @@
     "./motion.css": "./src/styles/motion.css"
   },
   "peerDependencies": {
-    "@bufbuild/protobuf": "2.17.0",
-    "antd": "6.7.2",
-    "react": "19.3.1"
+    "@bufbuild/protobuf": "catalog:",
+    "antd": "catalog:",
+    "react": "catalog:"
   },
   "devDependencies": {
     "@qisheng/proto": "workspace:*",
-    "@types/react": "19.3.3"
+    "@types/react": "catalog:"
   }
 }

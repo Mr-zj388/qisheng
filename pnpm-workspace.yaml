@@ -2,5 +2,16 @@ packages:
   - web/packages/ui-sdk
   - plugins/*/web
   - gen/ts
+catalog:
+  "@ant-design/icons": 6.3.4
+  "@bufbuild/protobuf": 2.17.0
+  "@qisheng/ui-sdk": "workspace:*"
+  "@tanstack/react-query": 5.108.4
+  "@types/react": 19.3.3
+  "@types/react-dom": 19.3.0
+  antd: 6.7.2
+  react: 19.3.1
+  react-dom: 19.3.1
+  react-router: 7.18.7
 patchedDependencies:
   "@ant-design/x@2.10.0": plugins/conversations/web/patches/@ant-design__x@2.10.0.patch
