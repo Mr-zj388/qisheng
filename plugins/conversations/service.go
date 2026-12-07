@@ -37,6 +37,8 @@ type service struct {
 	models     modelsv1.ModelServiceClient
 	projects   projectsv1.ProjectServiceClient
 
+	writeRecord func(string, *conversationsv1.ConversationEvent, bool) (journalPosition, error)
+
 	mu               sync.RWMutex
 	sessions         map[string]*session
 	failedRecoveries map[string]struct{}
@@ -48,6 +50,7 @@ type service struct {
 
 type session struct {
 	mu                sync.Mutex
+	writeMu           sync.Mutex
 	indexMu           sync.Mutex
 	path              string
 	state             *conversationsv1.Conversation
@@ -67,6 +70,18 @@ type session struct {
 	pendingListEvents []*conversationsv1.ConversationListEvent
 	firstQuestion     *conversationsv1.ConversationEvent
 	firstCompleted    bool
+}
+
+// 写入者按 indexMu（需要时）、writeMu、mu 的顺序加锁。
+// 日志刷盘期间保留 writeMu，让读者可以在 mu 下取得最近一次提交的状态。
+func (c *session) lockWrite() {
+	c.writeMu.Lock()
+	c.mu.Lock()
+}
+
+func (c *session) unlockWrite() {
+	c.mu.Unlock()
+	c.writeMu.Unlock()
 }
 
 func (s *service) loadSessions(ctx context.Context) error {
@@ -119,6 +134,8 @@ func (s *service) loadSessions(ctx context.Context) error {
 			return nil
 		}
 		replayedSequence := current.sequence
+		current.lockWrite()
+		defer current.unlockWrite()
 		if recovery.id != "" {
 			if err := s.recoverRun(ctx, current, recovery); err != nil {
 				// 只有日志文件追加失败可隔离，共享检查点数据库的错误仍需上报。
@@ -201,9 +218,12 @@ func (s *service) createConversation(ctx context.Context, projectID string) (*co
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := s.append(current, &conversationsv1.ConversationEvent{
+	current.lockWrite()
+	err = s.append(current, &conversationsv1.ConversationEvent{
 		Type: "metadata", Content: &conversationsv1.ConversationEvent_Metadata{Metadata: metadata},
-	}, true); err != nil {
+	}, true)
+	current.unlockWrite()
+	if err != nil {
 		return nil, err
 	}
 	// 创建接口返回前让新会话在列表可见。后续日志更新交给索引任务。
@@ -342,8 +362,8 @@ type runInput struct {
 }
 
 func (s *service) ask(ctx context.Context, current *session, input runInput) (string, error) {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if current.state.GetDeletedAt() != "" {
 		return "", errNotFound
 	}
@@ -412,7 +432,7 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 	return run.id, nil
 }
 
-// 调用方持有会话锁，运行只向当前分支追加事件。
+// 调用方持有写入锁和会话锁，运行只向当前分支追加事件。
 func (s *service) launchRun(ctx context.Context, current *session, run *activeRun,
 	execute func(context.Context, *session, *activeRun) error) {
 	// 保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
@@ -424,12 +444,12 @@ func (s *service) launchRun(ctx context.Context, current *session, run *activeRu
 		run.err = execute(runCtx, current, run)
 		stop()
 		cancel()
-		current.mu.Lock()
+		current.lockWrite()
 		if current.activeRun == run {
 			current.activeRun = nil
 		}
 		close(run.done)
-		current.mu.Unlock()
+		current.unlockWrite()
 		if run.err != nil && s.ctx.Err() == nil {
 			s.logger.ErrorContext(runCtx, "推进会话运行失败", "run_id", run.id, "error", run.err)
 		}
@@ -480,6 +500,7 @@ func (s *service) append(current *session, record *conversationsv1.ConversationE
 	return nil
 }
 
+// 调用方持有写入锁和会话锁。只有日志写入成功后才推进会话状态。
 func (s *service) appendJournal(current *session, record *conversationsv1.ConversationEvent, create bool) error {
 	if current.writeFailed {
 		return errStorage
@@ -495,7 +516,12 @@ func (s *service) appendJournal(current *session, record *conversationsv1.Conver
 	if record.GetParentId() == "" {
 		record.ParentId = current.state.GetBranchLeafEventId()
 	}
-	position, err := appendRecord(current.path, record, create)
+	position, err := func() (journalPosition, error) {
+		path := current.path
+		current.mu.Unlock()
+		defer current.mu.Lock()
+		return s.writeRecord(path, record, create)
+	}()
 	if err != nil {
 		current.writeFailed = true
 		return err

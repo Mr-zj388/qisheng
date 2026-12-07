@@ -758,6 +758,12 @@ test.describe("会话分支与模型", () => {
       await expect(page.getByLabel("提问内容")).toHaveText(["编辑后的提问"]);
       await expect(peerAnswers).toHaveText(["重新生成的回答"]);
 
+      // 详情快照可以先显示回答。断线前等另一窗口接上这次分支的事件流。
+      const snapshot = await page.request.get("/api" + detail);
+      expect(snapshot.ok()).toBe(true);
+      const { data }: { data: { viewRevision: string } } =
+        await snapshot.json();
+      await expect.poll(proxy.detailViewRevision).toBe(data.viewRevision);
       const resume = proxy.disconnectDetail();
       try {
         await expect(peer.getByRole("alert")).toContainText("已断开");
@@ -996,7 +1002,8 @@ async function reloadConversation(page: Page) {
 
 // 保留真实的 HTTP 流，只在测试指定时结束另一窗口的会话连接。
 async function conversationStreamProxy(origin: string) {
-  let detail: ServerResponse | undefined;
+  let detail:
+    { response: ServerResponse; viewRevision: string | null } | undefined;
   let pauseDetail: Promise<void> | undefined;
   let lastEventID: string | undefined;
   const upstream = new URL(origin);
@@ -1012,7 +1019,12 @@ async function conversationStreamProxy(origin: string) {
           headers: { ...incoming.headers, host: upstream.host },
         },
         (response) => {
-          if (isDetail) detail = outgoing;
+          if (isDetail && !outgoing.destroyed && response.statusCode === 200) {
+            detail = {
+              response: outgoing,
+              viewRevision: url.searchParams.get("viewRevision"),
+            };
+          }
           outgoing.writeHead(response.statusCode ?? 502, response.headers);
           outgoing.flushHeaders();
           response.on("error", (error) => outgoing.destroy(error));
@@ -1020,7 +1032,10 @@ async function conversationStreamProxy(origin: string) {
         },
       );
       forward.on("error", (error) => outgoing.destroy(error));
-      outgoing.on("close", () => forward.destroy());
+      outgoing.on("close", () => {
+        if (detail?.response === outgoing) detail = undefined;
+        forward.destroy();
+      });
       incoming.pipe(forward);
     };
     if (isDetail) {
@@ -1042,11 +1057,12 @@ async function conversationStreamProxy(origin: string) {
     throw new Error("未获得测试代理端口");
   return {
     origin: "http://127.0.0.1:" + address.port,
+    detailViewRevision: () => detail?.viewRevision,
     disconnectDetail() {
       if (!detail) throw new Error("另一窗口尚未建立会话流");
       let resume = () => {};
       pauseDetail = new Promise<void>((resolve) => (resume = resolve));
-      detail.end();
+      detail.response.end();
       return () => {
         pauseDetail = undefined;
         resume();

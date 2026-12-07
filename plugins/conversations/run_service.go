@@ -33,19 +33,19 @@ type activeRun struct {
 }
 
 func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
-	current.mu.Lock()
+	current.lockWrite()
 	if current.state.GetDeletedAt() != "" {
-		current.mu.Unlock()
+		current.unlockWrite()
 		return errNotFound
 	}
 	run := current.activeRun
 	if run == nil || run.id != runID {
-		current.mu.Unlock()
+		current.unlockWrite()
 		return errRunNotActive
 	}
 	run.stopping = true
 	run.cancel()
-	current.mu.Unlock()
+	current.unlockWrite()
 
 	select {
 	case <-run.done:
@@ -84,9 +84,9 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 		ContextWindowTokens: configured.GetCapabilities().GetContextWindowTokens(),
 	}}}
 	startRecord := runRecord("run_started", start)
-	current.mu.Lock()
+	current.lockWrite()
 	if run.stopping {
-		current.mu.Unlock()
+		current.unlockWrite()
 		return s.finishRun(ctx, current, run, nil, nil, nil)
 	}
 	var err error
@@ -96,7 +96,7 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	if err == nil {
 		err = s.append(current, startRecord, false)
 	}
-	current.mu.Unlock()
+	current.unlockWrite()
 	if err != nil {
 		return err
 	}
@@ -177,8 +177,8 @@ type pendingItem struct {
 }
 
 func (s *service) applyRunEvent(ctx context.Context, current *session, run *activeRun, event *commonv1.RunEvent) error {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -208,10 +208,10 @@ func (s *service) applyRunEvent(ctx context.Context, current *session, run *acti
 			}
 		}
 	case event.GetItemCompleted() != nil:
-		run.retry = nil
 		if err := s.append(current, runRecord("item_completed", event), false); err != nil {
 			return err
 		}
+		run.retry = nil
 		output.removeItem(event.GetItemCompleted().GetId())
 	case event.GetItemInvalidated() != nil:
 		return s.append(current, runRecord("item_invalidated", event), false)
@@ -259,8 +259,8 @@ func (pending *pendingItem) snapshot() *commonv1.ConversationItem {
 
 func (s *service) finishRun(ctx context.Context, current *session, run *activeRun, partials []*commonv1.ConversationItem,
 	finished *commonv1.RunFinished, cause error) error {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}

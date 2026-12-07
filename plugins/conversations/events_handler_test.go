@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -12,13 +13,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"google.golang.org/grpc"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -55,6 +59,75 @@ func TestConversationSnapshotOmitsProviderData(t *testing.T) {
 	}
 }
 
+func TestConversationReadReturnsCommittedStateDuringWrite(t *testing.T) {
+	h, current := newEventTestSession(t, io.Discard)
+	s := h.service
+	s.models = noDefaultConversationModel{}
+	written, proceed := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(proceed) })
+	s.writeRecord = func(path string, record *conversationsv1.ConversationEvent, create bool) (journalPosition, error) {
+		position, err := appendRecord(path, record, create)
+		close(written)
+		<-proceed
+		return position, err
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		result, err := s.getConversation(r.Context(), current)
+		if err := writeData(w, http.StatusOK, result, err); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	var writeErr error
+	go func() {
+		writeErr = s.renameConversation(ctx, current, "新标题")
+		close(done)
+	}()
+	defer func() {
+		release()
+		<-done
+	}()
+	select {
+	case <-written:
+	case <-ctx.Done():
+		t.Fatal("等待会话日志提交超时")
+	}
+	read := func() *conversationsv1.GetConversationResponse {
+		t.Helper()
+		body := getEventTestResponse(t, ctx, server.URL)
+		defer func() { _ = body.Close() }()
+		var envelope struct{ Data json.RawMessage }
+		if err := json.NewDecoder(body).Decode(&envelope); err != nil {
+			t.Fatal(err)
+		}
+		var result conversationsv1.GetConversationResponse
+		if err := protojson.Unmarshal(envelope.Data, &result); err != nil {
+			t.Fatal(err)
+		}
+		return &result
+	}
+	if got := read(); got.GetLastSequence() != 1 || got.GetConversation().GetTitle() != "" {
+		t.Fatalf("写入结束前应读到上一次提交：%v", got)
+	}
+	release()
+	<-done
+	if writeErr != nil {
+		t.Fatal(writeErr)
+	}
+	if got := read(); got.GetLastSequence() != 2 || got.GetConversation().GetTitle() != "新标题" {
+		t.Fatalf("写入完成后应读到新提交：%v", got)
+	}
+}
+
+type noDefaultConversationModel struct{ modelsv1.ModelServiceClient }
+
+func (noDefaultConversationModel) GetDefaultModel(context.Context, *modelsv1.GetDefaultModelRequest, ...grpc.CallOption) (*modelsv1.GetDefaultModelResponse, error) {
+	return &modelsv1.GetDefaultModelResponse{}, nil
+}
+
 func TestConversationListChangesAfterIndexCommit(t *testing.T) {
 	h, current := newEventTestSession(t, io.Discard)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -76,9 +149,9 @@ func TestConversationListChangesAfterIndexCommit(t *testing.T) {
 	defer func() { _ = body.Close() }()
 	reader := bufio.NewReader(body)
 
-	current.mu.Lock()
+	current.lockWrite()
 	err := h.service.append(current, titleEvent("新的标题"), false)
-	current.mu.Unlock()
+	current.unlockWrite()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,10 +164,10 @@ func TestConversationListChangesAfterIndexCommit(t *testing.T) {
 	}
 
 	// #63 将用自己的删除写入更新会话状态，这里直接沿索引提交路径保存该状态。
-	current.mu.Lock()
+	current.lockWrite()
 	current.state.DeletedAt = time.Now().UTC().Format(logTimeFormat)
 	err = h.service.append(current, &conversationsv1.ConversationEvent{Type: "test_deleted"}, false)
-	current.mu.Unlock()
+	current.unlockWrite()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,8 +202,8 @@ func TestConversationReplayHandsOffToLiveEvents(t *testing.T) {
 	}
 	appended := make(chan error, 1)
 	go func() {
-		current.mu.Lock()
-		defer current.mu.Unlock()
+		current.lockWrite()
+		defer current.unlockWrite()
 		appended <- h.service.append(current, titleEvent("实时事件"), false)
 	}()
 	select {
@@ -154,9 +227,9 @@ func TestConversationReplayHandsOffToLiveEvents(t *testing.T) {
 			t.Fatalf("补发与实时衔接顺序不符：%s %s，%v", name, data, err)
 		}
 		if i == 1 {
-			current.mu.Lock()
+			current.lockWrite()
 			err := h.service.append(current, titleEvent("后续事件"), false)
-			current.mu.Unlock()
+			current.unlockWrite()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -210,13 +283,16 @@ func newEventTestSession(t *testing.T, log io.Writer) (*handler, *session) {
 			t.Fatal(err)
 		}
 	}
-	s := &service{ctx: t.Context(), db: &sqlite.DB{Read: db, Write: db}, logger: slog.New(slog.NewTextHandler(log, nil))}
+	s := &service{ctx: t.Context(), db: &sqlite.DB{Read: db, Write: db}, logger: slog.New(slog.NewTextHandler(log, nil)), writeRecord: appendRecord}
 	t.Cleanup(s.indexWrites.Wait)
 	current := &session{path: filepath.Join(t.TempDir(), "conversation.jsonl"), state: new(conversationsv1.Conversation)}
 	metadata := &conversationsv1.ConversationMetadata{Id: "test-conversation"}
-	if err := s.appendJournal(current, &conversationsv1.ConversationEvent{
+	current.lockWrite()
+	err = s.appendJournal(current, &conversationsv1.ConversationEvent{
 		Type: "metadata", Content: &conversationsv1.ConversationEvent_Metadata{Metadata: metadata},
-	}, true); err != nil {
+	}, true)
+	current.unlockWrite()
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.flushIndex(current, false); err != nil {
@@ -235,7 +311,10 @@ func seedReplayJournal(t *testing.T, s *service, current *session) {
 	if err := errors.Join(err, file.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.appendJournal(current, titleEvent("历史事件"), false); err != nil {
+	current.lockWrite()
+	err = s.appendJournal(current, titleEvent("历史事件"), false)
+	current.unlockWrite()
+	if err != nil {
 		t.Fatal(err)
 	}
 }

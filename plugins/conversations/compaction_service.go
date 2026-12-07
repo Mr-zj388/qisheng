@@ -169,14 +169,14 @@ func (s *service) generateCompaction(ctx context.Context, current *session, runI
 		if count == 0 || count > len(request.GetItems()) {
 			return nil, errors.New("智能体返回了无效的压缩范围")
 		}
-		current.mu.Lock()
+		current.lockWrite()
 		err = ctx.Err()
 		if err == nil {
 			err = s.append(current, runRecord("compaction_requested", &commonv1.RunEvent{
 				RunId: runID, Event: &commonv1.RunEvent_CompactionRequested{CompactionRequested: input},
 			}), false)
 		}
-		current.mu.Unlock()
+		current.unlockWrite()
 		if err != nil {
 			return nil, err
 		}
@@ -212,8 +212,8 @@ func (s *service) executeCompaction(ctx context.Context, request *agentsv1.Compa
 }
 
 func (s *service) compact(ctx context.Context, current *session, request *conversationsv1.CompactRequest) (string, error) {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if current.state.GetDeletedAt() != "" {
 		return "", errNotFound
 	}
@@ -283,8 +283,8 @@ func (s *service) runManualCompaction(ctx context.Context, current *session, run
 }
 
 func (s *service) saveCompaction(ctx context.Context, current *session, run *activeRun, event *commonv1.RunEvent, invalidate bool) (bool, error) {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if ctx.Err() != nil {
 		return false, nil
 	}

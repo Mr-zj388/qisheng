@@ -17,8 +17,8 @@ import (
 const archiveTimeFormat = "2006-01-02T15-04-05.000Z"
 
 func (s *service) renameConversation(ctx context.Context, current *session, title string) error {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if current.state.GetDeletedAt() != "" {
 		return errNotFound
 	}
@@ -29,8 +29,8 @@ func (s *service) renameConversation(ctx context.Context, current *session, titl
 }
 
 func (s *service) setArchived(ctx context.Context, current *session, archived bool) error {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -90,8 +90,8 @@ func (s *service) setArchived(ctx context.Context, current *session, archived bo
 
 // openExport 固定下载开始时的日志长度，释放锁后允许继续追加或移动日志。
 func (current *session) openExport() (*os.File, *io.SectionReader, error) {
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if current.state.GetDeletedAt() != "" {
 		return nil, nil, errNotFound
 	}
