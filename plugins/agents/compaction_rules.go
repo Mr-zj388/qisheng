@@ -5,7 +5,7 @@ import (
 
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
-	"github.com/Mr-zj388/qisheng/internal/modelcontext"
+	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 	"google.golang.org/protobuf/proto"
 )
 

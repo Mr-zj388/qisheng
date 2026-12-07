@@ -11,7 +11,7 @@ import (
 	agentsv1 "github.com/Mr-zj388/qisheng/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
-	"github.com/Mr-zj388/qisheng/internal/modelcontext"
+	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"

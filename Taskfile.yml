@@ -46,6 +46,7 @@ tasks:
     desc: 检查 Go、Protobuf 与前端代码
     cmds:
       - go -C tools build -o ../bin/archlint.exe ./archlint
+      - ./bin/archlint.exe check-plugin-layers
       - 'GOFLAGS="${GOFLAGS} -tags=e2e" ./bin/archlint.exe ./...'
       - 'GOFLAGS="${GOFLAGS} -tags=e2e,dev" ./bin/archlint.exe ./...'
       - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e ./..."
