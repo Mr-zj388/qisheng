@@ -57,12 +57,6 @@ func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	httpx.RouteHandler(serverv1.NewRouteProviderClient(route), logger).ServeHTTP(w, r)
 }
 
-// IsPublicPath 查询插件清单声明的免登录路径。path 取 URL.EscapedPath()。
-func IsPublicPath(ctx context.Context, plugins kernelv1.PluginServiceClient, path string) (bool, error) {
-	manifest, err := routeManifest(ctx, plugins, path)
-	return isPublicPath(manifest, path), err
-}
-
 func isPublicPath(manifest *kernelv1.Manifest, path string) bool {
 	return slices.Contains(manifest.GetHttp().GetPublicPaths(), path)
 }

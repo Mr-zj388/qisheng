@@ -112,7 +112,10 @@ go tool '-modfile=tools/go.mod' task dev
 | 插件目录与包名 | 与插件 ID 相同：小写字母开头，只含小写字母和数字，2–32 位。业务插件用复数名词，如 `notes`、`todos`、`conversations`，不可数名词保持原形，如 `knowledge`、`usage`；框架层插件和提供方插件用角色名或产品名，如 `server`、`shell`、`auth`、`openai`、`llamacpp` | Go 包名不能含短横线，因此不用 skill 的“短横线目录”；保留的 ID 见 ADR-0020 |
 | 分层文件 | `handler.go`（入口层）、`service.go`（管理层）、`rules.go`（执行层）、`repository.go`（读写数据库）、`api.go`（调用外部 HTTP 接口）、`types.go`、`errors.go` | 按 skill 的 Go 写法 |
 | 按功能点拆分 | `<功能点>_<层>.go`，如 `ingest_service.go` | Go 文件名习惯用下划线 |
-| 测试文件 | `<文件名>_test.go` | Go 工具链的要求 |
+| 机制文件 | 按机制命名，如 `dpapi_windows.go`、`window_windows.go` | 用于平台适配、运行时等没有业务层归属的实现 |
+| 平台变体 | Windows 用 `_windows.go`；其他平台的共同实现用 `_other.go`，并加 `//go:build !windows` | 与构建变体组合时，平台后缀放在构建后缀之后，显式约束用 `&&` 合并 |
+| 构建变体 | 开发用 `_dev.go` 和 `//go:build dev`，发布用 `_release.go` 和 `//go:build !dev`，端到端构建用 `_e2e.go` 和 `//go:build e2e` | 构建标签替换同一机制时，沿用相同的基础文件名。如 `webview2_windows.go` 加 `//go:build !e2e`，与 `webview2_e2e_windows.go` 配对 |
+| 测试文件 | 按被测文件或行为命名，以 `_test.go` 结尾，如 `hook_test.go`、`supervision_test.go` | 平台后缀在 `_test.go` 之前；`e2e/` 中的测试直接用构建约束声明 `e2e` |
 | 入口层与管理层函数 | `Get<Entity>`（查不到返回 NOT_FOUND 错误）、`List<Entities>`、`Count<Entities>`、`Create<Entity>`、`Update<Entity>`、`Delete<Entity>`，业务动作用动词加实体名，如 `Archive<Entity>` | 导出与否按 Go 规则决定首字母大小写 |
 | 数据访问层函数 | `find<Entity>By<Field>`（查不到返回空）、`find<Entities>`、`count<Entities>`、`insert<Entity>`、`update<Entity>`、`delete<Entity>` | |
 | 执行层函数 | 计算用 `calculate`，校验不通过就返回错误用 `assert`，判断用 `is`、`has`、`can`，返回变化后的新值用 `apply` | |

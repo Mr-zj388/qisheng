@@ -14,13 +14,6 @@ func init() {
 	runWindow = runWindowProbe
 }
 
-func detectWebView2Version() (string, error) {
-	if os.Getenv("QISHENG_E2E_WEBVIEW2_MISSING") == "1" {
-		return "", nil
-	}
-	return "120.0.0.0", nil
-}
-
 // 测试构建沿用桌面插件的启动与关停流程，通过日志观察无窗口探针收到的激活请求。
 func runWindowProbe(ctx context.Context, options windowOptions) error {
 	if _, err := options.loginURL(ctx); err != nil {

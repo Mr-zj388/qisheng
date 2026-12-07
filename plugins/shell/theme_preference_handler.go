@@ -2,7 +2,6 @@ package shell
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
-	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 )
@@ -21,7 +19,7 @@ const (
 )
 
 type themePreferenceHandler struct {
-	db     *sqlite.DB
+	repo   repository
 	logger *slog.Logger
 }
 
@@ -36,10 +34,7 @@ func (h themePreferenceHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		response := &shellv1.GetThemePreferenceResponse{Client: sdk.Requester(r.Context()).GetClient()}
-		if err = h.db.Read.QueryRowContext(r.Context(),
-			"SELECT preference FROM theme_preferences WHERE id = 1").Scan(&response.Preference); err != nil {
-			err = fmt.Errorf("读取主题偏好: %w", err)
-		}
+		response.Preference, err = h.repo.findThemePreference(r.Context())
 		data = response
 	case http.MethodPut:
 		err = h.updateThemePreference(w, r)
@@ -70,9 +65,5 @@ func (h themePreferenceHandler) updateThemePreference(w http.ResponseWriter, r *
 	default:
 		return errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "主题偏好必须为 system、light 或 dark")
 	}
-	if _, err := h.db.Write.ExecContext(r.Context(),
-		"UPDATE theme_preferences SET preference = ? WHERE id = 1", request.GetPreference()); err != nil {
-		return fmt.Errorf("更新主题偏好: %w", err)
-	}
-	return nil
+	return h.repo.updateThemePreference(r.Context(), request.GetPreference())
 }
