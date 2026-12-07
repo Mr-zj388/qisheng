@@ -97,6 +97,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	}
 	logger := host.Logger()
 	s := &service{
+		host:            host,
 		db:              db,
 		secrets:         secretsv1.NewSecretServiceClient(conn),
 		readSystemProxy: p.proxy.ReadConfig,

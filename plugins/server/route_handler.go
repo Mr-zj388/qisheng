@@ -22,6 +22,11 @@ type routeHandler struct {
 }
 
 func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// 确保 HTTP 请求正常结束或取消时，均能及时通知内核回收本次登记的请求者。
+	reqCtx, cancelRequest := context.WithCancel(r.Context())
+	defer cancelRequest()
+	r = r.WithContext(reqCtx)
+
 	logger := h.host.Logger()
 	path := r.URL.EscapedPath()
 	manifest, err := routeManifest(r.Context(), h.plugins, path)

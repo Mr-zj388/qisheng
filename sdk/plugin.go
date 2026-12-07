@@ -3,6 +3,7 @@ package sdk
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
@@ -32,9 +33,14 @@ type Host interface {
 	Publish(topic string, message proto.Message) error
 	// Subscribe 为已声明主题创建独立队列，实例卸载时自动结束。
 	Subscribe(topic string) (EventSubscription, error)
-	// WithRequester 为后续调用派生带请求者的上下文。
+	// WithRequester 向内核登记请求者并派生带句柄的上下文，供后续调用使用。
+	// 当 ctx 结束或插件实例停止时，内核回收该登记。
 	// 清单未声明权限或请求者无效时记录警告并返回原上下文。
 	WithRequester(ctx context.Context, requester *commonv1.Requester) context.Context
+	// RetainRequester 显式保留当前上下文中的请求者，用于在超出入站调用生命周期的任务中继续代表原请求者调用其他插件。
+	// 首次保留按 ttl 确定任务截止时间；基于已保留句柄或其下游句柄再次保留时不会延长原任务期限。
+	// 返回带长期句柄的派生上下文（不受入站取消影响）和释放函数；释放、到期或插件实例停止时内核回收句柄。
+	RetainRequester(ctx context.Context, ttl time.Duration) (context.Context, func())
 	// Config 在 Start 中将本插件已校验的配置快照解码到 dst 指向的值。
 	Config(dst any) error
 	// Logger 返回带插件 ID 的日志器，可在后台任务中使用。

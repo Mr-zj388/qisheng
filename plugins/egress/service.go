@@ -12,6 +12,7 @@ import (
 
 	egressv1 "github.com/Mr-zj388/qisheng/gen/go/egress/v1"
 	secretsv1 "github.com/Mr-zj388/qisheng/gen/go/secrets/v1"
+	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -20,6 +21,7 @@ import (
 const settingsWriteTimeout = 10 * time.Second
 
 type service struct {
+	host            sdk.Host
 	db              *sqlite.DB
 	secrets         secretsv1.SecretServiceClient
 	system          cachedSystemProxy
@@ -91,8 +93,10 @@ func (s *service) updateSettings(ctx context.Context, settings settings, passwor
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// 保存开始后允许事务收尾，避免浏览器取消请求恰好中断两个存储之间的提交。
-	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingsWriteTimeout)
+	// 保存开始后显式保留请求者并允许事务收尾，避免浏览器取消请求恰好中断两个存储之间的提交。
+	retainedCtx, releaseRequester := retainRequester(s.host, ctx, 2*settingsWriteTimeout)
+	defer releaseRequester()
+	writeCtx, cancel := context.WithTimeout(retainedCtx, settingsWriteTimeout)
 	defer cancel()
 	oldPassword, err := s.readPassword(writeCtx)
 	if err != nil {
@@ -117,12 +121,19 @@ func (s *service) updateSettings(ctx context.Context, settings settings, passwor
 		return err
 	}
 	if err := tx.Commit(); err != nil {
-		recoveryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settingsWriteTimeout)
+		recoveryCtx, cancel := context.WithTimeout(retainedCtx, settingsWriteTimeout)
 		defer cancel()
 		return errors.Join(fmt.Errorf("提交出网设置: %w", err), s.writePassword(recoveryCtx, newPassword, oldPassword))
 	}
 	s.system.clear()
 	return nil
+}
+
+func retainRequester(host sdk.Host, ctx context.Context, ttl time.Duration) (context.Context, func()) {
+	if host != nil {
+		return host.RetainRequester(ctx, ttl)
+	}
+	return context.WithoutCancel(ctx), func() {}
 }
 
 func (s *service) readPassword(ctx context.Context) (string, error) {

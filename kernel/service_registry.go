@@ -7,10 +7,10 @@ import (
 	"regexp"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/gen/go/kernel/v1"
-	"github.com/Mr-zj388/qisheng/kernel/internal/rpccontext"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"google.golang.org/grpc"
@@ -22,13 +22,14 @@ import (
 var pluginIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,31}$`)
 
 type serviceRegistry struct {
-	identity  rpccontext.Scope
-	mu        sync.RWMutex
-	providers map[string]map[string]serviceProvider
+	requesters     *requesterStore
+	nextInstanceID atomic.Uint64
+	mu             sync.RWMutex
+	providers      map[string]map[string]serviceProvider
 }
 
 type serviceProvider struct {
-	ctx     context.Context
+	host    *pluginHost
 	channel *inprocgrpc.Channel
 	hook    sdk.HookPolicy
 }
@@ -58,7 +59,7 @@ type serviceProvision struct {
 
 func (k *lifecycle) newPluginHost(ctx context.Context, id string, declarations pluginDeclarations) *pluginHost {
 	h := &pluginHost{
-		id: id, ctx: ctx, logger: k.logger.With("plugin_id", id), services: k.services,
+		id: id, instanceID: k.services.nextInstanceID.Add(1), ctx: ctx, logger: k.logger.With("plugin_id", id), services: k.services,
 		canSetRequester: declarations.canSetRequester,
 		provides:        maps.Clone(declarations.provides), dependencies: declarations.dependencies,
 		eventBroker: &k.broadcast, eventDeclarations: declarations.events,
@@ -198,7 +199,7 @@ func (h *pluginHost) publish() error {
 		if h.services.providers[name] == nil {
 			h.services.providers[name] = make(map[string]serviceProvider)
 		}
-		h.services.providers[name][h.id] = serviceProvider{ctx: h.ctx, channel: h.channel, hook: provision.hook}
+		h.services.providers[name][h.id] = serviceProvider{host: h, channel: h.channel, hook: provision.hook}
 	}
 	return nil
 }
@@ -225,7 +226,7 @@ func (h *pluginHost) Dependency(serviceName string) (grpc.ClientConnInterface, e
 		return nil, wrongServiceKind(serviceName, "扩展点", "Providers")
 	}
 	return &serviceConn{
-		services: h.services, callerCtx: h.ctx, callerID: h.id, serviceName: serviceName,
+		services: h.services, caller: h, serviceName: serviceName,
 	}, nil
 }
 
@@ -245,7 +246,7 @@ func (h *pluginHost) Providers(serviceName string) ([]sdk.Provider, error) {
 			PluginID: id,
 			Hook:     available[id].hook,
 			Conn: &serviceConn{
-				services: h.services, callerCtx: h.ctx, callerID: h.id,
+				services: h.services, caller: h,
 				serviceName: serviceName, providerID: id,
 			},
 		})
