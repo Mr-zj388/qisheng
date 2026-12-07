@@ -12,7 +12,9 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
+import { ConversationBranches } from "./ConversationBranches";
 import { ConversationMessages } from "./ConversationMessages";
+import { ConversationModelPicker, modelKey } from "./ConversationModelPicker";
 import * as api from "./conversations.api";
 import { ConversationSidebarItems } from "./ConversationSidebarItems";
 import { conversationListKey, useConversation } from "./useConversation";
@@ -144,15 +146,23 @@ function ConversationPanel({
   onListChange: (event?: ConversationListEvent) => void;
   onMissing: () => void;
 }) {
-  const { view, loadError, disconnected, mutation } = useConversation(
-    id,
-    onListChange,
-    onMissing,
-  );
+  const { view, loadError, disconnected, refreshing, mutation } =
+    useConversation(id, onListChange, onMissing);
   const [text, setText] = useState("");
-  const [thinking, setThinking] = useState("");
-  const pending = mutation.isPending || Boolean(view?.runId);
-  const thinkingLevel = view?.thinkingLevels.includes(thinking) ? thinking : "";
+  const [thinking, setThinking] = useState<{ model?: string; level: string }>();
+  const pending = mutation.isPending || refreshing || Boolean(view?.runId);
+  const generating =
+    Boolean(view?.runId) ||
+    (mutation.isPending &&
+      mutation.variables?.kind !== "branch" &&
+      mutation.variables?.kind !== "model");
+  const currentModel = modelKey(view?.model);
+  const thinkingLevel =
+    thinking &&
+    thinking.model === currentModel &&
+    view?.thinkingLevels.includes(thinking.level)
+      ? thinking.level
+      : "";
   const stopping = mutation.isPending && mutation.variables?.kind === "stop";
   const submitting = mutation.isPending && mutation.variables?.kind === "ask";
   const canContinue =
@@ -171,10 +181,27 @@ function ConversationPanel({
 
   return (
     <Flex vertical gap="middle">
+      <ConversationBranches
+        branches={view?.branches}
+        disabled={pending || disconnected}
+        onSwitch={(leafEventId) =>
+          mutation.mutate({ kind: "branch", leafEventId })
+        }
+      />
       <ConversationMessages
         messages={view?.messages}
+        actionsDisabled={pending || disconnected}
+        onEdit={(itemId, text, onSuccess) =>
+          mutation.mutate(
+            { kind: "edit", itemId, text, thinkingLevel },
+            { onSuccess },
+          )
+        }
+        onRegenerate={(itemId) =>
+          mutation.mutate({ kind: "regenerate", itemId, thinkingLevel })
+        }
         pendingLabel={
-          pending
+          generating
             ? view?.retry
               ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
               : "正在生成回答…"
@@ -219,17 +246,25 @@ function ConversationPanel({
                 正在提交提问…
               </Typography.Text>
             )}
-            {view?.modelName && (
-              <Typography.Text type="secondary">
-                {view.modelName}
-              </Typography.Text>
+            {view && (
+              <ConversationModelPicker
+                model={view.model}
+                modelName={view.modelName}
+                disabled={mutation.isPending || refreshing || disconnected}
+                onChange={(model) => {
+                  setThinking(undefined);
+                  mutation.mutate({ kind: "model", model });
+                }}
+              />
             )}
             {!!view?.thinkingLevels.length && (
               <Select
                 aria-label="思考档位"
                 value={thinkingLevel}
                 disabled={pending}
-                onChange={setThinking}
+                onChange={(level) =>
+                  setThinking({ model: currentModel, level })
+                }
                 options={[
                   { value: "", label: "默认思考档位" },
                   ...view.thinkingLevels.map((value) => ({

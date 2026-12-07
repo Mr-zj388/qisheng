@@ -727,6 +727,8 @@ type ConversationEvent struct {
 	//	*ConversationEvent_ApprovalDecided
 	//	*ConversationEvent_ItemsSnapshot
 	//	*ConversationEvent_TitleRequested
+	//	*ConversationEvent_ModelChanged
+	//	*ConversationEvent_Regeneration
 	Content       isConversationEvent_Content `protobuf_oneof:"content"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -890,6 +892,24 @@ func (x *ConversationEvent) GetTitleRequested() *TitleRequested {
 	return nil
 }
 
+func (x *ConversationEvent) GetModelChanged() *ModelChanged {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_ModelChanged); ok {
+			return x.ModelChanged
+		}
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetRegeneration() *Regeneration {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_Regeneration); ok {
+			return x.Regeneration
+		}
+	}
+	return nil
+}
+
 type isConversationEvent_Content interface {
 	isConversationEvent_Content()
 }
@@ -926,6 +946,14 @@ type ConversationEvent_TitleRequested struct {
 	TitleRequested *TitleRequested `protobuf:"bytes,15,opt,name=title_requested,json=titleRequested,proto3,oneof"`
 }
 
+type ConversationEvent_ModelChanged struct {
+	ModelChanged *ModelChanged `protobuf:"bytes,16,opt,name=model_changed,json=modelChanged,proto3,oneof"`
+}
+
+type ConversationEvent_Regeneration struct {
+	Regeneration *Regeneration `protobuf:"bytes,17,opt,name=regeneration,proto3,oneof"`
+}
+
 func (*ConversationEvent_Metadata) isConversationEvent_Content() {}
 
 func (*ConversationEvent_Question) isConversationEvent_Content() {}
@@ -942,6 +970,107 @@ func (*ConversationEvent_ItemsSnapshot) isConversationEvent_Content() {}
 
 func (*ConversationEvent_TitleRequested) isConversationEvent_Content() {}
 
+func (*ConversationEvent_ModelChanged) isConversationEvent_Content() {}
+
+func (*ConversationEvent_Regeneration) isConversationEvent_Content() {}
+
+// 重新生成的父事件是原提问，提问内容沿父链回放。
+type Regeneration struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Requester     *v1.Requester          `protobuf:"bytes,1,opt,name=requester,proto3" json:"requester,omitempty"`
+	ThinkingLevel string                 `protobuf:"bytes,2,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Regeneration) Reset() {
+	*x = Regeneration{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Regeneration) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Regeneration) ProtoMessage() {}
+
+func (x *Regeneration) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Regeneration.ProtoReflect.Descriptor instead.
+func (*Regeneration) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *Regeneration) GetRequester() *v1.Requester {
+	if x != nil {
+		return x.Requester
+	}
+	return nil
+}
+
+func (x *Regeneration) GetThinkingLevel() string {
+	if x != nil {
+		return x.ThinkingLevel
+	}
+	return ""
+}
+
+type ModelChanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Model         *v1.ModelRef           `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ModelChanged) Reset() {
+	*x = ModelChanged{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ModelChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ModelChanged) ProtoMessage() {}
+
+func (x *ModelChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ModelChanged.ProtoReflect.Descriptor instead.
+func (*ModelChanged) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ModelChanged) GetModel() *v1.ModelRef {
+	if x != nil {
+		return x.Model
+	}
+	return nil
+}
+
 // ItemsSnapshot 替换客户端持有的所有未落盘条目。
 type ItemsSnapshot struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -953,7 +1082,7 @@ type ItemsSnapshot struct {
 
 func (x *ItemsSnapshot) Reset() {
 	*x = ItemsSnapshot{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[8]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -965,7 +1094,7 @@ func (x *ItemsSnapshot) String() string {
 func (*ItemsSnapshot) ProtoMessage() {}
 
 func (x *ItemsSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[8]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -978,7 +1107,7 @@ func (x *ItemsSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ItemsSnapshot.ProtoReflect.Descriptor instead.
 func (*ItemsSnapshot) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{8}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ItemsSnapshot) GetItems() []*v1.ConversationItem {
@@ -1008,7 +1137,7 @@ type ConversationListEvent struct {
 
 func (x *ConversationListEvent) Reset() {
 	*x = ConversationListEvent{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[9]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1020,7 +1149,7 @@ func (x *ConversationListEvent) String() string {
 func (*ConversationListEvent) ProtoMessage() {}
 
 func (x *ConversationListEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[9]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1033,7 +1162,7 @@ func (x *ConversationListEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationListEvent.ProtoReflect.Descriptor instead.
 func (*ConversationListEvent) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{9}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ConversationListEvent) GetType() ConversationListEventType {
@@ -1074,7 +1203,7 @@ type ListConversationsResponse struct {
 
 func (x *ListConversationsResponse) Reset() {
 	*x = ListConversationsResponse{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[10]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1086,7 +1215,7 @@ func (x *ListConversationsResponse) String() string {
 func (*ListConversationsResponse) ProtoMessage() {}
 
 func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[10]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1099,7 +1228,7 @@ func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsResponse.ProtoReflect.Descriptor instead.
 func (*ListConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{10}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListConversationsResponse) GetItems() []*Conversation {
@@ -1125,7 +1254,7 @@ type CreateConversationResponse struct {
 
 func (x *CreateConversationResponse) Reset() {
 	*x = CreateConversationResponse{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[11]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1137,7 +1266,7 @@ func (x *CreateConversationResponse) String() string {
 func (*CreateConversationResponse) ProtoMessage() {}
 
 func (x *CreateConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[11]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1150,7 +1279,7 @@ func (x *CreateConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateConversationResponse.ProtoReflect.Descriptor instead.
 func (*CreateConversationResponse) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{11}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CreateConversationResponse) GetConversation() *Conversation {
@@ -1172,13 +1301,18 @@ type GetConversationResponse struct {
 	ThinkingLevels      []string           `protobuf:"bytes,7,rep,name=thinking_levels,json=thinkingLevels,proto3" json:"thinking_levels,omitempty"`
 	ModelName           string             `protobuf:"bytes,8,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
 	ActiveRetry         *v1.RetryScheduled `protobuf:"bytes,9,opt,name=active_retry,json=activeRetry,proto3" json:"active_retry,omitempty"`
+	Branches            *BranchNavigation  `protobuf:"bytes,10,opt,name=branches,proto3" json:"branches,omitempty"`
+	Model               *v1.ModelRef       `protobuf:"bytes,11,opt,name=model,proto3" json:"model,omitempty"`
+	ViewRevision        string             `protobuf:"bytes,12,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	AnswerModelNames    map[string]string  `protobuf:"bytes,13,rep,name=answer_model_names,json=answerModelNames,proto3" json:"answer_model_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	ActiveModelName     string             `protobuf:"bytes,14,opt,name=active_model_name,json=activeModelName,proto3" json:"active_model_name,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GetConversationResponse) Reset() {
 	*x = GetConversationResponse{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[12]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1190,7 +1324,7 @@ func (x *GetConversationResponse) String() string {
 func (*GetConversationResponse) ProtoMessage() {}
 
 func (x *GetConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[12]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1203,7 +1337,7 @@ func (x *GetConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationResponse.ProtoReflect.Descriptor instead.
 func (*GetConversationResponse) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{12}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetConversationResponse) GetConversation() *Conversation {
@@ -1269,17 +1403,502 @@ func (x *GetConversationResponse) GetActiveRetry() *v1.RetryScheduled {
 	return nil
 }
 
+func (x *GetConversationResponse) GetBranches() *BranchNavigation {
+	if x != nil {
+		return x.Branches
+	}
+	return nil
+}
+
+func (x *GetConversationResponse) GetModel() *v1.ModelRef {
+	if x != nil {
+		return x.Model
+	}
+	return nil
+}
+
+func (x *GetConversationResponse) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+func (x *GetConversationResponse) GetAnswerModelNames() map[string]string {
+	if x != nil {
+		return x.AnswerModelNames
+	}
+	return nil
+}
+
+func (x *GetConversationResponse) GetActiveModelName() string {
+	if x != nil {
+		return x.ActiveModelName
+	}
+	return ""
+}
+
+type BranchNavigation struct {
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	Position            int32                  `protobuf:"varint,1,opt,name=position,proto3" json:"position,omitempty"`
+	Total               int32                  `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	PreviousLeafEventId string                 `protobuf:"bytes,3,opt,name=previous_leaf_event_id,json=previousLeafEventId,proto3" json:"previous_leaf_event_id,omitempty"`
+	NextLeafEventId     string                 `protobuf:"bytes,4,opt,name=next_leaf_event_id,json=nextLeafEventId,proto3" json:"next_leaf_event_id,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *BranchNavigation) Reset() {
+	*x = BranchNavigation{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BranchNavigation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BranchNavigation) ProtoMessage() {}
+
+func (x *BranchNavigation) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BranchNavigation.ProtoReflect.Descriptor instead.
+func (*BranchNavigation) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *BranchNavigation) GetPosition() int32 {
+	if x != nil {
+		return x.Position
+	}
+	return 0
+}
+
+func (x *BranchNavigation) GetTotal() int32 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *BranchNavigation) GetPreviousLeafEventId() string {
+	if x != nil {
+		return x.PreviousLeafEventId
+	}
+	return ""
+}
+
+func (x *BranchNavigation) GetNextLeafEventId() string {
+	if x != nil {
+		return x.NextLeafEventId
+	}
+	return ""
+}
+
+// 会话视图由分支或模型切换改变时，订阅者重新读取详情。
+type ConversationViewChanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ViewRevision  string                 `protobuf:"bytes,1,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConversationViewChanged) Reset() {
+	*x = ConversationViewChanged{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConversationViewChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConversationViewChanged) ProtoMessage() {}
+
+func (x *ConversationViewChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConversationViewChanged.ProtoReflect.Descriptor instead.
+func (*ConversationViewChanged) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ConversationViewChanged) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+type SwitchBranchRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LeafEventId   string                 `protobuf:"bytes,1,opt,name=leaf_event_id,json=leafEventId,proto3" json:"leaf_event_id,omitempty"`
+	ViewRevision  string                 `protobuf:"bytes,2,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SwitchBranchRequest) Reset() {
+	*x = SwitchBranchRequest{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SwitchBranchRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SwitchBranchRequest) ProtoMessage() {}
+
+func (x *SwitchBranchRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SwitchBranchRequest.ProtoReflect.Descriptor instead.
+func (*SwitchBranchRequest) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *SwitchBranchRequest) GetLeafEventId() string {
+	if x != nil {
+		return x.LeafEventId
+	}
+	return ""
+}
+
+func (x *SwitchBranchRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+type SetModelRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Model         *v1.ModelRef           `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	ViewRevision  string                 `protobuf:"bytes,2,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetModelRequest) Reset() {
+	*x = SetModelRequest{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetModelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetModelRequest) ProtoMessage() {}
+
+func (x *SetModelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetModelRequest.ProtoReflect.Descriptor instead.
+func (*SetModelRequest) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SetModelRequest) GetModel() *v1.ModelRef {
+	if x != nil {
+		return x.Model
+	}
+	return nil
+}
+
+func (x *SetModelRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+type ListConversationModelsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*ConversationModel   `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListConversationModelsResponse) Reset() {
+	*x = ListConversationModelsResponse{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListConversationModelsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListConversationModelsResponse) ProtoMessage() {}
+
+func (x *ListConversationModelsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListConversationModelsResponse.ProtoReflect.Descriptor instead.
+func (*ListConversationModelsResponse) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ListConversationModelsResponse) GetItems() []*ConversationModel {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type ConversationModel struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ref           *v1.ModelRef           `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ProviderName  string                 `protobuf:"bytes,3,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConversationModel) Reset() {
+	*x = ConversationModel{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConversationModel) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConversationModel) ProtoMessage() {}
+
+func (x *ConversationModel) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConversationModel.ProtoReflect.Descriptor instead.
+func (*ConversationModel) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ConversationModel) GetRef() *v1.ModelRef {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *ConversationModel) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ConversationModel) GetProviderName() string {
+	if x != nil {
+		return x.ProviderName
+	}
+	return ""
+}
+
+type EditQuestionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	ThinkingLevel string                 `protobuf:"bytes,3,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
+	ViewRevision  string                 `protobuf:"bytes,4,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EditQuestionRequest) Reset() {
+	*x = EditQuestionRequest{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditQuestionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditQuestionRequest) ProtoMessage() {}
+
+func (x *EditQuestionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditQuestionRequest.ProtoReflect.Descriptor instead.
+func (*EditQuestionRequest) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *EditQuestionRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *EditQuestionRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *EditQuestionRequest) GetThinkingLevel() string {
+	if x != nil {
+		return x.ThinkingLevel
+	}
+	return ""
+}
+
+func (x *EditQuestionRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+type RegenerateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	ThinkingLevel string                 `protobuf:"bytes,2,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
+	ViewRevision  string                 `protobuf:"bytes,3,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegenerateRequest) Reset() {
+	*x = RegenerateRequest{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegenerateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegenerateRequest) ProtoMessage() {}
+
+func (x *RegenerateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegenerateRequest.ProtoReflect.Descriptor instead.
+func (*RegenerateRequest) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *RegenerateRequest) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *RegenerateRequest) GetThinkingLevel() string {
+	if x != nil {
+		return x.ThinkingLevel
+	}
+	return ""
+}
+
+func (x *RegenerateRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
 type AskRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	ThinkingLevel string                 `protobuf:"bytes,2,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
+	ViewRevision  string                 `protobuf:"bytes,3,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AskRequest) Reset() {
 	*x = AskRequest{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[13]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1291,7 +1910,7 @@ func (x *AskRequest) String() string {
 func (*AskRequest) ProtoMessage() {}
 
 func (x *AskRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[13]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1304,7 +1923,7 @@ func (x *AskRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AskRequest.ProtoReflect.Descriptor instead.
 func (*AskRequest) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{13}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *AskRequest) GetText() string {
@@ -1321,6 +1940,13 @@ func (x *AskRequest) GetThinkingLevel() string {
 	return ""
 }
 
+func (x *AskRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
 type AskResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -1331,7 +1957,7 @@ type AskResponse struct {
 
 func (x *AskResponse) Reset() {
 	*x = AskResponse{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[14]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1343,7 +1969,7 @@ func (x *AskResponse) String() string {
 func (*AskResponse) ProtoMessage() {}
 
 func (x *AskResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[14]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1356,7 +1982,7 @@ func (x *AskResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AskResponse.ProtoReflect.Descriptor instead.
 func (*AskResponse) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{14}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *AskResponse) GetRunId() string {
@@ -1376,13 +2002,14 @@ func (x *AskResponse) GetEventsUrl() string {
 type ContinueRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ThinkingLevel string                 `protobuf:"bytes,1,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
+	ViewRevision  string                 `protobuf:"bytes,2,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ContinueRequest) Reset() {
 	*x = ContinueRequest{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[15]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1394,7 +2021,7 @@ func (x *ContinueRequest) String() string {
 func (*ContinueRequest) ProtoMessage() {}
 
 func (x *ContinueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[15]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1407,12 +2034,19 @@ func (x *ContinueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueRequest.ProtoReflect.Descriptor instead.
 func (*ContinueRequest) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{15}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ContinueRequest) GetThinkingLevel() string {
 	if x != nil {
 		return x.ThinkingLevel
+	}
+	return ""
+}
+
+func (x *ContinueRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
 	}
 	return ""
 }
@@ -1427,7 +2061,7 @@ type ContinueResponse struct {
 
 func (x *ContinueResponse) Reset() {
 	*x = ContinueResponse{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[16]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1439,7 +2073,7 @@ func (x *ContinueResponse) String() string {
 func (*ContinueResponse) ProtoMessage() {}
 
 func (x *ContinueResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[16]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1452,7 +2086,7 @@ func (x *ContinueResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContinueResponse.ProtoReflect.Descriptor instead.
 func (*ContinueResponse) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{16}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ContinueResponse) GetRunId() string {
@@ -1479,7 +2113,7 @@ type RenameConversationRequest struct {
 
 func (x *RenameConversationRequest) Reset() {
 	*x = RenameConversationRequest{}
-	mi := &file_conversations_v1_conversations_proto_msgTypes[17]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1491,7 +2125,7 @@ func (x *RenameConversationRequest) String() string {
 func (*RenameConversationRequest) ProtoMessage() {}
 
 func (x *RenameConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversations_v1_conversations_proto_msgTypes[17]
+	mi := &file_conversations_v1_conversations_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1504,7 +2138,7 @@ func (x *RenameConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenameConversationRequest.ProtoReflect.Descriptor instead.
 func (*RenameConversationRequest) Descriptor() ([]byte, []int) {
-	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{17}
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *RenameConversationRequest) GetTitle() string {
@@ -1559,7 +2193,7 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x0fApprovalDecided\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x1a\n" +
-	"\bapproved\x18\x02 \x01(\bR\bapproved\"\xe4\x05\n" +
+	"\bapproved\x18\x02 \x01(\bR\bapproved\"\xf1\x06\n" +
 	"\x11ConversationEvent\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x12\x0e\n" +
 	"\x02at\x18\x02 \x01(\tR\x02at\x12\x1a\n" +
@@ -1576,8 +2210,15 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x15system_prompt_changed\x18\f \x01(\v2%.conversations.v1.SystemPromptChangedH\x00R\x13systemPromptChanged\x12N\n" +
 	"\x10approval_decided\x18\r \x01(\v2!.conversations.v1.ApprovalDecidedH\x00R\x0fapprovalDecided\x12H\n" +
 	"\x0eitems_snapshot\x18\x0e \x01(\v2\x1f.conversations.v1.ItemsSnapshotH\x00R\ritemsSnapshot\x12K\n" +
-	"\x0ftitle_requested\x18\x0f \x01(\v2 .conversations.v1.TitleRequestedH\x00R\x0etitleRequestedB\t\n" +
-	"\acontent\"\x80\x01\n" +
+	"\x0ftitle_requested\x18\x0f \x01(\v2 .conversations.v1.TitleRequestedH\x00R\x0etitleRequested\x12E\n" +
+	"\rmodel_changed\x18\x10 \x01(\v2\x1e.conversations.v1.ModelChangedH\x00R\fmodelChanged\x12D\n" +
+	"\fregeneration\x18\x11 \x01(\v2\x1e.conversations.v1.RegenerationH\x00R\fregenerationB\t\n" +
+	"\acontent\"i\n" +
+	"\fRegeneration\x122\n" +
+	"\trequester\x18\x01 \x01(\v2\x14.common.v1.RequesterR\trequester\x12%\n" +
+	"\x0ethinking_level\x18\x02 \x01(\tR\rthinkingLevel\"9\n" +
+	"\fModelChanged\x12)\n" +
+	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\"\x80\x01\n" +
 	"\rItemsSnapshot\x121\n" +
 	"\x05items\x18\x01 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12<\n" +
 	"\factive_retry\x18\x02 \x01(\v2\x19.common.v1.RetryScheduledR\vactiveRetry\"\xcd\x01\n" +
@@ -1592,7 +2233,7 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
 	"nextCursor\"`\n" +
 	"\x1aCreateConversationResponse\x12B\n" +
-	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\"\xc6\x03\n" +
+	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\"\xb6\x06\n" +
 	"\x17GetConversationResponse\x12B\n" +
 	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12\"\n" +
@@ -1603,17 +2244,56 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x0fthinking_levels\x18\a \x03(\tR\x0ethinkingLevels\x12\x1d\n" +
 	"\n" +
 	"model_name\x18\b \x01(\tR\tmodelName\x12<\n" +
-	"\factive_retry\x18\t \x01(\v2\x19.common.v1.RetryScheduledR\vactiveRetry\"G\n" +
+	"\factive_retry\x18\t \x01(\v2\x19.common.v1.RetryScheduledR\vactiveRetry\x12>\n" +
+	"\bbranches\x18\n" +
+	" \x01(\v2\".conversations.v1.BranchNavigationR\bbranches\x12)\n" +
+	"\x05model\x18\v \x01(\v2\x13.common.v1.ModelRefR\x05model\x12#\n" +
+	"\rview_revision\x18\f \x01(\tR\fviewRevision\x12m\n" +
+	"\x12answer_model_names\x18\r \x03(\v2?.conversations.v1.GetConversationResponse.AnswerModelNamesEntryR\x10answerModelNames\x12*\n" +
+	"\x11active_model_name\x18\x0e \x01(\tR\x0factiveModelName\x1aC\n" +
+	"\x15AnswerModelNamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa6\x01\n" +
+	"\x10BranchNavigation\x12\x1a\n" +
+	"\bposition\x18\x01 \x01(\x05R\bposition\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x05R\x05total\x123\n" +
+	"\x16previous_leaf_event_id\x18\x03 \x01(\tR\x13previousLeafEventId\x12+\n" +
+	"\x12next_leaf_event_id\x18\x04 \x01(\tR\x0fnextLeafEventId\">\n" +
+	"\x17ConversationViewChanged\x12#\n" +
+	"\rview_revision\x18\x01 \x01(\tR\fviewRevision\"^\n" +
+	"\x13SwitchBranchRequest\x12\"\n" +
+	"\rleaf_event_id\x18\x01 \x01(\tR\vleafEventId\x12#\n" +
+	"\rview_revision\x18\x02 \x01(\tR\fviewRevision\"a\n" +
+	"\x0fSetModelRequest\x12)\n" +
+	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x12#\n" +
+	"\rview_revision\x18\x02 \x01(\tR\fviewRevision\"[\n" +
+	"\x1eListConversationModelsResponse\x129\n" +
+	"\x05items\x18\x01 \x03(\v2#.conversations.v1.ConversationModelR\x05items\"s\n" +
+	"\x11ConversationModel\x12%\n" +
+	"\x03ref\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x03ref\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
+	"\rprovider_name\x18\x03 \x01(\tR\fproviderName\"\x8e\x01\n" +
+	"\x13EditQuestionRequest\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12%\n" +
+	"\x0ethinking_level\x18\x03 \x01(\tR\rthinkingLevel\x12#\n" +
+	"\rview_revision\x18\x04 \x01(\tR\fviewRevision\"x\n" +
+	"\x11RegenerateRequest\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12%\n" +
+	"\x0ethinking_level\x18\x02 \x01(\tR\rthinkingLevel\x12#\n" +
+	"\rview_revision\x18\x03 \x01(\tR\fviewRevision\"l\n" +
 	"\n" +
 	"AskRequest\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12%\n" +
-	"\x0ethinking_level\x18\x02 \x01(\tR\rthinkingLevel\"C\n" +
+	"\x0ethinking_level\x18\x02 \x01(\tR\rthinkingLevel\x12#\n" +
+	"\rview_revision\x18\x03 \x01(\tR\fviewRevision\"C\n" +
 	"\vAskResponse\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +
-	"events_url\x18\x02 \x01(\tR\teventsUrl\"8\n" +
+	"events_url\x18\x02 \x01(\tR\teventsUrl\"]\n" +
 	"\x0fContinueRequest\x12%\n" +
-	"\x0ethinking_level\x18\x01 \x01(\tR\rthinkingLevel\"H\n" +
+	"\x0ethinking_level\x18\x01 \x01(\tR\rthinkingLevel\x12#\n" +
+	"\rview_revision\x18\x02 \x01(\tR\fviewRevision\"H\n" +
 	"\x10ContinueResponse\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +
@@ -1656,70 +2336,91 @@ func file_conversations_v1_conversations_proto_rawDescGZIP() []byte {
 }
 
 var file_conversations_v1_conversations_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_conversations_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_conversations_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_conversations_v1_conversations_proto_goTypes = []any{
-	(ConversationType)(0),              // 0: conversations.v1.ConversationType
-	(QuestionType)(0),                  // 1: conversations.v1.QuestionType
-	(TitleSource)(0),                   // 2: conversations.v1.TitleSource
-	(ConversationListEventType)(0),     // 3: conversations.v1.ConversationListEventType
-	(*ConversationMetadata)(nil),       // 4: conversations.v1.ConversationMetadata
-	(*Conversation)(nil),               // 5: conversations.v1.Conversation
-	(*Question)(nil),                   // 6: conversations.v1.Question
-	(*TitleSet)(nil),                   // 7: conversations.v1.TitleSet
-	(*TitleRequested)(nil),             // 8: conversations.v1.TitleRequested
-	(*SystemPromptChanged)(nil),        // 9: conversations.v1.SystemPromptChanged
-	(*ApprovalDecided)(nil),            // 10: conversations.v1.ApprovalDecided
-	(*ConversationEvent)(nil),          // 11: conversations.v1.ConversationEvent
-	(*ItemsSnapshot)(nil),              // 12: conversations.v1.ItemsSnapshot
-	(*ConversationListEvent)(nil),      // 13: conversations.v1.ConversationListEvent
-	(*ListConversationsResponse)(nil),  // 14: conversations.v1.ListConversationsResponse
-	(*CreateConversationResponse)(nil), // 15: conversations.v1.CreateConversationResponse
-	(*GetConversationResponse)(nil),    // 16: conversations.v1.GetConversationResponse
-	(*AskRequest)(nil),                 // 17: conversations.v1.AskRequest
-	(*AskResponse)(nil),                // 18: conversations.v1.AskResponse
-	(*ContinueRequest)(nil),            // 19: conversations.v1.ContinueRequest
-	(*ContinueResponse)(nil),           // 20: conversations.v1.ContinueResponse
-	(*RenameConversationRequest)(nil),  // 21: conversations.v1.RenameConversationRequest
-	(*v1.ModelRef)(nil),                // 22: common.v1.ModelRef
-	(*v1.ConversationItem)(nil),        // 23: common.v1.ConversationItem
-	(*v1.Requester)(nil),               // 24: common.v1.Requester
-	(*v1.RunEvent)(nil),                // 25: common.v1.RunEvent
-	(*v1.RetryScheduled)(nil),          // 26: common.v1.RetryScheduled
-	(v1.RunStatus)(0),                  // 27: common.v1.RunStatus
-	(*v1.RunFinished)(nil),             // 28: common.v1.RunFinished
+	(ConversationType)(0),                  // 0: conversations.v1.ConversationType
+	(QuestionType)(0),                      // 1: conversations.v1.QuestionType
+	(TitleSource)(0),                       // 2: conversations.v1.TitleSource
+	(ConversationListEventType)(0),         // 3: conversations.v1.ConversationListEventType
+	(*ConversationMetadata)(nil),           // 4: conversations.v1.ConversationMetadata
+	(*Conversation)(nil),                   // 5: conversations.v1.Conversation
+	(*Question)(nil),                       // 6: conversations.v1.Question
+	(*TitleSet)(nil),                       // 7: conversations.v1.TitleSet
+	(*TitleRequested)(nil),                 // 8: conversations.v1.TitleRequested
+	(*SystemPromptChanged)(nil),            // 9: conversations.v1.SystemPromptChanged
+	(*ApprovalDecided)(nil),                // 10: conversations.v1.ApprovalDecided
+	(*ConversationEvent)(nil),              // 11: conversations.v1.ConversationEvent
+	(*Regeneration)(nil),                   // 12: conversations.v1.Regeneration
+	(*ModelChanged)(nil),                   // 13: conversations.v1.ModelChanged
+	(*ItemsSnapshot)(nil),                  // 14: conversations.v1.ItemsSnapshot
+	(*ConversationListEvent)(nil),          // 15: conversations.v1.ConversationListEvent
+	(*ListConversationsResponse)(nil),      // 16: conversations.v1.ListConversationsResponse
+	(*CreateConversationResponse)(nil),     // 17: conversations.v1.CreateConversationResponse
+	(*GetConversationResponse)(nil),        // 18: conversations.v1.GetConversationResponse
+	(*BranchNavigation)(nil),               // 19: conversations.v1.BranchNavigation
+	(*ConversationViewChanged)(nil),        // 20: conversations.v1.ConversationViewChanged
+	(*SwitchBranchRequest)(nil),            // 21: conversations.v1.SwitchBranchRequest
+	(*SetModelRequest)(nil),                // 22: conversations.v1.SetModelRequest
+	(*ListConversationModelsResponse)(nil), // 23: conversations.v1.ListConversationModelsResponse
+	(*ConversationModel)(nil),              // 24: conversations.v1.ConversationModel
+	(*EditQuestionRequest)(nil),            // 25: conversations.v1.EditQuestionRequest
+	(*RegenerateRequest)(nil),              // 26: conversations.v1.RegenerateRequest
+	(*AskRequest)(nil),                     // 27: conversations.v1.AskRequest
+	(*AskResponse)(nil),                    // 28: conversations.v1.AskResponse
+	(*ContinueRequest)(nil),                // 29: conversations.v1.ContinueRequest
+	(*ContinueResponse)(nil),               // 30: conversations.v1.ContinueResponse
+	(*RenameConversationRequest)(nil),      // 31: conversations.v1.RenameConversationRequest
+	nil,                                    // 32: conversations.v1.GetConversationResponse.AnswerModelNamesEntry
+	(*v1.ModelRef)(nil),                    // 33: common.v1.ModelRef
+	(*v1.ConversationItem)(nil),            // 34: common.v1.ConversationItem
+	(*v1.Requester)(nil),                   // 35: common.v1.Requester
+	(*v1.RunEvent)(nil),                    // 36: common.v1.RunEvent
+	(*v1.RetryScheduled)(nil),              // 37: common.v1.RetryScheduled
+	(v1.RunStatus)(0),                      // 38: common.v1.RunStatus
+	(*v1.RunFinished)(nil),                 // 39: common.v1.RunFinished
 }
 var file_conversations_v1_conversations_proto_depIdxs = []int32{
 	0,  // 0: conversations.v1.ConversationMetadata.type:type_name -> conversations.v1.ConversationType
-	22, // 1: conversations.v1.ConversationMetadata.initial_model:type_name -> common.v1.ModelRef
+	33, // 1: conversations.v1.ConversationMetadata.initial_model:type_name -> common.v1.ModelRef
 	4,  // 2: conversations.v1.Conversation.metadata:type_name -> conversations.v1.ConversationMetadata
 	1,  // 3: conversations.v1.Question.type:type_name -> conversations.v1.QuestionType
-	23, // 4: conversations.v1.Question.item:type_name -> common.v1.ConversationItem
-	24, // 5: conversations.v1.Question.requester:type_name -> common.v1.Requester
+	34, // 4: conversations.v1.Question.item:type_name -> common.v1.ConversationItem
+	35, // 5: conversations.v1.Question.requester:type_name -> common.v1.Requester
 	2,  // 6: conversations.v1.TitleSet.source:type_name -> conversations.v1.TitleSource
-	22, // 7: conversations.v1.TitleRequested.model:type_name -> common.v1.ModelRef
+	33, // 7: conversations.v1.TitleRequested.model:type_name -> common.v1.ModelRef
 	4,  // 8: conversations.v1.ConversationEvent.metadata:type_name -> conversations.v1.ConversationMetadata
 	6,  // 9: conversations.v1.ConversationEvent.question:type_name -> conversations.v1.Question
-	25, // 10: conversations.v1.ConversationEvent.run:type_name -> common.v1.RunEvent
+	36, // 10: conversations.v1.ConversationEvent.run:type_name -> common.v1.RunEvent
 	7,  // 11: conversations.v1.ConversationEvent.title_set:type_name -> conversations.v1.TitleSet
 	9,  // 12: conversations.v1.ConversationEvent.system_prompt_changed:type_name -> conversations.v1.SystemPromptChanged
 	10, // 13: conversations.v1.ConversationEvent.approval_decided:type_name -> conversations.v1.ApprovalDecided
-	12, // 14: conversations.v1.ConversationEvent.items_snapshot:type_name -> conversations.v1.ItemsSnapshot
+	14, // 14: conversations.v1.ConversationEvent.items_snapshot:type_name -> conversations.v1.ItemsSnapshot
 	8,  // 15: conversations.v1.ConversationEvent.title_requested:type_name -> conversations.v1.TitleRequested
-	23, // 16: conversations.v1.ItemsSnapshot.items:type_name -> common.v1.ConversationItem
-	26, // 17: conversations.v1.ItemsSnapshot.active_retry:type_name -> common.v1.RetryScheduled
-	3,  // 18: conversations.v1.ConversationListEvent.type:type_name -> conversations.v1.ConversationListEventType
-	27, // 19: conversations.v1.ConversationListEvent.run_status:type_name -> common.v1.RunStatus
-	5,  // 20: conversations.v1.ListConversationsResponse.items:type_name -> conversations.v1.Conversation
-	5,  // 21: conversations.v1.CreateConversationResponse.conversation:type_name -> conversations.v1.Conversation
-	5,  // 22: conversations.v1.GetConversationResponse.conversation:type_name -> conversations.v1.Conversation
-	23, // 23: conversations.v1.GetConversationResponse.items:type_name -> common.v1.ConversationItem
-	28, // 24: conversations.v1.GetConversationResponse.last_run:type_name -> common.v1.RunFinished
-	26, // 25: conversations.v1.GetConversationResponse.active_retry:type_name -> common.v1.RetryScheduled
-	26, // [26:26] is the sub-list for method output_type
-	26, // [26:26] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	13, // 16: conversations.v1.ConversationEvent.model_changed:type_name -> conversations.v1.ModelChanged
+	12, // 17: conversations.v1.ConversationEvent.regeneration:type_name -> conversations.v1.Regeneration
+	35, // 18: conversations.v1.Regeneration.requester:type_name -> common.v1.Requester
+	33, // 19: conversations.v1.ModelChanged.model:type_name -> common.v1.ModelRef
+	34, // 20: conversations.v1.ItemsSnapshot.items:type_name -> common.v1.ConversationItem
+	37, // 21: conversations.v1.ItemsSnapshot.active_retry:type_name -> common.v1.RetryScheduled
+	3,  // 22: conversations.v1.ConversationListEvent.type:type_name -> conversations.v1.ConversationListEventType
+	38, // 23: conversations.v1.ConversationListEvent.run_status:type_name -> common.v1.RunStatus
+	5,  // 24: conversations.v1.ListConversationsResponse.items:type_name -> conversations.v1.Conversation
+	5,  // 25: conversations.v1.CreateConversationResponse.conversation:type_name -> conversations.v1.Conversation
+	5,  // 26: conversations.v1.GetConversationResponse.conversation:type_name -> conversations.v1.Conversation
+	34, // 27: conversations.v1.GetConversationResponse.items:type_name -> common.v1.ConversationItem
+	39, // 28: conversations.v1.GetConversationResponse.last_run:type_name -> common.v1.RunFinished
+	37, // 29: conversations.v1.GetConversationResponse.active_retry:type_name -> common.v1.RetryScheduled
+	19, // 30: conversations.v1.GetConversationResponse.branches:type_name -> conversations.v1.BranchNavigation
+	33, // 31: conversations.v1.GetConversationResponse.model:type_name -> common.v1.ModelRef
+	32, // 32: conversations.v1.GetConversationResponse.answer_model_names:type_name -> conversations.v1.GetConversationResponse.AnswerModelNamesEntry
+	33, // 33: conversations.v1.SetModelRequest.model:type_name -> common.v1.ModelRef
+	24, // 34: conversations.v1.ListConversationModelsResponse.items:type_name -> conversations.v1.ConversationModel
+	33, // 35: conversations.v1.ConversationModel.ref:type_name -> common.v1.ModelRef
+	36, // [36:36] is the sub-list for method output_type
+	36, // [36:36] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_conversations_v1_conversations_proto_init() }
@@ -1737,6 +2438,8 @@ func file_conversations_v1_conversations_proto_init() {
 		(*ConversationEvent_ApprovalDecided)(nil),
 		(*ConversationEvent_ItemsSnapshot)(nil),
 		(*ConversationEvent_TitleRequested)(nil),
+		(*ConversationEvent_ModelChanged)(nil),
+		(*ConversationEvent_Regeneration)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1744,7 +2447,7 @@ func file_conversations_v1_conversations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversations_v1_conversations_proto_rawDesc), len(file_conversations_v1_conversations_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   18,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

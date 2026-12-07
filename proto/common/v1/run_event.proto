@@ -72,6 +72,7 @@ message RunStarted {
   string agent_id = 2;
   string system_prompt = 3;
   string thinking_level = 4;
+  string model_name = 5;
 }
 
 message RunFinished {

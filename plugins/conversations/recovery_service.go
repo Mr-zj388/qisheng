@@ -16,7 +16,7 @@ type interruptedRun struct {
 
 func (run *interruptedRun) apply(record *conversationsv1.ConversationEvent) {
 	switch {
-	case record.GetQuestion() != nil || record.GetRun().GetRunStarted() != nil:
+	case record.GetQuestion() != nil || record.GetRegeneration() != nil || record.GetRun().GetRunStarted() != nil:
 		if run.id != record.GetRunId() {
 			*run = interruptedRun{id: record.GetRunId(), settled: make(map[string]bool)}
 		}

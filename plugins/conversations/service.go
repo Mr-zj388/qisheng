@@ -46,13 +46,15 @@ type service struct {
 
 type session struct {
 	mu                sync.Mutex
+	indexMu           sync.Mutex
 	path              string
 	state             *conversationsv1.Conversation
 	model             *commonv1.ModelRef
 	sequence          int64
+	nodes             map[string]branchNode
+	leaves            map[string]int64
+	viewRevision      string
 	activeRun         *activeRun
-	lastRun           *commonv1.RunFinished
-	systemPrompt      *string
 	writeFailed       bool
 	pendingIndex      map[string]commonv1.RunStatus
 	indexedSequence   int64
@@ -133,8 +135,18 @@ func (s *service) loadSessions(ctx context.Context) error {
 				s.logger.WarnContext(ctx, "恢复会话标题失败", "conversation_id", id, "error", err)
 			}
 		}
-		if current.sequence != replayedSequence ||
-			indexed[id] != (indexPosition{sequence: current.sequence, deletedAt: current.state.GetDeletedAt()}) {
+		position := indexed[id]
+		// 只有索引落后于新的分支事件时，才以日志中的最新分支为准。
+		if _, exists := current.leaves[position.leaf]; exists && position.sequence >= current.selectedBranch().sequence {
+			current.state.BranchLeafEventId = position.leaf
+		}
+		revision, err := uuid.NewV7()
+		if err != nil {
+			return fmt.Errorf("生成会话视图修订号: %w", err)
+		}
+		current.viewRevision = revision.String()
+		if current.sequence != replayedSequence || position.sequence != current.sequence ||
+			position.deletedAt != current.state.GetDeletedAt() || position.leaf != current.state.GetBranchLeafEventId() {
 			if err := updateIndex(ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
 				return err
 			}
@@ -236,14 +248,26 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 	}
 	ref := current.model
 	result := &conversationsv1.GetConversationResponse{
-		Conversation: proto.CloneOf(current.state), LastSequence: current.sequence, LastRun: current.lastRun,
+		Conversation: proto.CloneOf(current.state), LastSequence: current.sequence,
+		LastRun: current.selectedBranch().lastRun, Branches: current.branchNavigation(),
+		Model: ref, ViewRevision: current.viewRevision,
 	}
 	if current.activeRun != nil {
 		result.ActiveRunId = current.activeRun.id
 		result.ActiveRetry = current.activeRun.retry
 	}
-	err := s.readSession(ctx, current, func(record *conversationsv1.ConversationEvent) {
+	var answerModelName string
+	err := s.readBranch(ctx, current, func(record *conversationsv1.ConversationEvent) {
 		switch {
+		case record.GetRun().GetRunStarted() != nil:
+			started := record.GetRun().GetRunStarted()
+			answerModelName = started.GetModelName()
+			if answerModelName == "" {
+				answerModelName = started.GetModel().GetModelId()
+			}
+			if record.GetRunId() == result.ActiveRunId {
+				result.ActiveModelName = answerModelName
+			}
 		case record.GetQuestion() != nil:
 			question := record.GetQuestion()
 			result.Items = append(result.Items, question.GetItem())
@@ -254,6 +278,12 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 			item := record.GetRun().GetItemCompleted()
 			item.ProviderData = nil
 			result.Items = append(result.Items, item)
+			if item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT && answerModelName != "" {
+				if result.AnswerModelNames == nil {
+					result.AnswerModelNames = make(map[string]string)
+				}
+				result.AnswerModelNames[item.GetId()] = answerModelName
+			}
 		}
 	})
 	current.mu.Unlock()
@@ -267,34 +297,57 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 	}
 	result.ThinkingLevels = model.GetCapabilities().GetThinkingLevels()
 	result.ModelName = model.GetName()
+	if model != nil {
+		result.Model = model.GetRef()
+	}
 	return result, nil
 }
 
-func (s *service) ask(ctx context.Context, current *session, kind conversationsv1.QuestionType, text, thinkingLevel string) (string, error) {
+type runInput struct {
+	kind          conversationsv1.QuestionType
+	text          string
+	thinkingLevel string
+	itemID        string
+	regenerate    bool
+	viewRevision  string
+}
+
+func (s *service) ask(ctx context.Context, current *session, input runInput) (string, error) {
 	current.mu.Lock()
 	defer current.mu.Unlock()
 	if current.state.GetDeletedAt() != "" {
 		return "", errNotFound
 	}
+	if input.viewRevision != "" && input.viewRevision != current.viewRevision {
+		return "", errViewChanged
+	}
 	if current.activeRun != nil {
 		return "", errRunActive
 	}
-	if kind == conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
-		if !canContinue(current.lastRun.GetStatus()) {
+	if input.kind == conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
+		if !canContinue(current.selectedBranch().lastRun.GetStatus()) {
 			return "", errCannotContinue
 		}
-		text = continueInstruction
+		input.text = continueInstruction
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
+	var parent string
+	if input.regenerate || input.kind == conversationsv1.QuestionType_QUESTION_TYPE_EDIT {
+		var err error
+		parent, err = s.forkParent(ctx, current, input)
+		if err != nil {
+			return "", err
+		}
+	}
 	model := current.model
-	if thinkingLevel != "" {
+	if input.thinkingLevel != "" {
 		configured, err := s.conversationModel(ctx, model)
 		if err != nil {
 			return "", err
 		}
-		if !slices.Contains(configured.GetCapabilities().GetThinkingLevels(), thinkingLevel) {
+		if !slices.Contains(configured.GetCapabilities().GetThinkingLevels(), input.thinkingLevel) {
 			return "", errInvalidThinking
 		}
 		model = configured.GetRef()
@@ -303,22 +356,29 @@ func (s *service) ask(ctx context.Context, current *session, kind conversationsv
 	if err != nil {
 		return "", fmt.Errorf("生成运行 ID: %w", err)
 	}
-	itemID, err := uuid.NewV7()
-	if err != nil {
-		return "", fmt.Errorf("生成提问条目 ID: %w", err)
+	record := &conversationsv1.ConversationEvent{RunId: runID.String(), ParentId: parent}
+	if input.regenerate {
+		record.Type = "regeneration"
+		record.Content = &conversationsv1.ConversationEvent_Regeneration{Regeneration: &conversationsv1.Regeneration{
+			Requester: sdk.Requester(ctx), ThinkingLevel: input.thinkingLevel,
+		}}
+	} else {
+		itemID, err := uuid.NewV7()
+		if err != nil {
+			return "", fmt.Errorf("生成提问条目 ID: %w", err)
+		}
+		record.Type = "question"
+		record.Content = &conversationsv1.ConversationEvent_Question{Question: &conversationsv1.Question{
+			Type: input.kind, Requester: sdk.Requester(ctx), Item: userMessage(itemID.String(), input.text), ThinkingLevel: input.thinkingLevel,
+		}}
 	}
-	question := &conversationsv1.Question{
-		Type: kind, Requester: sdk.Requester(ctx), Item: userMessage(itemID.String(), text), ThinkingLevel: thinkingLevel,
-	}
-	if err := s.append(current, &conversationsv1.ConversationEvent{
-		Type: "question", RunId: runID.String(), Content: &conversationsv1.ConversationEvent_Question{Question: question},
-	}, false); err != nil {
+	if err := s.append(current, record, false); err != nil {
 		return "", err
 	}
 	// 保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
 	runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.runTimeout)
 	stop := context.AfterFunc(s.ctx, cancel)
-	run := &activeRun{id: runID.String(), cancel: cancel, done: make(chan struct{}), model: model, thinkingLevel: thinkingLevel}
+	run := &activeRun{id: runID.String(), cancel: cancel, done: make(chan struct{}), model: model, thinkingLevel: input.thinkingLevel}
 	current.activeRun = run
 	s.runs.Go(func() {
 		run.err = s.run(runCtx, current, run)
@@ -344,6 +404,7 @@ func runRecord(kind string, event *commonv1.RunEvent) *conversationsv1.Conversat
 }
 
 func (s *service) append(current *session, record *conversationsv1.ConversationEvent, create bool) error {
+	previousLeaf := current.state.GetBranchLeafEventId()
 	if err := s.appendJournal(current, record, create); err != nil {
 		if current.activeRun != nil {
 			// 追加失败的记录没有持久序号，只通知订阅者该运行无法保存。
@@ -371,6 +432,11 @@ func (s *service) append(current *session, record *conversationsv1.ConversationE
 	if !create {
 		s.scheduleIndex(current)
 	}
+	if create {
+		current.viewRevision = record.GetId()
+	} else if record.GetModelChanged() != nil || record.GetParentId() != previousLeaf {
+		current.changeView(record.GetId())
+	}
 	current.subscribers.publish(sessionEvent{cursor: eventCursor{sequence: record.GetSequence()}, record: record})
 	return nil
 }
@@ -387,7 +453,9 @@ func (s *service) appendJournal(current *session, record *conversationsv1.Conver
 	record.At = time.Now().UTC().Format(logTimeFormat)
 	record.Sequence = current.sequence + 1
 	record.Id = id.String()
-	record.ParentId = current.state.GetBranchLeafEventId()
+	if record.GetParentId() == "" {
+		record.ParentId = current.state.GetBranchLeafEventId()
+	}
 	if err := appendRecord(current.path, record, create); err != nil {
 		current.writeFailed = true
 		return err
@@ -407,25 +475,23 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 		return
 	}
 	c.state.UpdatedAt = record.GetAt()
-	c.state.BranchLeafEventId = record.GetId()
-	c.applySystemPrompt(record)
+	if change := record.GetModelChanged(); change != nil {
+		// 模型绑定属于会话，查看旧分支时也沿用最新的显式选择。
+		c.model = change.GetModel()
+		return
+	}
+	c.applyBranch(record)
 	if metadata := record.GetMetadata(); metadata != nil {
 		c.state.Metadata = metadata
 		c.state.CreatedAt = record.GetAt()
 		c.model = metadata.GetInitialModel()
 	}
-	if question := record.GetQuestion(); question != nil {
-		if !c.firstCompleted && c.firstQuestion == nil && c.state.GetTitle() == "" &&
-			question.GetType() == conversationsv1.QuestionType_QUESTION_TYPE_NORMAL {
-			c.firstQuestion = record
-		}
-		c.lastRun = nil
-	} else if finished := record.GetRun().GetRunFinished(); finished != nil {
-		c.lastRun = finished
-		if finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED {
-			c.firstCompleted = true
-		}
-	} else if c.model == nil && record.GetRun().GetRunStarted() != nil {
+	if !c.firstCompleted &&
+		record.GetRun().GetRunFinished().GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED {
+		c.firstCompleted = true
+		c.firstQuestion = c.selectedBranch().firstQuestion
+	}
+	if c.model == nil && record.GetRun().GetRunStarted() != nil {
 		c.model = record.GetRun().GetRunStarted().GetModel()
 	}
 	status := runStatus(record)
@@ -440,7 +506,7 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 
 func runStatus(record *conversationsv1.ConversationEvent) commonv1.RunStatus {
 	switch {
-	case record.GetQuestion() != nil:
+	case record.GetQuestion() != nil || record.GetRegeneration() != nil:
 		return commonv1.RunStatus_RUN_STATUS_QUEUED
 	case record.GetRun().GetRunStarted() != nil:
 		return commonv1.RunStatus_RUN_STATUS_RUNNING

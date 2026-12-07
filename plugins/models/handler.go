@@ -48,6 +48,14 @@ func (h *handler) GetModel(ctx context.Context, request *modelsv1.GetModelReques
 	return &modelsv1.GetModelResponse{Model: model, RetryPolicy: policy}, nil
 }
 
+func (h *handler) ListEnabledModels(ctx context.Context, _ *modelsv1.ListEnabledModelsRequest) (*modelsv1.ListEnabledModelsResponse, error) {
+	items, err := readEnabledModels(ctx, h.service.db.Read)
+	if err != nil {
+		return nil, err
+	}
+	return &modelsv1.ListEnabledModelsResponse{Items: items}, nil
+}
+
 func (h *handler) Chat(request *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {
 	ctx := stream.Context()
 	input, revision, err := h.service.prepareChat(ctx, request)

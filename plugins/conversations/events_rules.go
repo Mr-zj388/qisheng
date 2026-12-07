@@ -57,6 +57,7 @@ func (c eventCursor) compare(other eventCursor) int {
 type sessionEvent struct {
 	cursor eventCursor
 	record *conversationsv1.ConversationEvent
+	view   *conversationsv1.ConversationViewChanged
 }
 
 type bufferedEvent struct {

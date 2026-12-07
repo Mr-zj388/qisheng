@@ -7,7 +7,8 @@ import (
 
 // appendSystemPromptChange 与运行开始事件共用会话写入锁。
 func (s *service) appendSystemPromptChange(current *session, runID string, agent *agentsv1.Agent) error {
-	if agent.GetId() == "" || current.systemPrompt == nil || *current.systemPrompt == agent.GetSystemPrompt() {
+	prompt := current.selectedBranch().systemPrompt
+	if agent.GetId() == "" || prompt == nil || *prompt == agent.GetSystemPrompt() {
 		return nil
 	}
 	return s.append(current, &conversationsv1.ConversationEvent{
@@ -18,13 +19,4 @@ func (s *service) appendSystemPromptChange(current *session, runID string, agent
 			},
 		},
 	}, false)
-}
-
-func (c *session) applySystemPrompt(record *conversationsv1.ConversationEvent) {
-	if change := record.GetSystemPromptChanged(); change != nil {
-		c.systemPrompt = new(change.GetSystemPrompt())
-	} else if start := record.GetRun().GetRunStarted(); start.GetAgentId() != "" {
-		// 运行快照也为曳光弹写出的会话日志提供基线。
-		c.systemPrompt = new(start.GetSystemPrompt())
-	}
 }

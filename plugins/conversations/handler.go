@@ -61,6 +61,14 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 		}
 		return h.serveListEvents(w, r)
 	}
+	if r.URL.Path == conversationsPath+"/models" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			return errMethodNotAllowed
+		}
+		result, err := h.service.listModels(r.Context())
+		return writeData(w, http.StatusOK, result, err)
+	}
 	path, ok := strings.CutPrefix(r.URL.Path, conversationsPath+"/")
 	if !ok {
 		return errNotFound
@@ -98,22 +106,12 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 			return errMethodNotAllowed
 		}
 		return serveExport(w, r, current, id)
-	case action == "ask":
+	case action == "ask" || action == "edit" || action == "regenerate":
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
 			return errMethodNotAllowed
 		}
-		var request conversationsv1.AskRequest
-		if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxQuestionRequestBytes), &request); err != nil {
-			return errInvalidJSON
-		}
-		if strings.TrimSpace(request.GetText()) == "" {
-			return errInvalidQuestion
-		}
-		runID, err := h.service.ask(r.Context(), current, conversationsv1.QuestionType_QUESTION_TYPE_NORMAL, request.GetText(), request.GetThinkingLevel())
-		return writeData(w, http.StatusAccepted, &conversationsv1.AskResponse{
-			RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
-		}, err)
+		return h.serveQuestion(w, r, current, id, action)
 	case action == "continue":
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
@@ -125,10 +123,31 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 				return errInvalidJSON
 			}
 		}
-		runID, err := h.service.ask(r.Context(), current, conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE, "", request.GetThinkingLevel())
+		runID, err := h.service.ask(r.Context(), current, runInput{
+			kind:          conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE,
+			thinkingLevel: request.GetThinkingLevel(), viewRevision: request.GetViewRevision(),
+		})
 		return writeData(w, http.StatusAccepted, &conversationsv1.ContinueResponse{
 			RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
 		}, err)
+	case action == "branch" || action == "model":
+		if r.Method != http.MethodPut {
+			w.Header().Set("Allow", "PUT")
+			return errMethodNotAllowed
+		}
+		body := http.MaxBytesReader(w, r.Body, maxQuestionRequestBytes)
+		if action == "branch" {
+			var request conversationsv1.SwitchBranchRequest
+			if err := httpx.DecodeJSON(body, &request); err != nil {
+				return errInvalidJSON
+			}
+			return writeData(w, http.StatusOK, nil, h.service.switchBranch(r.Context(), current, &request))
+		}
+		var request conversationsv1.SetModelRequest
+		if err := httpx.DecodeJSON(body, &request); err != nil {
+			return errInvalidJSON
+		}
+		return writeData(w, http.StatusOK, nil, h.service.setModel(r.Context(), current, &request))
 	case hasRun && hasStop:
 		runID, err := uuid.Parse(stopID)
 		if err != nil {
@@ -148,6 +167,41 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 	default:
 		return errNotFound
 	}
+}
+
+func (h *handler) serveQuestion(w http.ResponseWriter, r *http.Request, current *session, id, action string) error {
+	body := http.MaxBytesReader(w, r.Body, maxQuestionRequestBytes)
+	var input runInput
+	switch action {
+	case "ask":
+		var request conversationsv1.AskRequest
+		if err := httpx.DecodeJSON(body, &request); err != nil {
+			return errInvalidJSON
+		}
+		input = runInput{kind: conversationsv1.QuestionType_QUESTION_TYPE_NORMAL,
+			text: request.GetText(), thinkingLevel: request.GetThinkingLevel(), viewRevision: request.GetViewRevision()}
+	case "edit":
+		var request conversationsv1.EditQuestionRequest
+		if err := httpx.DecodeJSON(body, &request); err != nil {
+			return errInvalidJSON
+		}
+		input = runInput{kind: conversationsv1.QuestionType_QUESTION_TYPE_EDIT, itemID: request.GetItemId(),
+			text: request.GetText(), thinkingLevel: request.GetThinkingLevel(), viewRevision: request.GetViewRevision()}
+	case "regenerate":
+		var request conversationsv1.RegenerateRequest
+		if err := httpx.DecodeJSON(body, &request); err != nil {
+			return errInvalidJSON
+		}
+		input = runInput{regenerate: true, itemID: request.GetItemId(),
+			thinkingLevel: request.GetThinkingLevel(), viewRevision: request.GetViewRevision()}
+	}
+	if !input.regenerate && strings.TrimSpace(input.text) == "" {
+		return errInvalidQuestion
+	}
+	runID, err := h.service.ask(r.Context(), current, input)
+	return writeData(w, http.StatusAccepted, &conversationsv1.AskResponse{
+		RunId: runID, EventsUrl: conversationsPath + "/" + id + "/events",
+	}, err)
 }
 
 func (h *handler) serveCollection(w http.ResponseWriter, r *http.Request) error {

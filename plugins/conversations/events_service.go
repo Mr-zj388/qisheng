@@ -34,6 +34,11 @@ func (subscribers eventSubscribers[T]) publish(event T) {
 	}
 }
 
+func (c *session) changeView(revision string) {
+	c.viewRevision = revision
+	c.subscribers.publish(sessionEvent{view: &conversationsv1.ConversationViewChanged{ViewRevision: revision}})
+}
+
 func (c *session) publishTransient(run *activeRun, kind string, event *commonv1.RunEvent) {
 	record := runRecord(kind, event)
 	record.Version = logVersion

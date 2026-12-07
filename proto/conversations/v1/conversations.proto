@@ -97,7 +97,19 @@ message ConversationEvent {
     ApprovalDecided approval_decided = 13;
     ItemsSnapshot items_snapshot = 14;
     TitleRequested title_requested = 15;
+    ModelChanged model_changed = 16;
+    Regeneration regeneration = 17;
   }
+}
+
+// 重新生成的父事件是原提问，提问内容沿父链回放。
+message Regeneration {
+  common.v1.Requester requester = 1;
+  string thinking_level = 2;
+}
+
+message ModelChanged {
+  common.v1.ModelRef model = 1;
 }
 
 // ItemsSnapshot 替换客户端持有的所有未落盘条目。
@@ -143,11 +155,62 @@ message GetConversationResponse {
   repeated string thinking_levels = 7;
   string model_name = 8;
   common.v1.RetryScheduled active_retry = 9;
+  BranchNavigation branches = 10;
+  common.v1.ModelRef model = 11;
+  string view_revision = 12;
+  map<string, string> answer_model_names = 13;
+  string active_model_name = 14;
+}
+
+message BranchNavigation {
+  int32 position = 1;
+  int32 total = 2;
+  string previous_leaf_event_id = 3;
+  string next_leaf_event_id = 4;
+}
+
+// 会话视图由分支或模型切换改变时，订阅者重新读取详情。
+message ConversationViewChanged {
+  string view_revision = 1;
+}
+
+message SwitchBranchRequest {
+  string leaf_event_id = 1;
+  string view_revision = 2;
+}
+
+message SetModelRequest {
+  common.v1.ModelRef model = 1;
+  string view_revision = 2;
+}
+
+message ListConversationModelsResponse {
+  repeated ConversationModel items = 1;
+}
+
+message ConversationModel {
+  common.v1.ModelRef ref = 1;
+  string name = 2;
+  string provider_name = 3;
+}
+
+message EditQuestionRequest {
+  string item_id = 1;
+  string text = 2;
+  string thinking_level = 3;
+  string view_revision = 4;
+}
+
+message RegenerateRequest {
+  string item_id = 1;
+  string thinking_level = 2;
+  string view_revision = 3;
 }
 
 message AskRequest {
   string text = 1;
   string thinking_level = 2;
+  string view_revision = 3;
 }
 
 message AskResponse {
@@ -157,6 +220,7 @@ message AskResponse {
 
 message ContinueRequest {
   string thinking_level = 1;
+  string view_revision = 2;
 }
 
 message ContinueResponse {

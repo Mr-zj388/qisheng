@@ -619,6 +619,204 @@ test.describe("模型服务熔断", () => {
   });
 });
 
+test.describe("会话分支与模型", () => {
+  test.use({
+    modelScript: {
+      models: ["deepseek-flash", "plain-model"],
+      responses: [
+        { chunks: [{ text: "第一条回答" }], finishReason: "stop" },
+        {
+          chunks: [{ text: "编辑后的回答", beforeGate: "edit-first" }],
+          finishReason: "stop",
+        },
+        { chunks: [{ text: "重新生成的回答" }], finishReason: "stop" },
+        { chunks: [{ text: "来自第二个模型" }], finishReason: "stop" },
+        { chunks: [{ text: "恢复后回答" }], finishReason: "stop" },
+      ],
+    },
+  });
+
+  test("编辑、重新生成和切换模型可在会话页面完成", async ({
+    page,
+    instance,
+    fakeModel,
+  }) => {
+    const proxy = await conversationStreamProxy(instance.url);
+    const peer = await page.context().newPage();
+    try {
+      const token = await issueLoginToken(page.request);
+      expect(
+        (await page.request.post("/login", { data: { token } })).status(),
+      ).toBe(200);
+      const peerToken = await issueLoginToken(peer.request, proxy.origin);
+      expect(
+        (
+          await peer.request.post(proxy.origin + "/login", {
+            data: { token: peerToken },
+          })
+        ).status(),
+      ).toBe(200);
+      await expect
+        .poll(async () =>
+          (await page.request.get("/api/models/providers")).status(),
+        )
+        .toBe(200);
+      const providers: string[] = [];
+      for (const { name, modelId, modelName, preset } of [
+        {
+          name: "第一服务",
+          modelId: "deepseek-flash",
+          modelName: "可思考模型",
+          preset: "deepseek",
+        },
+        { name: "第二服务", modelId: "plain-model", modelName: "无思考模型" },
+      ]) {
+        const registration = await page.request.post("/api/models/providers", {
+          data: {
+            name,
+            modelId,
+            preset,
+            protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
+            baseUrl: fakeModel.baseUrl,
+          },
+        });
+        expect(registration.status()).toBe(201);
+        const registered: { data: { provider: { id: string } } } =
+          await registration.json();
+        const providerPath =
+          "/api/models/providers/" + registered.data.provider.id;
+        providers.push(providerPath);
+        expect(
+          (
+            await page.request.put(
+              providerPath + "/models?modelId=" + modelId,
+              {
+                data: {
+                  name: modelName,
+                  isEnabled: true,
+                  confirmCapabilities: true,
+                },
+              },
+            )
+          ).status(),
+        ).toBe(200);
+      }
+      await page.goto("/");
+      await page.getByRole("button", { name: "新建会话" }).click();
+      await expect(page).toHaveURL(/\/conversations\/[^/]+$/);
+      const detail = new URL(page.url()).pathname;
+      const peerSubscribed = peer.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api" + detail + "/events" &&
+          response.ok(),
+      );
+      await peer.goto(proxy.origin + detail);
+      await peerSubscribed;
+
+      const input = page.getByRole("textbox", { name: "提问", exact: true });
+      const send = page.getByRole("button", { name: "发送", exact: true });
+      const thinking = page.getByRole("combobox", { name: "思考档位" });
+      const picker = page.getByRole("combobox", { name: "会话模型" });
+      const answers = page.getByLabel("回答内容");
+      const peerAnswers = peer.getByLabel("回答内容");
+      const branches = page.getByRole("group", { name: "会话分支" });
+      const peerBranches = peer.getByRole("group", { name: "会话分支" });
+      const messages = page.getByRole("log", { name: "会话内容" });
+      await thinking.click();
+      await page.getByText("high", { exact: true }).click();
+      await input.fill("第一条提问");
+      await send.click();
+      await expect(answers).toHaveText(["第一条回答"]);
+      await expect(
+        messages.getByText("可思考模型", { exact: true }),
+      ).toBeVisible();
+
+      await page.getByRole("button", { name: "编辑提问" }).click();
+      await page
+        .getByRole("textbox", { name: "编辑提问" })
+        .fill("编辑后的提问");
+      await page.getByRole("button", { name: "保存并生成" }).click();
+      await expect(branches).toContainText("2/2");
+      await expect(peerBranches).toContainText("2/2");
+      await expect(page.getByText("正在生成回答…")).toBeVisible();
+      await expect(answers).toHaveCount(0);
+      await fakeModel.release("edit-first");
+      await expect(answers).toHaveText(["编辑后的回答"]);
+      await expect(peerAnswers).toHaveText(["编辑后的回答"]);
+
+      await page.getByRole("button", { name: "重新生成" }).click();
+      await expect(branches).toContainText("3/3");
+      await expect(answers).toHaveText(["重新生成的回答"]);
+      await expect(page.getByLabel("提问内容")).toHaveText(["编辑后的提问"]);
+      await expect(peerAnswers).toHaveText(["重新生成的回答"]);
+
+      const resume = proxy.disconnectDetail();
+      try {
+        await expect(peer.getByRole("alert")).toContainText("已断开");
+        await branches.getByRole("button", { name: "上一分支" }).click();
+        await expect(answers).toHaveText(["编辑后的回答"]);
+        await branches.getByRole("button", { name: "上一分支" }).click();
+        await expect(branches).toContainText("1/3");
+        await expect(answers).toHaveText(["第一条回答"]);
+        await expect(page.getByLabel("提问内容")).toHaveText(["第一条提问"]);
+        await expect(peerAnswers).toHaveText(["重新生成的回答"]);
+      } finally {
+        resume();
+      }
+      await expect(peerBranches).toContainText("1/3");
+      await expect(peerAnswers).toHaveText(["第一条回答"]);
+
+      await picker.click();
+      const switched = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/model") &&
+          response.request().method() === "PUT",
+      );
+      await page.getByText("无思考模型 · 第二服务", { exact: true }).click();
+      expect((await switched).status()).toBe(200);
+      await expect(thinking).toBeHidden();
+      await expect(
+        peer.getByRole("combobox", { name: "思考档位" }),
+      ).toBeHidden();
+      await input.fill("给第二个模型的提问");
+      await send.click();
+      await expect(answers).toHaveText(["第一条回答", "来自第二个模型"]);
+      await expect(
+        messages.getByText("可思考模型", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        messages.getByText("无思考模型", { exact: true }),
+      ).toBeVisible();
+      await expect(send).toBeDisabled();
+
+      expect((await page.request.delete(providers[1])).status()).toBe(200);
+      await page.reload();
+      await expect(
+        page.getByText("plain-model（不可用）", { exact: true }),
+      ).toBeVisible();
+      await picker.click();
+      await page.getByText("可思考模型 · 第一服务", { exact: true }).click();
+      await expect(thinking).toBeVisible();
+      await input.fill("改选后继续对话");
+      await send.click();
+      await expect(answers).toHaveText([
+        "第一条回答",
+        "来自第二个模型",
+        "恢复后回答",
+      ]);
+      await expect(
+        messages.getByText("可思考模型", { exact: true }),
+      ).toHaveCount(2);
+      await expect(
+        messages.getByText("无思考模型", { exact: true }),
+      ).toBeVisible();
+    } finally {
+      await peer.close();
+      await proxy.close();
+    }
+  });
+});
+
 async function loginToWorkspace(page: Page) {
   const token = await issueLoginToken(page.request);
   expect(

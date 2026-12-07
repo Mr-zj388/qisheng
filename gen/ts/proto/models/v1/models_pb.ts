@@ -16,7 +16,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file models/v1/models.proto.
  */
 export const file_models_v1_models: GenFile = /*@__PURE__*/
-  fileDesc("ChZtb2RlbHMvdjEvbW9kZWxzLnByb3RvEgltb2RlbHMudjEinAEKEU1vZGVsQ2FwYWJpbGl0aWVzEh0KFWNvbnRleHRfd2luZG93X3Rva2VucxgBIAEoBRIZChFtYXhfb3V0cHV0X3Rva2VucxgCIAEoBRIcChRzdXBwb3J0c19pbWFnZV9pbnB1dBgDIAEoCBIWCg5zdXBwb3J0c190b29scxgEIAEoCBIXCg90aGlua2luZ19sZXZlbHMYBSADKAkimwEKC1JldHJ5UG9saWN5EicKGm1heF9hdHRlbXB0c19iZWZvcmVfb3V0cHV0GAEgASgFSACIAQESJgoZbWF4X2F0dGVtcHRzX2FmdGVyX291dHB1dBgCIAEoBUgBiAEBQh0KG19tYXhfYXR0ZW1wdHNfYmVmb3JlX291dHB1dEIcChpfbWF4X2F0dGVtcHRzX2FmdGVyX291dHB1dCLpAgoOUHJvdmlkZXJDb25maWcSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIqCghwcm90b2NvbBgDIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAQgASgJEg4KBnByZXNldBgFIAEoCRI3CgdoZWFkZXJzGAYgAygLMiYubW9kZWxzLnYxLlByb3ZpZGVyQ29uZmlnLkhlYWRlcnNFbnRyeRIuCg1jb21wYXRpYmlsaXR5GAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIsCgxyZXRyeV9wb2xpY3kYCCABKAsyFi5tb2RlbHMudjEuUmV0cnlQb2xpY3kSKAoHb3B0aW9ucxgJIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEi4QIKBU1vZGVsEiAKA3JlZhgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIMCgRuYW1lGAIgASgJEjIKDGNhcGFiaWxpdGllcxgDIAEoCzIcLm1vZGVscy52MS5Nb2RlbENhcGFiaWxpdGllcxIuCg1jb21wYXRpYmlsaXR5GAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBISCgppc19lbmFibGVkGAUgASgIEhIKCnNvcnRfb3JkZXIYBiABKAUSNwoRYmFzZV9jYXBhYmlsaXRpZXMYByABKAsyHC5tb2RlbHMudjEuTW9kZWxDYXBhYmlsaXRpZXMSPAoUY2FwYWJpbGl0eV9vdmVycmlkZXMYCCABKAsyHi5tb2RlbHMudjEuQ2FwYWJpbGl0eU92ZXJyaWRlcxIlCh1uZWVkc19jYXBhYmlsaXR5X2NvbmZpcm1hdGlvbhgJIAEoCCKiAgoTQ2FwYWJpbGl0eU92ZXJyaWRlcxIiChVjb250ZXh0X3dpbmRvd190b2tlbnMYASABKAVIAIgBARIeChFtYXhfb3V0cHV0X3Rva2VucxgCIAEoBUgBiAEBEiEKFHN1cHBvcnRzX2ltYWdlX2lucHV0GAMgASgISAKIAQESGwoOc3VwcG9ydHNfdG9vbHMYBCABKAhIA4gBARIrCgh0aGlua2luZxgFIAEoCzIZLm1vZGVscy52MS5UaGlua2luZ0xldmVsc0IYChZfY29udGV4dF93aW5kb3dfdG9rZW5zQhQKEl9tYXhfb3V0cHV0X3Rva2Vuc0IXChVfc3VwcG9ydHNfaW1hZ2VfaW5wdXRCEQoPX3N1cHBvcnRzX3Rvb2xzIiAKDlRoaW5raW5nTGV2ZWxzEg4KBmxldmVscxgBIAMoCSIzCg9HZXRNb2RlbFJlcXVlc3QSIAoDcmVmGAEgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmImEKEEdldE1vZGVsUmVzcG9uc2USHwoFbW9kZWwYASABKAsyEC5tb2RlbHMudjEuTW9kZWwSLAoMcmV0cnlfcG9saWN5GAIgASgLMhYubW9kZWxzLnYxLlJldHJ5UG9saWN5IhgKFkdldERlZmF1bHRNb2RlbFJlcXVlc3QiaAoXR2V0RGVmYXVsdE1vZGVsUmVzcG9uc2USHwoFbW9kZWwYASABKAsyEC5tb2RlbHMudjEuTW9kZWwSLAoMcmV0cnlfcG9saWN5GAIgASgLMhYubW9kZWxzLnYxLlJldHJ5UG9saWN5ItABCgtDaGF0UmVxdWVzdBIiCgVtb2RlbBgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgCIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhUKDXN5c3RlbV9wcm9tcHQYAyABKAkSFgoOdGhpbmtpbmdfbGV2ZWwYBCABKAkSGQoRbWF4X291dHB1dF90b2tlbnMYBSABKAUSJwoHcHVycG9zZRgGIAEoDjIWLm1vZGVscy52MS5DaGF0UHVycG9zZSIyCgxDaGF0UmVzcG9uc2USIgoFZXZlbnQYASABKAsyEy5jb21tb24udjEuUnVuRXZlbnQi5AIKFUNyZWF0ZVByb3ZpZGVyUmVxdWVzdBIMCgRuYW1lGAEgASgJEioKCHByb3RvY29sGAIgASgOMhgubW9kZWxzLnYxLk1vZGVsUHJvdG9jb2wSEAoIYmFzZV91cmwYAyABKAkSDwoHYXBpX2tleRgEIAEoCRIQCghtb2RlbF9pZBgFIAEoCRIOCgZwcmVzZXQYBiABKAkSPgoHaGVhZGVycxgHIAMoCzItLm1vZGVscy52MS5DcmVhdGVQcm92aWRlclJlcXVlc3QuSGVhZGVyc0VudHJ5Ei4KDWNvbXBhdGliaWxpdHkYCCABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiwKDHJldHJ5X3BvbGljeRgJIAEoCzIWLm1vZGVscy52MS5SZXRyeVBvbGljeRouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKdAQoWQ3JlYXRlUHJvdmlkZXJSZXNwb25zZRIrCghwcm92aWRlchgBIAEoCzIZLm1vZGVscy52MS5Qcm92aWRlckNvbmZpZxIfCgVtb2RlbBgCIAEoCzIQLm1vZGVscy52MS5Nb2RlbBITCgtoYXNfYXBpX2tleRgDIAEoCBIgCgZtb2RlbHMYBCADKAsyEC5tb2RlbHMudjEuTW9kZWwiuAEKEFByb3ZpZGVyU2V0dGluZ3MSKwoIcHJvdmlkZXIYASABKAsyGS5tb2RlbHMudjEuUHJvdmlkZXJDb25maWcSEwoLaGFzX2FwaV9rZXkYAiABKAgSIAoGbW9kZWxzGAMgAygLMhAubW9kZWxzLnYxLk1vZGVsEhAKCHJldmlzaW9uGAQgASgDEi4KDWNpcmN1aXRfc3RhdGUYBSABKA4yFy5tb2RlbHMudjEuQ2lyY3VpdFN0YXRlIlgKFUxpc3RQcm92aWRlcnNSZXNwb25zZRIqCgVpdGVtcxgBIAMoCzIbLm1vZGVscy52MS5Qcm92aWRlclNldHRpbmdzEhMKC25leHRfY3Vyc29yGAIgASgJItMCChVVcGRhdGVQcm92aWRlclJlcXVlc3QSDAoEbmFtZRgBIAEoCRIqCghwcm90b2NvbBgCIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAMgASgJEhQKB2FwaV9rZXkYBCABKAlIAIgBARI+CgdoZWFkZXJzGAUgAygLMi0ubW9kZWxzLnYxLlVwZGF0ZVByb3ZpZGVyUmVxdWVzdC5IZWFkZXJzRW50cnkSLgoNY29tcGF0aWJpbGl0eRgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLAoMcmV0cnlfcG9saWN5GAcgASgLMhYubW9kZWxzLnYxLlJldHJ5UG9saWN5Gi4KDEhlYWRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQgoKCF9hcGlfa2V5IigKE0NyZWF0ZU1vZGVsc1JlcXVlc3QSEQoJbW9kZWxfaWRzGAEgAygJIjUKEkxpc3RNb2RlbHNSZXNwb25zZRIfCgVpdGVtcxgBIAMoCzIQLm1vZGVscy52MS5Nb2RlbCLWAQoSVXBkYXRlTW9kZWxSZXF1ZXN0EgwKBG5hbWUYASABKAkSPAoUY2FwYWJpbGl0eV9vdmVycmlkZXMYAiABKAsyHi5tb2RlbHMudjEuQ2FwYWJpbGl0eU92ZXJyaWRlcxIuCg1jb21wYXRpYmlsaXR5GAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBISCgppc19lbmFibGVkGAQgASgIEhIKCnNvcnRfb3JkZXIYBSABKAUSHAoUY29uZmlybV9jYXBhYmlsaXRpZXMYBiABKAgiOgoWU2V0RGVmYXVsdE1vZGVsUmVxdWVzdBIgCgNyZWYYASABKAsyEy5jb21tb24udjEuTW9kZWxSZWYihQEKDlByb3ZpZGVyUHJlc2V0EisKCHByb3ZpZGVyGAEgASgLMhkubW9kZWxzLnYxLlByb3ZpZGVyQ29uZmlnEiAKBm1vZGVscxgCIAMoCzIQLm1vZGVscy52MS5Nb2RlbBIPCgdzb3VyY2VzGAMgAygJEhMKC3ZlcmlmaWVkX29uGAQgASgJIj8KE0xpc3RQcmVzZXRzUmVzcG9uc2USKAoFaXRlbXMYASADKAsyGS5tb2RlbHMudjEuUHJvdmlkZXJQcmVzZXQqtAEKDU1vZGVsUHJvdG9jb2wSHgoaTU9ERUxfUFJPVE9DT0xfVU5TUEVDSUZJRUQQABIjCh9NT0RFTF9QUk9UT0NPTF9DSEFUX0NPTVBMRVRJT05TEAESHAoYTU9ERUxfUFJPVE9DT0xfUkVTUE9OU0VTEAISJQohTU9ERUxfUFJPVE9DT0xfQU5USFJPUElDX01FU1NBR0VTEAMSGQoVTU9ERUxfUFJPVE9DT0xfR0VNSU5JEAQqfwoLQ2hhdFB1cnBvc2USHAoYQ0hBVF9QVVJQT1NFX1VOU1BFQ0lGSUVEEAASHQoZQ0hBVF9QVVJQT1NFX0NPTlZFUlNBVElPThABEhYKEkNIQVRfUFVSUE9TRV9USVRMRRACEhsKF0NIQVRfUFVSUE9TRV9DT01QQUNUSU9OEAMqmQEKDENpcmN1aXRTdGF0ZRIdChlDSVJDVUlUX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUQ0lSQ1VJVF9TVEFURV9DTE9TRUQQARIWChJDSVJDVUlUX1NUQVRFX09QRU4QAhIdChlDSVJDVUlUX1NUQVRFX1BST0JFX1JFQURZEAMSGQoVQ0lSQ1VJVF9TVEFURV9QUk9CSU5HEAQy6AEKDE1vZGVsU2VydmljZRJYCg9HZXREZWZhdWx0TW9kZWwSIS5tb2RlbHMudjEuR2V0RGVmYXVsdE1vZGVsUmVxdWVzdBoiLm1vZGVscy52MS5HZXREZWZhdWx0TW9kZWxSZXNwb25zZRJDCghHZXRNb2RlbBIaLm1vZGVscy52MS5HZXRNb2RlbFJlcXVlc3QaGy5tb2RlbHMudjEuR2V0TW9kZWxSZXNwb25zZRI5CgRDaGF0EhYubW9kZWxzLnYxLkNoYXRSZXF1ZXN0GhcubW9kZWxzLnYxLkNoYXRSZXNwb25zZTABQjdaNWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9nZW4vZ28vbW9kZWxzL3YxO21vZGVsc3YxYgZwcm90bzM", [file_common_v1_conversation_item, file_common_v1_run_event, file_google_protobuf_struct]);
+  fileDesc("ChZtb2RlbHMvdjEvbW9kZWxzLnByb3RvEgltb2RlbHMudjEinAEKEU1vZGVsQ2FwYWJpbGl0aWVzEh0KFWNvbnRleHRfd2luZG93X3Rva2VucxgBIAEoBRIZChFtYXhfb3V0cHV0X3Rva2VucxgCIAEoBRIcChRzdXBwb3J0c19pbWFnZV9pbnB1dBgDIAEoCBIWCg5zdXBwb3J0c190b29scxgEIAEoCBIXCg90aGlua2luZ19sZXZlbHMYBSADKAkimwEKC1JldHJ5UG9saWN5EicKGm1heF9hdHRlbXB0c19iZWZvcmVfb3V0cHV0GAEgASgFSACIAQESJgoZbWF4X2F0dGVtcHRzX2FmdGVyX291dHB1dBgCIAEoBUgBiAEBQh0KG19tYXhfYXR0ZW1wdHNfYmVmb3JlX291dHB1dEIcChpfbWF4X2F0dGVtcHRzX2FmdGVyX291dHB1dCLpAgoOUHJvdmlkZXJDb25maWcSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIqCghwcm90b2NvbBgDIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAQgASgJEg4KBnByZXNldBgFIAEoCRI3CgdoZWFkZXJzGAYgAygLMiYubW9kZWxzLnYxLlByb3ZpZGVyQ29uZmlnLkhlYWRlcnNFbnRyeRIuCg1jb21wYXRpYmlsaXR5GAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIsCgxyZXRyeV9wb2xpY3kYCCABKAsyFi5tb2RlbHMudjEuUmV0cnlQb2xpY3kSKAoHb3B0aW9ucxgJIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEi4QIKBU1vZGVsEiAKA3JlZhgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIMCgRuYW1lGAIgASgJEjIKDGNhcGFiaWxpdGllcxgDIAEoCzIcLm1vZGVscy52MS5Nb2RlbENhcGFiaWxpdGllcxIuCg1jb21wYXRpYmlsaXR5GAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBISCgppc19lbmFibGVkGAUgASgIEhIKCnNvcnRfb3JkZXIYBiABKAUSNwoRYmFzZV9jYXBhYmlsaXRpZXMYByABKAsyHC5tb2RlbHMudjEuTW9kZWxDYXBhYmlsaXRpZXMSPAoUY2FwYWJpbGl0eV9vdmVycmlkZXMYCCABKAsyHi5tb2RlbHMudjEuQ2FwYWJpbGl0eU92ZXJyaWRlcxIlCh1uZWVkc19jYXBhYmlsaXR5X2NvbmZpcm1hdGlvbhgJIAEoCCKiAgoTQ2FwYWJpbGl0eU92ZXJyaWRlcxIiChVjb250ZXh0X3dpbmRvd190b2tlbnMYASABKAVIAIgBARIeChFtYXhfb3V0cHV0X3Rva2VucxgCIAEoBUgBiAEBEiEKFHN1cHBvcnRzX2ltYWdlX2lucHV0GAMgASgISAKIAQESGwoOc3VwcG9ydHNfdG9vbHMYBCABKAhIA4gBARIrCgh0aGlua2luZxgFIAEoCzIZLm1vZGVscy52MS5UaGlua2luZ0xldmVsc0IYChZfY29udGV4dF93aW5kb3dfdG9rZW5zQhQKEl9tYXhfb3V0cHV0X3Rva2Vuc0IXChVfc3VwcG9ydHNfaW1hZ2VfaW5wdXRCEQoPX3N1cHBvcnRzX3Rvb2xzIiAKDlRoaW5raW5nTGV2ZWxzEg4KBmxldmVscxgBIAMoCSIzCg9HZXRNb2RlbFJlcXVlc3QSIAoDcmVmGAEgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmIhoKGExpc3RFbmFibGVkTW9kZWxzUmVxdWVzdCJDChlMaXN0RW5hYmxlZE1vZGVsc1Jlc3BvbnNlEiYKBWl0ZW1zGAEgAygLMhcubW9kZWxzLnYxLkVuYWJsZWRNb2RlbCJVCgxFbmFibGVkTW9kZWwSIAoDcmVmGAEgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmEgwKBG5hbWUYAiABKAkSFQoNcHJvdmlkZXJfbmFtZRgDIAEoCSJhChBHZXRNb2RlbFJlc3BvbnNlEh8KBW1vZGVsGAEgASgLMhAubW9kZWxzLnYxLk1vZGVsEiwKDHJldHJ5X3BvbGljeRgCIAEoCzIWLm1vZGVscy52MS5SZXRyeVBvbGljeSIYChZHZXREZWZhdWx0TW9kZWxSZXF1ZXN0ImgKF0dldERlZmF1bHRNb2RlbFJlc3BvbnNlEh8KBW1vZGVsGAEgASgLMhAubW9kZWxzLnYxLk1vZGVsEiwKDHJldHJ5X3BvbGljeRgCIAEoCzIWLm1vZGVscy52MS5SZXRyeVBvbGljeSLQAQoLQ2hhdFJlcXVlc3QSIgoFbW9kZWwYASABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSKgoFaXRlbXMYAiADKAsyGy5jb21tb24udjEuQ29udmVyc2F0aW9uSXRlbRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJEhYKDnRoaW5raW5nX2xldmVsGAQgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAUgASgFEicKB3B1cnBvc2UYBiABKA4yFi5tb2RlbHMudjEuQ2hhdFB1cnBvc2UiMgoMQ2hhdFJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50IuQCChVDcmVhdGVQcm92aWRlclJlcXVlc3QSDAoEbmFtZRgBIAEoCRIqCghwcm90b2NvbBgCIAEoDjIYLm1vZGVscy52MS5Nb2RlbFByb3RvY29sEhAKCGJhc2VfdXJsGAMgASgJEg8KB2FwaV9rZXkYBCABKAkSEAoIbW9kZWxfaWQYBSABKAkSDgoGcHJlc2V0GAYgASgJEj4KB2hlYWRlcnMYByADKAsyLS5tb2RlbHMudjEuQ3JlYXRlUHJvdmlkZXJSZXF1ZXN0LkhlYWRlcnNFbnRyeRIuCg1jb21wYXRpYmlsaXR5GAggASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIsCgxyZXRyeV9wb2xpY3kYCSABKAsyFi5tb2RlbHMudjEuUmV0cnlQb2xpY3kaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEinQEKFkNyZWF0ZVByb3ZpZGVyUmVzcG9uc2USKwoIcHJvdmlkZXIYASABKAsyGS5tb2RlbHMudjEuUHJvdmlkZXJDb25maWcSHwoFbW9kZWwYAiABKAsyEC5tb2RlbHMudjEuTW9kZWwSEwoLaGFzX2FwaV9rZXkYAyABKAgSIAoGbW9kZWxzGAQgAygLMhAubW9kZWxzLnYxLk1vZGVsIrgBChBQcm92aWRlclNldHRpbmdzEisKCHByb3ZpZGVyGAEgASgLMhkubW9kZWxzLnYxLlByb3ZpZGVyQ29uZmlnEhMKC2hhc19hcGlfa2V5GAIgASgIEiAKBm1vZGVscxgDIAMoCzIQLm1vZGVscy52MS5Nb2RlbBIQCghyZXZpc2lvbhgEIAEoAxIuCg1jaXJjdWl0X3N0YXRlGAUgASgOMhcubW9kZWxzLnYxLkNpcmN1aXRTdGF0ZSJYChVMaXN0UHJvdmlkZXJzUmVzcG9uc2USKgoFaXRlbXMYASADKAsyGy5tb2RlbHMudjEuUHJvdmlkZXJTZXR0aW5ncxITCgtuZXh0X2N1cnNvchgCIAEoCSLTAgoVVXBkYXRlUHJvdmlkZXJSZXF1ZXN0EgwKBG5hbWUYASABKAkSKgoIcHJvdG9jb2wYAiABKA4yGC5tb2RlbHMudjEuTW9kZWxQcm90b2NvbBIQCghiYXNlX3VybBgDIAEoCRIUCgdhcGlfa2V5GAQgASgJSACIAQESPgoHaGVhZGVycxgFIAMoCzItLm1vZGVscy52MS5VcGRhdGVQcm92aWRlclJlcXVlc3QuSGVhZGVyc0VudHJ5Ei4KDWNvbXBhdGliaWxpdHkYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiwKDHJldHJ5X3BvbGljeRgHIAEoCzIWLm1vZGVscy52MS5SZXRyeVBvbGljeRouCgxIZWFkZXJzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIKCghfYXBpX2tleSIoChNDcmVhdGVNb2RlbHNSZXF1ZXN0EhEKCW1vZGVsX2lkcxgBIAMoCSI1ChJMaXN0TW9kZWxzUmVzcG9uc2USHwoFaXRlbXMYASADKAsyEC5tb2RlbHMudjEuTW9kZWwi1gEKElVwZGF0ZU1vZGVsUmVxdWVzdBIMCgRuYW1lGAEgASgJEjwKFGNhcGFiaWxpdHlfb3ZlcnJpZGVzGAIgASgLMh4ubW9kZWxzLnYxLkNhcGFiaWxpdHlPdmVycmlkZXMSLgoNY29tcGF0aWJpbGl0eRgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSEgoKaXNfZW5hYmxlZBgEIAEoCBISCgpzb3J0X29yZGVyGAUgASgFEhwKFGNvbmZpcm1fY2FwYWJpbGl0aWVzGAYgASgIIjoKFlNldERlZmF1bHRNb2RlbFJlcXVlc3QSIAoDcmVmGAEgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmIoUBCg5Qcm92aWRlclByZXNldBIrCghwcm92aWRlchgBIAEoCzIZLm1vZGVscy52MS5Qcm92aWRlckNvbmZpZxIgCgZtb2RlbHMYAiADKAsyEC5tb2RlbHMudjEuTW9kZWwSDwoHc291cmNlcxgDIAMoCRITCgt2ZXJpZmllZF9vbhgEIAEoCSI/ChNMaXN0UHJlc2V0c1Jlc3BvbnNlEigKBWl0ZW1zGAEgAygLMhkubW9kZWxzLnYxLlByb3ZpZGVyUHJlc2V0KrQBCg1Nb2RlbFByb3RvY29sEh4KGk1PREVMX1BST1RPQ09MX1VOU1BFQ0lGSUVEEAASIwofTU9ERUxfUFJPVE9DT0xfQ0hBVF9DT01QTEVUSU9OUxABEhwKGE1PREVMX1BST1RPQ09MX1JFU1BPTlNFUxACEiUKIU1PREVMX1BST1RPQ09MX0FOVEhST1BJQ19NRVNTQUdFUxADEhkKFU1PREVMX1BST1RPQ09MX0dFTUlOSRAEKn8KC0NoYXRQdXJwb3NlEhwKGENIQVRfUFVSUE9TRV9VTlNQRUNJRklFRBAAEh0KGUNIQVRfUFVSUE9TRV9DT05WRVJTQVRJT04QARIWChJDSEFUX1BVUlBPU0VfVElUTEUQAhIbChdDSEFUX1BVUlBPU0VfQ09NUEFDVElPThADKpkBCgxDaXJjdWl0U3RhdGUSHQoZQ0lSQ1VJVF9TVEFURV9VTlNQRUNJRklFRBAAEhgKFENJUkNVSVRfU1RBVEVfQ0xPU0VEEAESFgoSQ0lSQ1VJVF9TVEFURV9PUEVOEAISHQoZQ0lSQ1VJVF9TVEFURV9QUk9CRV9SRUFEWRADEhkKFUNJUkNVSVRfU1RBVEVfUFJPQklORxAEMsgCCgxNb2RlbFNlcnZpY2USWAoPR2V0RGVmYXVsdE1vZGVsEiEubW9kZWxzLnYxLkdldERlZmF1bHRNb2RlbFJlcXVlc3QaIi5tb2RlbHMudjEuR2V0RGVmYXVsdE1vZGVsUmVzcG9uc2USQwoIR2V0TW9kZWwSGi5tb2RlbHMudjEuR2V0TW9kZWxSZXF1ZXN0GhsubW9kZWxzLnYxLkdldE1vZGVsUmVzcG9uc2USXgoRTGlzdEVuYWJsZWRNb2RlbHMSIy5tb2RlbHMudjEuTGlzdEVuYWJsZWRNb2RlbHNSZXF1ZXN0GiQubW9kZWxzLnYxLkxpc3RFbmFibGVkTW9kZWxzUmVzcG9uc2USOQoEQ2hhdBIWLm1vZGVscy52MS5DaGF0UmVxdWVzdBoXLm1vZGVscy52MS5DaGF0UmVzcG9uc2UwAUI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvZ2VuL2dvL21vZGVscy92MTttb2RlbHN2MWIGcHJvdG8z", [file_common_v1_conversation_item, file_common_v1_run_event, file_google_protobuf_struct]);
 
 /**
  * @generated from message models.v1.ModelCapabilities
@@ -466,6 +466,99 @@ export const GetModelRequestSchema: GenMessage<GetModelRequest, {jsonType: GetMo
   messageDesc(file_models_v1_models, 6);
 
 /**
+ * @generated from message models.v1.ListEnabledModelsRequest
+ */
+export type ListEnabledModelsRequest = Message<"models.v1.ListEnabledModelsRequest"> & {
+};
+
+/**
+ * @generated from message models.v1.ListEnabledModelsRequest
+ */
+export type ListEnabledModelsRequestJson = {
+};
+
+/**
+ * Describes the message models.v1.ListEnabledModelsRequest.
+ * Use `create(ListEnabledModelsRequestSchema)` to create a new message.
+ */
+export const ListEnabledModelsRequestSchema: GenMessage<ListEnabledModelsRequest, {jsonType: ListEnabledModelsRequestJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 7);
+
+/**
+ * @generated from message models.v1.ListEnabledModelsResponse
+ */
+export type ListEnabledModelsResponse = Message<"models.v1.ListEnabledModelsResponse"> & {
+  /**
+   * @generated from field: repeated models.v1.EnabledModel items = 1;
+   */
+  items: EnabledModel[];
+};
+
+/**
+ * @generated from message models.v1.ListEnabledModelsResponse
+ */
+export type ListEnabledModelsResponseJson = {
+  /**
+   * @generated from field: repeated models.v1.EnabledModel items = 1;
+   */
+  items?: EnabledModelJson[];
+};
+
+/**
+ * Describes the message models.v1.ListEnabledModelsResponse.
+ * Use `create(ListEnabledModelsResponseSchema)` to create a new message.
+ */
+export const ListEnabledModelsResponseSchema: GenMessage<ListEnabledModelsResponse, {jsonType: ListEnabledModelsResponseJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 8);
+
+/**
+ * @generated from message models.v1.EnabledModel
+ */
+export type EnabledModel = Message<"models.v1.EnabledModel"> & {
+  /**
+   * @generated from field: common.v1.ModelRef ref = 1;
+   */
+  ref?: ModelRef | undefined;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string provider_name = 3;
+   */
+  providerName: string;
+};
+
+/**
+ * @generated from message models.v1.EnabledModel
+ */
+export type EnabledModelJson = {
+  /**
+   * @generated from field: common.v1.ModelRef ref = 1;
+   */
+  ref?: ModelRefJson;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name?: string;
+
+  /**
+   * @generated from field: string provider_name = 3;
+   */
+  providerName?: string;
+};
+
+/**
+ * Describes the message models.v1.EnabledModel.
+ * Use `create(EnabledModelSchema)` to create a new message.
+ */
+export const EnabledModelSchema: GenMessage<EnabledModel, {jsonType: EnabledModelJson}> = /*@__PURE__*/
+  messageDesc(file_models_v1_models, 9);
+
+/**
  * @generated from message models.v1.GetModelResponse
  */
 export type GetModelResponse = Message<"models.v1.GetModelResponse"> & {
@@ -500,7 +593,7 @@ export type GetModelResponseJson = {
  * Use `create(GetModelResponseSchema)` to create a new message.
  */
 export const GetModelResponseSchema: GenMessage<GetModelResponse, {jsonType: GetModelResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 7);
+  messageDesc(file_models_v1_models, 10);
 
 /**
  * @generated from message models.v1.GetDefaultModelRequest
@@ -519,7 +612,7 @@ export type GetDefaultModelRequestJson = {
  * Use `create(GetDefaultModelRequestSchema)` to create a new message.
  */
 export const GetDefaultModelRequestSchema: GenMessage<GetDefaultModelRequest, {jsonType: GetDefaultModelRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 8);
+  messageDesc(file_models_v1_models, 11);
 
 /**
  * @generated from message models.v1.GetDefaultModelResponse
@@ -556,7 +649,7 @@ export type GetDefaultModelResponseJson = {
  * Use `create(GetDefaultModelResponseSchema)` to create a new message.
  */
 export const GetDefaultModelResponseSchema: GenMessage<GetDefaultModelResponse, {jsonType: GetDefaultModelResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 9);
+  messageDesc(file_models_v1_models, 12);
 
 /**
  * @generated from message models.v1.ChatRequest
@@ -633,7 +726,7 @@ export type ChatRequestJson = {
  * Use `create(ChatRequestSchema)` to create a new message.
  */
 export const ChatRequestSchema: GenMessage<ChatRequest, {jsonType: ChatRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 10);
+  messageDesc(file_models_v1_models, 13);
 
 /**
  * @generated from message models.v1.ChatResponse
@@ -660,7 +753,7 @@ export type ChatResponseJson = {
  * Use `create(ChatResponseSchema)` to create a new message.
  */
 export const ChatResponseSchema: GenMessage<ChatResponse, {jsonType: ChatResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 11);
+  messageDesc(file_models_v1_models, 14);
 
 /**
  * HTTP POST /api/models/providers。预设补齐省略的服务字段和初始模型。
@@ -771,7 +864,7 @@ export type CreateProviderRequestJson = {
  * Use `create(CreateProviderRequestSchema)` to create a new message.
  */
 export const CreateProviderRequestSchema: GenMessage<CreateProviderRequest, {jsonType: CreateProviderRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 12);
+  messageDesc(file_models_v1_models, 15);
 
 /**
  * @generated from message models.v1.CreateProviderResponse
@@ -828,7 +921,7 @@ export type CreateProviderResponseJson = {
  * Use `create(CreateProviderResponseSchema)` to create a new message.
  */
 export const CreateProviderResponseSchema: GenMessage<CreateProviderResponse, {jsonType: CreateProviderResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 13);
+  messageDesc(file_models_v1_models, 16);
 
 /**
  * @generated from message models.v1.ProviderSettings
@@ -899,7 +992,7 @@ export type ProviderSettingsJson = {
  * Use `create(ProviderSettingsSchema)` to create a new message.
  */
 export const ProviderSettingsSchema: GenMessage<ProviderSettings, {jsonType: ProviderSettingsJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 14);
+  messageDesc(file_models_v1_models, 17);
 
 /**
  * @generated from message models.v1.ListProvidersResponse
@@ -936,7 +1029,7 @@ export type ListProvidersResponseJson = {
  * Use `create(ListProvidersResponseSchema)` to create a new message.
  */
 export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse, {jsonType: ListProvidersResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 15);
+  messageDesc(file_models_v1_models, 18);
 
 /**
  * @generated from message models.v1.UpdateProviderRequest
@@ -1031,7 +1124,7 @@ export type UpdateProviderRequestJson = {
  * Use `create(UpdateProviderRequestSchema)` to create a new message.
  */
 export const UpdateProviderRequestSchema: GenMessage<UpdateProviderRequest, {jsonType: UpdateProviderRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 16);
+  messageDesc(file_models_v1_models, 19);
 
 /**
  * @generated from message models.v1.CreateModelsRequest
@@ -1058,7 +1151,7 @@ export type CreateModelsRequestJson = {
  * Use `create(CreateModelsRequestSchema)` to create a new message.
  */
 export const CreateModelsRequestSchema: GenMessage<CreateModelsRequest, {jsonType: CreateModelsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 17);
+  messageDesc(file_models_v1_models, 20);
 
 /**
  * @generated from message models.v1.ListModelsResponse
@@ -1085,7 +1178,7 @@ export type ListModelsResponseJson = {
  * Use `create(ListModelsResponseSchema)` to create a new message.
  */
 export const ListModelsResponseSchema: GenMessage<ListModelsResponse, {jsonType: ListModelsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 18);
+  messageDesc(file_models_v1_models, 21);
 
 /**
  * @generated from message models.v1.UpdateModelRequest
@@ -1162,7 +1255,7 @@ export type UpdateModelRequestJson = {
  * Use `create(UpdateModelRequestSchema)` to create a new message.
  */
 export const UpdateModelRequestSchema: GenMessage<UpdateModelRequest, {jsonType: UpdateModelRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 19);
+  messageDesc(file_models_v1_models, 22);
 
 /**
  * @generated from message models.v1.SetDefaultModelRequest
@@ -1189,7 +1282,7 @@ export type SetDefaultModelRequestJson = {
  * Use `create(SetDefaultModelRequestSchema)` to create a new message.
  */
 export const SetDefaultModelRequestSchema: GenMessage<SetDefaultModelRequest, {jsonType: SetDefaultModelRequestJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 20);
+  messageDesc(file_models_v1_models, 23);
 
 /**
  * @generated from message models.v1.ProviderPreset
@@ -1246,7 +1339,7 @@ export type ProviderPresetJson = {
  * Use `create(ProviderPresetSchema)` to create a new message.
  */
 export const ProviderPresetSchema: GenMessage<ProviderPreset, {jsonType: ProviderPresetJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 21);
+  messageDesc(file_models_v1_models, 24);
 
 /**
  * @generated from message models.v1.ListPresetsResponse
@@ -1273,7 +1366,7 @@ export type ListPresetsResponseJson = {
  * Use `create(ListPresetsResponseSchema)` to create a new message.
  */
 export const ListPresetsResponseSchema: GenMessage<ListPresetsResponse, {jsonType: ListPresetsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_models_v1_models, 22);
+  messageDesc(file_models_v1_models, 25);
 
 /**
  * @generated from enum models.v1.ModelProtocol
@@ -1412,6 +1505,14 @@ export const ModelService: GenService<{
     methodKind: "unary";
     input: typeof GetModelRequestSchema;
     output: typeof GetModelResponseSchema;
+  },
+  /**
+   * @generated from rpc models.v1.ModelService.ListEnabledModels
+   */
+  listEnabledModels: {
+    methodKind: "unary";
+    input: typeof ListEnabledModelsRequestSchema;
+    output: typeof ListEnabledModelsResponseSchema;
   },
   /**
    * 每次只请求模型服务一次。预期的模型失败随流中的结束事件返回。

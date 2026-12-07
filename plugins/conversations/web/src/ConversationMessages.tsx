@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { EditQuestion, RegenerateAnswer } from "./ConversationBranches";
 import { ConversationMarkdown } from "./ConversationMarkdown";
 import { ConversationThinking } from "./ConversationThinking";
 import type { Message } from "./useConversation";
@@ -24,11 +25,17 @@ export function ConversationMessages({
   pendingLabel,
   runNotice,
   hasActiveRun,
+  actionsDisabled,
+  onEdit,
+  onRegenerate,
 }: {
   messages?: Message[];
   pendingLabel?: string;
   runNotice?: string;
   hasActiveRun: boolean;
+  actionsDisabled: boolean;
+  onEdit: (itemId: string, text: string, onSuccess: () => void) => void;
+  onRegenerate: (itemId: string) => void;
 }) {
   const { csp } = useContext(ConfigProvider.ConfigContext);
   const scroll = useRef<HTMLDivElement>(null);
@@ -117,8 +124,10 @@ export function ConversationMessages({
             ) : (
               <Bubble
                 key={message.id}
+                role={message.user ? undefined : "group"}
+                aria-label={message.user ? undefined : "回答"}
                 placement={message.user ? "end" : "start"}
-                header={message.user ? "提问" : "通用助手"}
+                header={message.user ? "提问" : message.modelName || "通用助手"}
                 variant={message.user ? "filled" : "outlined"}
                 style={{
                   alignSelf: message.user ? "flex-end" : "stretch",
@@ -127,7 +136,27 @@ export function ConversationMessages({
                 styles={{
                   body: { minWidth: 0, flex: message.user ? undefined : 1 },
                 }}
-                footer={incomplete && <Tag color="warning">{incomplete}</Tag>}
+                footer={
+                  message.user ? (
+                    <EditQuestion
+                      text={message.text}
+                      disabled={actionsDisabled}
+                      onEdit={(text, onSuccess) =>
+                        onEdit(message.id, text, onSuccess)
+                      }
+                    />
+                  ) : (
+                    !message.pending && (
+                      <Flex align="center" gap="small" wrap>
+                        {incomplete && <Tag color="warning">{incomplete}</Tag>}
+                        <RegenerateAnswer
+                          disabled={actionsDisabled}
+                          onRegenerate={() => onRegenerate(message.id)}
+                        />
+                      </Flex>
+                    )
+                  )
+                }
                 content={
                   message.user ? (
                     <div

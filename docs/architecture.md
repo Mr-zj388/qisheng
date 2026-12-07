@@ -164,6 +164,8 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 headless 和 desktop 组合均将首页设为 `/conversations`，并加载 `models`、`llmapi`、`agents`、`conversations`。这四个插件按非关键插件运行。
 
 - 当前提供会话列表、创建和读取，以及提问、停止、继续和会话 SSE。提问与继续分别通过 `POST /api/conversations/{id}/ask` 和 `POST /api/conversations/{id}/continue` 受理，均返回新运行 ID 与 `GET /api/conversations/{id}/events` 的地址。停止通过 `POST /api/conversations/{id}/runs/{runId}/stop` 取消指定运行，未完成条目和终态刷盘后返回。日常会话的项目 ID 和目录均为空。页面以流式 Markdown 展示回答，支持 GFM、代码高亮与复制。消息区在提交后显示占位，停留于底部时跟随新内容。
+- `POST /api/conversations/{id}/edit` 和 `POST /api/conversations/{id}/regenerate` 分别以当前分支上的提问、回答条目创建分支，返回新运行 ID。`PUT /api/conversations/{id}/branch` 切换当前查看的叶节点。详情返回选中分支的条目、相邻分支的叶节点和选中分支的运行终态。
+- `GET /api/conversations/models` 经 `models.v1.ModelService.ListEnabledModels` 列出会话可选的模型。`PUT /api/conversations/{id}/model` 显式更新绑定。已删除的绑定保留标识，由用户改选后恢复对话。思考档位仍随单次运行提交，按当前绑定的能力校验。回答采用运行快照中的模型名，旧日志可用模型 ID 展示。
 - 创建会话时把默认模型写入首行元信息。未绑定的会话从首次带模型的运行恢复选择。提问与继续都使用会话绑定的模型，先写入本次使用的模型、思考档位和系统提示，再向智能体提交从日志取得的上下文。首条带智能体的运行开始事件记录系统提示基线。后续系统提示变化时，在运行开始事件前追加 `system_prompt_changed`，清空也记为一次变化。会话根据这两种日志事件推导有效提示词并在重启时恢复基线。日志使用 UTC 日期目录、格式版本 `1` 和小驼峰字段，每个会话只有一个写入者。每个会话在后台按日志顺序更新索引，列表在此期间可能短暂落后。正常关停会等已排队的索引更新结束。索引记录已处理的日志序号，启动时可按日志补齐会话和运行索引。
 - 条目开始与增量通过当前会话的 SSE 推送。最终条目和运行结果写入 JSONL 后推送。HTTP 断开只结束订阅。单次运行默认最多 30 分钟，为持续输出的长回答留出余量，超时后取消上游并持久化失败终态。写日志失败时通过 SSE 发出仅供界面显示的失败通知。运行每 1.5 秒保存已变化的未完成条目，启动时将执行中运行的检查点补写到 JSONL，再记录中断终态。
 - `conversations` 在同一运行内编排重试，根据失败原因以及当前尝试是否已输出，应用绑定模型所属服务的重试策略。输出前默认最多 4 次，输出后默认最多 5 次。重试前先结束该次尝试的后台检查点写入，再写条目作废和重试计划。等待时间取 500 毫秒起步的指数退避加 ±10% 抖动与 `Retry-After` 中较长的一方，仍受运行总时限约束。每次尝试从日志推导上下文，并使用本次运行已落盘的系统提示词。设置修改在下一次运行生效。会话读取接口与 SSE 均提供重连进度。
@@ -179,6 +181,7 @@ headless 和 desktop 组合均将首页设为 `/conversations`，并加载 `mode
   - HTTP `/api/conversations/`：提问用 `POST`，立即返回运行 ID。
   - `PATCH /api/conversations/{id}` 改名，`DELETE /api/conversations/{id}` 软删除，`POST /api/conversations/{id}/restore` 撤销，`GET /api/conversations/{id}/export` 下载原始 JSONL。
   - `GET /api/conversations/{id}/events` 向打开会话的各窗口推送持久事件、增量和会话列表通知。补发以建立订阅时的已提交序号为边界，在会话锁外读取日志，读到边界后衔接实时流。当前运行的增量保留最近 4 MiB 或 8192 条。窗口首次连接以详情返回的事件序号衔接，断线后由浏览器凭 `Last-Event-ID` 续传。游标过期时，先用未落盘条目的当前内容更新界面，再接收实时增量。
+  - 浏览器订阅携带详情返回的 `viewRevision`。切换分支、形成新分支或切换模型时，`conversation_view_changed` 沿用当前流游标，通知各窗口重新读取详情并从新的游标连接。重连时也校验视图修订号。提交运行或选择变更时提供旧修订号会返回 409。
   - 只打开列表的页面通过 `GET /api/conversations/events` 订阅列表变化。索引提交后通知订阅者新建、标题变化、删除状态变化和运行状态，前端在收到通知和每次连接建立时重新读取列表。
 
 ### 智能体（agents）
