@@ -28,6 +28,7 @@ func TestResponsesClassifiesFailures(t *testing.T) {
 		{name: "429", fault: fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: 429, RetryAfter: "3"}, code: "MODEL_RATE_LIMITED", retryable: true, retryAfter: 3000},
 		{name: "额度用尽", fault: fakemodel.Fault{Kind: fakemodel.FaultQuotaExceeded}, code: "MODEL_QUOTA_EXCEEDED"},
 		{name: "502", fault: fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: 502}, code: "MODEL_SERVER_ERROR", retryable: true},
+		{name: "过载", fault: fakemodel.Fault{Kind: fakemodel.FaultOverloaded}, code: "MODEL_SERVER_ERROR", retryable: true},
 		{name: "上下文超长", fault: fakemodel.Fault{Kind: fakemodel.FaultContextOverflow}, code: "MODEL_CONTEXT_OVERFLOW"},
 		{name: "部分输出后断流", fault: fakemodel.Fault{Kind: fakemodel.FaultDisconnect, AfterChunks: 1}, code: "MODEL_TRANSPORT_ERROR", retryable: true, hasOutput: true},
 	} {

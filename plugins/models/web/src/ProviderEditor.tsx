@@ -31,6 +31,11 @@ export const modelProtocols = [
     json: "MODEL_PROTOCOL_RESPONSES",
   },
   {
+    value: ModelProtocol.ANTHROPIC_MESSAGES,
+    label: "Anthropic Messages",
+    json: "MODEL_PROTOCOL_ANTHROPIC_MESSAGES",
+  },
+  {
     value: ModelProtocol.GEMINI,
     label: "Gemini",
     json: "MODEL_PROTOCOL_GEMINI",

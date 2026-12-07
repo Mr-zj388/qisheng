@@ -74,7 +74,7 @@ Responses 正常结束时发送 `response.completed`。`finishReason` 设为 `le
 
 ## Gemini
 
-服务地址填写 `http://127.0.0.1:<端口>/v1beta`。`GET /v1beta/models` 返回支持 `generateContent` 的模型列表。`POST /v1beta/models/{model}:streamGenerateContent?alt=sse` 接受带 `contents` 数组的 JSON 请求，三种协议共用剧本进度、闸门和请求日志快照。
+服务地址填写 `http://127.0.0.1:<端口>/v1beta`。`GET /v1beta/models` 返回支持 `generateContent` 的模型列表。`POST /v1beta/models/{model}:streamGenerateContent?alt=sse` 接受带 `contents` 数组的 JSON 请求。四种协议共用剧本进度、闸门和请求日志快照。
 
 `text` 输出为普通 Part，`reasoning` 输出为 `thought: true` 的 Part。`fields` 写入该块的最后一个 Part，可以用 `thoughtSignature` 模拟不透明签名，也可以发出只有空文本和签名的 Part。例如：
 
@@ -107,5 +107,36 @@ Responses 正常结束时发送 `response.completed`。`finishReason` 设为 `le
 | `fault.kind: "http"` | 返回 `status` 指定的 400、401、403、404、429 或任一 5xx。`retryAfter` 接受秒数和 HTTP 日期，429 默认 `"1"`。 |
 | `fault.kind: "contextOverflow"` | 返回 HTTP 400。Chat Completions 和 Responses 使用 `context_length_exceeded`，参数名分别为 `messages` 和 `input`。Gemini 使用 `INVALID_ARGUMENT` 及输入 token 超限说明。 |
 | `fault.kind: "quotaExceeded"` | 返回 HTTP 429。Chat Completions 和 Responses 使用 `insufficient_quota`。Gemini 使用 `RESOURCE_EXHAUSTED`，结构化错误细节的原因是 `RESOURCE_QUOTA_EXCEEDED`。 |
+| `fault.kind: "overloaded"` | Chat Completions 和 Responses 返回 HTTP 529。Gemini 返回 HTTP 503 和 `UNAVAILABLE`。Anthropic Messages 在流中按 `afterChunks` 注入 `overloaded_error`。 |
 
 `afterChunks` 默认为 0，此时只发出流的响应头。断流与空闲故障跳过结束原因、用量及协议的结束帧。Gemini 的 HTTP 故障使用包含数字 `code`、状态名 `status` 和 `message` 的 `error` 对象。
+
+## Anthropic Messages
+
+将模型服务协议设为 Anthropic Messages，服务地址填假模型进程给出的来源地址。模型列表使用 `GET /v1/models`，流式对话使用 `POST /v1/messages`，与 Chat Completions 共用剧本进度和控制接口。
+
+```json
+{
+  "models": ["claude-haiku-5-5"],
+  "responses": [
+    {
+      "chunks": [
+        { "reasoning": "核对上下文" },
+        { "signature": "demo-" },
+        { "signature": "signature", "text": "你好" },
+        { "text": "，世界", "beforeGate": "answer-tail" }
+      ],
+      "usage": { "inputTokens": 10, "outputTokens": 4 },
+      "finishReason": "end_turn"
+    },
+    {
+      "chunks": [{ "text": "部分回答" }],
+      "fault": { "kind": "overloaded", "afterChunks": 1 }
+    }
+  ]
+}
+```
+
+`reasoning`、`signature` 和 `text` 按顺序编码成思考、签名和文本增量。相邻的同类增量共用一个内容块。用量的输入部分写在 `message_start`，输出部分写在 `message_delta`。正常流以 `message_stop` 结束。结束原因可以直接填 Messages 的值，也能使用通用的 `stop`、`length`、`content_filter` 和 `tool_calls`。
+
+`fault.kind: "overloaded"` 在发送指定数量的剧本块后发出 SSE `overloaded_error`，`{"kind":"http","status":529}` 在建立流前返回同一错误类型。上下文超长用 HTTP 400 和 `prompt is too long` 模拟，`quotaExceeded` 返回 HTTP 402 和 `billing_error`。断流、空闲及流内过载在发出 `message_start` 后按 `afterChunks` 执行。

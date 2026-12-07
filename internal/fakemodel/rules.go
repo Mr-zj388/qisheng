@@ -83,7 +83,7 @@ func assertFault(fault *Fault, chunkCount int) error {
 			}
 		}
 	case FaultContextOverflow, FaultQuotaExceeded:
-	case FaultDisconnect, FaultIdle:
+	case FaultDisconnect, FaultIdle, FaultOverloaded:
 		if fault.AfterChunks < 0 || fault.AfterChunks > chunkCount {
 			return fmt.Errorf("afterChunks 必须在 0 到 %d 之间", chunkCount)
 		}

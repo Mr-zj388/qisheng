@@ -97,6 +97,7 @@ func TestGeminiChatFailureCodes(t *testing.T) {
 		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultQuotaExceeded}},
 		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusServiceUnavailable}},
 		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultContextOverflow}},
+		{Fault: &fakemodel.Fault{Kind: fakemodel.FaultOverloaded}},
 	}}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +116,7 @@ func TestGeminiChatFailureCodes(t *testing.T) {
 		{"MODEL_QUOTA_EXCEEDED", false, 0},
 		{"MODEL_SERVER_ERROR", true, 0},
 		{"MODEL_CONTEXT_OVERFLOW", false, 0},
+		{"MODEL_SERVER_ERROR", true, 0},
 	} {
 		result := geminiTestChat(t, adapter, credentials, "gemini-4-hydrogen", "low")
 		failure := result.finished.GetError()

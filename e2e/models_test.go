@@ -140,6 +140,15 @@ func TestConsoleModelSettings(t *testing.T) {
 func assertModelCatalog(t *testing.T, items []*modelsv1.ProviderPreset) {
 	t.Helper()
 	want := map[string]bool{"deepseek": true, "openai": true, "anthropic": true, "google": true, "kimi": true, "zhipu": true, "qwen": true, "openrouter": true}
+	anthropicURLs := map[string]string{
+		"anthropic-messages": "https://api.anthropic.com",
+		"deepseek-anthropic": "https://api.deepseek.com/anthropic",
+		"kimi-anthropic":     "https://api.moonshot.cn/anthropic",
+		"zhipu-anthropic":    "https://open.bigmodel.cn/api/anthropic",
+	}
+	for id := range anthropicURLs {
+		want[id] = true
+	}
 	for _, item := range items {
 		config := item.GetProvider()
 		id := config.GetId()
@@ -154,6 +163,10 @@ func assertModelCatalog(t *testing.T, items []*modelsv1.ProviderPreset) {
 		}
 		if id == "deepseek" && config.GetBaseUrl() != "https://api.deepseek.com" {
 			t.Fatalf("DeepSeek 预设地址错误：%v", config)
+		}
+		if address := anthropicURLs[id]; address != "" &&
+			(config.GetBaseUrl() != address || config.GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES) {
+			t.Fatalf("Anthropic Messages 预设协议或地址错误：%v", config)
 		}
 		delete(want, id)
 	}

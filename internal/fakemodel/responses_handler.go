@@ -21,6 +21,9 @@ func (s *Server) serveResponses(w http.ResponseWriter, r *http.Request, model st
 		case FaultHTTP, FaultQuotaExceeded:
 			writeChatFault(w, *fault)
 			return
+		case FaultOverloaded:
+			writeChatFault(w, Fault{Kind: FaultHTTP, Status: 529})
+			return
 		case FaultContextOverflow:
 			writeChatError(w, chatError{
 				status: http.StatusBadRequest, kind: "invalid_request_error", code: "context_length_exceeded", param: "input",

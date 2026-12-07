@@ -17,8 +17,9 @@ func (*handler) Describe(context.Context, *modelsv1.DescribeRequest) (*modelsv1.
 	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{
 		modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS,
 		modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES,
+		modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES,
 		modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI,
-	}}, nil
+	}, OptionsSchema: anthropicOptionsSchema}, nil
 }
 
 func (h *handler) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
@@ -39,6 +40,8 @@ func (h *handler) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Pr
 		finished, err = h.chatResponses(ctx, request, send)
 	case modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI:
 		finished, err = h.chatGemini(ctx, request, send)
+	case modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES:
+		finished, err = h.anthropicMessages(ctx, request, send)
 	default:
 		finished = modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false)
 	}

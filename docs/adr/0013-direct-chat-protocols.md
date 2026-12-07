@@ -44,3 +44,13 @@ Google Gemini 预设使用原生 `v1beta` 地址。思考档位接受 `minimal`�
 用户主动停止时，快照保留收到的 Part 增量。`models` 统一校验服务、模型和服务修订号，Gemini 回放与完整回答或用户主动停止时已保留的可见回答配对的思考和签名。其他中断场景只按会话规则使用保留的可见文本。会话详情和 SSE 均省略专有数据。
 
 公共输出用量包含 `candidatesTokenCount` 和 `thoughtsTokenCount`，同时单独记录思考用量。
+
+## Anthropic Messages 的思考与回传
+
+- 按 pi-ai 的 `packages/ai/src/api/simple-options.ts`，固定预算的 `minimal`、`low`、`medium`、`high` 分别使用 1,024、2,048、8,192、16,384 tokens，`xhigh` 和 `max` 按 `high` 处理。`enabled` 使用 Anthropic 的最低预算。预算和回答共用调用方的 `max_tokens`，先为回答留出 1,024 tokens，剩余空间低于最低预算时返回无效请求。
+- `forceAdaptiveThinking` 按 pi-ai 强制使用 `thinking.type: adaptive` 和 `output_config.effort`，原生 Claude 请求思考摘要。原生预设里的新版 Claude 默认使用此开关，手动接入其他自适应模型也可设置。DeepSeek 接收相同格式。Kimi 和智谱的内置兼容地址使用 Bearer 认证和各自支持的 `output_config.effort`。
+- 思考签名及加密思考块经条目开始或增量事件进入会话，停止时已收到的专有数据也会保存。普通思考块连同原文及原签名回传，未收到块结束事件的签名片段不回传。缺少签名时按 pi-ai 降为文本，`allowEmptySignature` 可让接受空签名的服务收到思考块。`models.Chat` 按服务 ID、模型 ID 和服务配置修订号检查来源（ADR-0012）。会话详情和浏览器 SSE 仅提供可展示的条目内容。
+- Anthropic 的 `prompt is too long` 和 Kimi 的 `Input token length too long` 表示上下文超长。HTTP 413 表示请求的字节数超出接口限制。`timeout_error` 在 HTTP 和 SSE 中都表示可重试的超时。智谱的 HTTP 200 业务码 `1001` 映射为认证失败。
+- SSE 事件会刷新 300 秒空闲计时，包括 `ping`。SSE 注释行不计。流须先收到非空 `stop_reason` 再收到 `message_stop`，才可标为完成。用量采用上游的累计值，输入用量包括缓存读写，缓存读取量单列。
+
+依据见 [Anthropic 扩展思考](https://platform.claude.com/docs/en/build-with-claude/extended-thinking)、[Anthropic 自适应思考](https://platform.claude.com/docs/en/build-with-claude/thinking)、[上下文窗口](https://platform.claude.com/docs/en/build-with-claude/context-windows)和[内置预设中的厂商资料](../../plugins/models/catalog.json)。

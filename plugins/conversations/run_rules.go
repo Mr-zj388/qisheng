@@ -1,6 +1,8 @@
 package conversations
 
 import (
+	"slices"
+
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
 )
@@ -17,6 +19,11 @@ func canContinue(status commonv1.RunStatus) bool {
 
 func appendContext(items []*commonv1.ConversationItem, record *conversationsv1.ConversationEvent) []*commonv1.ConversationItem {
 	switch {
+	case record.GetSystemPromptChanged() != nil:
+		// 旧提示词下的思考签名不再适用于新上下文。
+		return slices.DeleteFunc(items, func(item *commonv1.ConversationItem) bool {
+			return item.GetThinking() != nil
+		})
 	case record.GetQuestion().GetItem() != nil:
 		return append(items, record.GetQuestion().GetItem())
 	case record.GetRun().GetItemCompleted() != nil:
