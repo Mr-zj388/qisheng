@@ -30,6 +30,8 @@ try {
   });
   try {
     await vite.listen();
+    // 首次扫描依赖可能超过 Go 转发的响应头期限，先完成客户端模块预热。
+    await vite.transformRequest("/@vite/client");
     if (!stopping) {
       const server = vite.httpServer;
       const { port } = server.address();

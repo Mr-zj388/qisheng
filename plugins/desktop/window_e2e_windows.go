@@ -40,6 +40,12 @@ func runWindowProbe(ctx context.Context, options windowOptions) error {
 			return nil
 		case <-options.activate:
 			options.logger.Info("桌面测试窗口已收到激活请求")
+		case request := <-options.externalLinks:
+			options.logger.Info("桌面测试窗口已收到外链请求", "url", request.url)
+			request.result <- nil
+		case request := <-options.externalLinks:
+			options.logger.Info("桌面测试窗口已收到外链请求", "url", request.url)
+			request.result <- nil
 		case <-checkStop:
 			if _, err := os.Stat(stopFile); err != nil {
 				if errors.Is(err, os.ErrNotExist) {

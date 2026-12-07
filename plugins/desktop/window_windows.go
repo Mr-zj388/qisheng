@@ -148,6 +148,8 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 				return
 			case <-options.activate:
 				show()
+			case request := <-options.externalLinks:
+				request.result <- request.dispatch(ctx, done, application.InvokeAsync, openExternalLink)
 			}
 		}
 	})

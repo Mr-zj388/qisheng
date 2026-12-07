@@ -45,7 +45,7 @@ export async function waitForConsoleReady(
   return url;
 }
 
-interface ConsoleInstance {
+export interface ConsoleInstance {
   url: string;
   dataDir: string;
   stderr: () => string;

@@ -5,14 +5,10 @@ import {
   Flex,
   Input,
   Select,
-  Tag,
   Typography,
   theme,
 } from "antd";
-import {
-  IncompleteReason,
-  ItemStatus,
-} from "@qisheng/proto/common/v1/conversation_item_pb";
+import { ItemStatus } from "@qisheng/proto/common/v1/conversation_item_pb";
 import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
 import {
   useInfiniteQuery,
@@ -21,8 +17,8 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { ConversationMessages } from "./ConversationMessages";
 import * as api from "./conversations.api";
-import { ConversationThinking } from "./ConversationThinking";
 import { conversationListKey, useConversation } from "./useConversation";
 
 export function ConversationPage() {
@@ -149,87 +145,35 @@ function ConversationPanel({
   const pending = mutation.isPending || Boolean(view?.runId);
   const thinkingLevel = view?.thinkingLevels.includes(thinking) ? thinking : "";
   const stopping = mutation.isPending && mutation.variables?.kind === "stop";
+  const submitting = mutation.isPending && mutation.variables?.kind === "ask";
   const canContinue =
     view?.lastRunStatus === RunStatus.STOPPED ||
     view?.lastRunStatus === RunStatus.INTERRUPTED;
+  const runNotice =
+    canContinue &&
+    (view.lastRunStatus === RunStatus.STOPPED ||
+      view.messages.at(-1)?.status !== ItemStatus.INCOMPLETE)
+      ? view.lastRunStatus === RunStatus.INTERRUPTED
+        ? "已中断"
+        : "已停止"
+      : undefined;
 
   if (loadError) return <Alert type="error" title={loadError} />;
 
   return (
     <Flex vertical gap="middle">
-      <Flex
-        vertical
-        gap="small"
-        role="log"
-        aria-live="off"
-        aria-label="会话内容"
-      >
-        {view?.messages.map((message) =>
-          message.thinking ? (
-            <ConversationThinking
-              key={message.id}
-              text={message.text}
-              streaming={Boolean(view.runId && message.streaming)}
-              incomplete={
-                message.status !== ItemStatus.INCOMPLETE
-                  ? ""
-                  : message.incompleteReason ===
-                      IncompleteReason.PROCESS_INTERRUPTED
-                    ? "未完成 · 已中断"
-                    : "未完成"
-              }
-            />
-          ) : message.continued ? (
-            <Typography.Text key={message.id} type="secondary">
-              继续
-            </Typography.Text>
-          ) : (
-            <Card
-              key={message.id}
-              size="small"
-              title={message.user ? "提问" : "通用助手"}
-              style={{
-                alignSelf: message.user ? "flex-end" : "stretch",
-                maxWidth: "100%",
-              }}
-            >
-              <div
-                aria-label={message.user ? "提问内容" : "回答内容"}
-                style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
-              >
-                {message.text}
-              </div>
-              {message.status === ItemStatus.INCOMPLETE && (
-                <Tag color="warning">
-                  {message.incompleteReason ===
-                  IncompleteReason.PROCESS_INTERRUPTED
-                    ? "未完成 · 已中断"
-                    : "未完成"}
-                </Tag>
-              )}
-            </Card>
-          ),
-        )}
-        {pending && (
-          <Typography.Text type="secondary" role="status">
-            {view?.retry
+      <ConversationMessages
+        messages={view?.messages}
+        pendingLabel={
+          pending
+            ? view?.retry
               ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
-              : "正在生成回答…"}
-          </Typography.Text>
-        )}
-        {!view && (
-          <Typography.Text role="status">正在读取会话…</Typography.Text>
-        )}
-        {canContinue &&
-          (view.lastRunStatus === RunStatus.STOPPED ||
-            view.messages.at(-1)?.status !== ItemStatus.INCOMPLETE) && (
-            <Typography.Text type="secondary" role="status">
-              {view.lastRunStatus === RunStatus.INTERRUPTED
-                ? "已中断"
-                : "已停止"}
-            </Typography.Text>
-          )}
-      </Flex>
+              : "正在生成回答…"
+            : undefined
+        }
+        runNotice={runNotice}
+        hasActiveRun={Boolean(view?.runId)}
+      />
       {(mutation.error?.message || view?.error || disconnected) && (
         <Alert
           role="alert"
@@ -261,6 +205,11 @@ function ConversationPanel({
             disabled={pending}
           />
           <Flex gap="small" align="center" wrap>
+            {submitting && (
+              <Typography.Text type="secondary" role="status">
+                正在提交提问…
+              </Typography.Text>
+            )}
             {view?.modelName && (
               <Typography.Text type="secondary">
                 {view.modelName}

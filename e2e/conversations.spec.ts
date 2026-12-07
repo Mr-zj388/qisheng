@@ -1,14 +1,87 @@
-import { spawn } from "node:child_process";
-import { readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { readFile, readdir, rename } from "node:fs/promises";
 import { createServer, request, type ServerResponse } from "node:http";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { expect } from "@playwright/test";
-import { test, withConsole } from "./console.fixture";
+import { withConsole } from "./console.fixture";
+import { test } from "./fakemodel.fixture";
 import { issueLoginToken } from "./login.fixture";
+
+const thoughtImage = '<img src="https://thinking.example.test/diagram.png">';
+const finalThought = `，再确认\n\n\\${thoughtImage}`;
+
+test.use({
+  modelScript: {
+    models: ["deepseek-flash"],
+    responses: [
+      {
+        chunks: [
+          { reasoning: "**分析问题**" },
+          { reasoning: "，核对条件", beforeGate: "thinking-tail" },
+          { reasoning: finalThought, beforeGate: "thinking-finish" },
+          { text: "第一块文字", beforeGate: "answer-head" },
+          { text: "，第二块文字", beforeGate: "browser-tail" },
+          { text: "。", beforeGate: "browser-finish" },
+        ],
+        finishReason: "stop",
+      },
+      { fault: { kind: "http", status: 401 } },
+      {
+        chunks: [
+          { text: "需要保留的半截回答" },
+          { text: "不能出现在会话里的文字", beforeGate: "stop-tail" },
+        ],
+        finishReason: "stop",
+      },
+      {
+        chunks: [{ text: "从原处续写的回答", beforeGate: "continue-first" }],
+        finishReason: "stop",
+      },
+      {
+        chunks: [
+          { reasoning: "第一次作废的思考", text: "第一次作废的内容" },
+          { text: "第一处断流", beforeGate: "disconnect-first" },
+        ],
+        fault: { kind: "disconnect", afterChunks: 2 },
+      },
+      {
+        chunks: [
+          { text: "第二次作废的内容", beforeGate: "retry-first" },
+          { text: "第二处断流", beforeGate: "disconnect-second" },
+        ],
+        fault: { kind: "disconnect", afterChunks: 2 },
+      },
+      {
+        chunks: [{ text: "重连后的完整回答", beforeGate: "retry-second" }],
+        finishReason: "stop",
+      },
+      { fault: { kind: "quotaExceeded" } },
+      { fault: { kind: "http", status: 404 } },
+      { fault: { kind: "http", status: 400 } },
+      ...Array.from({ length: 5 }, () => ({
+        fault: { kind: "http", status: 500 },
+      })),
+      {
+        chunks: [
+          { text: "断开实时连接前收到的内容" },
+          { text: "停止后不应出现", beforeGate: "offline-stop-tail" },
+        ],
+        finishReason: "stop",
+      },
+      {
+        chunks: [
+          { text: "即将保存的回答" },
+          { text: "。", beforeGate: "storage-tail" },
+        ],
+        finishReason: "stop",
+      },
+    ],
+  },
+});
 
 test("日常会话支持流式回答、停止、继续、重连和模型错误提示", async ({
   page,
   instance,
+  fakeModel,
 }) => {
   await page.addInitScript(() => {
     window.EventSource = class extends EventSource {
@@ -31,102 +104,14 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       }
     };
   });
-  const script = join(instance.dataDir, "conversation-model.json");
-  await writeFile(
-    script,
-    JSON.stringify({
-      models: ["deepseek-flash"],
-      responses: [
-        {
-          chunks: [
-            { reasoning: "分析问题" },
-            { reasoning: "，核对条件", beforeGate: "thinking-tail" },
-            { reasoning: "，再确认", beforeGate: "thinking-finish" },
-            { text: "第一块文字", beforeGate: "answer-head" },
-            { text: "，第二块文字", beforeGate: "browser-tail" },
-            { text: "。", beforeGate: "browser-finish" },
-          ],
-          finishReason: "stop",
-        },
-        { fault: { kind: "http", status: 401 } },
-        {
-          chunks: [
-            { text: "需要保留的半截回答" },
-            { text: "不能出现在会话里的文字", beforeGate: "stop-tail" },
-          ],
-          finishReason: "stop",
-        },
-        {
-          chunks: [{ text: "从原处续写的回答", beforeGate: "continue-first" }],
-          finishReason: "stop",
-        },
-        {
-          chunks: [
-            { reasoning: "第一次作废的思考", text: "第一次作废的内容" },
-            { text: "第一处断流", beforeGate: "disconnect-first" },
-          ],
-          fault: { kind: "disconnect", afterChunks: 2 },
-        },
-        {
-          chunks: [
-            { text: "第二次作废的内容", beforeGate: "retry-first" },
-            { text: "第二处断流", beforeGate: "disconnect-second" },
-          ],
-          fault: { kind: "disconnect", afterChunks: 2 },
-        },
-        {
-          chunks: [{ text: "重连后的完整回答", beforeGate: "retry-second" }],
-          finishReason: "stop",
-        },
-        { fault: { kind: "quotaExceeded" } },
-        { fault: { kind: "http", status: 404 } },
-        { fault: { kind: "http", status: 400 } },
-        ...Array.from({ length: 5 }, () => ({
-          fault: { kind: "http", status: 500 },
-        })),
-        {
-          chunks: [
-            { text: "断开实时连接前收到的内容" },
-            { text: "停止后不应出现", beforeGate: "offline-stop-tail" },
-          ],
-          finishReason: "stop",
-        },
-        {
-          chunks: [
-            { text: "即将保存的回答" },
-            { text: "。", beforeGate: "storage-tail" },
-          ],
-          finishReason: "stop",
-        },
-      ],
-    }),
-    "utf8",
-  );
   const proxy = await conversationStreamProxy(instance.url);
-  const process = spawn(
-    resolve("bin/fakemodel-e2e.exe"),
-    ["--script", script, "--control"],
-    {
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  const exited = new Promise<void>((done) =>
-    process.once("close", () => done()),
-  );
-  let address = "";
-  let diagnostics = "";
-  process.stdout
-    .setEncoding("utf8")
-    .on("data", (chunk: string) => (address += chunk));
-  process.stderr
-    .setEncoding("utf8")
-    .on("data", (chunk: string) => (diagnostics += chunk));
-  process.on("error", (error) => (diagnostics += error.message));
+  const thoughtRequests: string[] = [];
+  const recordThoughtRequests = (request: { url(): string }) => {
+    if (request.url().startsWith("https://thinking.example.test/"))
+      thoughtRequests.push(request.url());
+  };
   try {
-    await expect
-      .poll(() => address.trim(), { message: "等待假模型服务公布端口" })
-      .toMatch(/^127\.0\.0\.1:\d+$/);
+    page.on("request", recordThoughtRequests);
     const token = await issueLoginToken(page.request);
     expect(
       (await page.request.post("/login", { data: { token } })).status(),
@@ -137,26 +122,10 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await expect(
       page.getByRole("heading", { name: "会话", exact: true }),
     ).toBeVisible();
-    await expect
-      .poll(async () => {
-        const response = await page.request.get("/api/models/providers");
-        return response.status();
-      })
-      .toBe(200);
-    const registration = await page.request.post("/api/models/providers", {
-      data: {
-        name: "浏览器假模型",
-        preset: "deepseek",
-        modelId: "deepseek-flash",
-        apiKey: "browser-fake-key",
-        protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
-        baseUrl: "http://" + address.trim(),
-      },
-    });
-    expect(registration.status()).toBe(201);
-    expect(await registration.text()).not.toContain("browser-fake-key");
+    await fakeModel.register(page.request, "deepseek");
 
     const peer = await page.context().newPage();
+    peer.on("request", recordThoughtRequests);
     const peerList = peer.getByRole("navigation", { name: "会话列表" });
     const subscribed = peer.waitForResponse(
       (response) =>
@@ -235,20 +204,6 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await send.click();
     await asked;
     const answer = page.getByLabel("回答内容");
-    const release = async (name: string) => {
-      const response = await fetch(
-        "http://" + address.trim() + "/__fakemodel/gates/" + name + "/release",
-        { method: "POST" },
-      );
-      expect(response.status).toBe(204);
-    };
-    const requests = async (): Promise<unknown[]> => {
-      const response = await fetch(
-        "http://" + address.trim() + "/__fakemodel/requests",
-      );
-      expect(response.ok).toBeTruthy();
-      return response.json();
-    };
     const journalPath = async () => {
       const id = new URL(page.url()).pathname.split("/").at(-1);
       const root = join(
@@ -269,13 +224,14 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await expect(thoughts).toBeVisible();
     await expect(thoughts).toHaveText("分析问题");
     await expect(peerThoughts).toHaveText("分析问题");
+    await expect(thoughts.locator("strong")).toHaveText("分析问题");
     await expect(answer).toHaveCount(0);
 
     await test.step("断线补发思考增量，刷新后从条目快照接续同一段思考", async () => {
       const resume = proxy.disconnectDetail();
       try {
         await expect(peer.getByRole("alert")).toContainText("已断开");
-        await release("thinking-tail");
+        await fakeModel.release("thinking-tail");
         await expect(thoughts).toHaveText("分析问题，核对条件");
         await expect(peerThoughts).toHaveText("分析问题");
       } finally {
@@ -288,14 +244,21 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(peer.getByText("正在思考", { exact: true })).toBeVisible();
       await expect(peerThoughts).toBeVisible();
       await expect(peerThoughts).toHaveText("分析问题，核对条件");
+      await expect(peerThoughts.locator("strong")).toHaveText("分析问题");
       await expect(peerAnswer).toHaveCount(0);
-      await release("thinking-finish");
-      await expect(thoughts).toHaveText("分析问题，核对条件，再确认");
-      await expect(peerThoughts).toHaveText("分析问题，核对条件，再确认");
+      await fakeModel.release("thinking-finish");
+      for (const content of [thoughts, peerThoughts]) {
+        await expect(content.locator("p")).toHaveText([
+          "分析问题，核对条件，再确认",
+          thoughtImage,
+        ]);
+        await expect(content.locator("img, [src]")).toHaveCount(0);
+      }
+      expect(thoughtRequests).toEqual([]);
       await expect(peerThoughts).toHaveCount(1);
     });
 
-    await release("answer-head");
+    await fakeModel.release("answer-head");
     await expect(answer).toHaveText("第一块文字");
     await expect(peerAnswer).toHaveText("第一块文字");
     await expect(thoughts).toBeHidden();
@@ -306,7 +269,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       const resume = proxy.disconnectDetail();
       try {
         await expect(peer.getByRole("alert")).toContainText("已断开");
-        await release("browser-tail");
+        await fakeModel.release("browser-tail");
         await expect(answer).toHaveText("第一块文字，第二块文字");
         await expect(peerAnswer).toHaveText("第一块文字");
       } finally {
@@ -317,7 +280,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(peer.getByRole("alert")).toHaveCount(0);
       await page.reload();
       await expect(answer).toHaveText("第一块文字，第二块文字");
-      await release("browser-finish");
+      await fakeModel.release("browser-finish");
       await expect(peerAnswer).toHaveText("第一块文字，第二块文字。");
     });
     await expect(answer).toHaveText("第一块文字，第二块文字。");
@@ -330,7 +293,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       .filter((record) => record.type === "item_completed");
     expect(completed).toHaveLength(2);
     expect(completed[0].run.itemCompleted.thinking).toEqual({
-      text: "分析问题，核对条件，再确认",
+      text: "**分析问题**，核对条件" + finalThought,
     });
     expect(completed[1].run.itemCompleted.message.content).toEqual([
       { text: { text: "第一块文字，第二块文字。" } },
@@ -340,6 +303,12 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await expect(thoughts).toBeHidden();
     await page.getByText("思考过程", { exact: true }).click();
     await expect(thoughts).toBeVisible();
+    await expect(thoughts.locator("strong")).toHaveText("分析问题");
+    await expect(
+      thoughts.getByText(thoughtImage, { exact: true }),
+    ).toBeVisible();
+    await expect(thoughts.locator("img, [src]")).toHaveCount(0);
+    expect(thoughtRequests).toEqual([]);
 
     await levels.click();
     await page.getByText("关闭思考", { exact: true }).click();
@@ -349,7 +318,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       "模型服务拒绝了 API Key",
     );
     await expect(page.getByRole("alert")).toContainText("请检查模型服务的配置");
-    const firstRequests = await requests();
+    const firstRequests = await fakeModel.requests();
     expect(firstRequests).toHaveLength(2);
     expect(firstRequests[0]).toMatchObject({
       thinking: { type: "enabled" },
@@ -379,7 +348,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(history.getByText("未完成", { exact: true })).toBeVisible();
       await page.getByRole("button", { name: "继续", exact: true }).click();
       await expect(history.getByText("继续", { exact: true })).toBeVisible();
-      await release("continue-first");
+      await fakeModel.release("continue-first");
       await expect(answer).toHaveText([
         "第一块文字，第二块文字。",
         "需要保留的半截回答",
@@ -408,16 +377,16 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         1,
       );
       expect(beforeRetry).toContain(`"systemPrompt":"${retryPrompt}"`);
-      await release("disconnect-first");
+      await fakeModel.release("disconnect-first");
       await expect(
         page.getByRole("status").filter({ hasText: "重新连接 1/5" }),
       ).toBeVisible();
       await expect(answer).toHaveCount(3);
       await expect(thoughts).toHaveCount(1);
       expect((await setPrompt(nextPrompt)).status()).toBe(200);
-      await release("retry-first");
+      await fakeModel.release("retry-first");
       await expect(answer.last()).toHaveText("第二次作废的内容");
-      await release("disconnect-second");
+      await fakeModel.release("disconnect-second");
       await expect(
         page.getByRole("status").filter({ hasText: "重新连接 2/5" }),
       ).toBeVisible();
@@ -426,7 +395,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(
         page.getByRole("status").filter({ hasText: "重新连接 2/5" }),
       ).toBeVisible();
-      await release("retry-second");
+      await fakeModel.release("retry-second");
       await expect(answer).toHaveText([
         "第一块文字，第二块文字。",
         "需要保留的半截回答",
@@ -443,7 +412,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       expect(journal.match(/"type":"system_prompt_changed"/g)).toHaveLength(1);
       expect(journal).not.toContain(nextPrompt);
       expect(journal).not.toContain("作废的内容");
-      const upstream = await requests();
+      const upstream = await fakeModel.requests();
       expect(upstream).toHaveLength(7);
       expect(upstream[4]).toMatchObject({
         messages: expect.arrayContaining([
@@ -464,7 +433,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
         await input.fill("验证模型错误 " + index);
         await send.click();
         await expect(page.getByRole("alert")).toContainText(suggestion);
-        const upstream = await requests();
+        const upstream = await fakeModel.requests();
         expect(upstream).toHaveLength(8 + index);
         expect(upstream[7 + index]).toMatchObject({
           messages: expect.arrayContaining([
@@ -499,7 +468,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
                 name: "熔断演示模型",
                 modelId: "browser-model",
                 protocol: "MODEL_PROTOCOL_CHAT_COMPLETIONS",
-                baseUrl: "http://" + address.trim(),
+                baseUrl: fakeModel.baseUrl,
                 retryPolicy: { maxAttemptsBeforeOutput: 0 },
               },
             },
@@ -531,7 +500,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
               "模型服务暂时无法处理请求",
             );
             await expect
-              .poll(async () => (await requests()).length)
+              .poll(async () => (await fakeModel.requests()).length)
               .toBe(10 + attempt);
           }
           await circuit
@@ -585,19 +554,12 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(answer.last()).toHaveText("即将保存的回答");
       const path = await journalPath();
       await rename(path, path + ".held");
-      await release("storage-tail");
+      await fakeModel.release("storage-tail");
       await expect(page.getByRole("alert")).toContainText("无法保存会话");
       await expect(page.getByText("正在生成回答…")).toBeHidden();
     });
   } finally {
-    process.kill();
-    await Promise.all([exited, proxy.close()]);
-    if (diagnostics) {
-      await test.info().attach("假模型服务诊断", {
-        body: diagnostics,
-        contentType: "text/plain",
-      });
-    }
+    await proxy.close();
   }
 });
 

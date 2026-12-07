@@ -24,8 +24,8 @@ type themeExchange struct {
 
 func TestConsolePersistsThemePreferenceByDataDir(t *testing.T) {
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
-	system := themeExchange{method: http.MethodGet, status: http.StatusOK, data: `{"preference":"system"}`}
-	dark := themeExchange{method: http.MethodGet, status: http.StatusOK, data: `{"preference":"dark"}`}
+	system := themeExchange{method: http.MethodGet, status: http.StatusOK, data: `{"preference":"system","client":"CLIENT_KIND_BROWSER"}`}
+	dark := themeExchange{method: http.MethodGet, status: http.StatusOK, data: `{"preference":"dark","client":"CLIENT_KIND_BROWSER"}`}
 	var firstURL string
 	var session http.CookieJar
 	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, url string) {

@@ -7,6 +7,8 @@ const filePath = "plugins/shell/web/src/BoundaryProbe.ts";
 describe("插件前端依赖边界", () => {
   test.each([
     'import "@qisheng/plugin-system";',
+    'import "@ant-design/x";',
+    'import "@ant-design/x-markdown";',
     'export * from "../../../system/web/src/index";',
     'import("@qisheng/ui-sdk/src/http-client");',
     'import "@qisheng/proto/kernel/v1/plugin_pb";',
@@ -47,5 +49,17 @@ describe("插件前端依赖边界", () => {
       filePath: "plugins/shell/web/BoundaryProbe.ts",
     });
     expect(result.messages[0]?.ruleId).toBe("module-boundaries/imports");
+  });
+
+  test("允许会话插件在自己的包内接入 Ant Design X", async () => {
+    const [result] = await eslint.lintText(
+      `
+      import "@ant-design/x";
+      import "@ant-design/x-markdown";
+      import "@ant-design/x-markdown/es/XMarkdown/index.css?inline";
+      `,
+      { filePath: "plugins/conversations/web/src/BoundaryProbe.ts" },
+    );
+    expect(result.messages).toEqual([]);
   });
 });

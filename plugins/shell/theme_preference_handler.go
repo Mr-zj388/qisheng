@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	shellv1 "github.com/Mr-zj388/qisheng/gen/go/shell/v1"
+	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
@@ -34,7 +35,7 @@ func (h themePreferenceHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	var err error
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		response := &shellv1.GetThemePreferenceResponse{}
+		response := &shellv1.GetThemePreferenceResponse{Client: sdk.Requester(r.Context()).GetClient()}
 		if err = h.db.Read.QueryRowContext(r.Context(),
 			"SELECT preference FROM theme_preferences WHERE id = 1").Scan(&response.Preference); err != nil {
 			err = fmt.Errorf("读取主题偏好: %w", err)

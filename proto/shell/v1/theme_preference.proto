@@ -2,11 +2,15 @@ syntax = "proto3";
 
 package shell.v1;
 
+import "common/v1/requester.proto";
+
 option go_package = "github.com/Mr-zj388/qisheng/gen/go/shell/v1;shellv1";
 
 message GetThemePreferenceResponse {
   // system、light 或 dark。
   string preference = 1;
+  // 当前登录会话的客户端，由服务端识别。
+  common.v1.ClientKind client = 2;
 }
 
 message UpdateThemePreferenceRequest {

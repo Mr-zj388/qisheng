@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -198,6 +199,48 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 		status != http.StatusUnauthorized || !strings.Contains(string(body), "UNAUTHORIZED") {
 		t.Fatalf("TCP 激活应被拒绝，实际返回 HTTP %d：%s，错误 %v", status, body, err)
 	}
+	t.Run("外链只允许桌面客户端打开 HTTP 与 HTTPS", func(t *testing.T) {
+		browser := client
+		desktop := &http.Client{Transport: browser.Transport, Timeout: browser.Timeout}
+		loginClientWithProbe(t, ctx, desktop, origin, "desktop")
+		assertThemeResponse(t, ctx, desktop, origin, themeExchange{
+			method: http.MethodGet, status: http.StatusOK,
+			data: `{"preference":"system","client":"CLIENT_KIND_DESKTOP"}`,
+		})
+		for _, tc := range []struct {
+			client *http.Client
+			method string
+			body   string
+			status int
+			code   string
+		}{
+			{browser, http.MethodPost, `{"url":"https://example.com/denied"}`, http.StatusForbidden, "DESKTOP_CLIENT_REQUIRED"},
+			{desktop, http.MethodGet, "", http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED"},
+			{desktop, http.MethodPost, `{"url":"file:///C:/example"}`, http.StatusUnprocessableEntity, "INVALID_EXTERNAL_URL"},
+			{desktop, http.MethodPost, `{"url":"//example.com/invalid"}`, http.StatusUnprocessableEntity, "INVALID_EXTERNAL_URL"},
+			{desktop, http.MethodPost, `{"url":"https://example.com/allowed"}`, http.StatusOK, ""},
+		} {
+			req, err := http.NewRequestWithContext(ctx, tc.method, origin+"/api/desktop/open-external", strings.NewReader(tc.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			res, err := tc.client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := io.ReadAll(res.Body)
+			_ = res.Body.Close()
+			if err != nil || res.StatusCode != tc.status || !strings.Contains(string(body), tc.code) {
+				t.Fatalf("外链接口返回 HTTP %d：%s，错误 %v，应为 %d %s", res.StatusCode, body, err, tc.status, tc.code)
+			}
+		}
+		log := readDesktopLog(t, dataDir)
+		if strings.Count(log, "桌面测试窗口已收到外链请求") != 1 ||
+			!strings.Contains(log, "https://example.com/allowed") {
+			t.Fatalf("只有许可的桌面请求应到达窗口：%s", log)
+		}
+	})
 	second := exec.CommandContext(ctx, *desktopProbe)
 	configure(second)
 	if output, err := second.CombinedOutput(); err != nil {
