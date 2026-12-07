@@ -83,6 +83,26 @@ type anthropicThinkingData struct {
 	Type      string `json:"type"`
 	Signature string `json:"signature,omitempty"`
 	Data      string `json:"data,omitempty"`
+	Pending   bool   `json:"pending,omitempty"`
+}
+
+func decodeAnthropicThinkingData(data []byte) anthropicThinkingData {
+	var signature strings.Builder
+	var replay anthropicThinkingData
+	for line := range bytes.SplitSeq(bytes.TrimSpace(data), []byte{'\n'}) {
+		var part anthropicThinkingData
+		if json.Unmarshal(line, &part) != nil {
+			return anthropicThinkingData{}
+		}
+		signature.WriteString(part.Signature)
+		replay = part
+	}
+	if !replay.Pending {
+		replay.Signature = signature.String()
+	} else {
+		replay.Signature = ""
+	}
+	return replay
 }
 
 func (h *handler) anthropicMessages(ctx context.Context, request *modelsv1.ProviderChatRequest, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
@@ -276,8 +296,8 @@ func anthropicHistoryItem(item *commonv1.ConversationItem, model *commonv1.Model
 		thinking := item.GetThinking().GetText()
 		data := item.GetProviderData()
 		var signature string
-		var opaque anthropicThinkingData
-		if data != nil && proto.Equal(data.GetModel(), model) && json.Unmarshal(data.GetData(), &opaque) == nil {
+		if data != nil && proto.Equal(data.GetModel(), model) {
+			opaque := decodeAnthropicThinkingData(data.GetData())
 			switch {
 			case opaque.Type == "redacted_thinking" && opaque.Data != "":
 				return "assistant", []anthropicContentParam{{Type: opaque.Type, Data: opaque.Data}}, nil

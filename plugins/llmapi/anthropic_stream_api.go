@@ -57,7 +57,8 @@ func readAnthropicStream(ctx context.Context, response *http.Response, model *co
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 4096), maxSSEEventBytes)
 	var frame strings.Builder
-	var block, lastText *anthropicBlock
+	var block *anthropicBlock
+	var blocks []*anthropicBlock
 	var usage *anthropicUsage
 	var finish commonv1.FinishReason
 	var started, hasOutput bool
@@ -100,14 +101,9 @@ events:
 			started = true
 			rawUsage = event.Message.Usage
 		case "content_block_start":
-			if !started || block != nil || event.Index < 0 || event.ContentBlock.Type == "" {
+			if !started || block != nil || finish != commonv1.FinishReason_FINISH_REASON_UNSPECIFIED ||
+				event.Index < 0 || event.ContentBlock.Type == "" {
 				break events
-			}
-			if lastText != nil {
-				if err := lastText.complete(model, commonv1.FinishReason_FINISH_REASON_STOP, send); err != nil {
-					return nil, err
-				}
-				lastText = nil
 			}
 			block = &anthropicBlock{kind: event.ContentBlock.Type, index: event.Index, redacted: event.ContentBlock.Data}
 			emitted, err := block.start(event, model, send)
@@ -128,14 +124,14 @@ events:
 			if block == nil || block.index != event.Index {
 				break events
 			}
-			if block.kind == "text" {
-				// 末尾文本的完成状态由随后的 stop_reason 决定。
-				lastText = block
-			} else if block.id != "" {
-				if err := block.complete(model, finish, send); err != nil {
-					return nil, err
+			if block.id != "" {
+				if block.signature.Len() > 0 {
+					// 停止或崩溃恢复时，仅回放已收到块结束事件的签名。
+					if err := block.sendReplayDelta(anthropicThinkingData{Type: "thinking"}, send); err != nil {
+						return nil, err
+					}
 				}
-				hasOutput = true
+				blocks = append(blocks, block)
 			}
 			block = nil
 		case "message_delta":
@@ -157,10 +153,21 @@ events:
 					break events
 				}
 			}
-			if lastText != nil {
-				return completeChat(lastText.id, model, lastText.text.String(), finish, tokens, send)
+			for index, finished := range blocks {
+				reason := commonv1.FinishReason_FINISH_REASON_STOP
+				if index == len(blocks)-1 {
+					reason = finish
+				}
+				if err := finished.complete(model, reason, send); err != nil {
+					return nil, err
+				}
 			}
-			return completeChat("", model, "", finish, tokens, send)
+			if tokens != nil {
+				if err := send(&commonv1.RunEvent{Event: &commonv1.RunEvent_Usage{Usage: tokens}}); err != nil {
+					return nil, err
+				}
+			}
+			return &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_COMPLETED, FinishReason: finish}, nil
 		}
 		if len(rawUsage) != 0 && string(rawUsage) != "null" {
 			if usage == nil {
@@ -186,13 +193,28 @@ func (b *anthropicBlock) start(event anthropicEvent, model *commonv1.ModelRef, s
 	b.id = id.String()
 	item := assistantItem(b.id, model, "")
 	if b.kind != "text" {
-		item.Content = &commonv1.ConversationItem_Thinking{Thinking: &commonv1.ThinkingItem{}}
+		item = thinkingItem(b.id, model, "")
+		item.ProviderData = &commonv1.ProviderData{Model: model}
+		if b.redacted != "" {
+			opaque, err := json.Marshal(anthropicThinkingData{Type: b.kind, Data: b.redacted})
+			if err != nil {
+				return false, err
+			}
+			item.ProviderData.Data = append(opaque, '\n')
+		}
 	}
 	if err := send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemStarted{ItemStarted: item}}); err != nil {
 		return false, err
 	}
-	b.signature.WriteString(event.ContentBlock.Signature)
-	return b.appendText(event.ContentBlock.Text, event.ContentBlock.Thinking, send)
+	emitted, err := b.appendText(event.ContentBlock.Text, event.ContentBlock.Thinking, send)
+	if err != nil {
+		return false, err
+	}
+	if b.kind == "thinking" && event.ContentBlock.Signature != "" {
+		b.signature.WriteString(event.ContentBlock.Signature)
+		return true, b.sendReplayDelta(anthropicThinkingData{Type: "thinking", Signature: event.ContentBlock.Signature, Pending: true}, send)
+	}
+	return emitted || b.redacted != "", nil
 }
 
 func (b *anthropicBlock) delta(event anthropicEvent, send func(*commonv1.RunEvent) error) (bool, error) {
@@ -202,8 +224,9 @@ func (b *anthropicBlock) delta(event anthropicEvent, send func(*commonv1.RunEven
 	case "thinking_delta":
 		return b.appendText("", event.Delta.Thinking, send)
 	case "signature_delta":
-		if b.kind == "thinking" {
+		if b.kind == "thinking" && event.Delta.Signature != "" {
 			b.signature.WriteString(event.Delta.Signature)
+			return true, b.sendReplayDelta(anthropicThinkingData{Type: "thinking", Signature: event.Delta.Signature, Pending: true}, send)
 		}
 	}
 	return false, nil
@@ -225,20 +248,27 @@ func (b *anthropicBlock) appendText(text, thinking string, send func(*commonv1.R
 }
 
 func (b *anthropicBlock) complete(model *commonv1.ModelRef, reason commonv1.FinishReason, send func(*commonv1.RunEvent) error) error {
-	if b.kind == "text" {
-		_, err := completeChat(b.id, model, b.text.String(), reason, nil, send)
-		return err
+	item := assistantItem(b.id, model, b.text.String())
+	if b.kind != "text" {
+		item = thinkingItem(b.id, model, b.text.String())
+		opaque, err := json.Marshal(anthropicThinkingData{Type: b.kind, Signature: b.signature.String(), Data: b.redacted})
+		if err != nil {
+			return err
+		}
+		item.ProviderData = &commonv1.ProviderData{Model: model, Data: opaque}
 	}
-	opaque, err := json.Marshal(anthropicThinkingData{Type: b.kind, Signature: b.signature.String(), Data: b.redacted})
+	markStreamItemFinished(item, reason)
+	return send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemCompleted{ItemCompleted: item}})
+}
+
+func (b *anthropicBlock) sendReplayDelta(data anthropicThinkingData, send func(*commonv1.RunEvent) error) error {
+	opaque, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
-	item := &commonv1.ConversationItem{
-		Id: b.id, Model: model, Status: commonv1.ItemStatus_ITEM_STATUS_COMPLETED,
-		ProviderData: &commonv1.ProviderData{Model: model, Data: opaque},
-		Content:      &commonv1.ConversationItem_Thinking{Thinking: &commonv1.ThinkingItem{Text: b.text.String()}},
-	}
-	return send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemCompleted{ItemCompleted: item}})
+	return send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemDelta{
+		ItemDelta: &commonv1.ItemDelta{ItemId: b.id, ProviderDataDelta: append(opaque, '\n')},
+	}})
 }
 
 func (u *anthropicUsage) tokens() *commonv1.TokenUsage {

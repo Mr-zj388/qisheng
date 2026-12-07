@@ -78,10 +78,10 @@ func TestAnthropicMessagesStreamAndThinkingBudget(t *testing.T) {
 	request := anthropicTestRequest(server.URL)
 	request.Chat.ThinkingLevel = "medium"
 	events := runAnthropicTestChat(t, server.Client(), request)
-	if len(events) != 10 {
+	if len(events) != 13 {
 		t.Fatalf("条目生命周期错误：%v", events)
 	}
-	thinking, answer := events[3].GetItemCompleted(), events[7].GetItemCompleted()
+	thinking, answer := events[9].GetItemCompleted(), events[10].GetItemCompleted()
 	if events[0].GetItemStarted().GetThinking() == nil ||
 		events[1].GetItemDelta().GetThinking() != "先核对" || events[2].GetItemDelta().GetThinking() != "再计算" ||
 		events[1].GetItemDelta().GetItemId() != thinking.GetId() || events[0].GetItemStarted().GetId() != thinking.GetId() ||
@@ -89,12 +89,18 @@ func TestAnthropicMessagesStreamAndThinkingBudget(t *testing.T) {
 		thinking.GetStatus() != commonv1.ItemStatus_ITEM_STATUS_COMPLETED {
 		t.Fatalf("思考流或专有数据错误：%v", events)
 	}
-	if events[4].GetItemStarted().GetId() != answer.GetId() || events[5].GetItemDelta().GetText() != "答" ||
-		events[6].GetItemDelta().GetText() != "案" || answer.GetMessage().GetContent()[0].GetText().GetText() != "答案" ||
+	for _, event := range events[3:6] {
+		delta := event.GetItemDelta()
+		if delta.GetItemId() != thinking.GetId() || len(delta.GetProviderDataDelta()) == 0 {
+			t.Fatalf("签名增量未关联到开始的思考条目：%v", event)
+		}
+	}
+	if events[6].GetItemStarted().GetId() != answer.GetId() || events[7].GetItemDelta().GetText() != "答" ||
+		events[8].GetItemDelta().GetText() != "案" || answer.GetMessage().GetContent()[0].GetText().GetText() != "答案" ||
 		answer.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT {
 		t.Fatalf("文本流或输出上限状态错误：%v", events)
 	}
-	usage, finish := events[8].GetUsage(), events[9].GetRunFinished()
+	usage, finish := events[11].GetUsage(), events[12].GetRunFinished()
 	if usage.GetInputTokens() != 16 || usage.GetOutputTokens() != 5 || usage.GetTotalTokens() != 21 ||
 		finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_LENGTH {
 		t.Fatalf("用量或结束原因错误：%v，%v", usage, finish)
@@ -311,8 +317,11 @@ func TestAnthropicMessageStopRequiresReason(t *testing.T) {
 				_ = req.Body.Close()
 				frames := []string{
 					`{"type":"message_start"}`,
-					`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":"半截输出"}}`,
+					`{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}`,
+					`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"只含签名"}}`,
 					`{"type":"content_block_stop","index":0}`,
+					`{"type":"content_block_start","index":1,"content_block":{"type":"text","text":"半截输出"}}`,
+					`{"type":"content_block_stop","index":1}`,
 				}
 				if example.frame != "" {
 					frames = append(frames, example.frame)
@@ -320,6 +329,10 @@ func TestAnthropicMessageStopRequiresReason(t *testing.T) {
 				return anthropicTestSSE(append(frames, `{"type":"message_stop"}`)...), nil
 			})}
 			events := runAnthropicTestChat(t, client, anthropicTestRequest("http://model.test"))
+			start, signature := events[0].GetItemStarted(), events[1].GetItemDelta()
+			if start.GetThinking() == nil || start.GetId() != signature.GetItemId() || len(signature.GetProviderDataDelta()) == 0 {
+				t.Fatalf("只有签名的思考条目应先发开始事件：%v", events)
+			}
 			result := events[len(events)-1].GetRunFinished()
 			if example.wantFinish != commonv1.FinishReason_FINISH_REASON_UNSPECIFIED {
 				if result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED || result.GetFinishReason() != example.wantFinish {

@@ -399,6 +399,14 @@ func (output *chatOutput) toolItems() ([]*commonv1.ConversationItem, error) {
 }
 
 func (output *chatOutput) completeItem(item *commonv1.ConversationItem, reason commonv1.FinishReason, replay chatReplay) error {
+	markStreamItemFinished(item, reason)
+	if err := storeChatReplay(item, replay); err != nil {
+		return err
+	}
+	return output.send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemCompleted{ItemCompleted: item}})
+}
+
+func markStreamItemFinished(item *commonv1.ConversationItem, reason commonv1.FinishReason) {
 	item.Status = commonv1.ItemStatus_ITEM_STATUS_COMPLETED
 	switch reason {
 	case commonv1.FinishReason_FINISH_REASON_LENGTH:
@@ -409,10 +417,6 @@ func (output *chatOutput) completeItem(item *commonv1.ConversationItem, reason c
 	if item.IncompleteReason != commonv1.IncompleteReason_INCOMPLETE_REASON_UNSPECIFIED {
 		item.Status = commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE
 	}
-	if err := storeChatReplay(item, replay); err != nil {
-		return err
-	}
-	return output.send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemCompleted{ItemCompleted: item}})
 }
 
 func storeChatReplay(item *commonv1.ConversationItem, replay chatReplay) error {

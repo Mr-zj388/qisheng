@@ -79,16 +79,16 @@ func TestConsoleAnthropicPresetConversation(t *testing.T) {
 		if delta := stream.until("item_delta").GetRun().GetItemDelta(); delta.GetThinking() != "先核对来源" {
 			t.Fatalf("SSE 未发送思考增量：%v", delta)
 		}
-		thought := stream.until("item_completed").GetRun().GetItemCompleted()
-		if thought.GetThinking().GetText() != "先核对来源" || thought.GetProviderData() != nil {
-			t.Fatalf("SSE 应发送可见思考条目并省略专有数据：%v", thought)
-		}
 		if delta := stream.until("item_delta").GetRun().GetItemDelta(); delta.GetText() != "第一段" {
 			t.Fatalf("放行前未收到首段文本：%v", delta)
 		}
 		api.releaseGate(upstream, "anthropic-tail")
 		if delta := stream.until("item_delta").GetRun().GetItemDelta(); delta.GetText() != "，第二段" {
 			t.Fatalf("放行后未收到后续文本：%v", delta)
+		}
+		thought := stream.until("item_completed").GetRun().GetItemCompleted()
+		if thought.GetThinking().GetText() != "先核对来源" || thought.GetProviderData() != nil {
+			t.Fatalf("SSE 应发送可见思考条目并省略专有数据：%v", thought)
 		}
 		answer := stream.until("item_completed").GetRun().GetItemCompleted()
 		finished := stream.until("run_finished").GetRun().GetRunFinished()
@@ -189,6 +189,55 @@ func TestConsoleAnthropicDropsThinkingAfterPromptChange(t *testing.T) {
 	})
 }
 
+func TestConsoleAnthropicStopKeepsReceivedSignature(t *testing.T) {
+	upstream := startFakeModelWithScript(t, fakemodel.Script{
+		Models: []string{"claude-haiku-5-5"},
+		Responses: []fakemodel.Response{
+			{Chunks: []fakemodel.Chunk{
+				{Signature: "opaque/"}, {Signature: "stopped==", Text: "停止前的回答"},
+				{Text: "停止后不应收到", BeforeGate: "stop-tail"},
+			}},
+			{Chunks: []fakemodel.Chunk{{Text: "续写成功"}}},
+		},
+	})
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(modelProvidersAPI, http.StatusOK)
+		api.waitReady(conversationsAPI, http.StatusOK)
+		api.waitForAdapter()
+		api.json(http.MethodPost, modelProvidersAPI, fmt.Sprintf(`{"preset":%q,"baseUrl":%q}`, anthropicPreset, upstream), http.StatusCreated, nil)
+		conversation := api.create()
+		stream := api.subscribe(conversation)
+		defer stream.close()
+		runID := api.ask(conversation, "请开始回答")
+		if start := stream.until("item_started").GetRun().GetItemStarted(); start.GetThinking() == nil || start.GetProviderData() != nil {
+			t.Fatalf("只有签名的思考条目应先发开始事件：%v", start)
+		}
+		if delta := stream.until("item_delta").GetRun().GetItemDelta(); delta.GetText() != "停止前的回答" {
+			t.Fatalf("等待暂停前的文本失败：%v", delta)
+		}
+		api.json(http.MethodPost, conversation+"/runs/"+runID+"/stop", "", http.StatusOK, nil)
+		if state := stream.until("run_finished").GetRun().GetRunFinished().GetStatus(); state != commonv1.RunStatus_RUN_STATUS_STOPPED {
+			t.Fatalf("会话未停止：%v", state)
+		}
+		api.json(http.MethodPost, conversation+"/continue", "", http.StatusAccepted, nil)
+		api.waitForAnswer(conversation, "续写成功")
+
+		status, body, err := request(ctx, client, http.MethodGet, upstream+"/__fakemodel/requests")
+		var calls []struct{ Messages json.RawMessage }
+		if err != nil || status != http.StatusOK || json.Unmarshal(body, &calls) != nil || len(calls) != 2 {
+			t.Fatalf("未录得停止和续写的请求：HTTP %d，%s，%v", status, body, err)
+		}
+		history := string(calls[1].Messages)
+		if !strings.Contains(history, `"thinking":"","signature":"opaque/stopped=="`) ||
+			!strings.Contains(history, "停止前的回答") || strings.Contains(history, "停止后不应收到") {
+			t.Fatalf("续写没有使用停止时已收到的完整签名和回答：%s", history)
+		}
+	})
+}
+
 func TestModelChatReplaysAnthropicSignaturesOnlyOnSameModel(t *testing.T) {
 	fake, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
 		{Chunks: []fakemodel.Chunk{
@@ -250,11 +299,34 @@ func TestModelChatReplaysAnthropicSignaturesOnlyOnSameModel(t *testing.T) {
 	if len(calls) != 3 {
 		t.Fatalf("假模型收到 %d 次请求，期望 3 次", len(calls))
 	}
+	moved, err := fakemodel.New(fakemodel.Script{Responses: []fakemodel.Response{
+		{Chunks: []fakemodel.Chunk{{Text: "改址后回答"}}},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newUpstream := httptest.NewServer(moved)
+	defer newUpstream.Close()
+	update := httptest.NewRecorder()
+	httpHandler.ServeHTTP(update, httptest.NewRequestWithContext(ctx, http.MethodPut, modelProvidersAPI+"/"+model.GetProviderId(),
+		strings.NewReader(fmt.Sprintf(`{"name":"改址后的服务","protocol":"MODEL_PROTOCOL_ANTHROPIC_MESSAGES","baseUrl":%q}`, newUpstream.URL))))
+	if update.Code != http.StatusOK {
+		t.Fatalf("修改同一服务地址失败：HTTP %d，%s", update.Code, update.Body)
+	}
+	chatAnthropicModel(t, ctx, client, &modelsv1.ChatRequest{Model: model, Items: history})
+	movedCalls := moved.Requests()
+	if len(movedCalls) != 1 || len(fake.Requests()) != 3 {
+		t.Fatalf("改址后应由新服务收到一次请求，实际 %d 次", len(movedCalls))
+	}
+	var movedPayload struct{ Model string }
+	if err := json.Unmarshal(movedCalls[0].Body, &movedPayload); err != nil || movedPayload.Model != model.GetModelId() {
+		t.Fatalf("改址后的请求未沿用同一模型：%s，%v", movedCalls[0].Body, err)
+	}
 	for _, example := range []struct {
 		body         []byte
 		wantThinking bool
 	}{
-		{calls[1].Body, true}, {calls[2].Body, false},
+		{calls[1].Body, true}, {calls[2].Body, false}, {movedCalls[0].Body, false},
 	} {
 		var payload struct {
 			Messages []struct {
@@ -276,7 +348,7 @@ func TestModelChatReplaysAnthropicSignaturesOnlyOnSameModel(t *testing.T) {
 			}
 		} else if len(blocks) != 1 || strings.Contains(string(example.body), "opaque/+abc==") ||
 			strings.Contains(string(example.body), "精确的思考内容") {
-			t.Fatalf("切换模型后泄漏思考或签名：%s", example.body)
+			t.Fatalf("切换模型或更改服务地址后仍发送旧思考或签名：%s", example.body)
 		}
 		if blocks[len(blocks)-1].Text != "首轮回答" {
 			t.Fatalf("历史回答未发给模型：%s", example.body)
