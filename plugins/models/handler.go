@@ -6,7 +6,7 @@ import (
 
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
-	"github.com/Mr-zj388/qisheng/internal/modelcontext"
+	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	"google.golang.org/grpc/codes"

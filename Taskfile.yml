@@ -46,6 +46,7 @@ tasks:
     desc: 检查 Go、Protobuf 与前端代码
     cmds:
       - go -C tools build -o ../bin/archlint.exe ./archlint
+      - ./bin/archlint.exe check-plugin-layers
       - 'GOFLAGS="${GOFLAGS} -tags=e2e" ./bin/archlint.exe ./...'
       - 'GOFLAGS="${GOFLAGS} -tags=e2e,dev" ./bin/archlint.exe ./...'
       - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e ./..."
@@ -67,6 +68,17 @@ tasks:
       - go test ./...
       - go -C tools test ./archlint
       - "{{.PNPM}} exec vitest run"
+
+  test:race:
+    desc: 对内核、SDK 和可在 Linux 运行的插件进行 Go 竞态检测
+    cmds:
+      # server 依赖 Windows 的本机套接字实现，desktop 依赖 WebView2。
+      - >-
+        CGO_ENABLED=1 go test -race -count=1 ./kernel/... ./sdk/...
+        ./plugins/agents/... ./plugins/auth/... ./plugins/conversations/...
+        ./plugins/egress/... ./plugins/llmapi/... ./plugins/models/...
+        ./plugins/projects/... ./plugins/secrets/... ./plugins/shell/...
+        ./plugins/storage/... ./plugins/system/...
 
   build:
     desc: 构建前端及嵌入前端的控制台版和桌面版

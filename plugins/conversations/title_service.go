@@ -24,9 +24,9 @@ func (s *service) generateTitle(current *session, ref *commonv1.ModelRef, questi
 	ctx, cancel := context.WithTimeout(s.ctx, titleTimeout)
 	defer cancel()
 	model, err := s.conversationModel(ctx, ref)
-	current.mu.Lock()
+	current.lockWrite()
 	if current.state.GetTitle() != "" {
-		current.mu.Unlock()
+		current.unlockWrite()
 		return
 	}
 	var request *modelsv1.ChatRequest
@@ -49,11 +49,11 @@ func (s *service) generateTitle(current *session, ref *commonv1.ModelRef, questi
 		}
 		if err := s.append(current, record, false); err != nil {
 			s.logger.Error("保存会话标题请求失败", "conversation_id", current.state.GetMetadata().GetId(), "error", err)
-			current.mu.Unlock()
+			current.unlockWrite()
 			return
 		}
 	}
-	current.mu.Unlock()
+	current.unlockWrite()
 
 	var title string
 	if request != nil {
@@ -62,8 +62,8 @@ func (s *service) generateTitle(current *session, ref *commonv1.ModelRef, questi
 	if title == "" {
 		title = fallbackTitle(question)
 	}
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if current.state.GetTitle() != "" {
 		return
 	}

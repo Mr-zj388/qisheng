@@ -48,8 +48,8 @@ func (s *service) setModel(ctx context.Context, current *session, request *conve
 	if ref.GetProviderId() == "" || ref.GetModelId() == "" {
 		return errInvalidModel
 	}
-	current.mu.Lock()
-	defer current.mu.Unlock()
+	current.lockWrite()
+	defer current.unlockWrite()
 	if current.state.GetDeletedAt() != "" {
 		return errNotFound
 	}
