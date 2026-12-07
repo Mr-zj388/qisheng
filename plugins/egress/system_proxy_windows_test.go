@@ -1,4 +1,4 @@
-package main
+package egress_test
 
 import (
 	"bytes"
