@@ -17,9 +17,15 @@ func (s *Server) listGeminiModels(w http.ResponseWriter) {
 }
 
 func (s *Server) serveGemini(w http.ResponseWriter, r *http.Request, response Response) {
-	if fault := response.Fault; fault != nil && (fault.Kind == FaultHTTP || fault.Kind == FaultContextOverflow || fault.Kind == FaultQuotaExceeded) {
-		writeGeminiFault(w, *fault)
-		return
+	if fault := response.Fault; fault != nil {
+		switch fault.Kind {
+		case FaultHTTP, FaultContextOverflow, FaultQuotaExceeded:
+			writeGeminiFault(w, *fault)
+			return
+		case FaultOverloaded:
+			writeGeminiError(w, http.StatusServiceUnavailable, "UNAVAILABLE", "假模型已过载")
+			return
+		}
 	}
 	if usage := response.Usage; usage != nil && usage.InputTokens+usage.OutputTokens > math.MaxInt-usage.ThinkingTokens {
 		writeGeminiError(w, http.StatusInternalServerError, "INTERNAL", "Gemini 的总用量超出范围")

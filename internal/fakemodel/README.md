@@ -74,7 +74,7 @@ Responses 正常结束时发送 `response.completed`。`finishReason` 设为 `le
 
 ## Gemini
 
-服务地址填写 `http://127.0.0.1:<端口>/v1beta`。`GET /v1beta/models` 返回支持 `generateContent` 的模型列表。`POST /v1beta/models/{model}:streamGenerateContent?alt=sse` 接受带 `contents` 数组的 JSON 请求，三种协议共用剧本进度、闸门和请求日志快照。
+服务地址填写 `http://127.0.0.1:<端口>/v1beta`。`GET /v1beta/models` 返回支持 `generateContent` 的模型列表。`POST /v1beta/models/{model}:streamGenerateContent?alt=sse` 接受带 `contents` 数组的 JSON 请求。四种协议共用剧本进度、闸门和请求日志快照。
 
 `text` 输出为普通 Part，`reasoning` 输出为 `thought: true` 的 Part。`fields` 写入该块的最后一个 Part，可以用 `thoughtSignature` 模拟不透明签名，也可以发出只有空文本和签名的 Part。例如：
 
@@ -107,6 +107,7 @@ Responses 正常结束时发送 `response.completed`。`finishReason` 设为 `le
 | `fault.kind: "http"` | 返回 `status` 指定的 400、401、403、404、429 或任一 5xx。`retryAfter` 接受秒数和 HTTP 日期，429 默认 `"1"`。 |
 | `fault.kind: "contextOverflow"` | 返回 HTTP 400。Chat Completions 和 Responses 使用 `context_length_exceeded`，参数名分别为 `messages` 和 `input`。Gemini 使用 `INVALID_ARGUMENT` 及输入 token 超限说明。 |
 | `fault.kind: "quotaExceeded"` | 返回 HTTP 429。Chat Completions 和 Responses 使用 `insufficient_quota`。Gemini 使用 `RESOURCE_EXHAUSTED`，结构化错误细节的原因是 `RESOURCE_QUOTA_EXCEEDED`。 |
+| `fault.kind: "overloaded"` | Chat Completions 和 Responses 返回 HTTP 529。Gemini 返回 HTTP 503 和 `UNAVAILABLE`。Anthropic Messages 在流中按 `afterChunks` 注入 `overloaded_error`。 |
 
 `afterChunks` 默认为 0，此时只发出流的响应头。断流与空闲故障跳过结束原因、用量及协议的结束帧。Gemini 的 HTTP 故障使用包含数字 `code`、状态名 `status` 和 `message` 的 `error` 对象。
 

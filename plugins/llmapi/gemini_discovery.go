@@ -58,12 +58,12 @@ func (h *handler) listGeminiModels(ctx context.Context, provider *modelsv1.Provi
 }
 
 func (h *handler) geminiModelsPage(ctx context.Context, provider *modelsv1.ProviderCredentials, token string) (geminiModelPage, *commonv1.RunError, error) {
-	path := "/models"
+	endpoint := provider.GetConfig().GetBaseUrl() + "/models"
 	if token != "" {
-		path += "?pageToken=" + url.QueryEscape(token)
+		endpoint += "?pageToken=" + url.QueryEscape(token)
 	}
 	var page geminiModelPage
-	response, failure, err := h.discoveryRequest(ctx, provider, path)
+	response, failure, err := h.discoveryRequest(ctx, provider, endpoint)
 	if failure != nil || err != nil {
 		return page, failure, err
 	}
