@@ -1221,34 +1221,42 @@
     function getModel(id) { return state.models.find(m => m.id === id) || state.models[0]; }
 
     function renderMarkdown(text, citations = {}) {
-      // 先提取围栏代码块
+      // 先提取围栏代码块，并使用源文本中不存在的哨兵标记避免与用户输入冲突
+      const src = String(text);
+      let sentinel = "@@QISHENG_CB_";
+      while (src.includes(sentinel)) sentinel += "X";
       const blocks = [];
-      let raw = String(text).replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+      const raw = src.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
         const idx = blocks.length;
         blocks.push({ lang: lang || "text", code: code.replace(/\n$/, "") });
-        return `@@CODEBLOCK_${idx}@@`;
+        return `${sentinel}${idx}@@`;
       });
 
       let html = escapeHtml(raw);
       html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
       html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      html = html.replace(/\[\[cite:([a-zA-Z0-9_-]+)\]\]/g, (_, key) => {
+      html = html.replace(/\[\[cite:([a-zA-Z0-9_-]+)\]\]/g, (match, key) => {
+        if (!citations || !Object.prototype.hasOwnProperty.call(citations, key)) return match;
         const c = citations[key];
-        if (!c) return "";
-        return `<button class="cite-btn" data-cite-key="${key}" title="查看出处：${escapeHtml(c.headingPath)}" aria-label="查看出处 ${c.num}">${c.num}</button>`;
+        if (!c) return match;
+        return `<button class="cite-btn" data-cite-key="${key}" title="查看出处：${escapeHtml(c.headingPath)}" aria-label="查看出处 ${escapeHtml(c.num)}">${escapeHtml(c.num)}</button>`;
       });
 
       const lines = html.split("\n");
       let out = "", inUl = false, inOl = false;
       for (const line of lines) {
         const t = line.trim();
-        const cbMatch = t.match(/^@@CODEBLOCK_(\d+)@@$/);
-        if (cbMatch) {
-          if (inUl) { out += "</ul>"; inUl = false; }
-          if (inOl) { out += "</ol>"; inOl = false; }
-          const b = blocks[Number(cbMatch[1])];
-          out += `<div class="code-block"><div class="code-block-head"><span class="mono">${escapeHtml(b.lang)}</span><button class="btn btn-ghost btn-xs" data-copy-code="${escapeHtml(b.code)}">复制代码</button></div><pre><code>${escapeHtml(b.code)}</code></pre></div>`;
-          continue;
+        if (t.startsWith(sentinel) && t.endsWith("@@")) {
+          const idxStr = t.slice(sentinel.length, -2);
+          if (/^\d+$/.test(idxStr)) {
+            const b = blocks[Number(idxStr)];
+            if (b) {
+              if (inUl) { out += "</ul>"; inUl = false; }
+              if (inOl) { out += "</ol>"; inOl = false; }
+              out += `<div class="code-block"><div class="code-block-head"><span class="mono">${escapeHtml(b.lang)}</span><button class="btn btn-ghost btn-xs" data-copy-code="${escapeHtml(b.code)}">复制代码</button></div><pre><code>${escapeHtml(b.code)}</code></pre></div>`;
+              continue;
+            }
+          }
         }
         if (!t) { if (inUl) { out += "</ul>"; inUl = false; } if (inOl) { out += "</ol>"; inOl = false; } continue; }
         if (/^-\s+/.test(t)) {
