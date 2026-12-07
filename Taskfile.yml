@@ -16,7 +16,7 @@ env:
 
 tasks:
   gen:proto:
-    internal: true
+    desc: 由 proto/ 生成 Go 和 TypeScript 契约代码
     cmds:
       - "{{.GO_TOOL}} buf generate"
       - "{{.GO_TOOL}} goimports -w gen/go"
@@ -107,7 +107,7 @@ tasks:
       - node scripts/dev.mjs ./bin/qisheng-dev.exe data
 
   build:e2e:
-    internal: true
+    desc: 构建前端及全部端到端测试可执行文件
     run: once
     cmds:
       - task: build
@@ -117,7 +117,7 @@ tasks:
       - GOOS=windows go build -o bin/fakemodel-e2e.exe ./cmd/fakemodel-e2e
 
   verify:linux:
-    internal: true
+    desc: 在 Linux 上运行格式检查、面向 Windows 目标的静态检查与可移植测试
     cmds:
       - task: fmt:check
       - task: lint
