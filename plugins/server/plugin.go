@@ -116,14 +116,7 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
-		ready, err := plugins.GetReadiness(r.Context(), &kernelv1.GetReadinessRequest{})
-		if err != nil || !ready.GetReady() {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-	})
+	mux.HandleFunc("GET /readyz", readinessHandler(plugins))
 	probeMethodNotAllowed := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET, HEAD")
 		writeError(host.Logger(), w, r, methodNotAllowed)
@@ -172,6 +165,20 @@ func (p *plugin) start(ctx context.Context, host sdk.Host, listen func(context.C
 	})
 	host.Logger().Info("HTTP 服务已监听", "addr", listener.Addr().String())
 	return nil
+}
+
+func readinessHandler(plugins kernelv1.PluginServiceClient) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ready, err := plugins.GetReadiness(r.Context(), &kernelv1.GetReadinessRequest{})
+		if r.Context().Err() != nil {
+			return
+		}
+		if err != nil || !ready.GetReady() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
 }
 
 func newHTTPServer(logger *slog.Logger, listener net.Listener, handler http.Handler) *http.Server {

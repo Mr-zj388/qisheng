@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -28,7 +29,9 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"github.com/google/uuid"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
@@ -99,7 +102,10 @@ type testLoginSessions struct {
 	authv1.UnimplementedLoginSessionServiceServer
 }
 
-func (testLoginSessions) ValidateLoginSession(context.Context, *authv1.ValidateLoginSessionRequest) (*authv1.ValidateLoginSessionResponse, error) {
+func (testLoginSessions) ValidateLoginSession(_ context.Context, req *authv1.ValidateLoginSessionRequest) (*authv1.ValidateLoginSessionResponse, error) {
+	if req.GetSessionToken() != "test" {
+		return nil, status.Error(codes.Unauthenticated, "测试登录会话无效")
+	}
 	return &authv1.ValidateLoginSessionResponse{Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP}, nil
 }
 
@@ -553,10 +559,13 @@ func TestHTTPRouteBecomesAvailableOnProviderStart(t *testing.T) {
 	logs := newServerLog()
 	client := testClient(t)
 	client.Timeout = time.Second
-	release := make(chan struct{})
+	release, finishStart := context.WithCancel(t.Context())
 	registered := make(chan struct{})
 	authEntered := make(chan struct{}, 2)
+	const privatePath = probeAPI + "/private"
+	const localPath = probeAPI + "/local"
 	probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	probe.manifest.Http.LocalSocketPaths = []string{localPath}
 	register := probe.start
 	probe.start = func(ctx context.Context, host sdk.Host) error {
 		if err := register(ctx, host); err != nil {
@@ -566,55 +575,55 @@ func TestHTTPRouteBecomesAvailableOnProviderStart(t *testing.T) {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-release:
-			return nil
+		case <-release.Done():
+			return ctx.Err()
 		}
 	}
-	type result struct {
-		url string
-		res *http.Response
-		err error
-	}
-	initial := make(chan result, 1)
-	go func() {
-		defer close(release)
-		select {
-		case <-registered:
-		case <-t.Context().Done():
-			initial <- result{err: t.Context().Err()}
-			return
-		}
-		select {
-		case base := <-logs.address:
-			url := base + probeAPI + "/private"
-			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
-			if err != nil {
-				initial <- result{err: err}
-				return
-			}
-			req.AddCookie(&http.Cookie{Name: loginCookieName(""), Value: "test"})
-			res, err := client.Do(req)
-			initial <- result{url: url, res: res, err: err}
-		case <-t.Context().Done():
-			initial <- result{err: t.Context().Err()}
-		}
-	}()
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	auth := sessionProbe(gatedLoginSessions{entered: authEntered, release: release})
-	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, New("test", "", nil), auth, probe); err != nil {
-		t.Fatal(err)
+	auth := sessionProbe(gatedLoginSessions{entered: authEntered, release: release.Done()})
+	started := make(chan error, 1)
+	startDone := make(chan struct{})
+	go func() {
+		defer close(startDone)
+		started <- plugintest.Start(t, plugintest.Options{Logger: logger}, New("test", "", nil), auth, probe)
+	}()
+	defer func() {
+		finishStart()
+		<-startDone
+	}()
+
+	base := await(t, logs.address)
+	await(t, registered)
+	send := func(path, token string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if token != "" {
+			req.AddCookie(&http.Cookie{Name: loginCookieName(""), Value: token})
+		}
+		return client.Do(req)
 	}
-	first := await(t, initial)
+	res, err := send(privatePath, "")
+	assertHTTPError(t, res, err, http.StatusUnauthorized, "UNAUTHORIZED", "")
+	res, err = send(localPath, "test")
+	assertHTTPError(t, res, err, http.StatusUnauthorized, "UNAUTHORIZED", "")
+	// 路由仍未发布时，存在 Cookie 的请求按 ADR-0016 返回 503。
+	res, err = send(privatePath, "invalid")
+	assertHTTPError(t, res, err, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "")
 	if len(authEntered) != 0 {
-		t.Fatalf("提供方仍在 Start 时进入了会话校验：%v", first.err)
+		t.Fatal("提供方仍在 Start 时进入了会话校验")
 	}
-	assertHTTPError(t, first.res, first.err, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "")
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, first.url, nil)
-	if err != nil {
+
+	finishStart()
+	if err := await(t, started); err != nil {
 		t.Fatal(err)
 	}
-	req.AddCookie(&http.Cookie{Name: loginCookieName(""), Value: "test"})
-	res, err := client.Do(req)
+	res, err = send(privatePath, "invalid")
+	assertHTTPError(t, res, err, http.StatusUnauthorized, "UNAUTHORIZED", "")
+	res, err = send(localPath, "test")
+	assertHTTPError(t, res, err, http.StatusUnauthorized, "UNAUTHORIZED", "")
+	res, err = send(privatePath, "test")
 	if body := readHTTP(t, res, err); res.StatusCode != http.StatusNoContent || body != "" {
 		t.Fatalf("同一监听地址未随提供方启动恢复：%d %q", res.StatusCode, body)
 	}
@@ -631,17 +640,47 @@ func TestHTTPLogsCancellationDuringAuthentication(t *testing.T) {
 	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, New("test", "", nil), auth, probe); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, await(t, logs.address)+probeAPI+"/private", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, await(t, logs.address)+probeAPI+"/private", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.AddCookie(&http.Cookie{Name: loginCookieName(""), Value: "test"})
-	client := testClient(t)
+	assertHTTPClientCancellation(t, testClient(t), req, entered, logs)
+}
+
+type gatedReadiness struct {
+	kernelv1.PluginServiceClient
+	entered chan<- struct{}
+}
+
+func (s gatedReadiness) GetReadiness(ctx context.Context, _ *kernelv1.GetReadinessRequest, _ ...grpc.CallOption) (*kernelv1.GetReadinessResponse, error) {
+	s.entered <- struct{}{}
+	<-ctx.Done()
+	return nil, status.FromContextError(ctx.Err()).Err()
+}
+
+func TestHTTPLogsCancellationDuringReadiness(t *testing.T) {
+	logs := newServerLog()
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
+	entered := make(chan struct{}, 1)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /readyz", readinessHandler(gatedReadiness{entered: entered}))
+	server := httptest.NewServer(accessLog(logger, "", mux))
+	defer server.Close()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/readyz", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertHTTPClientCancellation(t, server.Client(), req, entered, logs)
+}
+
+func assertHTTPClientCancellation(t *testing.T, client *http.Client, req *http.Request, entered <-chan struct{}, logs *serverLog) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(req.Context())
+	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		res, err := client.Do(req)
+		res, err := client.Do(req.WithContext(ctx))
 		if res != nil {
 			_ = res.Body.Close()
 		}

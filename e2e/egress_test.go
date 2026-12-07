@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -191,9 +192,8 @@ func TestConsoleEgressSettingsAndPassword(t *testing.T) {
 			req := networkRequests{t: t, ctx: ctx, client: client, url: url, forbidden: password}
 			req.check(http.MethodGet, networkSettings, "", http.StatusUnauthorized)
 			loginWithProbe(t, ctx, client, url)
-			probe := conversationRequests{t: t, ctx: ctx, client: client, origin: url}
-			if raw := probe.waitReady(networkSettings, http.StatusOK); bytes.Contains(raw, []byte(password)) {
-				t.Fatal("网络设置接口响应中包含代理密码")
+			if err := req.waitForEgress(); err != nil {
+				t.Fatal(err)
 			}
 			if !restart {
 				if got := req.check(http.MethodGet, networkSettings, "", http.StatusOK); got["mode"] != "PROXY_MODE_SYSTEM" {
@@ -254,6 +254,45 @@ type networkRequests struct {
 	forbidden string
 }
 
+var errProxyPasswordExposed = errors.New("网络设置接口响应中包含代理密码")
+
+func (n networkRequests) waitForEgress() error {
+	_, err := waitForHTTPReady(n.ctx, n.client, n.url+networkSettings, http.StatusOK, n.checkPassword)
+	return err
+}
+
+func (n networkRequests) checkPassword(body []byte) error {
+	if bytes.Contains(body, []byte(n.forbidden)) {
+		return errProxyPasswordExposed
+	}
+	return nil
+}
+
+func TestEgressReadinessRejectsPasswordInErrorResponse(t *testing.T) {
+	const password = "egress-readiness-test-password"
+	for _, code := range []int{http.StatusServiceUnavailable, http.StatusBadGateway} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			var attempts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if attempts.Add(1) == 1 {
+					w.WriteHeader(code)
+					_, _ = io.WriteString(w, password)
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+			req := networkRequests{ctx: t.Context(), client: server.Client(), url: server.URL, forbidden: password}
+			if err := req.waitForEgress(); !errors.Is(err, errProxyPasswordExposed) {
+				t.Fatalf("HTTP %d 响应中的密码未在诊断前被拦截", code)
+			}
+			if got := attempts.Load(); got != 1 {
+				t.Fatalf("检测到密码后应立即失败，实际发出了 %d 次请求", got)
+			}
+		})
+	}
+}
+
 func (n networkRequests) check(method, path, payload string, expected int) map[string]any {
 	n.t.Helper()
 	status, raw := n.send(method, path, payload)
@@ -286,11 +325,11 @@ func (n networkRequests) send(method, path, payload string) (int, []byte) {
 	}
 	defer func() { _ = response.Body.Close() }()
 	data, err := io.ReadAll(response.Body)
+	if passwordErr := n.checkPassword(data); passwordErr != nil {
+		n.t.Fatal(passwordErr)
+	}
 	if err != nil {
 		n.t.Fatal(err)
-	}
-	if bytes.Contains(data, []byte(n.forbidden)) {
-		n.t.Fatal("网络设置接口响应中包含代理密码")
 	}
 	return response.StatusCode, data
 }

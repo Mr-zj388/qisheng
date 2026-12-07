@@ -476,16 +476,29 @@ func (a conversationRequests) decodeJSON(path string, status int, raw []byte, me
 
 func (a conversationRequests) waitReady(path string, want int) []byte {
 	a.t.Helper()
+	body, err := waitForHTTPReady(a.ctx, a.client, a.origin+path, want, nil)
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	return body
+}
+
+func waitForHTTPReady(ctx context.Context, client *http.Client, url string, want int, checkBody func([]byte) error) ([]byte, error) {
 	tick := time.NewTicker(30 * time.Millisecond)
 	defer tick.Stop()
 	var lastErr error
-	for a.ctx.Err() == nil {
-		status, body, err := request(a.ctx, a.client, http.MethodGet, a.origin+path)
+	for ctx.Err() == nil {
+		status, body, err := request(ctx, client, http.MethodGet, url)
+		if checkBody != nil {
+			if err := checkBody(body); err != nil {
+				return nil, err
+			}
+		}
 		if err == nil && status == want {
-			return body
+			return body, nil
 		}
 		if status != 0 && status != want && status != http.StatusServiceUnavailable {
-			a.t.Fatalf("等待 %s 时返回 HTTP %d，响应 %s", path, status, body)
+			return nil, fmt.Errorf("等待 %s 时返回 HTTP %d，响应 %s", url, status, body)
 		}
 		lastErr = err
 		if lastErr == nil {
@@ -493,11 +506,10 @@ func (a conversationRequests) waitReady(path string, want int) []byte {
 		}
 		select {
 		case <-tick.C:
-		case <-a.ctx.Done():
+		case <-ctx.Done():
 		}
 	}
-	a.t.Fatalf("等待 %s 就绪结束：%v，最近一次探测：%v", path, a.ctx.Err(), lastErr)
-	return nil
+	return nil, fmt.Errorf("等待 %s 就绪结束：%w，最近一次探测：%v", url, ctx.Err(), lastErr)
 }
 
 func (a conversationRequests) waitForAdapter() {

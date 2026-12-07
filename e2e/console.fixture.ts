@@ -64,8 +64,11 @@ export async function waitForPluginReady(
             if (
               error instanceof errors.TimeoutError ||
               (error instanceof Error &&
-                "code" in error &&
-                TRANSIENT_NETWORK_ERRORS.has(error.code))
+                ("code" in error
+                  ? TRANSIENT_NETWORK_ERRORS.has(error.code)
+                  : /^apiRequestContext\.get: aborted(?:\r?\n|$)/.test(
+                      error.message,
+                    )))
             ) {
               return undefined;
             }

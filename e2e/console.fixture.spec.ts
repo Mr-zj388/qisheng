@@ -36,6 +36,31 @@ for (const target of ["控制台", "插件"]) {
   });
 }
 
+test("插件就绪探测在发出响应头后断流时继续等待", async ({ request }) => {
+  let requests = 0;
+  const server = createServer((_, response) => {
+    if (++requests === 1) {
+      response.writeHead(200, { "Content-Length": 8 });
+      response.write("x", () => response.socket?.end());
+      return;
+    }
+    response.writeHead(200).end();
+  });
+  try {
+    await once(server.listen(0, "127.0.0.1"), "listening");
+    const address = server.address();
+    if (address === null || typeof address === "string")
+      throw new Error("测试端口不可用");
+    await waitForPluginReady(request, `http://127.0.0.1:${address.port}`);
+    expect(requests).toBe(2);
+  } finally {
+    const closed = once(server, "close");
+    server.close();
+    server.closeAllConnections();
+    await closed;
+  }
+});
+
 test("就绪探测直接传递进程失败和日志", async () => {
   const failure = new Error("控制台版未能启动：\n数据目录不可访问");
   await expect(
