@@ -46,6 +46,7 @@ func TestConsoleConversationDamagedBranch(t *testing.T) {
 				path = api.create()
 				api.ask(path, "已保存的旧提问")
 				api.waitForAnswer(path, "已保存的旧回答")
+				api.waitForTitle(path, "测试会话标题")
 				secondRun = api.ask(path, "第二轮提问")
 				api.waitForAnswer(path, "第二轮回答")
 			})
@@ -133,6 +134,7 @@ func TestConsoleConversationBranches(t *testing.T) {
 		defer stream.close()
 		first := api.ask(path, "原提问")
 		api.waitForAnswer(path, "原回答")
+		api.waitForTitle(path, "测试会话标题")
 		stream.until("run_finished")
 		second := api.ask(path, "原追问")
 		waitForConversationDelta(t, stream, second, "旧分支半截")
@@ -220,21 +222,78 @@ func TestConsoleConversationBranches(t *testing.T) {
 			t.Fatalf("重新生成后未保留同一提问与三条分支：%v", latest)
 		}
 		api.json(http.MethodPut, path+"/branch", fmt.Sprintf(`{"leafEventId":%q}`, oldLeaf), http.StatusOK, nil)
+		// 改名是会话级事件。此时日志中新写入的事件指向正在查看的旧分支。
+		api.json(http.MethodPatch, path, `{"title":"分支会话归档"}`, http.StatusOK, nil)
 	})
 
 	serve(func(api conversationRequests) {
 		current := assertBranchContents(t, api, path, "原提问", "原回答", "原追问", "旧分支半截", "从中断处接着写", "旧分支续写")
-		if current.GetConversation().GetBranchLeafEventId() != oldLeaf {
-			t.Fatalf("重启后未恢复索引中的分支选择：%v", current.GetConversation())
+		if current.GetConversation().GetBranchLeafEventId() != oldLeaf || current.GetConversation().GetTitle() != "分支会话归档" {
+			t.Fatalf("重启后未恢复索引中的分支选择和标题：%v", current.GetConversation())
 		}
+		api.json(http.MethodDelete, path, "", http.StatusOK, nil)
+		api.json(http.MethodGet, path, "", http.StatusNotFound, nil)
+		api.json(http.MethodPut, path+"/branch", fmt.Sprintf(`{"leafEventId":%q}`, latestLeaf), http.StatusNotFound, nil)
+		api.json(http.MethodPut, path+"/model", fmt.Sprintf(`{"model":{"providerId":%q,"modelId":%q}}`,
+			current.GetModel().GetProviderId(), current.GetModel().GetModelId()), http.StatusNotFound, nil)
 	})
 	if err := os.Remove(filepath.Join(dataDir, "plugins", "conversations", "conversations.db")); err != nil {
 		t.Fatal(err)
 	}
 	serve(func(api conversationRequests) {
+		api.json(http.MethodGet, path, "", http.StatusNotFound, nil)
+		api.json(http.MethodPost, path+"/restore", "", http.StatusOK, nil)
 		current := assertBranchContents(t, api, path, "编辑后的提问", "重新生成的回答")
-		if current.GetConversation().GetBranchLeafEventId() != latestLeaf || current.GetBranches().GetTotal() != 3 {
-			t.Fatalf("删除索引后没有从日志恢复全部分支并显示最新分支：%v", current)
+		if current.GetConversation().GetBranchLeafEventId() != latestLeaf || current.GetBranches().GetTotal() != 3 ||
+			current.GetConversation().GetTitle() != "分支会话归档" {
+			t.Fatalf("删除索引后没有从归档日志恢复标题和全部分支并显示最新分支：%v", current)
+		}
+	})
+}
+
+func TestConsoleConversationTitleUsesCompletedBranch(t *testing.T) {
+	dataDir := filepath.Join(testpath.TempDir(t), "data")
+	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+		loginWithProbe(t, ctx, client, origin)
+		api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+		api.waitReady(conversationsAPI, http.StatusOK)
+		path := api.create()
+		upstream := startFakeModelWithScript(t, fakemodel.Script{
+			SnapshotFile: conversationLogPath(t, dataDir, strings.TrimPrefix(path, conversationsAPI+"/")),
+			Responses: []fakemodel.Response{
+				{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusUnauthorized}},
+				{Chunks: []fakemodel.Chunk{{Text: "新分支回答"}}, FinishReason: "stop"},
+			},
+			TitleResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "新分支标题", BeforeGate: "title"}}}},
+		})
+		api.registerModel(upstream)
+		stream := api.subscribe(path)
+		defer stream.close()
+		api.ask(path, "失败分支的提问")
+		stream.until("run_finished")
+		old := assertBranchContents(t, api, path, "失败分支的提问")
+		var edit conversationsv1.AskResponse
+		api.json(http.MethodPost, path+"/edit", fmt.Sprintf(`{"itemId":%q,"text":"新分支的提问"}`,
+			old.GetItems()[0].GetId()), http.StatusAccepted, &edit)
+		sent, records := api.waitForModelRequestSnapshot(upstream, "?snapshot=1&purpose=title", 1)
+		var questionID, titleSourceID string
+		for _, record := range records {
+			if record.GetQuestion() != nil && record.GetRunId() == edit.GetRunId() {
+				questionID = record.GetId()
+			}
+			if title := record.GetTitleRequested(); title != nil {
+				titleSourceID = title.GetQuestionEventId()
+			}
+		}
+		if len(sent) == 0 || !slices.Equal(sent[1:], []string{"user:新分支的提问"}) ||
+			questionID == "" || titleSourceID != questionID {
+			t.Fatalf("标题请求没有复用成功分支的首问，已发送 %v，日志源 %q，期望 %q", sent, titleSourceID, questionID)
+		}
+		api.releaseGate(upstream, "title")
+		api.waitForTitle(path, "新分支标题")
+		detail := assertBranchContents(t, api, path, "新分支的提问", "新分支回答")
+		if detail.GetBranches().GetTotal() != 2 {
+			t.Fatalf("自动标题改变了分支数量：%v", detail.GetBranches())
 		}
 	})
 }

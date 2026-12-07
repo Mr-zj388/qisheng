@@ -221,9 +221,10 @@ func TestConsoleConversationIndexRebuild(t *testing.T) {
 		api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &after)
 		var rebuilt conversationsv1.GetConversationResponse
 		api.json(http.MethodGet, active, "", http.StatusOK, &rebuilt)
-		if !proto.Equal(&before, &after) || !proto.Equal(&detail, &rebuilt) {
-			t.Fatalf("重建后列表或会话详情变化：%v，%v", &after, &rebuilt)
+		if !proto.Equal(&before, &after) {
+			t.Fatalf("重建后列表变化：%v", &after)
 		}
+		assertRebuiltConversation(t, &detail, &rebuilt)
 		replay := api.openEvents(active+"/events", "1")
 		defer replay.close()
 		if got := replay.until("run_finished").GetRun().GetRunFinished().GetStatus(); got != commonv1.RunStatus_RUN_STATUS_COMPLETED {
@@ -235,9 +236,7 @@ func TestConsoleConversationIndexRebuild(t *testing.T) {
 		api.json(http.MethodPost, archived+"/restore", "", http.StatusOK, nil)
 		waitForListChange(list, path.Base(archived), conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_CREATED)
 		api.json(http.MethodGet, archived, "", http.StatusOK, &rebuilt)
-		if !proto.Equal(&archivedDetail, &rebuilt) {
-			t.Fatalf("撤销后会话内容变化：%v", &rebuilt)
-		}
+		assertRebuiltConversation(t, &archivedDetail, &rebuilt)
 		conversationLogPath(t, dataDir, path.Base(archived))
 		status, downloaded := api.send(http.MethodGet, active+"/export", "")
 		expected, err := os.ReadFile(journal)
@@ -305,13 +304,26 @@ func TestConsoleConversationArchiveWithLaggingIndex(t *testing.T) {
 		api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &list)
 		var restored conversationsv1.GetConversationResponse
 		api.json(http.MethodGet, archived, "", http.StatusOK, &restored)
-		if len(list.GetItems()) != 1 || !proto.Equal(&detail, &restored) {
-			t.Fatalf("撤销应恢复原索引条目、日志序号及详情：%v，%v", &list, &restored)
+		if len(list.GetItems()) != 1 {
+			t.Fatalf("撤销未恢复原索引条目：%v", &list)
 		}
+		assertRebuiltConversation(t, &detail, &restored)
 		if _, err := os.Stat(original); err != nil {
 			t.Fatal(err)
 		}
 	})
+}
+
+func assertRebuiltConversation(t *testing.T, before, after *conversationsv1.GetConversationResponse) {
+	t.Helper()
+	if before.GetViewRevision() == "" || after.GetViewRevision() == "" || before.GetViewRevision() == after.GetViewRevision() {
+		t.Fatalf("重启后应签发新的视图修订号，重启前 %q，重启后 %q", before.GetViewRevision(), after.GetViewRevision())
+	}
+	want := proto.CloneOf(before)
+	want.ViewRevision = after.GetViewRevision()
+	if !proto.Equal(want, after) {
+		t.Fatalf("重启后会话持久详情变化，期望 %v，实际 %v", want, after)
+	}
 }
 
 func TestConsoleConversationArchiveRetriesIndex(t *testing.T) {
