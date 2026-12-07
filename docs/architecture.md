@@ -2,7 +2,7 @@
 
 奇胜（qisheng）是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
 
-> **状态** M0 已交付控制台版、桌面版、插件内核和七个内置框架层插件。M1 已接通日常会话的首条链路，后续能力按[开发计划](roadmap.md)推进。需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
+> **状态** M0、M1 已完成。当前提供八个框架层插件和五个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
 
 ## 技术选择
 
@@ -17,7 +17,7 @@
 | llama.cpp 的 llama-server（Vulkan 构建） | 开发脚本可安装和验证运行时，应用接入后用于本地向量化与重排（[ADR-0003](adr/0003-local-bge-m3-via-llama-cpp.md)） |
 | Exa 的免密钥 MCP 接口（计划） | 网页搜索的默认提供方，接口已在本机实测可用 |
 | React + TypeScript + Vite，pnpm workspace | 用户指定前端；每个插件的前端包单独构建，运行时通过 import map 加载；路由用 React Router v7（插件页面在第一次进入时经 `patchRoutesOnNavigation` 补进路由表），服务端状态用 TanStack Query v5 |
-| Ant Design | M0 的组件库，通过主题变量接入设计变量。后续的 AI 交互组件采用 Ant Design X |
+| Ant Design | 通过主题变量接入设计变量。会话包使用 Ant Design X 的会话组件和 X Markdown 渲染，随会话前端包构建 |
 | log/slog | 结构化日志使用 Go 标准库。链路追踪和指标计划采用 OpenTelemetry 与 Prometheus |
 | google/jsonschema-go | 由 Go 结构体生成插件的配置结构（JSON Schema）并校验；官方 MCP Go SDK 也使用它 |
 | cobra、Playwright | 命令行子命令；浏览器端到端测试 |
@@ -26,26 +26,25 @@
 
 ## 运行形态
 
-图中同时包含后续里程碑的进程与插件。M0 由同一个主进程运行所选组合的内置插件，桌面窗口加载本机 HTTP 来源。
+所选组合的内置插件在同一个主进程中运行。桌面窗口加载本机 HTTP 来源。
 
 ```mermaid
 flowchart LR
     subgraph Main["主进程 qishengw.exe（桌面版）或 qisheng.exe（headless）"]
         Kernel["内核"]
-        FW["框架层插件<br/>storage · server · auth · secrets · system<br/>egress · scheduler · notifications · shell · desktop"]
-        Biz["业务插件<br/>conversations · agents · tools · models<br/>projects · knowledge · notes · todos …"]
+        FW["框架层插件<br/>storage · server · auth · secrets<br/>shell · system · egress · desktop"]
+        Biz["业务层插件<br/>conversations · agents · models · llmapi · projects"]
     end
     Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
-    Llama["llama-server ×2<br/>按需启动"]
-    Ext["进程外插件<br/>go-plugin"]
-    MCP["外部 MCP 服务"]
+    Upstream["模型服务"]
     Window -- "HTTP / SSE" --> FW
-    Biz -- "HTTP" --> Llama
-    Kernel -- "gRPC" --> Ext
-    Biz -- "stdio / HTTP" --> MCP
+    Kernel -- "加载" --> FW
+    Kernel -- "加载" --> Biz
+    FW -- "HTTP 隧道" --> Biz
+    Biz -- "llmapi 经出网 SDK 发出 HTTP 请求" --> Upstream
 ```
 
-- `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 提供本机 HTTP 接口和浏览器界面，`desktop` 额外启动窗口与托盘。
+- `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的十二个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
 - 同一份代码构建两个可执行文件。控制台版 `qisheng.exe` 提供 `serve`、`status`、`open`、`version` 和帮助，`serve` 默认加载 `headless`。GUI 子系统的 `qishengw.exe` 加载 `desktop`（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
 - 后续运行方式中，llama-server 将由 `llamacpp` 插件按需启动、空闲退出，MinerU 由 `mineru` 插件按需启动，进程外插件则由内核经 go-plugin 启动。
 - 每个数据目录只运行一个内核，启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例。`qisheng open` 在没有实例时提示如何启动并退出。后续的 `qisheng mcp` 可在后台启动默认组合（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
@@ -58,10 +57,10 @@ qisheng/
 ├── cmd/qisheng/              # 应用入口：解析参数，按组合启动内核；在这里登记全部内置插件
 ├── profiles/                # 组合配置：desktop.yaml、headless.yaml
 ├── kernel/                  # 内核：插件运行时与加载器，不含任何业务能力
-├── sdk/                     # 插件 API、错误、配置、事件、钩子、SQLite、HTTP 隧道适配和插件测试工具
+├── sdk/                     # 插件 API、错误、配置、事件、钩子、SQLite、HTTP 隧道、SSE、出网客户端与插件测试工具
 ├── internal/                # 应用内部机制，如数据目录、本机套接字、日志和 Vite 转发支持
 ├── proto/<插件>/v1/         # 插件的公开入口：Protobuf 契约（含 HTTP 接口的请求与响应）
-├── proto/common/v1/         # 公共消息类型（请求者、登录令牌），不含服务
+├── proto/common/v1/         # 公共消息类型（请求者、登录令牌、会话条目、运行事件等），不含服务
 ├── gen/go/<插件>/v1/        # buf 生成的 Go 代码，随源码提交
 ├── gen/ts/proto/<插件>/v1/  # buf 生成的 TypeScript 类型，随源码提交
 ├── plugins/<插件>/          # 插件实现：一个 Go 包，按层分文件
@@ -113,7 +112,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 - **生命周期**：插件实现 `Manifest()` 和 `Start(ctx, host)`：在 `Start` 中注册服务、取得依赖、启动后台任务，返回即进入运行中。实例的状态依次为等待依赖、加载中、运行中、卸载中、已卸载，出错时为失败。每个实例持有一个 `context.Context`，卸载时取消；没有单独的停止方法，实例经 `host.Defer` 登记的清理和经 `host.Go` 启动的 goroutine 在卸载时按登记的逆序处理，受管 goroutine panic 或返回错误即视为失败。运行中失败时，依赖它的插件先停下、回到等待依赖，提供方恢复后自动再启动。`Start` 默认 30 秒超时（清单可放宽到 5 分钟），卸载时每个插件最多等 10 秒。失败的插件按 1、2、4……秒退避自动重启（间隔最长 1 分钟），10 分钟内连续失败 5 次就停在失败状态；进程外插件崩溃也用这套规则（参照 Erlang/OTP 监督树的重启强度）。组合中标为关键的插件（如 `storage`、`server`、`auth`、`shell`）启动失败时，整个程序退出并说明原因。内核记录每次状态变化的时间和原因，供插件页和启动过程追踪使用。
 - **服务与依赖**：插件在清单中按服务全名（如 `secrets.v1.SecretService`）声明自己提供和依赖的 gRPC 服务，只拿得到声明依赖的服务。服务分两种，由契约在 proto 中用自定义选项标明：**普通服务**同一时间只能有一个提供方，加载的插件中出现两个就拒绝启动；**扩展点**可以有零到多个提供方（如工具、搜索提供方）。对普通服务的依赖分必需和可选：必需依赖全部就绪后才启动，提供方停止或被替换时依赖方先停下；可选依赖不影响启动，调用时没有提供方返回 `UNAVAILABLE`。扩展点的使用方经 `host.Providers` 取得当前的提供方，提供方增减不会让使用方重新加载。版本只看包名中的 `v1`。
-- **传输**：进程内插件之间走内存通道，进程外插件走 go-plugin 建立的 gRPC 连接，插件拿到的客户端接口相同（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)）。日志、链路追踪、超时等拦截器对两种传输一视同仁。调用方的插件身份由传输层标记，插件不能自报（[ADR-0010](adr/0010-external-plugins-trusted-on-install.md)）。进程内用 grpchan 的 `inprocgrpc`，每个提供方插件一个通道（扩展点的多个提供方注册的是同名服务）；插件拿到的连接由内核包装：只放行清单声明的服务，调用时才解析提供方，写入调用方身份，并按进程外的上限（4 MiB）检查消息大小，避免插件换到进程外才出错。
+- **传输**由 grpchan 的 `inprocgrpc` 提供，每个提供方插件拥有一个内存通道。扩展点的多个提供方分别注册同名服务。内核包装客户端连接，只放行清单声明的服务，调用时解析提供方、写入调用方身份并检查 4 MiB 的消息上限（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)、[ADR-0010](adr/0010-external-plugins-trusted-on-install.md)）。
 - **事件与钩子**：M0 的 `host.Publish` 在内存中广播进度刷新等允许丢失的通知。每个订阅方有独立的有界队列，满时丢弃最旧的通知并计数。M5 实现领域事件的持久投递，经事务性发件箱保证至少送达一次，接收方按事件 ID 去重，并按实体版本号丢弃过期事件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。钩子是标为钩子的扩展点，按清单中的顺序依次调用，可以拦下或改写拥有方允许改写的字段，默认出错即放行，结果模型对齐 Codex（[ADR-0021](adr/0021-hooks-as-ordered-extension-points.md)）；审批不经过钩子，由 `tools` 判断（ADR-0011）。
 - **配置**：入口从组合文件和数据目录的 `config.yaml` 读取本次运行的配置。内核只为组合选中的插件合并配置，并按清单中的 JSON Schema 校验。插件在 `Start` 中用 `host.Config` 将已校验的快照解码到自己的结构体。配置校验失败时记录字段路径，插件停在失败状态，必需依赖它的插件继续等待。配置错误不触发退避重启，关键插件的配置错误沿用启动失败退出规则。修正文件后重启程序会重新读取并校验。
 - **加载器**：内置插件在 `cmd/qisheng` 中登记。进程外运行、外部插件静态清单发现、权限确认与安全模式按后续里程碑推进（ADR-0010）。
@@ -124,11 +123,13 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 | 方式 | 用途 | 说明 |
 |---|---|---|
-| gRPC 服务 | 插件之间的调用 | 契约在 `proto/<插件>/v1/`，是插件唯一的公开入口 |
-| 扩展点 | 一种能力有多个提供方 | 如 `tools.v1.ToolProvider`、`search.v1.SearchProvider` |
+| gRPC 服务 | 插件之间的调用 | 契约在 `proto/<插件>/v1/`，是插件间的公开入口 |
+| 扩展点 | 一种能力有多个提供方 | `server.v1.RouteProvider` 接入各插件的 HTTP 处理器，`models.v1.Provider` 接入模型协议 |
 | 事件 | 事后通知 | M0 在内存中广播可丢失的通知，发布方不等待订阅方。M5 接入领域事件的持久投递 |
 | 钩子 | 事前介入 | 按顺序执行，可以改写或拦截 |
 | HTTP | 前端调用 | 每个插件提供自己的 HTTP 处理器，经 `server.v1.RouteProvider` 的双向流隧道接入 `server`（[ADR-0016](adr/0016-plugin-http-over-grpc-tunnel.md)），由 `server` 按 `/api/<插件>/` 转发，统一鉴权和错误响应；SSE 同样经此转发。路由和前端包在清单中静态声明（[ADR-0017](adr/0017-static-ui-and-routes-in-manifest.md)）。请求和响应的类型在 proto 中定义并生成前端类型（ADR-0015）；本机命令行经套接字访问同一套接口（ADR-0014） |
+
+`sdk/httpx` 为 SSE 设置响应头，按事件 ID 写入 protojson 数据并逐条 flush，提供空闲心跳和 `Last-Event-ID` 读取。订阅结束时退出 HTTP 流，会话运行的寿命由 `conversations` 管理。
 
 ## 插件（业务模块）
 
@@ -142,7 +143,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 密钥（secrets） | 两个组合中的非关键插件，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 取得声明。密钥名须精确匹配 `permissions.secret_names` 中的名称，或以 `permissions.secret_name_prefixes` 中的前缀开头，匹配区分大小写。列表只返回本命名空间内已保存且仍在声明范围内的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
 | 前端外壳（shell） | 两个组合中的关键插件。读取插件清单中的前端声明，生成 import map 和导航，需要渲染插件页面或设置分区时才加载前端包。主题偏好保存在当前数据目录的 `shell` 数据库中，浏览器和桌面窗口通过同源接口读写 | `shell.v1.ShellService.GetEntryPath` 返回入口路径 `/`。外壳提供首页 `/`、设置页 `/settings` 和插件页面的 HTML 入口。插件页面支持参数段，外壳可用 `homeRoute` 指定登录后的首页跳转目标。`/settings` 渲染主题卡片和插件声明的设置分区，`GET` 和 `PUT /api/shell/theme-preference` 读写主题偏好（ADR-0017） |
 | 系统（system） | `headless` 和 `desktop` 组合中的非关键插件，贡献 `/system/plugins` 页面。列出组合中的插件、状态、依赖、失败原因和状态变化时间。M2 起负责启用、停用和依赖关系图 | `GET /api/system/plugins`，依赖内核的 `kernel.v1.PluginService` |
-| 桌面（desktop） | 只在 `desktop` 组合中作为关键插件加载。在本插件的 goroutine 中运行 Wails 窗口和托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘。托盘的“退出”调用 `kernel.v1.KernelService.StopKernel`。WebView2 用户数据放在 `<数据目录>/webview2/` | `POST /api/desktop/activate` 经本机套接字激活已有窗口；`desktop.v1.DialogService` 在桌面窗口中选择文件夹 |
+| 桌面（desktop） | 只在 `desktop` 组合中作为关键插件加载，并设置运行中故障时整体关停。在本插件的 goroutine 中运行 Wails 窗口和托盘，使用桌面登录令牌打开外壳，关闭窗口时缩到托盘。托盘的“退出”调用 `kernel.v1.KernelService.StopKernel`。WebView2 用户数据放在 `<数据目录>/webview2/` | `POST /api/desktop/activate` 经本机套接字激活已有窗口；`POST /api/desktop/open-external` 为可信桌面请求在系统浏览器打开链接；`desktop.v1.DialogService` 提供目录选择能力查询与文件夹选择 |
 
 ### M1 框架层插件
 
@@ -157,11 +158,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 调度（scheduler） | 持久化的定时触发（单次、周期、重复规则），到点通知登记的插件 | `scheduler.v1.SchedulerService`，扩展点 `scheduler.v1.TriggerHandler` |
 | 通知（notifications） | 发送通知，按渠道分发，桌面插件将提供桌面通知渠道 | `notifications.v1.NotificationService`，扩展点 `notifications.v1.Channel` |
 
-以下业务插件随对应里程碑实现。
-
 ### 会话（conversations）
-
-`headless` 和 `desktop` 组合均将首页设为 `/conversations`，并将 `models`、`llmapi`、`agents`、`projects`、`conversations` 作为非关键插件加载。
 
 - 当前提供会话列表、创建和读取，以及提问、停止、继续和会话 SSE。提问与继续分别通过 `POST /api/conversations/{id}/ask` 和 `POST /api/conversations/{id}/continue` 受理，均返回新运行 ID 与 `GET /api/conversations/{id}/events` 的地址。停止通过 `POST /api/conversations/{id}/runs/{runId}/stop` 取消指定运行，未完成条目和终态刷盘后返回。日常会话的项目 ID 和目录均为空。页面以流式 Markdown 展示回答，支持 GFM、代码高亮与复制。消息区在提交后显示占位，停留于底部时跟随新内容。
 - `POST /api/conversations/{id}/edit` 和 `POST /api/conversations/{id}/regenerate` 分别以当前分支上的提问、回答条目创建分支，返回新运行 ID。重新生成也接受当前分支已停止或中断的运行 ID，适用于尚未产出回答的运行。`PUT /api/conversations/{id}/branch` 切换当前查看的叶节点。详情返回选中分支的条目、相邻分支的叶节点和选中分支的运行终态。
@@ -170,17 +167,17 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 条目开始与增量通过当前会话的 SSE 推送。最终条目和运行结果写入 JSONL 后推送。HTTP 断开只结束订阅。单次运行默认最多 30 分钟，为持续输出的长回答留出余量，超时后取消上游并持久化失败终态。写日志失败时通过 SSE 发出仅供界面显示的失败通知。运行每 1.5 秒保存已变化的未完成条目，启动时将执行中运行的检查点补写到 JSONL，再记录中断终态。
 - `conversations` 在同一运行内编排重试，根据失败原因以及当前尝试是否已输出，应用绑定模型所属服务的重试策略。输出前默认最多 4 次，输出后默认最多 5 次。重试前先结束该次尝试的后台检查点写入，再写条目作废和重试计划。等待时间取 500 毫秒起步的指数退避加 ±10% 抖动与 `Retry-After` 中较长的一方，仍受运行总时限约束。每次尝试从日志推导上下文，并使用本次运行已落盘的系统提示词。设置修改在下一次运行生效。会话读取接口与 SSE 均提供重连进度。
 - 会话页按模型能力显示思考档位。思考正文在生成时展开，回答开始或思考结束后默认折叠，用户可以再次展开查看。续传增量按条目 ID 追加，首次订阅或游标过期后用快照替换未落盘的思考和回答。会话详情、实时 SSE、补发事件和快照都省略专有数据。
+- 会话页过滤原始 HTML，图片显示为链接。浏览器在新标签页打开外链，桌面会话页经同源接口请求系统浏览器打开外链（ADR-0007）。
+- 满足上下文压力阈值、切换到更小的模型窗口，或收到上下文溢出时，`conversations` 调用 `agents` 制定压缩计划，在摘要请求前保存 `compaction_requested`。摘要成功后写入 `context_compacted`，后续模型回放使用该分支的最新快照。超过模型窗口的请求在压缩成功后补发一次。用户可经 `POST /api/conversations/{id}/compact` 另起一次手动压缩运行；页面中仍保留原文并展示可展开的摘要（ADR-0006）。
 - 会话首次成功完成运行后，用会话绑定的模型和该运行所在分支的首个提问在后台生成标题。系统请求者先刷盘 `title_requested`，记录模型、用途、提示、提问事件和生成参数，再调用模型。输出上限取 256 token 与模型配置上限的较小值，优先关闭思考或选择较低的可用档位，请求时限为 30 秒。成功时最多保留 30 个字，失败、熔断或重启时发现首轮已完成但仍未命名，使用首问的前 20 个字。自动标题和改名均写入 `title_set`，来源分别为自动和用户。用户改名优先。标题事件不进入对话上下文，也不推进分支或最近活动时间。
 - 侧栏按最近活动时间倒序展示会话，支持改名、删除、撤销与下载。文件移动提交删除或撤销，归档路径保存删除时间和原位置。索引尚未同步时最多尝试三次，耗尽后通过全局流提示列表可能滞后。启动时扫描正常及归档日志，补齐缺失或落后的索引，跳过并记录损坏行。
 - `conversations` 必需依赖 `projects.v1.ProjectService`，可选依赖 `desktop.v1.DialogService`。创建项目会话时从项目服务读取登记，将 ID 和目录写入日志首行。侧栏以有效项目的顺序展示分组，组内沿用会话列表的最近活动顺序。无有效项目的会话显示在“未分组”，包括原项目已移除的会话。项目变更提交后通过会话列表 SSE 通知各窗口重新读取项目登记。
 - 项目列表读取失败时沿用上次成功的分组。尚未读到项目列表时，只在“未分组”显示日常会话，并允许重试项目列表。
 
-- 职责：会话的创建、继续与历史；四类会话（日常会话、知识库会话、项目会话、自动化会话）；运行的生命周期：从日志推导上下文交给智能体推进、记录全过程、审批时挂起并从日志恢复（[ADR-0011](adr/0011-runs-live-in-conversations.md)）；停止或中断后的未完成条目、“继续”和自动压缩（[ADR-0006](adr/0006-conversation-event-log.md)）；会话标题由模型生成；改名、删除（移到 `archived_sessions/`，可以撤销）和导出；SSE 推送与断点续传；把会话内容总结成文档存入知识库。
-- 数据：`conversations`（类型、绑定的知识库或项目、所属自动化、当前智能体与模型、审批模式）、会话日志（每个会话一个只追加的 JSONL 文件，按日期分目录存在本插件的文件目录，每个事件记录父事件，构成分支树；它是唯一的事实来源，本插件数据库中的表都是可以从它重建的索引，[ADR-0012](adr/0012-conversation-items-jsonl.md)）、`run_checkpoints`（进行中回答的检查点）、`attachments`（会话附件：用户上传的图片和工具生成的图片，文件存在本插件的文件目录）。模型输出的增量只放在内存环形缓冲区里，供断线续传；消息列表、模型上下文和回放都从事件日志推导（[ADR-0006](adr/0006-conversation-event-log.md)）。
-- 规则：事件序号在会话内连续、写入后不改；模型看到的内容必须先记入日志，日志先追加并刷盘再更新索引，读取时跳过无法解析的行；编辑提问和重新生成形成新分支；运行的状态为排队中、运行中、等待审批、已完成、已失败、已停止、已中断，同一会话同一时间最多一个进行中的运行；进程重启后，执行中的运行标记为已中断、可以继续，等待审批的运行保持等待；后台运行（自动化会话、项目会话）共用并发上限，默认 3 个；知识库会话的每次提问先检索。
+- `sessions/` 下的会话日志和 `archived_sessions/` 下的归档是日常会话与项目会话的事实来源（[ADR-0012](adr/0012-conversation-items-jsonl.md)）。SQLite 的 `conversations`、`runs` 是可重建的索引，`run_checkpoints` 暂存崩溃前尚未写入日志的内容。当前浏览的旧分支只记在索引中，重建索引后按日志选最新分支。
+- 会话内事件序号递增，父事件串成分支树。模型看到的内容必须先记入日志，日志先刷盘再更新索引。同一会话同一时间最多有一个进行中的运行，多个会话可以同时生成（[ADR-0006](adr/0006-conversation-event-log.md)、[ADR-0011](adr/0011-runs-live-in-conversations.md)）。
 - 公开入口：
-  - `conversations.v1.ConversationService`；搜索提供方。
-  - HTTP `/api/conversations/`：提问用 `POST`，立即返回运行 ID。
+  - HTTP `/api/conversations` 和 `/api/conversations/…` 通过 `server.v1.RouteProvider` 接入，`proto/conversations/v1/` 定义 HTTP 及 SSE 消息。插件页面为 `/conversations` 和 `/conversations/:conversationId`。
   - HTTP `/api/conversations/projects` 代理项目的登记、查询、改名、排序和移除。经认证的桌面窗口可通过该路径下的 `POST /pick-directory` 在本窗口选择目录。浏览器和未提供对话框服务的组合使用手动输入。
   - `PATCH /api/conversations/{id}` 改名，`DELETE /api/conversations/{id}` 软删除，`POST /api/conversations/{id}/restore` 撤销，`GET /api/conversations/{id}/export` 下载原始 JSONL。
   - `GET /api/conversations/{id}/events` 向打开会话的各窗口推送持久事件、增量和会话列表通知。补发以建立订阅时的已提交序号为边界，在会话锁外读取日志，读到边界后衔接实时流。当前运行的增量保留最近 4 MiB 或 8192 条。窗口首次连接以详情返回的事件序号衔接，断线后由浏览器凭 `Last-Event-ID` 续传。游标过期时，先用未落盘条目的当前内容更新界面，再接收实时增量。
@@ -189,14 +186,10 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 智能体（agents）
 
-当前通过 `GetDefaultAgent` 返回通用助手的快照。`AdvanceRun` 使用调用方传入的快照，请求一次模型并返回运行事件。“智能体”设置分区经 `GET /api/agents/default` 读取快照，经 `PUT /api/agents/default` 保存系统提示词。请求显式提供 `systemPrompt`，空字符串表示清空。保存后，后台准备的后续运行可读取新值。
+- `agents` 表保存默认智能体“通用助手”的定义。“智能体”设置分区经 `GET /api/agents/default` 读取，经 `PUT /api/agents/default` 保存系统提示词，空字符串表示清空。会话日志记录各次运行采用的系统提示词。
+- `agents.v1.AgentService.GetDefaultAgent` 读取默认智能体快照。`AdvanceRun` 使用调用方传入的快照和从日志推导的上下文，请求一次模型并按条目返回运行事件。`PlanCompaction` 按模型窗口和近期用量制定计划，`CompactContext` 根据已持久化的计划调用模型生成摘要（ADR-0006、ADR-0012）。
 
-- 职责：智能体定义（模型、可用工具、知识库范围、系统提示、技能、默认审批模式）与运行：Agent 主循环（请求模型、执行工具、继续）、上下文压缩（触发与保留规则照 DSH，见 ADR-0006）、运行钩子。M1 只内置一个默认智能体，系统提示词可以在设置中修改，修改记入会话日志；智能体模板的增删改在 M6。
-- 数据：`agents`（智能体定义）、`skills`（声明式技能与提示词）。运行过程不在本插件落库：每次推进由 `conversations` 传入从日志推导的上下文，以事件流返回；遇到需要审批的调用就结束本次推进（[ADR-0011](adr/0011-runs-live-in-conversations.md)）。
-- 规则：单次运行的步数和时长上限；知识库会话只开放知识库检索工具；上下文超过模型窗口时的压缩策略。
-- 公开入口：`agents.v1.AgentService`（`AdvanceRun` 推进一次运行，以服务端流返回运行事件：运行开始、条目开始、条目增量、条目完成、运行结束，[ADR-0012](adr/0012-conversation-items-jsonl.md)）；钩子：运行前、请求模型前、工具调用前后。
-
-### 工具（tools）
+### 工具（tools，M3）
 
 - 职责：工具注册表；工具调用的参数校验与执行；审批的唯一判断点：依据工具分级、目的地、放行规则和审批模式，判断一次调用是允许、需要审批还是拒绝，Agent 运行和 MCP 服务的调用都经过这里（[ADR-0009](adr/0009-egress-by-destination.md)、[ADR-0011](adr/0011-runs-live-in-conversations.md)）。
 - 数据：`approval_rules`（放行规则）。审批本身是会话事件日志里的事件，不在本插件另存。
@@ -209,21 +202,24 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 `GetDefaultModel` 返回默认模型，`GetModel` 读取单个模型的有效能力，两者都返回该模型所属服务的重试策略。`Chat` 校验有效能力，再按协议选取已就绪的 `Provider`，兼容开关按预设、服务、模型逐层覆盖。当前 `llmapi` 经出网 SDK 提供 Chat Completions、Responses、Anthropic Messages 和 Gemini 的流式调用、远端模型列表和连接诊断。OpenAI 与 Google Gemini 预设分别使用 Responses 和 Gemini。模型失败作为运行结束事件返回，保留原因码、可重试性、是否已输出以及适用的 `Retry-After` 毫秒值。
 
-- 职责：模型服务与模型目录（能力：工具调用、看图、思考过程、上下文长度）；对话、向量化、重排的统一调用入口；发布用量事件。具体接入由提供方插件实现（[ADR-0013](adr/0013-direct-chat-protocols.md)）：
-  - `llmapi`：通用提供方，直接实现 Chat Completions、Responses、Anthropic Messages、Gemini 四种流式协议。每个模型服务声明自己用哪种协议，同一协议下各家的差异用兼容开关表达。
-  - `llamacpp`：托管本地 llama-server，按需启动、空闲卸载，向量化经 LangChainGo 的 openai 客户端调用。
 - 数据：
   - `providers`：服务的协议、地址、兼容开关和重试参数。
   - `models`：模型能力与用户覆盖。
+  - `settings`：默认模型。
   - 内置厂商目录随版本发布，添加服务时提供预设。
-  - API Key 存在 `secrets` 中本插件的命名空间，每个服务使用各自的密钥名前缀，不进本插件的数据库。提供方插件不保存状态，每次调用由本插件带上服务配置和凭据。
 - 规则：
   - 按模型能力校验请求，例如不支持看图的模型拒绝图片输入。
-  - 出网 SDK 为 TCP、TLS 和代理协商提供共享的 30 秒建连预算。`llmapi` 在 300 秒内未收到有效 SSE 数据事件时返回超时，注释心跳和零散字节不重置时限。`models.Chat` 每次最多请求模型服务一次，网络错误、限流、服务故障和超时交给 `conversations` 按策略重试。
+  - 换模型或服务配置修订变化时，只回放兼容的会话内容；原模型的思考和专有数据留在会话日志中（ADR-0012）。`models.Chat` 每次最多请求模型服务一次，网络错误、限流、服务故障和超时交给 `conversations` 按策略重试。
   - 熔断在插件实例内按服务计数，连续 5 次可重试失败后打开，冷却 30 秒后允许一次试探。试探成功关闭熔断，失败重新冷却，取消释放试探机会。打开或试探期间，系统请求者直接收到 `MODEL_CIRCUIT_OPEN`，用户请求照常发出。用户绕过熔断时的结果不参与试探判断。
-- 公开入口：`models.v1.ModelService`（`Chat` 以条目流返回、`Embed`、`Rerank`、模型列表）；扩展点 `models.v1.Provider`。
+- `models.v1.ModelService` 提供 `GetDefaultModel`、`GetModel`、`ListEnabledModels` 和流式 `Chat`，经扩展点 `models.v1.Provider` 接入各协议。模型服务和默认模型的设置通过 HTTP 接口管理，服务兼容开关用 JSON 对象填写。
 
-### 知识库（knowledge）
+### 模型协议（llmapi）
+
+- 实现 Chat Completions、Responses、Anthropic Messages 和 Gemini 的请求、流式解析、远端模型列表与连接诊断。各协议的字段适配与回放规则见 [ADR-0013](adr/0013-direct-chat-protocols.md)。
+- 每次调用使用 `models` 传入的配置与凭据，经出网 SDK 发出。TCP、TLS 和代理协商共用 30 秒建连预算。流在 300 秒内未收到有效 SSE 数据事件时返回超时，注释心跳和零散字节不重置时限。
+- `models.v1.Provider.Describe` 声明支持的协议和选项结构，`ListRemoteModels`、`TestConnection`、`Chat` 执行对应请求。
+
+### 知识库（knowledge，M4）
 
 - 职责：知识库、文档与版本（保留每个版本的原始文件，可以回滚）、解析与图片抽取、切块、向量化、混合检索与重排、出处与图片引用、评估，细节见[知识库问答技术设计](design/knowledge-base.md)。
 - 数据：`knowledge_bases`、`documents`、`document_versions`、`document_images`、`sections`、`chunks`、`chunk_vectors`、`chunk_fts`、`ingestion_jobs` 等，都在本插件的数据库里，增删改在同一事务内完成；原始文件和抽取的图片存在本插件的文件目录。
@@ -231,45 +227,45 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 公开入口：`knowledge.v1.KnowledgeService`（导入文档、检索、查询出处）；工具 `knowledge_search`；扩展点 `knowledge.v1.Parser`（文档解析器）；搜索提供方。
 - 解析器插件：扫描件和图片由 `mineru` 插件处理，它实现 `knowledge.v1.Parser`，第一次启用时自动下载自带的 Python 环境和 MinerU，用时启动、空闲退出。旧版 Office 文件由知识库内置的解析器调用本机安装的 LibreOffice 转换，未安装时提示用户。
 
-### 笔记（notes）
+### 笔记（notes，M5）
 
 - 职责：Markdown 笔记的编辑与历史版本；保存后经知识库的公开入口增量入库。
 - 数据：`notes`、`note_versions`。
 - 公开入口：`notes.v1.NoteService`；读写笔记的工具；搜索提供方。
 
-### 待办（todos）
+### 待办（todos，M5）
 
 - 职责：待办、截止时间、重复规则与提醒；到点由 `scheduler` 触发、经 `notifications` 发送提醒。
 - 数据：`todos`。
 - 规则：重复规则展开和下次提醒时间的计算是纯函数，当前时间由调用方传入。
 - 公开入口：`todos.v1.TodoService`；创建与查询待办的工具；搜索提供方。
 
-### 自动化（automations）
+### 自动化（automations，M6）
 
 - 职责：自动化定义（触发条件、智能体、指令、审批模式、结果去向）；每次触发生成一个自动化会话，在其中运行智能体；运行失败或中断时按重试策略继续（[ADR-0011](adr/0011-runs-live-in-conversations.md)）。
 - 数据：`automations`、`automation_triggers`（每次触发的时间、原因和生成的自动化会话）。
 - 规则：无人值守，需要询问的工具调用一律拒绝（按自动化自己的审批模式和放行规则判断）。
 - 公开入口：`automations.v1.AutomationService`。
 
-### 全局搜索（search）
+### 全局搜索（search，M5）
 
 - 职责：并行调用各插件的搜索提供方，合并排序后供命令面板使用。
 - 数据：无，不复制其他插件的数据。
 - 公开入口：`search.v1.SearchService`；扩展点 `search.v1.SearchProvider`。
 
-### 网页（web）
+### 网页（web，M3、M5）
 
 - 职责：网页搜索与抓取工具；正文抽取（readability 算法，转成 Markdown）；网页剪藏（经知识库的公开入口入库）。网页搜索经搜索提供方接入，默认提供方插件 `exa` 调用 Exa 的免密钥 MCP 接口，不需要配置 API Key（已在本机实测可用）。网页抓取经出网策略发出，不限制目标地址（[ADR-0023](adr/0023-egress-follows-system-proxy.md)）；`web_fetch` 的 `url` 声明为目的地参数，只自动访问上下文中出现过的 URL（ADR-0009）。
 - 数据：`clips`（剪藏记录）。
 - 公开入口：`web.v1.WebService`；工具 `web_search`、`web_fetch`；扩展点 `web.v1.SearchProvider`。
 
-### MCP（mcp）
+### MCP（mcp，M3、M6）
 
 - 职责：作为客户端连接外部 MCP 服务，把它们的工具按声明的标记分级后登记进工具注册表；作为服务端，只把工作台自己的工具开放给外部 AI 客户端：访问令牌限定可调用的工具（默认只读）和可检索的知识库，会改动数据的工具要在创建令牌时明确勾选，调用时不再审批（ADR-0009）。
 - 数据：`mcp_servers`（外部服务的配置）。
 - 公开入口：`qisheng mcp` 子命令（标准输入输出，经本机套接字转发到运行中的实例，ADR-0014）；HTTP 的 `/mcp` 端点留给以后开放远程访问；工具提供方。
 
-### 运行状态与用量（usage）
+### 运行状态与用量（usage，M6）
 
 - 职责：汇总模型服务状态、显存、入库队列和 token 用量，估算费用。
 - 数据：`usage_records`（按模型、按天汇总）。
@@ -277,15 +273,29 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 项目（projects）
 
-- 职责：
-  - 项目登记（M1，[ADR-0024](adr/0024-projects-group-conversations.md)）：项目是用户登记的本地目录，可以改名、排序和移除，移除时不删除目录和会话。在项目中新建的会话归入该项目，侧栏按项目分组。
-  - 代码 Agent 的执行环境（M7）：在沙箱中执行命令（方案见需求第 6 节 #16），文件改动以 diff 展示，确认后写入；多个项目会话可以在后台并行。
-- 数据：`projects`（ID、名称、目录、顺序、移除时间）、`project_environments`（M7，每个项目会话的执行环境信息）。
-- 依赖：`storage.v1.StorageService`。项目登记保存在独立的 SQLite 数据库中。Windows 按清理后的绝对路径不区分大小写查重，新项目排在列表首位。移除保留登记的历史记录和原会话日志，再登记同一目录时生成新 ID。
-- 规则：项目对模型不可见，不增加提示词；读写和执行范围限定在项目目录内；命令按工具分级和审批模式审批。
-- 公开入口：`projects.v1.ProjectService`；M7 起提供读写文件、执行命令、运行测试的工具。
+- 会话按登记的项目 ID 归属并分组，项目目录不进入模型提示词（[ADR-0024](adr/0024-projects-group-conversations.md)）。
+- `projects` 表保存 ID、名称、目录、顺序和移除时间。登记要求已存在的本地绝对目录。Windows 按清理后的绝对路径不区分大小写查重，新项目排在列表首位。移除保留登记历史、原目录和会话，再登记同一目录时生成新 ID。
+- `projects.v1.ProjectService` 提供创建、列表、读取、改名、排序和移除。前端经 `conversations` 的项目接口调用。
 
 ## 依赖规则
+
+插件清单中的依赖如下。必需依赖决定启动与卸载顺序，扩展点在调用时选择当前已就绪的提供方。
+
+| 插件 | 必需依赖 | 可选依赖与扩展点 |
+|---|---|---|
+| `storage` | 无 | |
+| `server` | `kernel.v1.PluginService`、`auth.v1.LoginSessionService` | `server.v1.RouteProvider` 扩展点 |
+| `auth` | `storage.v1.StorageService` | |
+| `secrets`、`shell` | `kernel.v1.PluginService`、`storage.v1.StorageService` | |
+| `system` | `kernel.v1.PluginService` | |
+| `desktop` | `server.v1.HTTPService`、`shell.v1.ShellService`、`auth.v1.LoginTokenService`、`kernel.v1.KernelService` | |
+| `egress`、`models` | `storage.v1.StorageService`、`secrets.v1.SecretService` | `models` 另依赖 `models.v1.Provider` 扩展点 |
+| `llmapi` | `egress.v1.EgressService` | |
+| `agents` | `storage.v1.StorageService`、`models.v1.ModelService` | |
+| `projects` | `storage.v1.StorageService` | |
+| `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService` | 可选的 `desktop.v1.DialogService` |
+
+`server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。
 
 - `kernel/`、`sdk/` 和 `pkg/` 不导入 `plugins/` 下的包。内核和 SDK 可以导入生成的契约。`pkg/` 只依赖标准库和第三方库，外部测试包还可以导入同目录的被测包。`cmd/qisheng` 可导入插件以登记内置实现。（`tools/archlint` 检查）
 - 插件之间只通过 `gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（archlint 检查；`internal/` 子包由 Go 编译器保证）
@@ -293,7 +303,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 框架层插件不依赖业务插件的契约。它们可以导入框架层插件的契约，以及公共和内核契约（`gen/go/common/v1`、`gen/go/kernel/v1`）。业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
 - 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
 - 前端插件包可以导入 `@qisheng/ui-sdk` 的公开入口、自己插件和公共的生成类型（`@qisheng/proto/<插件>/v1`、`@qisheng/proto/common/v1`）、自己的前端文件以及约定的前端框架依赖。跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
-- `tools/archlint` 是自写的 `go/analysis` 检查器，从目录结构推导规则，框架层名单包含已实现的八个插件和计划中的 `scheduler`、`notifications`。`task lint` 用工具模块构建检查器，从仓库根目录分别按 `e2e`、`e2e,dev` 构建标签检查 `./...`，与 golangci-lint 一致。出现导入环时仍会分析可解析的导入声明。`task test` 运行检查器的诊断测试。
+- `tools/archlint` 的框架层名单为 `storage`、`server`、`auth`、`secrets`、`egress`、`scheduler`、`notifications`、`shell`、`system`、`desktop`，其中 `scheduler` 和 `notifications` 是预留名称。`llmapi` 属于业务层，可以使用 `models` 契约。检查器也约束插件的出网用法，豁免规则见[开发规范](conventions.md)。`task lint` 分别按 `e2e`、`e2e,dev` 标签运行检查器，出现导入环时仍分析可解析的导入声明。`task test` 运行检查器的诊断测试。
 - 插件内的分层方向（入口层 → 管理层 → 执行层与数据访问层）由代码评审检查，这些文件属于同一个 Go 包。
 
 ## 数据归属
@@ -303,17 +313,13 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 存储 | 归属 | 其他插件的访问方式 |
 |---|---|---|
 | `<数据目录>/plugins/<插件>/<插件>.db` | 对应插件 | 只能调用该插件的契约 |
-| 会话日志：`<数据目录>/plugins/conversations/files/sessions/` 下的 JSONL 文件 | conversations | `ConversationService`；导出就是复制文件 |
-| 知识库的全部数据 | knowledge | `KnowledgeService`、`knowledge_search` 工具 |
+| `<数据目录>/plugins/conversations/files/` 下正常和归档的 JSONL 会话日志 | conversations | 通过会话 HTTP 接口读取、导出 |
 | API Key 等密钥 | secrets | `SecretService`，只对声明了权限的插件开放 |
-| 定时触发 | scheduler | `SchedulerService` |
-| 模型权重与 llama.cpp 运行时：开发时在仓库的 `models/`、`runtime/`，安装后在 `<数据目录>/models/`、`<数据目录>/runtime/`，第一次使用时按清单下载 | llamacpp | 不直接访问，通过 `models` 调用 |
-| MinerU 的 Python 环境 `<数据目录>/runtime/mineru/` | mineru | 不直接访问，通过 `knowledge.v1.Parser` 调用 |
 | 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 经该插件的 HTTP 接口读取，需要登录 |
 | 日志 `<数据目录>/logs/`（按天分文件，保留 14 天） | 内核 | 只用于排查问题 |
 | 实例锁与本机套接字 `<数据目录>/run/` | 内核 | 命令行子命令经套接字连接运行中的实例 |
 | WebView2 的用户数据 `<数据目录>/webview2/` | desktop | 不直接访问 |
-| 项目目录（用户的本地目录） | 用户；projects 只在登记的项目目录内操作 | `ProjectService` 与相关工具 |
+| 项目目录（用户的本地目录） | 用户；`projects` 验证并登记路径 | 经 `projects.v1.ProjectService` 读取登记 |
 
 M5 的 SDK 将在插件数据库中管理 `outbox`（事务性发件箱，由投递器读取）和 `inbox`（在处理事件的同一事务中写入已处理的事件 ID，用于去重）。接入持久投递时，`conversations` 将从会话日志发布领域事件（ADR-0012）。同一实体的领域事件将带递增的版本号，接收方丢弃比已处理版本更旧的事件（ADR-0005）。
 
@@ -331,11 +337,9 @@ M5 的 SDK 将在插件数据库中管理 `outbox`（事务性发件箱，由投
 | 调用方 | Caller | 发起一次插件间调用的插件，由内核的传输层标记，插件不能自报 |
 | 关键插件 | Critical Plugin | 组合中标为关键的插件，启动失败时整个程序退出 |
 | 前端包 | UI Package | 插件附带的前端代码，由外壳按清单动态加载 |
-| 内置插件 | Built-in Plugin | 编译进主程序并在 `cmd/qisheng` 中登记。M0 在进程内运行，M2 支持进程外运行 |
+| 内置插件 | Built-in Plugin | 编译进主程序并在 `cmd/qisheng` 中登记，在进程内运行 |
 | 外部插件 | External Plugin | 从插件目录安装、不编译进主程序的插件，只能作为独立进程运行，安装即信任 |
 | 安全模式 | Safe Mode | 不加载任何外部插件的启动方式，用于排查插件引起的问题 |
-| 条目 | Item | 运行中产生的一个完整单元：消息、思考、工具调用、工具结果或上下文压缩；会话日志和模型调用共用同一结构 |
-| 会话日志 | Conversation Log | 每个会话一个只追加的 JSONL 文件，是会话唯一的事实来源 |
 | 契约 | Contract | 插件公开入口的 gRPC 服务定义 |
 | 扩展点 | ExtensionPoint | 允许多个插件提供实现的服务 |
 | 事件 | Event | 事后广播的通知 |
@@ -346,7 +350,6 @@ M5 的 SDK 将在插件数据库中管理 `outbox`（事务性发件箱，由投
 
 后续能力按[开发计划](roadmap.md)的里程碑推进。
 
-- M1 首个功能：日常会话
 - M2 插件双运行方式
 - M3 Agent 能力
 - M4 知识库

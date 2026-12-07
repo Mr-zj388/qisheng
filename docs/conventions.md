@@ -18,9 +18,9 @@
 | `task typecheck` | `go build ./...`，分别用 `e2e`、`e2e,dev` 构建标签运行 `go vet ./...`，再运行 `tsc --noEmit` |
 | `task test` | `go test ./...`、`go -C tools test ./archlint`、Vitest |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
-| `task e2e` | 运行 Go 控制台版、无窗口桌面版端到端测试和 Playwright Chromium 测试 |
+| `task e2e` | 构建测试程序，运行临时数据目录中的 Go 控制台版和无窗口桌面版端到端测试，以及 Playwright Chromium 测试 |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
-| `task check` | 依次执行格式检查（不改写文件）、lint、类型检查、测试、构建和端到端测试，提交前运行，需全部通过；M2 起加入 `buf breaking`（以 `main` 为基准） |
+| `task check` | 依次运行 `fmt:check`（只检查格式）、`lint`、`typecheck`、`test`、`build` 和 `e2e`，提交前须全部通过 |
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
 | `scripts/models/smoke-test.ps1` | 本地模型冒烟测试，同时实测显存和速度（已可用） |
 
