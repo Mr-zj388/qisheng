@@ -6,7 +6,7 @@ import { withConsole, type ConsoleInstance } from "./console.fixture";
 
 interface FakeModel {
   baseUrl: string;
-  requests: (purpose?: "title") => Promise<unknown[]>;
+  requests: (purpose?: "title" | "compaction") => Promise<unknown[]>;
   register: (request: APIRequestContext, preset?: string) => Promise<void>;
   release: (name: string) => Promise<void>;
 }
@@ -17,6 +17,7 @@ export const test = base.extend<{
     models?: [string, ...string[]];
     responses: unknown[];
     titleResponses?: unknown[];
+    compactionResponses?: unknown[];
   };
   fakeModel: FakeModel;
 }>({
@@ -55,7 +56,7 @@ export const test = base.extend<{
       await use({
         baseUrl,
         async requests(purpose) {
-          const query = purpose === "title" ? "?purpose=title" : "";
+          const query = purpose ? "?purpose=" + purpose : "";
           const response = await fetch(
             baseUrl + "/__fakemodel/requests" + query,
           );

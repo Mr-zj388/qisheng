@@ -39,8 +39,10 @@ func TestConsoleConversationCompactsAtThreshold(t *testing.T) {
 					}},
 					{Text: recentAnswer},
 				}, FinishReason: "stop", Usage: &fakemodel.Usage{InputTokens: 26_000}},
-				{Chunks: []fakemodel.Chunk{{Reasoning: "摘要思考不公开"}, {Text: "阈值摘要", BeforeGate: "summary"}}, FinishReason: "stop"},
 				{Chunks: []fakemodel.Chunk{{Text: "压缩后回答", BeforeGate: "answer"}}, FinishReason: "stop"},
+			},
+			CompactionResponses: []fakemodel.Response{
+				{Chunks: []fakemodel.Chunk{{Reasoning: "摘要思考不公开"}, {Text: "阈值摘要", BeforeGate: "summary"}}},
 			},
 		})
 		registerCompactionModel(api, upstream, "large", 100_000)
@@ -52,7 +54,7 @@ func TestConsoleConversationCompactsAtThreshold(t *testing.T) {
 		stream := api.subscribe(path)
 		defer stream.close()
 		runID := api.ask(path, question)
-		sent, records := api.waitForModelRequest(upstream, 3)
+		sent, records := api.waitForCompactionRequest(upstream)
 		if len(sent) != 5 || !slices.Equal(sent[1:4], []string{"user:旧提问", "assistant:旧回答", "user:近期回答所属的提问"}) ||
 			!strings.Contains(sent[4], "关键背景") {
 			t.Fatal("摘要请求未按原顺序回放待压缩前缀并附带摘要指令")
@@ -78,10 +80,10 @@ func TestConsoleConversationCompactsAtThreshold(t *testing.T) {
 			}
 		}
 		api.releaseGate(upstream, "summary")
-		assertCompactedModelRequest(t, api, upstream, 4, runID, "阈值摘要", "assistant:"+recentAnswer, "user:"+question)
-		raw := readCompactionRequests(t, api, upstream)
+		assertCompactedModelRequest(t, api, upstream, 3, runID, "阈值摘要", "assistant:"+recentAnswer, "user:"+question)
+		raw := readFakeModelRequests(t, api, upstream, "")
 		for _, private := range []string{"保留回答的思考", "保留回答的密文", "摘要思考不公开", "reasoning_details"} {
-			if bytes.Contains(raw[3], []byte(private)) {
+			if bytes.Contains(raw[2], []byte(private)) {
 				t.Fatalf("向同一模型回放了压缩前的专有数据或摘要思考：%q", private)
 			}
 		}
@@ -103,10 +105,10 @@ func TestConsoleConversationCompactsAfterOverflow(t *testing.T) {
 			Responses: []fakemodel.Response{
 				{Chunks: []fakemodel.Chunk{{Text: "旧回答"}}, FinishReason: "stop"},
 				{Fault: &fakemodel.Fault{Kind: fakemodel.FaultContextOverflow}},
-				{Chunks: []fakemodel.Chunk{{Text: "超长后的摘要", BeforeGate: "summary"}}, FinishReason: "stop"},
 				{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusInternalServerError}},
 				{Chunks: []fakemodel.Chunk{{Text: "重试成功", BeforeGate: "answer"}}, FinishReason: "stop"},
 			},
+			CompactionResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "超长后的摘要", BeforeGate: "summary"}}}},
 		})
 		ref := registerCompactionModel(api, upstream, "overflow", 200_000)
 		api.json(http.MethodPut, modelProvidersAPI+"/"+ref.GetProviderId(), fmt.Sprintf(
@@ -117,16 +119,16 @@ func TestConsoleConversationCompactsAfterOverflow(t *testing.T) {
 		stream := api.subscribe(path)
 		defer stream.close()
 		runID := api.ask(path, "当前提问")
-		api.waitForModelRequest(upstream, 3)
-		raw := readCompactionRequests(t, api, upstream)
+		api.waitForCompactionRequest(upstream)
+		raw := readFakeModelRequests(t, api, upstream, "")
 		sent := conversationModelMessages(t, raw[1])
 		if len(sent) != 4 || !slices.Equal(sent[1:], []string{"user:旧提问", "assistant:旧回答", "user:当前提问"}) {
 			t.Fatalf("收到超长错误前的请求不完整：%v", sent)
 		}
 		api.releaseGate(upstream, "summary")
-		assertCompactedModelRequest(t, api, upstream, 5, runID, "超长后的摘要", "user:当前提问")
-		raw = readCompactionRequests(t, api, upstream)
-		if !slices.Equal(conversationModelMessages(t, raw[3]), conversationModelMessages(t, raw[4])) {
+		assertCompactedModelRequest(t, api, upstream, 4, runID, "超长后的摘要", "user:当前提问")
+		raw = readFakeModelRequests(t, api, upstream, "")
+		if !slices.Equal(conversationModelMessages(t, raw[2]), conversationModelMessages(t, raw[3])) {
 			t.Fatal("超长以后的一次补发与后续网络重试没有使用同一份压缩上下文")
 		}
 		retry := stream.until("retry_scheduled").GetRun().GetRetryScheduled()
@@ -148,8 +150,8 @@ func TestConsoleConversationCompactsBeforeSmallerModel(t *testing.T) {
 			SnapshotFile: logPath,
 			Responses: []fakemodel.Response{
 				{Chunks: []fakemodel.Chunk{{Text: answer}}, FinishReason: "stop"},
-				{Chunks: []fakemodel.Chunk{{Text: summary, BeforeGate: "summary"}}, FinishReason: "stop"},
 			},
+			CompactionResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: summary, BeforeGate: "summary"}}}},
 		})
 		small := startFakeModelWithScript(t, fakemodel.Script{
 			SnapshotFile: logPath, ChatContextWindowTokens: 18_000,
@@ -163,7 +165,7 @@ func TestConsoleConversationCompactsBeforeSmallerModel(t *testing.T) {
 		api.waitForAnswer(path, answer)
 		api.json(http.MethodPut, path+"/model", fmt.Sprintf(`{"model":{"providerId":%q,"modelId":"small"}}`, smallRef.GetProviderId()), http.StatusOK, nil)
 		runID := api.ask(path, question)
-		sent, records := api.waitForModelRequest(large, 2)
+		sent, records := api.waitForCompactionRequest(large)
 		if len(sent) != 4 || sent[1] != "user:从大窗口开始" || sent[2] != "assistant:"+answer || !strings.Contains(sent[3], "关键背景") {
 			t.Fatal("较小窗口的摘要调用没有交给上次回答的模型")
 		}
@@ -172,15 +174,15 @@ func TestConsoleConversationCompactsBeforeSmallerModel(t *testing.T) {
 			MaxTokens           int32 `json:"max_tokens"`
 			MaxCompletionTokens int32 `json:"max_completion_tokens"`
 		}
-		raw := readCompactionRequests(t, api, large)
-		if err := json.Unmarshal(raw[1], &summaryRequest); err != nil {
+		raw := readFakeModelRequests(t, api, large, "compaction")
+		if err := json.Unmarshal(raw[0], &summaryRequest); err != nil {
 			t.Fatal(err)
 		}
 		limit := max(summaryRequest.MaxTokens, summaryRequest.MaxCompletionTokens)
 		if limit != plan.GetMaxOutputTokens() || limit < 700 || limit >= 900 {
 			t.Fatalf("摘要输出上限未按较小窗口和最近原文计算：%d", limit)
 		}
-		if requests := readCompactionRequests(t, api, small); len(requests) != 0 {
+		if requests := readFakeModelRequests(t, api, small, ""); len(requests) != 0 {
 			t.Fatal("摘要生成结束前就请求了较小窗口模型")
 		}
 		api.releaseGate(large, "summary")
@@ -211,9 +213,9 @@ func TestConsoleConversationRetriesOverflowOnlyOnce(t *testing.T) {
 					Responses: []fakemodel.Response{
 						{Chunks: []fakemodel.Chunk{{Text: "旧回答"}}, FinishReason: "stop"},
 						{Fault: &fakemodel.Fault{Kind: fakemodel.FaultContextOverflow}},
-						{Chunks: []fakemodel.Chunk{{Text: "超长恢复摘要"}}, FinishReason: "stop"},
 						test.second,
 					},
+					CompactionResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "超长恢复摘要"}}}},
 				})
 				registerCompactionModel(api, upstream, "overflow", 200_000)
 				api.ask(path, "旧问题")
@@ -226,7 +228,10 @@ func TestConsoleConversationRetriesOverflowOnlyOnce(t *testing.T) {
 				if final.GetRunId() != runID || finished.GetStatus() != test.status || finished.GetError().GetCode() != test.code {
 					t.Fatalf("超长后的补发结果不符：%v", final)
 				}
-				assertCompactedModelRequest(t, api, upstream, 4, runID, "超长恢复摘要", "user:新的问题")
+				assertCompactedModelRequest(t, api, upstream, 3, runID, "超长恢复摘要", "user:新的问题")
+				if requests := readFakeModelRequests(t, api, upstream, "compaction"); len(requests) != 1 {
+					t.Fatalf("超长恢复生成了 %d 次摘要，期望一次", len(requests))
+				}
 			})
 		})
 	}
@@ -251,8 +256,10 @@ func TestConsoleCompactionUsesTargetWhenPreviousModelUnavailable(t *testing.T) {
 				})
 				small := startFakeModelWithScript(t, fakemodel.Script{
 					SnapshotFile: logPath, ChatContextWindowTokens: 20_000,
+					CompactionResponses: []fakemodel.Response{
+						{Chunks: []fakemodel.Chunk{{Text: "由新模型生成的摘要", BeforeGate: "summary"}}},
+					},
 					Responses: []fakemodel.Response{
-						{Chunks: []fakemodel.Chunk{{Text: "由新模型生成的摘要", BeforeGate: "summary"}}, FinishReason: "stop"},
 						{Chunks: []fakemodel.Chunk{{Text: "由新模型生成的回答", BeforeGate: "answer"}}, FinishReason: "stop"},
 					},
 				})
@@ -273,16 +280,17 @@ func TestConsoleCompactionUsesTargetWhenPreviousModelUnavailable(t *testing.T) {
 					selected.GetProviderId()), http.StatusOK, nil)
 				question := strings.Repeat("x", 11_000)
 				runID := api.ask(path, question)
-				sent, records := api.waitForModelRequest(small, 1)
+				sent, records := api.waitForCompactionRequest(small)
 				assertPersistedCompactionInput(t, records, sent, runID, "small")
-				raw := readCompactionRequests(t, api, small)
+				raw := readFakeModelRequests(t, api, small, "compaction")
 				if !slices.Equal(sent[1:len(sent)-1], []string{"user:较早的提问", "assistant:旧模型回答"}) ||
 					bytes.Contains(raw[0], []byte("旧模型的思考")) || bytes.Contains(raw[0], []byte("旧模型的密文")) ||
-					len(readCompactionRequests(t, api, large)) != 1 {
+					len(readFakeModelRequests(t, api, large, "compaction")) != 0 ||
+					len(readFakeModelRequests(t, api, large, "")) != 1 {
 					t.Fatal("切换后的摘要请求未使用新模型的公开历史")
 				}
 				api.releaseGate(small, "summary")
-				assertCompactedModelRequest(t, api, small, 2, runID, "由新模型生成的摘要", "user:"+question)
+				assertCompactedModelRequest(t, api, small, 1, runID, "由新模型生成的摘要", "user:"+question)
 				api.releaseGate(small, "answer")
 				api.waitForAnswer(path, "由新模型生成的回答")
 			})
@@ -299,9 +307,10 @@ func TestConsoleContinueAfterCompactingStoppedAnswer(t *testing.T) {
 			SnapshotFile: compactionLogPath(t, dataDir, path),
 			Responses: []fakemodel.Response{
 				{Chunks: []fakemodel.Chunk{{Text: "未完成的原文"}, {Text: "停止后不得出现", BeforeGate: "stop-tail"}}, FinishReason: "stop"},
-				{Chunks: []fakemodel.Chunk{{Text: "旧内容摘要", BeforeGate: "summary"}}, FinishReason: "stop"},
 				{Chunks: []fakemodel.Chunk{{Text: "从原文接着回答", BeforeGate: "answer"}}, FinishReason: "stop"},
 			},
+			CompactionResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "旧内容摘要", BeforeGate: "summary"}}}},
+			TitleResponses:      []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "首次完成后的标题", BeforeGate: "title"}}}},
 		})
 		registerCompactionModel(api, upstream, "stopped", 200_000)
 		stream := api.subscribe(path)
@@ -313,7 +322,7 @@ func TestConsoleContinueAfterCompactingStoppedAnswer(t *testing.T) {
 		var compact conversationsv1.CompactResponse
 		api.json(http.MethodPost, path+"/compact", "", http.StatusAccepted, &compact)
 		compactID = compact.GetRunId()
-		sent, records := api.waitForModelRequest(upstream, 2)
+		sent, records := api.waitForCompactionRequest(upstream)
 		plan := assertPersistedCompactionInput(t, records, sent, compactID, "stopped")
 		if len(sent) != 3 || sent[1] != "user:压缩前的原始提问" || len(plan.GetRetainedItemIds()) != 2 {
 			t.Fatalf("手动压缩没有同时保留未完成原文和停止标记：%v，%v", sent, plan)
@@ -326,11 +335,26 @@ func TestConsoleContinueAfterCompactingStoppedAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	serveCompactionConversation(t, dataDir, func(api conversationRequests) {
-		api.continueRun(path, "")
-		assertCompactedModelRequest(t, api, upstream, 3, compactID, "旧内容摘要",
+		var before conversationsv1.GetConversationResponse
+		api.json(http.MethodGet, path, "", http.StatusOK, &before)
+		if before.GetConversation().GetTitle() != "" || len(readFakeModelRequests(t, api, upstream, "title")) != 0 {
+			t.Fatal("手动压缩被当作首次完成的回答，提前生成了标题")
+		}
+		continued := api.continueRun(path, "")
+		assertCompactedModelRequest(t, api, upstream, 2, compactID, "旧内容摘要",
 			"assistant:未完成的原文", stoppedContext, "user:从中断处接着写")
 		api.releaseGate(upstream, "answer")
 		api.waitForAnswer(path, "从原文接着回答")
+		sent, records := api.waitForModelRequestSnapshot(upstream, "?snapshot=1&purpose=title", 1)
+		request := records[len(records)-1].GetTitleRequested()
+		finished := records[len(records)-2]
+		if request == nil || finished.GetRunId() != continued ||
+			finished.GetRun().GetRunFinished().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED ||
+			!slices.Equal(sent, []string{"system:" + request.GetSystemPrompt(), "user:压缩前的原始提问"}) {
+			t.Fatalf("首次完成回答后，标题请求未根据原始提问先落盘再发出：%v", sent)
+		}
+		api.releaseGate(upstream, "title")
+		api.waitForTitle(path, "首次完成后的标题")
 	})
 }
 
@@ -344,9 +368,9 @@ func TestConsoleConversationManualCompactionSurvivesRebuild(t *testing.T) {
 			Responses: []fakemodel.Response{
 				{Chunks: []fakemodel.Chunk{{Text: "原分支回答"}}, FinishReason: "stop"},
 				{Chunks: []fakemodel.Chunk{{Text: "新分支回答"}}, FinishReason: "stop"},
-				{Chunks: []fakemodel.Chunk{{Text: "手动摘要", BeforeGate: "summary"}}, FinishReason: "stop"},
 				{Chunks: []fakemodel.Chunk{{Text: "重建后回答", BeforeGate: "answer"}}, FinishReason: "stop"},
 			},
+			CompactionResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "手动摘要", BeforeGate: "summary"}}}},
 		})
 		registerCompactionModel(api, upstream, "manual", 200_000)
 		api.ask(path, "原分支提问")
@@ -369,7 +393,7 @@ func TestConsoleConversationManualCompactionSurvivesRebuild(t *testing.T) {
 			requester.GetClient() != commonv1.ClientKind_CLIENT_KIND_BROWSER {
 			t.Fatalf("受理手动压缩时没有记录可信请求者：%v", requester)
 		}
-		sent, records := api.waitForModelRequest(upstream, 3)
+		sent, records := api.waitForCompactionRequest(upstream)
 		assertPersistedCompactionInput(t, records, sent, runID, "manual")
 		if len(sent) != 3 || sent[1] != "user:新分支提问" || !strings.Contains(sent[2], "关键背景") {
 			t.Fatalf("手动压缩的输入越过当前分支或覆盖了最近条目：%v", sent)
@@ -397,18 +421,22 @@ func TestConsoleConversationManualCompactionSurvivesRebuild(t *testing.T) {
 		if other := assertBranchContents(t, api, path, "原分支提问", "原分支回答"); len(other.GetItems()) != 2 {
 			t.Fatalf("手动压缩影响了另一个分支：%v", other.GetItems())
 		}
+		api.json(http.MethodDelete, path, "", http.StatusOK, nil)
+		api.json(http.MethodPost, path+"/compact", "", http.StatusNotFound, nil)
 	})
 	if err := os.Remove(filepath.Join(dataDir, "plugins", "conversations", "conversations.db")); err != nil {
 		t.Fatal(err)
 	}
 	serveCompactionConversation(t, dataDir, func(api conversationRequests) {
+		api.json(http.MethodGet, path, "", http.StatusNotFound, nil)
+		api.json(http.MethodPost, path+"/restore", "", http.StatusOK, nil)
 		detail := assertBranchContents(t, api, path, "新分支提问", "新分支回答")
 		if len(detail.GetItems()) != 3 || detail.GetItems()[2].GetCompaction().GetSummary() != "手动摘要" ||
 			detail.GetLastRun().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("索引重建后没有还原最近快照和回答终态：%v", detail)
 		}
 		api.ask(path, "索引重建后继续")
-		assertCompactedModelRequest(t, api, upstream, 4, runID, "手动摘要", "assistant:新分支回答", "user:索引重建后继续")
+		assertCompactedModelRequest(t, api, upstream, 3, runID, "手动摘要", "assistant:新分支回答", "user:索引重建后继续")
 		api.releaseGate(upstream, "answer")
 		api.waitForAnswer(path, "重建后回答")
 	})
@@ -444,9 +472,18 @@ func registerCompactionModel(api conversationRequests, upstream, modelID string,
 	return ref
 }
 
-func readCompactionRequests(t *testing.T, api conversationRequests, upstream string) []json.RawMessage {
+func (a conversationRequests) waitForCompactionRequest(upstream string) ([]string, []*conversationsv1.ConversationEvent) {
+	a.t.Helper()
+	return a.waitForModelRequestSnapshot(upstream, "?snapshot=1&purpose=compaction", 1)
+}
+
+func readFakeModelRequests(t *testing.T, api conversationRequests, upstream, purpose string) []json.RawMessage {
 	t.Helper()
-	status, data, err := request(api.ctx, api.client, http.MethodGet, upstream+"/__fakemodel/requests")
+	target := upstream + "/__fakemodel/requests"
+	if purpose != "" {
+		target += "?purpose=" + purpose
+	}
+	status, data, err := request(api.ctx, api.client, http.MethodGet, target)
 	var requests []json.RawMessage
 	if err != nil || status != http.StatusOK || json.Unmarshal(data, &requests) != nil {
 		t.Fatalf("读取假模型请求失败：HTTP %d，%v", status, err)

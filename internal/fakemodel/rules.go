@@ -33,6 +33,10 @@ func snapshotScript(script Script) (Script, error) {
 	if err != nil {
 		return Script{}, err
 	}
+	script.CompactionResponses, err = snapshotResponses("compactionResponses", script.CompactionResponses)
+	if err != nil {
+		return Script{}, err
+	}
 	return script, nil
 }
 

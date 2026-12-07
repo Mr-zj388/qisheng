@@ -214,6 +214,9 @@ func (s *service) executeCompaction(ctx context.Context, request *agentsv1.Compa
 func (s *service) compact(ctx context.Context, current *session, request *conversationsv1.CompactRequest) (string, error) {
 	current.mu.Lock()
 	defer current.mu.Unlock()
+	if current.state.GetDeletedAt() != "" {
+		return "", errNotFound
+	}
 	if revision := request.GetViewRevision(); revision != "" && revision != current.viewRevision {
 		return "", errViewChanged
 	}

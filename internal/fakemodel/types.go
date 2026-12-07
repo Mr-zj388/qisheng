@@ -4,10 +4,11 @@ package fakemodel
 import "encoding/json"
 
 type Script struct {
-	Models         []string   `json:"models"`
-	Responses      []Response `json:"responses"`
-	TitleResponses []Response `json:"titleResponses,omitempty"`
-	SnapshotFile   string     `json:"snapshotFile,omitempty"`
+	Models              []string   `json:"models"`
+	Responses           []Response `json:"responses"`
+	TitleResponses      []Response `json:"titleResponses,omitempty"`
+	CompactionResponses []Response `json:"compactionResponses,omitempty"`
+	SnapshotFile        string     `json:"snapshotFile,omitempty"`
 	// Chat Completions 请求按估算输入和请求声明的输出上限检查窗口。
 	ChatContextWindowTokens int `json:"chatContextWindowTokens,omitempty"`
 }

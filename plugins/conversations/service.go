@@ -527,8 +527,8 @@ func (c *session) apply(record *conversationsv1.ConversationEvent, position jour
 		c.state.CreatedAt = record.GetAt()
 		c.model = metadata.GetInitialModel()
 	}
-	if !c.firstCompleted &&
-		record.GetRun().GetRunFinished().GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED {
+	finished := record.GetRun().GetRunFinished()
+	if !c.firstCompleted && !finished.GetIsCompaction() && finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED {
 		c.firstCompleted = true
 		c.firstQuestion = c.selectedBranch().firstQuestion
 	}

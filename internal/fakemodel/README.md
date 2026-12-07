@@ -1,6 +1,6 @@
 # 假模型服务
 
-Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `httptest.NewServer`。需要控制慢响应时，可传入响应上下文取消的等待函数。`Requests()` 返回普通请求快照，`TitleRequests()` 返回标题请求快照。快照包含方法、请求目标（含查询串）、请求头（含 `Host`）和原始请求体。用测试凭据和测试数据发请求，请求记录保存在进程内存中。
+Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `httptest.NewServer`。需要控制慢响应时，可传入响应上下文取消的等待函数。`Requests()`、`TitleRequests()` 和 `CompactionRequests()` 分别返回普通、标题和压缩请求快照。快照包含方法、请求目标（含查询串）、请求头（含 `Host`）和原始请求体。用测试凭据和测试数据发请求，请求记录保存在进程内存中。
 
 `task e2e` 构建 `bin/fakemodel-e2e.exe`。端到端测试先把剧本写成 UTF-8 JSON，再启动 `bin/fakemodel-e2e.exe --script <文件>`。进程校验完整剧本后，监听 `127.0.0.1` 的随机端口，并在标准输出写一行 `127.0.0.1:<端口>`。测试结束时应终止进程并等待退出。
 
@@ -10,7 +10,7 @@ Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `ht
 
 - 进程内用 `server.ReleaseGate("answer-tail")` 放行，可以先通过 `server.Requests()` 检查收到的请求。
 - 独立进程用 `--script <文件> --control` 启动。向假模型回环地址发出 `POST /__fakemodel/gates/answer-tail/release` 放行，成功返回 204，未知名称返回 404。
-- 带 `--control` 时，`GET /__fakemodel/requests` 返回普通聊天请求体，按接收顺序排列，省略请求头。加 `?purpose=title` 可查询标题请求。要在首块输出前检查请求，可以把闸门设在首块，通过请求快照确认请求已到达，再放行。
+- 带 `--control` 时，`GET /__fakemodel/requests` 返回普通聊天请求体，按接收顺序排列，省略请求头。加 `?purpose=title` 或 `?purpose=compaction` 可分别查询标题和压缩请求。要在首块输出前检查请求，可以把闸门设在首块，通过请求快照确认请求已到达，再放行。
 
 例如，首块发送 `"第一块"`，第二块设为 `{"text":"第二块","beforeGate":"answer-tail"}`。测试等首块到达后，可以关闭订阅，再放行并检查最终结果。
 
@@ -19,7 +19,7 @@ Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `ht
 要断言模型收到请求前会话日志已经写入，在剧本顶层设置 `snapshotFile`，指向测试数据目录中的日志文件。假模型在聊天请求进入处理器时读取该文件，早于读取请求体和发送响应。文件使用 UTF-8 文本，可提供绝对路径或相对于假模型进程工作目录的路径。
 
 - 进程内设置 `Script.SnapshotFile`，从 `server.Requests()[i].Snapshot` 读取 `Content`。读取失败时查看 `Error`。
-- 独立进程设置 JSON 字段 `snapshotFile`，并使用 `--control`。请求 `GET /__fakemodel/requests?snapshot=1` 返回记录数组，每条记录含 `body` 和可选的 `snapshot`，快照含 `content` 和可选的 `error`。可叠加 `&purpose=title` 查看标题请求的日志快照。省略 `snapshot` 时只返回请求体数组。
+- 独立进程设置 JSON 字段 `snapshotFile`，并使用 `--control`。请求 `GET /__fakemodel/requests?snapshot=1` 返回记录数组，每条记录含 `body` 和可选的 `snapshot`，快照含 `content` 和可选的 `error`。可叠加 `&purpose=title` 或 `&purpose=compaction` 查看对应请求的日志快照。省略 `snapshot` 时只返回请求体数组。
 
 读取失败也会保存当时的错误，剧本照常回放。配置文件路径来自测试剧本，快照供本地测试断言使用。
 
@@ -48,7 +48,7 @@ Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `ht
 }
 ```
 
-`GET /models` 返回 `models` 中的 ID，可供两种 OpenAI 协议的模型列表和连接测试使用。有效的普通聊天请求按接收顺序领取一个 `responses` 条目。四种协议共用该序列。模型列表查询、无效请求和标题请求保留普通剧本进度，剧本耗尽后新的普通聊天请求收到 500。
+`GET /models` 返回 `models` 中的 ID，可供两种 OpenAI 协议的模型列表和连接测试使用。有效的普通聊天请求按接收顺序领取一个 `responses` 条目。四种协议共用该序列。模型列表查询、无效请求、标题和压缩请求保留普通剧本进度，剧本耗尽后新的普通聊天请求收到 500。
 
 ## 标题请求
 
@@ -68,6 +68,10 @@ Go 测试可将 `fakemodel.New(script, nil)` 返回的 `http.Handler` 传给 `ht
   ]
 }
 ```
+
+## 压缩请求
+
+四种协议都检查最后一条用户消息或其最后一个文本块是否为实际摘要指令。压缩请求按接收顺序使用独立的 `compactionResponses`，支持和普通剧本相同的文本块、闸门和故障。成功条目省略结束原因时使用 `stop`，剧本缺省或耗尽时返回 500。
 
 ## OpenAI 格式
 

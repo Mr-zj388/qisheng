@@ -300,7 +300,7 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 			return err
 		}
 	}
-	shouldTitle := !current.firstCompleted && current.state.GetTitle() == "" &&
+	shouldTitle := !run.isCompaction && !current.firstCompleted && current.state.GetTitle() == "" &&
 		finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED
 	if err := s.append(current, finishedRun(run.id, finished), false); err != nil {
 		return err

@@ -19,8 +19,16 @@ type Request struct {
 	Body     []byte
 	Snapshot *FileSnapshot
 	IsChat   bool
-	isTitle  bool
+	purpose  requestPurpose
 }
+
+type requestPurpose uint8
+
+const (
+	conversationRequest requestPurpose = iota
+	titleRequest
+	compactionRequest
+)
 
 // Server 按收到完整聊天请求的顺序分配响应。流的播放可以并行进行。
 type Server struct {
@@ -28,10 +36,11 @@ type Server struct {
 	wait   func(context.Context, time.Duration) error
 	gates  map[string]*gate
 
-	mu        sync.Mutex
-	requests  []Request
-	next      int
-	nextTitle int
+	mu             sync.Mutex
+	requests       []Request
+	next           int
+	nextTitle      int
+	nextCompaction int
 }
 
 type gate struct {
@@ -58,7 +67,7 @@ func New(script Script, wait func(context.Context, time.Duration) error) (*Serve
 		}
 	}
 	gates := make(map[string]*gate)
-	for _, responses := range [][]Response{snapshot.Responses, snapshot.TitleResponses} {
+	for _, responses := range [][]Response{snapshot.Responses, snapshot.TitleResponses, snapshot.CompactionResponses} {
 		for _, response := range responses {
 			for _, chunk := range response.Chunks {
 				if name := chunk.BeforeGate; name != "" && gates[name] == nil {
@@ -82,20 +91,25 @@ func (s *Server) ReleaseGate(name string) bool {
 
 // Requests 返回普通请求快照。Path 是包括查询串的请求目标。
 func (s *Server) Requests() []Request {
-	return s.requestSnapshots(false)
+	return s.requestSnapshots(conversationRequest)
 }
 
 // TitleRequests 返回已收到的标题请求快照。
 func (s *Server) TitleRequests() []Request {
-	return s.requestSnapshots(true)
+	return s.requestSnapshots(titleRequest)
 }
 
-func (s *Server) requestSnapshots(title bool) []Request {
+// CompactionRequests 返回已收到的压缩请求快照。
+func (s *Server) CompactionRequests() []Request {
+	return s.requestSnapshots(compactionRequest)
+}
+
+func (s *Server) requestSnapshots(purpose requestPurpose) []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var requests []Request
 	for _, request := range s.requests {
-		if request.isTitle != title {
+		if request.purpose != purpose {
 			continue
 		}
 		request.Header = request.Header.Clone()
@@ -143,7 +157,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	record.IsChat = (chat || gemini) && err == nil && input.Model != ""
-	record.isTitle = record.IsChat && input.requestsTitle(path, gemini)
+	if record.IsChat {
+		switch {
+		case input.requestsTitle(path, gemini):
+			record.purpose = titleRequest
+		case input.requestsCompaction(path, gemini):
+			record.purpose = compactionRequest
+		}
+	}
 	response, index, available := s.recordRequest(record)
 
 	if gemini {
@@ -226,7 +247,8 @@ func (s *Server) recordRequest(record Request) (Response, int, bool) {
 	if !record.IsChat {
 		return Response{}, 0, false
 	}
-	if record.isTitle {
+	switch record.purpose {
+	case titleRequest:
 		next := s.nextTitle
 		s.nextTitle++
 		index := len(s.script.Responses) + next
@@ -238,6 +260,17 @@ func (s *Server) recordRequest(record Request) (Response, int, bool) {
 			return response, index, true
 		}
 		return Response{Chunks: []Chunk{{Text: "测试会话标题"}}, FinishReason: "stop"}, index, true
+	case compactionRequest:
+		next := s.nextCompaction
+		if next >= len(s.script.CompactionResponses) {
+			return Response{}, 0, false
+		}
+		s.nextCompaction++
+		response := s.script.CompactionResponses[next]
+		if response.FinishReason == "" {
+			response.FinishReason = "stop"
+		}
+		return response, len(s.script.Responses) + len(s.script.TitleResponses) + next, true
 	}
 	if s.next == len(s.script.Responses) {
 		return Response{}, 0, false

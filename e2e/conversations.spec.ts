@@ -884,15 +884,14 @@ test.describe("会话压缩", () => {
       responses: [
         { chunks: [{ text: "原始回答" }], finishReason: "stop" },
         {
-          chunks: [{ text: "可接续的会话摘要", beforeGate: "summary" }],
-          finishReason: "stop",
-        },
-        {
           chunks: [{ text: "停止后不得出现", beforeGate: "stop-first" }],
           finishReason: "stop",
         },
-        { chunks: [{ text: "停止后压缩的摘要" }], finishReason: "stop" },
         { chunks: [{ text: "重新生成的回答" }], finishReason: "stop" },
+      ],
+      compactionResponses: [
+        { chunks: [{ text: "可接续的会话摘要", beforeGate: "summary" }] },
+        { chunks: [{ text: "停止后压缩的摘要" }] },
       ],
     },
   });
@@ -902,12 +901,8 @@ test.describe("会话压缩", () => {
     context,
     fakeModel,
   }) => {
-    const token = await issueLoginToken(page.request);
-    expect(
-      (await page.request.post("/login", { data: { token } })).status(),
-    ).toBe(200);
+    await loginToWorkspace(page);
     await fakeModel.register(page.request);
-    await page.goto("/conversations");
     await page.getByRole("button", { name: "新建会话" }).click();
     await expect(page).toHaveURL(/\/conversations\/[\da-f-]+$/);
     await page.getByRole("textbox", { name: "提问" }).fill("原始提问");
@@ -939,7 +934,7 @@ test.describe("会话压缩", () => {
 
     await page.getByRole("textbox", { name: "提问" }).fill("等待首个回答");
     await page.getByRole("button", { name: "发送" }).click();
-    await expect.poll(async () => (await fakeModel.requests()).length).toBe(3);
+    await expect.poll(async () => (await fakeModel.requests()).length).toBe(2);
     await page.getByRole("button", { name: "停止", exact: true }).click();
     const regenerate = page.getByRole("button", { name: "重新生成本次回答" });
     await expect(regenerate).toBeVisible();
@@ -958,6 +953,7 @@ test.describe("会话压缩", () => {
       "原始提问",
       "等待首个回答",
     ]);
+    expect(await fakeModel.requests("compaction")).toHaveLength(2);
   });
 });
 
