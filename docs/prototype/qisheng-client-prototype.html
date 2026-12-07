@@ -1650,10 +1650,11 @@
       bindCitationAndCodeButtons(stage, conv);
 
       $$("[data-edit-user]", stage).forEach(btn => {
-        btn.onclick = () => { state.editingMsgIdx = Number(btn.dataset.editUser); renderStage(); };
+        btn.onclick = () => { if (conv.status === "running") return; state.editingMsgIdx = Number(btn.dataset.editUser); renderStage(); };
       });
       $$("[data-save-edit]", stage).forEach(btn => {
         btn.onclick = () => {
+          if (conv.status === "running") return;
           const idx = Number(btn.dataset.saveEdit);
           const nextText = $("#edit-user-input", stage).value.trim();
           state.editingMsgIdx = null;
@@ -1678,6 +1679,7 @@
       });
       $$("[data-regen]", stage).forEach(btn => {
         btn.onclick = () => {
+          if (conv.status === "running") return;
           const m = conv.messages[Number(btn.dataset.regen)];
           m.branches.push({ content: `（分支 #${m.branches.length + 1}）已重新生成回答，可在分支切换器中对比。` });
           m.activeBranch = m.branches.length - 1;
@@ -1687,6 +1689,7 @@
       });
       $$("[data-continue]", stage).forEach(btn => {
         btn.onclick = () => {
+          if (conv.status === "running") return;
           const m = conv.messages[Number(btn.dataset.continue)];
           m.incomplete = false;
           conv.status = "idle";
@@ -1714,7 +1717,7 @@
           const action = btn.dataset.approveAction;
           if (!m?.approval) return;
           m.approval.status = action === "reject" ? "rejected" : "approved";
-          conv.status = "idle";
+          if (conv.status !== "running") conv.status = "idle";
           if (action === "rule") state.approvalRules.unshift({ id: `r-${Date.now()}`, pattern: m.approval.tool, scope: "当前项目", action: "始终允许" });
           m.branches[m.activeBranch].content += action === "reject"
             ? "\n\n已取消写入，如需调整方案请告诉我。"
@@ -1781,8 +1784,9 @@
     }
 
     function renderMessageHtml(conv, m, idx) {
+      const running = conv.status === "running";
       if (m.role === "user") {
-        if (state.editingMsgIdx === idx) {
+        if (state.editingMsgIdx === idx && !running) {
           return `
             <div class="msg msg-user" data-msg-idx="${idx}">
               <div style="width:100%;max-width:84%;display:flex;flex-direction:column;gap:6px;">
@@ -1798,7 +1802,7 @@
           <div class="msg msg-user" data-msg-idx="${idx}">
             <div class="msg-user-wrap">
               <div class="msg-user-bubble">${escapeHtml(m.text)}</div>
-              <div class="msg-user-tools"><button class="btn btn-ghost btn-xs" data-edit-user="${idx}">编辑提问</button></div>
+              <div class="msg-user-tools"><button class="btn btn-ghost btn-xs" data-edit-user="${idx}" ${running ? "disabled" : ""}>编辑提问</button></div>
             </div>
           </div>`;
       }
@@ -1811,11 +1815,11 @@
           ${(m.toolCalls || []).map(tc => `<div class="trace-card"><button class="trace-summary"><span class="chevron">${ICONS.chevron}</span><span class="mono" style="font-size:12px;">${escapeHtml(tc.name)}</span><span class="pill success" style="height:19px;font-size:11px;">${tc.status}</span><span class="hide-narrow" style="margin-left:auto;color:var(--text-muted);font-size:11.5px;">${escapeHtml(tc.result)}</span></button><div class="trace-body mono">参数：${escapeHtml(tc.args)}</div></div>`).join("")}
           ${m.approval ? renderApprovalHtml(m.approval, idx) : ""}
           <div class="md-content" data-stream-target="${m.id}">${renderMarkdown(branch.content, branch.citations)}</div>
-          ${m.incomplete ? `<div><div class="incomplete-bar"><span>${escapeHtml(m.incompleteReason || "未完成")}</span><button class="btn btn-primary btn-xs" style="height:24px;" data-continue="${idx}">继续</button></div></div>` : ""}
+          ${m.incomplete ? `<div><div class="incomplete-bar"><span>${escapeHtml(m.incompleteReason || "未完成")}</span><button class="btn btn-primary btn-xs" style="height:24px;" data-continue="${idx}" ${running ? "disabled" : ""}>继续</button></div></div>` : ""}
           <div class="msg-footer">
             ${m.branches.length > 1 ? `<span class="branch-pager"><button class="btn-icon" style="width:20px;height:20px;" data-branch-prev="${idx}" aria-label="上一分支">‹</button><span>${m.activeBranch + 1} / ${m.branches.length}</span><button class="btn-icon" style="width:20px;height:20px;" data-branch-next="${idx}" aria-label="下一分支">›</button></span>` : ""}
             <button class="btn btn-ghost btn-xs" data-copy-msg="${idx}">复制</button>
-            <button class="btn btn-ghost btn-xs" data-regen="${idx}">重新生成</button>
+            <button class="btn btn-ghost btn-xs" data-regen="${idx}" ${running ? "disabled" : ""}>重新生成</button>
             ${conv.kind === "general" ? `<button class="btn btn-ghost btn-xs" data-save-kb="${idx}">存入知识库</button>` : ""}
           </div>
         </div>`;
@@ -1843,6 +1847,7 @@
       const text = rawText.trim();
       if (!text || conv.status === "running") return;
       conv.draft = "";
+      if (state.activeConvId === conv.id) state.editingMsgIdx = null;
       if (conv.title === "新会话") conv.title = text.slice(0, 18);
       conv.messages.push({ id: `u-${Date.now()}`, role: "user", text });
 
@@ -1878,7 +1883,7 @@
         aiMsg.branches[0].content = replyText.slice(0, pos);
         const target = $(`[data-stream-target="${aiMsg.id}"]`);
         const scroller = $("#messages-scroll");
-        if (target && scroller) {
+        if (target && scroller && aiMsg.activeBranch === 0) {
           const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60;
           target.innerHTML = renderMarkdown(aiMsg.branches[0].content, aiMsg.branches[0].citations);
           bindCitationAndCodeButtons(target, conv);
