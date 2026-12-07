@@ -1113,7 +1113,25 @@
         conv.draft = active.value;
         sel = { start: active.selectionStart, end: active.selectionEnd, dir: active.selectionDirection };
       }
+      const prevScroller = $("#messages-scroll");
+      const scrollState = prevScroller
+        ? {
+            top: prevScroller.scrollTop,
+            nearBottom: prevScroller.scrollHeight - prevScroller.scrollTop - prevScroller.clientHeight < 60
+          }
+        : null;
       renderAll();
+      if (scrollState) {
+        const nextScroller = $("#messages-scroll");
+        if (nextScroller) {
+          if (scrollState.nearBottom) {
+            nextScroller.scrollTop = nextScroller.scrollHeight;
+          } else {
+            nextScroller.scrollTop = scrollState.top;
+            $("#scroll-jump")?.classList.add("show");
+          }
+        }
+      }
       if (keepFocus) {
         const nextInput = $("#composer-input");
         if (nextInput) {
@@ -2011,18 +2029,29 @@
         $("#new-todo-input")?.focus();
       };
       $("#btn-add-todo", stage).onclick = addTodo;
-      $("#new-todo-input", stage).onkeydown = (e) => { if (e.key === "Enter") addTodo(); };
+      $("#new-todo-input", stage).onkeydown = (e) => { if (!e.isComposing && e.keyCode !== 229 && e.key === "Enter") addTodo(); };
       $$("[data-toggle-todo]", stage).forEach(btn => { btn.onclick = () => { const t = state.todos.find(x => x.id === btn.dataset.toggleTodo); if (t) { t.done = !t.done; renderAll(); } }; });
       $$("[data-del-todo]", stage).forEach(btn => {
         btn.onclick = () => {
+          const id = btn.dataset.delTodo;
           const row = btn.closest(".todo-row");
-          const idx = state.todos.findIndex(x => x.id === btn.dataset.delTodo);
+          const idx = state.todos.findIndex(x => x.id === id);
           if (idx === -1) return;
           row.classList.add("removing");
           setTimeout(() => {
-            const [removed] = state.todos.splice(idx, 1);
+            const currentIdx = state.todos.findIndex(x => x.id === id);
+            if (currentIdx === -1) return;
+            const [removed] = state.todos.splice(currentIdx, 1);
             renderAll();
-            showUndoToast(`已删除「${removed.text}」`, { undoLabel: "撤销", onUndo: () => { state.todos.splice(idx, 0, removed); renderAll(); } });
+            showUndoToast(`已删除「${removed.text}」`, {
+              undoLabel: "撤销",
+              onUndo: () => {
+                if (!state.todos.some(x => x.id === removed.id)) {
+                  state.todos.splice(Math.min(currentIdx, state.todos.length), 0, removed);
+                  renderAll();
+                }
+              }
+            });
           }, state.reducedMotion ? 1 : 150);
         };
       });
