@@ -15,11 +15,16 @@ env:
   CGO_ENABLED: "0"
 
 tasks:
-  gen:
-    desc: 生成 Go、TypeScript 契约代码与插件配置结构
+  gen:proto:
+    desc: 由 proto/ 生成 Go 和 TypeScript 契约代码
     cmds:
       - "{{.GO_TOOL}} buf generate"
       - "{{.GO_TOOL}} goimports -w gen/go"
+
+  gen:
+    desc: 生成 Go、TypeScript 契约代码与插件配置结构
+    cmds:
+      - task: gen:proto
       - go run ./cmd/qisheng config-schema > config.schema.json
 
   fmt:
@@ -46,29 +51,35 @@ tasks:
   lint:
     desc: 检查 Go、Protobuf 与前端代码
     cmds:
-      - go -C tools build -o ../bin/archlint.exe ./archlint
-      - ./bin/archlint.exe check-plugin-layers
-      - 'GOFLAGS="${GOFLAGS} -tags=e2e" ./bin/archlint.exe ./...'
-      - 'GOFLAGS="${GOFLAGS} -tags=e2e,dev" ./bin/archlint.exe ./...'
-      - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e ./..."
-      - "{{.GO_TOOL}} golangci-lint run --build-tags=e2e,dev ./..."
+      - go -C tools build -o ../bin/archlint{{exeExt}} ./archlint
+      - go -C tools build -o ../bin/golangci-lint{{exeExt}} github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+      - ./bin/archlint{{exeExt}} check-plugin-layers
+      - 'GOOS=windows GOFLAGS="${GOFLAGS} -tags=e2e" ./bin/archlint{{exeExt}} ./...'
+      - 'GOOS=windows GOFLAGS="${GOFLAGS} -tags=e2e,dev" ./bin/archlint{{exeExt}} ./...'
+      - 'GOOS=windows ./bin/golangci-lint{{exeExt}} run --build-tags=e2e ./...'
+      - 'GOOS=windows ./bin/golangci-lint{{exeExt}} run --build-tags=e2e,dev ./...'
       - "{{.GO_TOOL}} buf lint"
       - "{{.PNPM}} exec eslint ."
 
   typecheck:
     desc: 检查 Go 和 TypeScript 类型及常见错误
     cmds:
-      - go build ./...
-      - go vet -tags=e2e ./...
-      - go vet -tags=e2e,dev ./...
+      - GOOS=windows go build ./...
+      - GOOS=windows go vet -tags=e2e ./...
+      - GOOS=windows go vet -tags=e2e,dev ./...
       - "{{.PNPM}} exec tsc --noEmit"
+
+  test:portable:
+    internal: true
+    cmds:
+      - go -C tools test ./archlint
+      - "{{.PNPM}} exec vitest run"
 
   test:
     desc: 运行 Go 和 Vitest 测试
     cmds:
       - go test ./...
-      - go -C tools test ./archlint
-      - "{{.PNPM}} exec vitest run"
+      - task: test:portable
 
   test:race:
     desc: 对内核、SDK 和可在 Linux 运行的插件进行 Go 竞态检测
@@ -86,8 +97,8 @@ tasks:
     run: once
     cmds:
       - '{{.PNPM}} --filter "./plugins/*/web" --fail-if-no-match build'
-      - go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
-      - go build -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw.exe ./cmd/qisheng
+      - GOOS=windows go build -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng.exe ./cmd/qisheng
+      - GOOS=windows go build -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw.exe ./cmd/qisheng
 
   dev:
     desc: 启动使用仓库 data/ 的控制台版和 Vite
@@ -96,14 +107,22 @@ tasks:
       - node scripts/dev.mjs ./bin/qisheng-dev.exe data
 
   build:e2e:
-    internal: true
+    desc: 构建前端及全部端到端测试可执行文件
     run: once
     cmds:
       - task: build
-      - go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
-      - go build -tags=e2e -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw-e2e.exe ./cmd/qisheng
-      - go build -tags=e2e,dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev-e2e.exe ./cmd/qisheng
-      - go build -o bin/fakemodel-e2e.exe ./cmd/fakemodel-e2e
+      - GOOS=windows go build -tags=e2e -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-e2e.exe ./cmd/qisheng
+      - GOOS=windows go build -tags=e2e -ldflags="-H windowsgui -X main.version={{.VERSION}} -X main.guiBuild=1" -o bin/qishengw-e2e.exe ./cmd/qisheng
+      - GOOS=windows go build -tags=e2e,dev -ldflags="-X main.version={{.VERSION}}" -o bin/qisheng-dev-e2e.exe ./cmd/qisheng
+      - GOOS=windows go build -o bin/fakemodel-e2e.exe ./cmd/fakemodel-e2e
+
+  verify:linux:
+    desc: 在 Linux 上运行格式检查、面向 Windows 目标的静态检查与可移植测试
+    cmds:
+      - task: fmt:check
+      - task: lint
+      - task: typecheck
+      - task: test:portable
 
   verify:
     desc: 运行格式检查、lint、类型检查与单元测试
