@@ -23,7 +23,7 @@ var analyzer = &analysis.Analyzer{
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "check-plugin-layers" {
-		if err := checkPluginLayers(); err != nil {
+		if err := checkPluginLayers("plugins", pluginLayers); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

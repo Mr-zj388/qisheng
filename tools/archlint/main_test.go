@@ -69,6 +69,21 @@ func TestPluginLayerDirectories(t *testing.T) {
 	}
 }
 
+func TestInvalidPluginLayers(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "agents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var zero pluginLayer
+	for _, layer := range []pluginLayer{zero, 99} {
+		err := checkPluginLayers(dir, map[string]pluginLayer{"agents": layer})
+		want := "plugins/agents 的分层登记无效，请在 tools/archlint/plugin_layers.go 的 pluginLayers 表中使用 framework 或 business"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("无效分层 %v 应报出插件名称及允许的分类，实际为 %v", layer, err)
+		}
+	}
+}
+
 func TestDependencyRules(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), analyzer, modulePath+"/...")
 }
