@@ -117,7 +117,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	}
 	logger := host.Logger()
 	mux := http.NewServeMux()
-	theme := themePreferenceHandler{db: db, logger: logger}
+	theme := themePreferenceHandler{repo: repository{db: db}, logger: logger}
 	mux.Handle("/api/shell", theme)
 	mux.Handle("/api/shell/", theme)
 	mux.Handle(entryPath, siteHandler{page: page, web: web, logger: logger})
