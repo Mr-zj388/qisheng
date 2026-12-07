@@ -12,23 +12,38 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// 分支节点只记录父链和派生状态，条目正文仍从日志读取。
+// 分支节点缓存父链、运行状态和待生成标题时需要的首问。
 type branchNode struct {
 	parent        string
 	sequence      int64
+	runID         string
 	lastRun       *commonv1.RunFinished
 	systemPrompt  *string
 	firstQuestion *conversationsv1.ConversationEvent
+	damaged       bool
+	unlinked      bool
 }
 
-func (c *session) applyBranch(record *conversationsv1.ConversationEvent) {
+func (c *session) applyBranch(record *conversationsv1.ConversationEvent, sequenceGap bool) {
 	if c.nodes == nil {
 		c.nodes = make(map[string]branchNode)
 		c.leaves = make(map[string]int64)
 	}
 	parent, id := record.GetParentId(), record.GetId()
-	node := c.nodes[parent]
+	node, found := c.nodes[parent]
+	if !found && record.GetMetadata() == nil {
+		previousID := c.state.GetBranchLeafEventId()
+		previous := c.nodes[previousID]
+		// 运行 ID 不会跨分支。同一运行的相邻有效记录可以接回父链，缺失的正文仍无法补回。
+		if parent != "" && sequenceGap && previous.runID != "" && previous.runID == record.GetRunId() {
+			parent, node = previousID, previous
+		} else {
+			node.unlinked = true
+		}
+		node.damaged = true
+	}
 	node.parent, node.sequence = parent, record.GetSequence()
+	node.runID = record.GetRunId()
 	// 自动标题取首次完成运行所在分支的首问，避免把旁支提问带给当前模型。
 	if c.firstCompleted || c.state.GetTitle() != "" {
 		node.firstQuestion = nil
@@ -64,15 +79,25 @@ func (c *session) selectedBranch() branchNode {
 
 func (s *service) readBranch(ctx context.Context, current *session, visit func(*conversationsv1.ConversationEvent)) error {
 	ancestors := make(map[string]struct{})
-	for id := current.state.GetBranchLeafEventId(); id != ""; id = current.nodes[id].parent {
+	for id := current.state.GetBranchLeafEventId(); id != ""; {
+		node, found := current.nodes[id]
+		if _, seen := ancestors[id]; !found || seen || node.unlinked {
+			return errBranchDamaged
+		}
 		ancestors[id] = struct{}{}
+		id = node.parent
 	}
-	return readJournal(ctx, current.path, current.sequence, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent) error {
+	err := readJournal(ctx, current.path, current.sequence, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent) error {
 		if _, visible := ancestors[record.GetId()]; visible {
+			delete(ancestors, record.GetId())
 			visit(record)
 		}
 		return nil
 	})
+	if err == nil && len(ancestors) != 0 {
+		return errBranchDamaged
+	}
+	return err
 }
 
 func (c *session) branchNavigation() *conversationsv1.BranchNavigation {
@@ -106,6 +131,9 @@ func (s *service) switchBranch(ctx context.Context, current *session, request *c
 	leaf := request.GetLeafEventId()
 	if _, ok := current.leaves[leaf]; !ok {
 		return errBranchNotFound
+	}
+	if current.nodes[leaf].unlinked {
+		return errBranchDamaged
 	}
 	if leaf == current.state.GetBranchLeafEventId() {
 		return nil
@@ -141,8 +169,13 @@ func (s *service) forkParent(ctx context.Context, current *session, input runInp
 			}
 		}
 		if input.regenerate {
-			item := record.GetRun().GetItemCompleted()
-			if item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT && item.GetId() == input.itemID {
+			run := record.GetRun()
+			item := run.GetItemCompleted()
+			if input.targetRunID != "" {
+				if record.GetRunId() == input.targetRunID && canContinue(run.GetRunFinished().GetStatus()) {
+					parent = questionID
+				}
+			} else if item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT && item.GetId() == input.itemID {
 				parent = questionID
 			}
 		}

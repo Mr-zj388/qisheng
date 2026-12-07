@@ -58,16 +58,18 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	ref := run.model
 	var preparationErr error
 	var policy *modelsv1.RetryPolicy
-	var modelName string
+	var modelName, providerName string
 	if ref == nil {
 		model, err := s.models.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
 		ref, preparationErr = model.GetModel().GetRef(), err
 		policy = model.GetRetryPolicy()
 		modelName = model.GetModel().GetName()
+		providerName = model.GetProviderName()
 	} else {
 		model, err := s.models.GetModel(ctx, &modelsv1.GetModelRequest{Ref: ref})
 		policy, preparationErr = model.GetRetryPolicy(), err
 		modelName = model.GetModel().GetName()
+		providerName = model.GetProviderName()
 	}
 	var agent *agentsv1.GetDefaultAgentResponse
 	if preparationErr == nil {
@@ -76,7 +78,7 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	request := &agentsv1.AdvanceRunRequest{RunId: run.id, Model: ref, Agent: agent.GetAgent(), ThinkingLevel: run.thinkingLevel}
 	start := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_RunStarted{RunStarted: &commonv1.RunStarted{
 		Model: request.Model, AgentId: request.GetAgent().GetId(), SystemPrompt: request.GetAgent().GetSystemPrompt(),
-		ThinkingLevel: request.GetThinkingLevel(), ModelName: modelName,
+		ThinkingLevel: request.GetThinkingLevel(), ModelName: modelName, ProviderName: providerName,
 	}}}
 	startRecord := runRecord("run_started", start)
 	current.mu.Lock()

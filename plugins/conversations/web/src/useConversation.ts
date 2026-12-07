@@ -34,7 +34,7 @@ export interface Message {
   streaming?: boolean;
   status?: ItemStatus;
   incompleteReason?: IncompleteReason;
-  modelName?: string;
+  modelLabel?: string;
 }
 
 interface ConversationView {
@@ -42,20 +42,28 @@ interface ConversationView {
   messages: Message[];
   runId: string;
   lastRunStatus: RunStatus;
+  lastRunId: string;
   error: string;
   thinkingLevels: string[];
   modelName: string;
   model?: ModelRef;
-  activeModelName: string;
+  activeModelLabel: string;
   branches?: BranchNavigation;
+  branchDamaged: boolean;
   revision: string;
   retry?: RetryScheduled;
+}
+
+function modelLabel(name = "", provider = "", ref?: ModelRef) {
+  const model = name || ref?.modelId || "";
+  const source = provider || ref?.providerId;
+  return model && source ? model + " · " + source : model;
 }
 
 function toMessage(
   item: ConversationItem,
   continued = false,
-  modelName = "",
+  label = "",
 ): Message | undefined {
   if (item.content.case === "thinking") {
     return item.content.value.text
@@ -76,9 +84,9 @@ function toMessage(
     continued,
     status: item.status,
     incompleteReason: item.incompleteReason,
-    modelName:
+    modelLabel:
       item.content.value.role === MessageRole.ASSISTANT
-        ? modelName || item.model?.modelId
+        ? label || modelLabel("", "", item.model)
         : undefined,
     text: item.content.value.content
       .map(({ content }) => (content.case === "text" ? content.value.text : ""))
@@ -94,18 +102,27 @@ function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
       const message = toMessage(
         item,
         continuationIds.has(item.id),
-        snapshot.answerModelNames[item.id],
+        modelLabel(
+          snapshot.answerModelNames[item.id],
+          snapshot.answerProviderNames[item.id],
+          item.model,
+        ),
       );
       return message ? [message] : [];
     }),
     runId: snapshot.activeRunId,
     lastRunStatus: snapshot.lastRun?.status ?? RunStatus.UNSPECIFIED,
+    lastRunId: snapshot.lastRunId,
     error: snapshot.lastRun?.error?.message ?? "",
     thinkingLevels: snapshot.thinkingLevels,
     modelName: snapshot.modelName,
     model: snapshot.model,
-    activeModelName: snapshot.activeModelName,
+    activeModelLabel: modelLabel(
+      snapshot.activeModelName,
+      snapshot.activeProviderName,
+    ),
     branches: snapshot.branches,
+    branchDamaged: snapshot.branchDamaged,
     revision: snapshot.viewRevision,
     retry: snapshot.activeRetry,
   };
@@ -129,7 +146,7 @@ function applyEvent(
     if (record.runId !== view.runId) return view;
     const messages = view.messages.filter((message) => !message.pending);
     const pending = record.content.value.items.flatMap((item) => {
-      const message = toMessage(item, false, view.activeModelName);
+      const message = toMessage(item, false, view.activeModelLabel);
       return message ? [message] : [];
     });
     const hasAnswer = pending.some(
@@ -164,7 +181,7 @@ function applyEvent(
         pending: true,
         thinking: !!thinking,
         streaming: !!thinking,
-        modelName: thinking ? undefined : view.activeModelName,
+        modelLabel: thinking ? undefined : view.activeModelLabel,
       });
     }
     return {
@@ -178,11 +195,16 @@ function applyEvent(
   if (record.content.case === "question" || run?.case === "runStarted") {
     next.runId = record.runId;
     next.lastRunStatus = RunStatus.UNSPECIFIED;
+    next.lastRunId = "";
     next.error = "";
     next.retry = undefined;
-    next.activeModelName =
+    next.activeModelLabel =
       run?.case === "runStarted"
-        ? run.value.modelName || run.value.model?.modelId || ""
+        ? modelLabel(
+            run.value.modelName,
+            run.value.providerName,
+            run.value.model,
+          )
         : "";
   }
   if (run?.case === "itemInvalidated") {
@@ -204,7 +226,7 @@ function applyEvent(
       item,
       record.content.case === "question" &&
         record.content.value.type === QuestionType.CONTINUE,
-      view.activeModelName,
+      view.activeModelLabel,
     );
   if (message) {
     const index = next.messages.findIndex((entry) => entry.id === message.id);
@@ -220,6 +242,7 @@ function applyEvent(
     next.runId = "";
     next.retry = undefined;
     next.lastRunStatus = run.value.status;
+    next.lastRunId = record.runId;
     next.error = run.value.error?.message ?? "";
   }
   return next;
@@ -230,7 +253,9 @@ type ConversationAction =
   | { kind: "stop"; runId: string }
   | { kind: "continue"; thinkingLevel: string }
   | { kind: "edit"; itemId: string; text: string; thinkingLevel: string }
-  | { kind: "regenerate"; itemId: string; thinkingLevel: string }
+  | ({ kind: "regenerate"; thinkingLevel: string } & (
+      { itemId: string } | { runId: string }
+    ))
   | { kind: "branch"; leafEventId: string }
   | { kind: "model"; model: ModelRef };
 

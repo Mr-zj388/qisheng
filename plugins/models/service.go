@@ -89,13 +89,13 @@ func (s *service) openChat(ctx context.Context, input *modelsv1.ProviderChatRequ
 	return upstream, err
 }
 
-func (s *service) resolveModelForChat(ctx context.Context, model *modelsv1.Model) error {
+func (s *service) resolveModelForChat(ctx context.Context, model *modelsv1.Model) (*modelsv1.ProviderConfig, error) {
 	config, err := s.readProviderConfig(ctx, model.GetRef().GetProviderId())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	applyChatCompatibility(model, config)
-	return nil
+	return config, nil
 }
 
 func (s *service) readProviderConfig(ctx context.Context, id string) (*modelsv1.ProviderConfig, error) {

@@ -73,6 +73,7 @@ message RunStarted {
   string system_prompt = 3;
   string thinking_level = 4;
   string model_name = 5;
+  string provider_name = 6;
 }
 
 message RunFinished {

@@ -840,6 +840,7 @@ type GetModelResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Model         *Model                 `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
 	RetryPolicy   *RetryPolicy           `protobuf:"bytes,2,opt,name=retry_policy,json=retryPolicy,proto3" json:"retry_policy,omitempty"`
+	ProviderName  string                 `protobuf:"bytes,3,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -888,6 +889,13 @@ func (x *GetModelResponse) GetRetryPolicy() *RetryPolicy {
 	return nil
 }
 
+func (x *GetModelResponse) GetProviderName() string {
+	if x != nil {
+		return x.ProviderName
+	}
+	return ""
+}
+
 type GetDefaultModelRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -928,6 +936,7 @@ type GetDefaultModelResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Model         *Model                 `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
 	RetryPolicy   *RetryPolicy           `protobuf:"bytes,2,opt,name=retry_policy,json=retryPolicy,proto3" json:"retry_policy,omitempty"`
+	ProviderName  string                 `protobuf:"bytes,3,opt,name=provider_name,json=providerName,proto3" json:"provider_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -974,6 +983,13 @@ func (x *GetDefaultModelResponse) GetRetryPolicy() *RetryPolicy {
 		return x.RetryPolicy
 	}
 	return nil
+}
+
+func (x *GetDefaultModelResponse) GetProviderName() string {
+	if x != nil {
+		return x.ProviderName
+	}
+	return ""
 }
 
 type ChatRequest struct {
@@ -1893,14 +1909,16 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\fEnabledModel\x12%\n" +
 	"\x03ref\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x03ref\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
-	"\rprovider_name\x18\x03 \x01(\tR\fproviderName\"u\n" +
+	"\rprovider_name\x18\x03 \x01(\tR\fproviderName\"\x9a\x01\n" +
 	"\x10GetModelResponse\x12&\n" +
 	"\x05model\x18\x01 \x01(\v2\x10.models.v1.ModelR\x05model\x129\n" +
-	"\fretry_policy\x18\x02 \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\"\x18\n" +
-	"\x16GetDefaultModelRequest\"|\n" +
+	"\fretry_policy\x18\x02 \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\x12#\n" +
+	"\rprovider_name\x18\x03 \x01(\tR\fproviderName\"\x18\n" +
+	"\x16GetDefaultModelRequest\"\xa1\x01\n" +
 	"\x17GetDefaultModelResponse\x12&\n" +
 	"\x05model\x18\x01 \x01(\v2\x10.models.v1.ModelR\x05model\x129\n" +
-	"\fretry_policy\x18\x02 \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\"\x95\x02\n" +
+	"\fretry_policy\x18\x02 \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\x12#\n" +
+	"\rprovider_name\x18\x03 \x01(\tR\fproviderName\"\x95\x02\n" +
 	"\vChatRequest\x12)\n" +
 	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12#\n" +

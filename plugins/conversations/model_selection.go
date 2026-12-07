@@ -6,6 +6,7 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
+	"github.com/Mr-zj388/qisheng/sdk"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -68,7 +69,7 @@ func (s *service) setModel(ctx context.Context, current *session, request *conve
 	// 运行在受理时已经取得本轮模型。新绑定从下一轮开始使用。
 	return s.append(current, &conversationsv1.ConversationEvent{
 		Type: "model_changed", Content: &conversationsv1.ConversationEvent_ModelChanged{
-			ModelChanged: &conversationsv1.ModelChanged{Model: model.GetRef()},
+			ModelChanged: &conversationsv1.ModelChanged{Model: model.GetRef(), Requester: sdk.Requester(ctx)},
 		},
 	}, false)
 }

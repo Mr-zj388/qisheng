@@ -19,8 +19,90 @@ import (
 	modelsv1 "github.com/Mr-zj388/qisheng/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/internal/fakemodel"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestConsoleConversationDamagedBranch(t *testing.T) {
+	for _, tc := range []struct {
+		name, eventType string
+		readable        bool
+	}{
+		{"同一运行内的坏行保留可确认的历史", "item_completed", true},
+		{"无法确认归属的断链明确报错", "question", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dataDir := filepath.Join(testpath.TempDir(t), "data")
+			upstream := startFakeModelWithScript(t, fakemodel.Script{Responses: []fakemodel.Response{
+				{Chunks: []fakemodel.Chunk{{Text: "已保存的旧回答"}}, FinishReason: "stop"},
+				{Chunks: []fakemodel.Chunk{{Text: "第二轮回答"}}, FinishReason: "stop"},
+			}})
+			var path, secondRun string
+			testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+				loginWithProbe(t, ctx, client, origin)
+				api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+				api.waitReady(conversationsAPI, http.StatusOK)
+				api.registerModel(upstream)
+				path = api.create()
+				api.ask(path, "已保存的旧提问")
+				api.waitForAnswer(path, "已保存的旧回答")
+				secondRun = api.ask(path, "第二轮提问")
+				api.waitForAnswer(path, "第二轮回答")
+			})
+			logPath := conversationLogPath(t, dataDir, strings.TrimPrefix(path, conversationsAPI+"/"))
+			journal, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := bytes.Split(bytes.TrimSpace(journal), []byte("\n"))
+			damaged := false
+			for i, line := range lines {
+				var record conversationsv1.ConversationEvent
+				if err := protojson.Unmarshal(line, &record); err != nil {
+					t.Fatal(err)
+				}
+				if record.GetRunId() == secondRun && record.GetType() == tc.eventType {
+					lines[i] = []byte(`{"invalid`)
+					damaged = true
+					break
+				}
+			}
+			if !damaged {
+				t.Fatal("找不到要损坏的中间记录")
+			}
+			before := append(bytes.Join(lines, []byte("\n")), '\n')
+			if err := os.WriteFile(logPath, before, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
+				loginWithProbe(t, ctx, client, origin)
+				api := conversationRequests{t: t, ctx: ctx, client: client, origin: origin}
+				api.waitReady(conversationsAPI, http.StatusOK)
+				if tc.readable {
+					detail := assertBranchContents(t, api, path, "已保存的旧提问", "已保存的旧回答", "第二轮提问")
+					if !detail.GetBranchDamaged() {
+						t.Fatal("恢复的历史没有标明日志损坏")
+					}
+				} else {
+					api.json(http.MethodGet, path, "", http.StatusServiceUnavailable, nil)
+				}
+				code, body := api.send(http.MethodPost, path+"/ask", `{"text":"不应交给模型"}`)
+				if code != http.StatusServiceUnavailable || !bytes.Contains(body, []byte("CONVERSATION_BRANCH_DAMAGED")) {
+					t.Fatalf("损坏分支没有拒绝生成：HTTP %d %s", code, body)
+				}
+				after, err := os.ReadFile(logPath)
+				if err != nil || !bytes.Equal(after, before) {
+					t.Fatalf("损坏分支的日志被改写：%v", err)
+				}
+				code, body, err = request(ctx, client, http.MethodGet, upstream+"/__fakemodel/requests")
+				var requests []json.RawMessage
+				if err != nil || code != http.StatusOK || json.Unmarshal(body, &requests) != nil || len(requests) != 2 {
+					t.Fatalf("损坏分支向上游发送了请求：HTTP %d %s，%v", code, body, err)
+				}
+			})
+		})
+	}
+}
 
 func TestConsoleConversationBranches(t *testing.T) {
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
@@ -235,7 +317,18 @@ func TestConsoleConversationModelSwitch(t *testing.T) {
 		api.json(http.MethodPost, path+"/ask", `{"text":"旧窗口误发","thinkingLevel":"high"}`, http.StatusUnprocessableEntity, nil)
 		api.ask(path, "问乙")
 		api.waitForAnswer(path, "乙的公开回答")
+		beforeSwitch := assertBranchContents(t, api, path, "首问", "甲的公开回答", "问乙", "乙的公开回答")
+		other := api.create()
 		switchModel(&first)
+		afterSwitch := assertBranchContents(t, api, path, "首问", "甲的公开回答", "问乙", "乙的公开回答")
+		var list conversationsv1.ListConversationsResponse
+		api.json(http.MethodGet, conversationsAPI, "", http.StatusOK, &list)
+		if beforeSwitch.GetConversation().GetUpdatedAt() != afterSwitch.GetConversation().GetUpdatedAt() ||
+			len(list.GetItems()) != 2 || conversationsAPI+"/"+list.GetItems()[0].GetMetadata().GetId() != other {
+			t.Fatalf("只切换模型改变了会话活动时间或列表排序：%v", &list)
+		}
+		api.json(http.MethodPut, path+"/model", fmt.Sprintf(`{"model":{"providerId":%q,"modelId":"deepseek-flash"},"requester":{"kind":"REQUESTER_KIND_SYSTEM"}}`,
+			second.GetProvider().GetId()), http.StatusBadRequest, nil)
 		api.ask(path, "再问甲")
 		api.waitForAnswer(path, "回到甲的回答")
 
@@ -298,6 +391,28 @@ func TestConsoleConversationModelSwitch(t *testing.T) {
 		}
 		if !slices.Equal(names, []string{"模型甲", "模型乙", "模型甲", "模型乙"}) {
 			t.Fatalf("每条回答未保留生成时的模型名：%v", names)
+		}
+		journal, err := os.ReadFile(conversationLogPath(t, dataDir, detail.GetConversation().GetMetadata().GetId()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var changes int
+		for line := range bytes.SplitSeq(bytes.TrimSpace(journal), []byte("\n")) {
+			var record conversationsv1.ConversationEvent
+			if err := protojson.Unmarshal(line, &record); err != nil {
+				t.Fatal(err)
+			}
+			if change := record.GetModelChanged(); change != nil {
+				changes++
+				requester := change.GetRequester()
+				if requester.GetKind() != commonv1.RequesterKind_REQUESTER_KIND_USER ||
+					requester.GetClient() != commonv1.ClientKind_CLIENT_KIND_BROWSER {
+					t.Fatalf("模型切换未记录可信的浏览器请求者：%v", requester)
+				}
+			}
+		}
+		if changes != 3 {
+			t.Fatalf("模型切换事件数为 %d，期望 3", changes)
 		}
 		finalModel = second.GetModel().GetRef()
 	})

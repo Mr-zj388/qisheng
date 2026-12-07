@@ -146,7 +146,8 @@ func (s *service) loadSessions(ctx context.Context) error {
 		}
 		current.viewRevision = revision.String()
 		if current.sequence != replayedSequence || position.sequence != current.sequence ||
-			position.deletedAt != current.state.GetDeletedAt() || position.leaf != current.state.GetBranchLeafEventId() {
+			position.deletedAt != current.state.GetDeletedAt() || position.leaf != current.state.GetBranchLeafEventId() ||
+			position.updatedAt != current.state.GetUpdatedAt() {
 			if err := updateIndex(ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
 				return err
 			}
@@ -250,23 +251,29 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 	result := &conversationsv1.GetConversationResponse{
 		Conversation: proto.CloneOf(current.state), LastSequence: current.sequence,
 		LastRun: current.selectedBranch().lastRun, Branches: current.branchNavigation(),
-		Model: ref, ViewRevision: current.viewRevision,
+		Model: ref, ViewRevision: current.viewRevision, BranchDamaged: current.selectedBranch().damaged,
 	}
 	if current.activeRun != nil {
 		result.ActiveRunId = current.activeRun.id
 		result.ActiveRetry = current.activeRun.retry
 	}
-	var answerModelName string
+	var modelRunID, answerModelName, answerProviderName string
 	err := s.readBranch(ctx, current, func(record *conversationsv1.ConversationEvent) {
 		switch {
 		case record.GetRun().GetRunStarted() != nil:
 			started := record.GetRun().GetRunStarted()
+			modelRunID = record.GetRunId()
 			answerModelName = started.GetModelName()
+			answerProviderName = started.GetProviderName()
 			if answerModelName == "" {
 				answerModelName = started.GetModel().GetModelId()
 			}
-			if record.GetRunId() == result.ActiveRunId {
+			if answerProviderName == "" {
+				answerProviderName = started.GetModel().GetProviderId()
+			}
+			if modelRunID == result.ActiveRunId {
 				result.ActiveModelName = answerModelName
+				result.ActiveProviderName = answerProviderName
 			}
 		case record.GetQuestion() != nil:
 			question := record.GetQuestion()
@@ -278,12 +285,16 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 			item := record.GetRun().GetItemCompleted()
 			item.ProviderData = nil
 			result.Items = append(result.Items, item)
-			if item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT && answerModelName != "" {
+			if item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT && record.GetRunId() == modelRunID {
 				if result.AnswerModelNames == nil {
 					result.AnswerModelNames = make(map[string]string)
+					result.AnswerProviderNames = make(map[string]string)
 				}
 				result.AnswerModelNames[item.GetId()] = answerModelName
+				result.AnswerProviderNames[item.GetId()] = answerProviderName
 			}
+		case record.GetRun().GetRunFinished() != nil && result.LastRun != nil:
+			result.LastRunId = record.GetRunId()
 		}
 	})
 	current.mu.Unlock()
@@ -310,6 +321,7 @@ type runInput struct {
 	itemID        string
 	regenerate    bool
 	viewRevision  string
+	targetRunID   string
 }
 
 func (s *service) ask(ctx context.Context, current *session, input runInput) (string, error) {
@@ -323,6 +335,9 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 	}
 	if current.activeRun != nil {
 		return "", errRunActive
+	}
+	if current.selectedBranch().damaged {
+		return "", errBranchDamaged
 	}
 	if input.kind == conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
 		if !canContinue(current.selectedBranch().lastRun.GetStatus()) {
@@ -465,6 +480,7 @@ func (s *service) appendJournal(current *session, record *conversationsv1.Conver
 }
 
 func (c *session) apply(record *conversationsv1.ConversationEvent) {
+	sequenceGap := record.GetSequence() > c.sequence+1
 	c.sequence = record.GetSequence()
 	if title := record.GetTitleSet(); title != nil {
 		c.state.Title = title.GetTitle()
@@ -474,13 +490,13 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 	if record.GetTitleRequested() != nil {
 		return
 	}
-	c.state.UpdatedAt = record.GetAt()
 	if change := record.GetModelChanged(); change != nil {
-		// 模型绑定属于会话，查看旧分支时也沿用最新的显式选择。
+		// 模型绑定是会话设置，保持最近活动时间和分支叶节点。
 		c.model = change.GetModel()
 		return
 	}
-	c.applyBranch(record)
+	c.state.UpdatedAt = record.GetAt()
+	c.applyBranch(record, sequenceGap)
 	if metadata := record.GetMetadata(); metadata != nil {
 		c.state.Metadata = metadata
 		c.state.CreatedAt = record.GetAt()

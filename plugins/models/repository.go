@@ -72,22 +72,6 @@ func scanProvider(row scanner) (*modelsv1.ProviderConfig, error) {
 	return provider, nil
 }
 
-func readProviderRetryPolicy(ctx context.Context, q queries, id string) (*modelsv1.RetryPolicy, error) {
-	var policy modelsv1.RetryPolicy
-	err := q.QueryRowContext(ctx, "SELECT "+providerRetryColumns+" FROM providers WHERE id = ?", id).
-		Scan(&policy.MaxAttemptsBeforeOutput, &policy.MaxAttemptsAfterOutput)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, errModelNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("读取模型服务重试策略: %w", err)
-	}
-	if policy.MaxAttemptsBeforeOutput == nil && policy.MaxAttemptsAfterOutput == nil {
-		return nil, nil
-	}
-	return &policy, nil
-}
-
 func readProvider(ctx context.Context, q queries, id string) (*modelsv1.ProviderConfig, error) {
 	provider, err := scanProvider(q.QueryRowContext(ctx, "SELECT "+providerColumns+" FROM providers WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {

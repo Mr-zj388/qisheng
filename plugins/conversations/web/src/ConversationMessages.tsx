@@ -127,7 +127,9 @@ export function ConversationMessages({
                 role={message.user ? undefined : "group"}
                 aria-label={message.user ? undefined : "回答"}
                 placement={message.user ? "end" : "start"}
-                header={message.user ? "提问" : message.modelName || "通用助手"}
+                header={
+                  message.user ? "提问" : message.modelLabel || "通用助手"
+                }
                 variant={message.user ? "filled" : "outlined"}
                 style={{
                   alignSelf: message.user ? "flex-end" : "stretch",

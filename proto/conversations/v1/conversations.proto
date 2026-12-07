@@ -110,6 +110,7 @@ message Regeneration {
 
 message ModelChanged {
   common.v1.ModelRef model = 1;
+  common.v1.Requester requester = 2;
 }
 
 // ItemsSnapshot 替换客户端持有的所有未落盘条目。
@@ -160,6 +161,10 @@ message GetConversationResponse {
   string view_revision = 12;
   map<string, string> answer_model_names = 13;
   string active_model_name = 14;
+  bool branch_damaged = 15;
+  string last_run_id = 16;
+  map<string, string> answer_provider_names = 17;
+  string active_provider_name = 18;
 }
 
 message BranchNavigation {
@@ -205,6 +210,8 @@ message RegenerateRequest {
   string item_id = 1;
   string thinking_level = 2;
   string view_revision = 3;
+  // 停止或中断的运行可直接作为目标，与 item_id 二选一。
+  string run_id = 4;
 }
 
 message AskRequest {

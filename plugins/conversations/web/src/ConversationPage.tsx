@@ -12,7 +12,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { ConversationBranches } from "./ConversationBranches";
+import { ConversationBranches, RegenerateAnswer } from "./ConversationBranches";
 import { ConversationMessages } from "./ConversationMessages";
 import { ConversationModelPicker, modelKey } from "./ConversationModelPicker";
 import * as api from "./conversations.api";
@@ -151,6 +151,8 @@ function ConversationPanel({
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState<{ model?: string; level: string }>();
   const pending = mutation.isPending || refreshing || Boolean(view?.runId);
+  const generateDisabled =
+    pending || disconnected || Boolean(view?.branchDamaged);
   const generating =
     Boolean(view?.runId) ||
     (mutation.isPending &&
@@ -176,6 +178,11 @@ function ConversationPanel({
         ? "已中断"
         : "已停止"
       : undefined;
+  const regenerateRunId =
+    canContinue &&
+    view.messages.filter((message) => !message.thinking).at(-1)?.user
+      ? view.lastRunId
+      : "";
 
   if (loadError) return <Alert type="error" title={loadError} />;
 
@@ -188,9 +195,15 @@ function ConversationPanel({
           mutation.mutate({ kind: "branch", leafEventId })
         }
       />
+      {view?.branchDamaged && (
+        <Alert
+          type="warning"
+          title="当前分支的会话日志损坏，只能查看已恢复的历史。"
+        />
+      )}
       <ConversationMessages
         messages={view?.messages}
-        actionsDisabled={pending || disconnected}
+        actionsDisabled={generateDisabled}
         onEdit={(itemId, text, onSuccess) =>
           mutation.mutate(
             { kind: "edit", itemId, text, thinkingLevel },
@@ -224,7 +237,7 @@ function ConversationPanel({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!view || pending || disconnected || !text.trim()) return;
+          if (!view || generateDisabled || !text.trim()) return;
           mutation.mutate(
             { kind: "ask", text, thinkingLevel },
             { onSuccess: () => setText("") },
@@ -238,7 +251,7 @@ function ConversationPanel({
             value={text}
             onChange={(event) => setText(event.target.value)}
             rows={3}
-            disabled={pending}
+            disabled={pending || view?.branchDamaged}
           />
           <Flex gap="small" align="center" wrap>
             {submitting && (
@@ -261,7 +274,7 @@ function ConversationPanel({
               <Select
                 aria-label="思考档位"
                 value={thinkingLevel}
-                disabled={pending}
+                disabled={generateDisabled}
                 onChange={(level) =>
                   setThinking({ model: currentModel, level })
                 }
@@ -275,7 +288,20 @@ function ConversationPanel({
                 ]}
               />
             )}
-            {canContinue && !pending && !disconnected && (
+            {regenerateRunId && !generateDisabled && (
+              <RegenerateAnswer
+                disabled={false}
+                label="重新生成本次回答"
+                onRegenerate={() =>
+                  mutation.mutate({
+                    kind: "regenerate",
+                    runId: regenerateRunId,
+                    thinkingLevel,
+                  })
+                }
+              />
+            )}
+            {canContinue && !generateDisabled && (
               <Button
                 autoInsertSpace={false}
                 onClick={() =>
@@ -301,7 +327,7 @@ function ConversationPanel({
                 htmlType="submit"
                 autoInsertSpace={false}
                 type="primary"
-                disabled={!view || pending || disconnected || !text.trim()}
+                disabled={!view || generateDisabled || !text.trim()}
               >
                 发送
               </Button>

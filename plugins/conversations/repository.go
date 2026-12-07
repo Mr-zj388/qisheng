@@ -84,10 +84,11 @@ type indexPosition struct {
 	sequence  int64
 	deletedAt string
 	leaf      string
+	updatedAt string
 }
 
 func indexPositions(ctx context.Context, db *sqlite.DB) (map[string]indexPosition, error) {
-	rows, err := db.Read.QueryContext(ctx, "SELECT id, last_sequence, COALESCE(deleted_at, ''), branch_leaf_event_id FROM conversations")
+	rows, err := db.Read.QueryContext(ctx, "SELECT id, last_sequence, COALESCE(deleted_at, ''), branch_leaf_event_id, updated_at FROM conversations")
 	if err != nil {
 		return nil, fmt.Errorf("读取会话索引位置: %w", err)
 	}
@@ -96,7 +97,7 @@ func indexPositions(ctx context.Context, db *sqlite.DB) (map[string]indexPositio
 	for rows.Next() {
 		var id string
 		var position indexPosition
-		if err := rows.Scan(&id, &position.sequence, &position.deletedAt, &position.leaf); err != nil {
+		if err := rows.Scan(&id, &position.sequence, &position.deletedAt, &position.leaf, &position.updatedAt); err != nil {
 			return nil, fmt.Errorf("读取会话索引位置: %w", err)
 		}
 		positions[id] = position

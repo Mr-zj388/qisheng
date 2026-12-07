@@ -192,7 +192,10 @@ func (h *handler) serveQuestion(w http.ResponseWriter, r *http.Request, current 
 		if err := httpx.DecodeJSON(body, &request); err != nil {
 			return errInvalidJSON
 		}
-		input = runInput{regenerate: true, itemID: request.GetItemId(),
+		if (request.GetItemId() == "") == (request.GetRunId() == "") {
+			return errInvalidRegenerate
+		}
+		input = runInput{regenerate: true, itemID: request.GetItemId(), targetRunID: request.GetRunId(),
 			thinkingLevel: request.GetThinkingLevel(), viewRevision: request.GetViewRevision()}
 	}
 	if !input.regenerate && strings.TrimSpace(input.text) == "" {

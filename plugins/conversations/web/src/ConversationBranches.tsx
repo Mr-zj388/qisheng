@@ -93,13 +93,15 @@ export function EditQuestion({
 export function RegenerateAnswer({
   disabled,
   onRegenerate,
+  label = "重新生成",
 }: {
   disabled: boolean;
   onRegenerate: () => void;
+  label?: string;
 }) {
   return (
     <Button size="small" type="text" disabled={disabled} onClick={onRegenerate}>
-      重新生成
+      {label}
     </Button>
   );
 }
