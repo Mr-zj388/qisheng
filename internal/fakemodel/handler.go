@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,6 +18,7 @@ type Request struct {
 	Header   http.Header
 	Body     []byte
 	Snapshot *FileSnapshot
+	IsChat   bool
 }
 
 // Server 按收到完整聊天请求的顺序分配响应。流的播放可以并行进行。
@@ -91,8 +93,11 @@ func (s *Server) Requests() []Request {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	chat := (r.URL.Path == "/chat/completions" || r.URL.Path == "/responses") && r.Method == http.MethodPost
+	geminiModel, gemini := strings.CutPrefix(r.URL.Path, "/v1beta/models/")
+	geminiModel, stream := strings.CutSuffix(geminiModel, ":streamGenerateContent")
+	gemini = gemini && stream && r.Method == http.MethodPost
 	var snapshot *FileSnapshot
-	if file := s.script.SnapshotFile; chat && file != "" {
+	if file := s.script.SnapshotFile; (chat || gemini) && file != "" {
 		// 在读请求体和响应之前读取，控制接口稍后只返回已捕获的内容。
 		content, err := os.ReadFile(file)
 		snapshot = &FileSnapshot{Content: string(content)}
@@ -115,16 +120,42 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if chat {
 		err = json.Unmarshal(body, &input)
 	}
+	if gemini {
+		var payload struct{ Contents []json.RawMessage }
+		err = json.Unmarshal(body, &payload)
+		input.Model = geminiModel
+		if r.URL.Query().Get("alt") != "sse" || payload.Contents == nil {
+			input.Model = ""
+		}
+	}
+	record.IsChat = (chat || gemini) && err == nil && input.Model != ""
 	// 请求记录与响应分配一起更新，测试可以在接收首块时读到对应的请求。
 	s.mu.Lock()
 	s.requests = append(s.requests, record)
 	index := s.next
-	if chat && err == nil && input.Model != "" && index < len(s.script.Responses) {
+	if record.IsChat && index < len(s.script.Responses) {
 		s.next++
 	}
 	s.mu.Unlock()
 
+	if gemini {
+		switch {
+		case !record.IsChat:
+			writeGeminiError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "Gemini 请求须包含模型、JSON 请求体及 alt=sse")
+		case index == len(s.script.Responses):
+			writeGeminiError(w, http.StatusInternalServerError, "INTERNAL", "假模型剧本已用完")
+		default:
+			s.serveGemini(w, r, s.script.Responses[index])
+		}
+		return
+	}
 	switch r.URL.Path {
+	case "/v1beta/models":
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			s.listGeminiModels(w)
+			return
+		}
+		w.Header().Set("Allow", "GET, HEAD")
 	case "/models":
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			s.listChatModels(w)
@@ -133,7 +164,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET, HEAD")
 	case "/chat/completions", "/responses":
 		if chat {
-			if err != nil || input.Model == "" {
+			if !record.IsChat {
 				writeChatError(w, chatError{status: http.StatusBadRequest, message: "请求体必须是含 model 的 JSON 对象", kind: "invalid_request_error", param: "model"})
 				return
 			}

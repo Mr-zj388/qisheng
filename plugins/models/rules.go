@@ -28,7 +28,7 @@ func normalizeProvider(config *modelsv1.ProviderConfig) error {
 		}
 	}
 	switch config.GetProtocol() {
-	case modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES:
+	case modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI:
 	default:
 		return errInvalidProvider
 	}

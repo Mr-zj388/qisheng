@@ -143,9 +143,14 @@ func assertModelCatalog(t *testing.T, items []*modelsv1.ProviderPreset) {
 	for _, item := range items {
 		config := item.GetProvider()
 		id := config.GetId()
+		compatibility := config.GetCompatibility().GetFields()
 		if !want[id] || item.GetVerifiedOn() == "" || len(item.GetSources()) == 0 || len(item.GetModels()) == 0 ||
-			config.GetBaseUrl() == "" || len(config.GetCompatibility().GetFields()) == 0 {
+			config.GetBaseUrl() == "" || (id != "google" && len(compatibility) == 0) {
 			t.Fatalf("厂商目录条目无效：%v", item)
+		}
+		if id == "google" && (config.GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI ||
+			config.GetBaseUrl() != "https://generativelanguage.googleapis.com/v1beta" || len(compatibility) != 0) {
+			t.Fatalf("Google Gemini 预设没有使用原生接口：%v", config)
 		}
 		if id == "deepseek" && config.GetBaseUrl() != "https://api.deepseek.com" {
 			t.Fatalf("DeepSeek 预设地址错误：%v", config)

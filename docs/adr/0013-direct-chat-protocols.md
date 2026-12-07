@@ -34,3 +34,13 @@ M1 开工前，我们照 DSH 确定了协议的组织方式。每个模型服务
 - 保留 Chat Completions 是对 Codex 的有意偏离：Codex 只剩 Responses，而国内服务大多以 Chat Completions 提供兼容接口，DeepSeek、Kimi、智谱等还提供 Anthropic Messages 兼容接口。
 - 协议由我们自己实现，不使用官方 SDK。以下几点都由我们掌控：兼容开关、提供方专有数据（如 Gemini 的思考签名）、按 HTTP 状态码分类错误、统一经 `egress` 的出网客户端发出请求（ADR-0023），以及一套覆盖四种协议的假模型服务测试。
 - 核实中发现的问题报告给上游。以后上游补齐时可以重新评估，提供方插件对外的契约不受影响。
+
+## Gemini 文本会话
+
+Google Gemini 预设使用原生 `v1beta` 地址。思考档位接受 `minimal`、`low`、`medium`、`high`。Gemini 2.5 Pro、Flash、Flash-Lite 使用各自的 `thinkingBudget` 映射，其余模型使用同名大写 `thinkingLevel`。具体可选档位由模型能力决定。留空时由模型选择默认策略。pi-ai 当前的 `supportsStrictMode` 控制工具调用的严格模式，随工具调用能力接入。依据见 [Google 的流式接口](https://aistudio.google.com/api-reference/generate-content/stream-generate-content) 和 [pi-ai 的 Google 适配器](https://github.com/badlogic/pi-mono/blob/203feefb97725c489576acdab3669b173778442d/packages/ai/src/api/google-shared.ts)。
+
+回答和思考以条目增量传递。上游返回 `STOP` 并正常关闭流后，将思考和回答标记为完成，并随条目保存签名及 Part 边界。`MAX_TOKENS` 和 `CONTINUATION` 都按输出上限标为未完成。一次模型调用只发一个请求。上游拒绝或报告响应畸形时返回失败，失败条目省略专有数据。
+
+用户主动停止时，快照保留收到的 Part 增量。`models` 统一校验服务、模型和服务修订号，Gemini 回放与完整回答或用户主动停止时已保留的可见回答配对的思考和签名。其他中断场景只按会话规则使用保留的可见文本。会话详情和 SSE 均省略专有数据。
+
+公共输出用量包含 `candidatesTokenCount` 和 `thoughtsTokenCount`，同时单独记录思考用量。

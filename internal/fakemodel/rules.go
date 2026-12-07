@@ -31,7 +31,7 @@ func snapshotScript(script Script) (Script, error) {
 			usage := *response.Usage
 			if usage.InputTokens < 0 || usage.OutputTokens < 0 || usage.InputTokens > math.MaxInt-usage.OutputTokens ||
 				usage.CachedInputTokens < 0 || usage.CachedInputTokens > usage.InputTokens ||
-				usage.ThinkingTokens < 0 || usage.ThinkingTokens > usage.OutputTokens {
+				usage.ThinkingTokens < 0 {
 				return Script{}, fmt.Errorf("responses[%d].usage 超出范围", i)
 			}
 			response.Usage = &usage

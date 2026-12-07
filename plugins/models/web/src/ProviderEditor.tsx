@@ -30,6 +30,11 @@ export const modelProtocols = [
     label: "OpenAI Responses",
     json: "MODEL_PROTOCOL_RESPONSES",
   },
+  {
+    value: ModelProtocol.GEMINI,
+    label: "Gemini",
+    json: "MODEL_PROTOCOL_GEMINI",
+  },
 ] satisfies { value: ModelProtocol; label: string; json: ModelProtocolJson }[];
 
 type ProviderFields = {

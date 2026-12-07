@@ -23,12 +23,21 @@ const (
 )
 
 func (h *handler) ListRemoteModels(ctx context.Context, request *modelsv1.ListRemoteModelsRequest) (*modelsv1.ListRemoteModelsResponse, error) {
+	if request.GetProvider().GetConfig().GetProtocol() == modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI {
+		return h.listGeminiModels(ctx, request.GetProvider())
+	}
 	return h.listChatModels(ctx, request.GetProvider())
 }
 
 func (h *handler) TestConnection(ctx context.Context, request *modelsv1.TestConnectionRequest) (*modelsv1.TestConnectionResponse, error) {
 	provider := request.GetProvider()
 	protocol := provider.GetConfig().GetProtocol()
+	if protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI {
+		ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
+		defer cancel()
+		_, failure, err := h.geminiModelsPage(ctx, provider, "")
+		return &modelsv1.TestConnectionResponse{Error: failure}, err
+	}
 	// OpenRouter 的模型列表允许匿名读取，账号接口才能检验 API Key。
 	if (protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS || protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES) &&
 		provider.GetConfig().GetBaseUrl() == "https://openrouter.ai/api/v1" {
@@ -133,6 +142,9 @@ func (h *handler) discoveryRequest(ctx context.Context, provider *modelsv1.Provi
 		http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
 		return nil, invalidDiscoveryAddress(), nil
 	}
+	if provider.GetConfig().GetProtocol() == modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI {
+		return nil, classifyGeminiResponse(ctx, response).GetError(), nil
+	}
 	return nil, classifyResponse(response).GetError(), nil
 }
 
@@ -147,6 +159,10 @@ func setProviderHeaders(request *http.Request, provider *modelsv1.ProviderCreden
 		request.Header.Set(name, value)
 	}
 	if key := provider.GetApiKey(); key != "" {
-		request.Header.Set("Authorization", "Bearer "+key)
+		if provider.GetConfig().GetProtocol() == modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI {
+			request.Header.Set("x-goog-api-key", key)
+		} else {
+			request.Header.Set("Authorization", "Bearer "+key)
+		}
 	}
 }
