@@ -1105,6 +1105,24 @@
       }
     }
 
+    function renderAllPreservingComposer(conv) {
+      const active = document.activeElement;
+      const keepFocus = active && active.id === "composer-input";
+      let sel = null;
+      if (keepFocus) {
+        conv.draft = active.value;
+        sel = { start: active.selectionStart, end: active.selectionEnd, dir: active.selectionDirection };
+      }
+      renderAll();
+      if (keepFocus) {
+        const nextInput = $("#composer-input");
+        if (nextInput) {
+          nextInput.focus();
+          if (sel) nextInput.setSelectionRange(sel.start, sel.end, sel.dir);
+        }
+      }
+    }
+
     const $ = (sel, root = document) => root.querySelector(sel);
     const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -1687,7 +1705,12 @@
       $("#btn-attach", stage).onclick = (e) => flashButtonFeedback(e.currentTarget, "已附加 1 图");
 
       const input = $("#composer-input", stage);
-      input.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendUserMessage(conv, input.value); } };
+      input.value = conv.draft || "";
+      input.oninput = () => { conv.draft = input.value; };
+      input.onkeydown = (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendUserMessage(conv, input.value); }
+      };
       $("#btn-send", stage)?.addEventListener("click", () => sendUserMessage(conv, input.value));
       $("#btn-stop", stage)?.addEventListener("click", () => stopStreaming(conv));
 
@@ -1783,6 +1806,7 @@
     function sendUserMessage(conv, rawText) {
       const text = rawText.trim();
       if (!text || conv.status === "running") return;
+      conv.draft = "";
       if (conv.title === "新会话") conv.title = text.slice(0, 18);
       conv.messages.push({ id: `u-${Date.now()}`, role: "user", text });
 
@@ -1829,7 +1853,7 @@
           clearInterval(timer);
           if (streamingTimers.get(convId) === timer) streamingTimers.delete(convId);
           conv.status = "idle";
-          if (state.module === "conversations" && state.activeConvId === convId) renderAll();
+          if (state.module === "conversations" && state.activeConvId === convId) renderAllPreservingComposer(conv);
           else { updateBadges(); renderSidebar(); }
         }
       }, 32);
@@ -1841,7 +1865,7 @@
       conv.status = "interrupted";
       const last = conv.messages[conv.messages.length - 1];
       if (last && last.role === "assistant") { last.incomplete = true; last.incompleteReason = "已停止，保留已生成内容"; }
-      renderAll();
+      renderAllPreservingComposer(conv);
     }
 
     function createConversation(kind, extra = {}) {
