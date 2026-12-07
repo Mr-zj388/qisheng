@@ -80,23 +80,28 @@ func updateIndex(ctx context.Context, db *sqlite.DB, state *conversationsv1.Conv
 	return nil
 }
 
-func indexSequences(ctx context.Context, db *sqlite.DB) (map[string]int64, error) {
-	rows, err := db.Read.QueryContext(ctx, "SELECT id, last_sequence FROM conversations")
+type indexPosition struct {
+	sequence  int64
+	deletedAt string
+}
+
+func indexPositions(ctx context.Context, db *sqlite.DB) (map[string]indexPosition, error) {
+	rows, err := db.Read.QueryContext(ctx, "SELECT id, last_sequence, COALESCE(deleted_at, '') FROM conversations")
 	if err != nil {
 		return nil, fmt.Errorf("读取会话索引位置: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	sequences := make(map[string]int64)
+	positions := make(map[string]indexPosition)
 	for rows.Next() {
 		var id string
-		var sequence int64
-		if err := rows.Scan(&id, &sequence); err != nil {
+		var position indexPosition
+		if err := rows.Scan(&id, &position.sequence, &position.deletedAt); err != nil {
 			return nil, fmt.Errorf("读取会话索引位置: %w", err)
 		}
-		sequences[id] = sequence
+		positions[id] = position
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("遍历会话索引位置: %w", err)
 	}
-	return sequences, nil
+	return positions, nil
 }

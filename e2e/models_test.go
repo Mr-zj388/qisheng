@@ -68,6 +68,7 @@ func TestConsoleModelSettings(t *testing.T) {
 			t.Fatalf("预设模型的回复不正确：%v", item)
 		}
 		stream.until("run_finished")
+		stream.until("title_set")
 
 		modelPath := modelProvidersAPI + "/" + first.GetRef().GetProviderId() + "/models?modelId=deepseek-flash"
 		api.json(http.MethodPut, modelPath, `{"name":"DeepSeek Flash","isEnabled":true,"capabilityOverrides":{"maxOutputTokens":16,"thinking":{}}}`, http.StatusOK, nil)

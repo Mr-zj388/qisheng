@@ -68,6 +68,7 @@ func TestConsoleConversationTracer(t *testing.T) {
 				},
 				{Fault: &fakemodel.Fault{Kind: fakemodel.FaultHTTP, Status: http.StatusUnauthorized}},
 			},
+			TitleResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "首轮标题", BeforeGate: "title-request"}}}},
 		})
 		for _, body := range []string{
 			`{"name":"不支持的协议","modelId":"e2e-model","protocol":"MODEL_PROTOCOL_UNSPECIFIED","baseUrl":"https://example.test"}`,
@@ -105,6 +106,17 @@ func TestConsoleConversationTracer(t *testing.T) {
 		if finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED || finished.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_STOP {
 			t.Fatalf("运行未正常结束：%v", finished)
 		}
+		sent, logged := api.waitForModelRequestSnapshot(upstream, "?snapshot=1&purpose=title", 1)
+		audit := logged[len(logged)-1].GetTitleRequested()
+		if len(sent) != 2 || sent[1] != "user:第一问" ||
+			logged[len(logged)-2].GetRun().GetRunFinished().GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED ||
+			audit.GetQuestionEventId() != logged[1].GetId() || audit.GetPurpose() != "title" ||
+			audit.GetModel().GetModelId() != "e2e-model" || sent[0] != "system:"+audit.GetSystemPrompt() ||
+			audit.GetMaxOutputTokens() != 256 {
+			t.Fatalf("模型收到标题请求前应已看到首轮终态和完整的标题请求日志：%v，%v", sent, audit)
+		}
+		api.releaseGate(upstream, "title-request")
+		stream.until("title_set")
 		checkConversationJournal(t, dataDir, id)
 
 		second := api.ask(conversationPath, "第二问")
@@ -295,6 +307,10 @@ func (a conversationRequests) releaseGate(upstream, gate string) {
 }
 
 func (a conversationRequests) waitForModelRequest(upstream string, count int) ([]string, []*conversationsv1.ConversationEvent) {
+	return a.waitForModelRequestSnapshot(upstream, "?snapshot=1", count)
+}
+
+func (a conversationRequests) waitForModelRequestSnapshot(upstream, query string, count int) ([]string, []*conversationsv1.ConversationEvent) {
 	a.t.Helper()
 	var requests []struct {
 		Body struct {
@@ -305,7 +321,7 @@ func (a conversationRequests) waitForModelRequest(upstream string, count int) ([
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	for {
-		status, body, err := request(a.ctx, a.client, http.MethodGet, upstream+"/__fakemodel/requests?snapshot=1")
+		status, body, err := request(a.ctx, a.client, http.MethodGet, upstream+"/__fakemodel/requests"+query)
 		if err != nil || status != http.StatusOK || json.Unmarshal(body, &requests) != nil {
 			a.t.Fatalf("读取假模型请求快照：HTTP %d，%v", status, err)
 		}
@@ -623,10 +639,10 @@ func checkConversationJournal(t *testing.T, dataDir, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const records = 6
+	const records = 8
 	lines := bytes.Split(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")), []byte("\n"))
 	if len(lines) != records+1 || len(lines[records]) != 0 {
-		t.Fatalf("会话日志应包含六个完整记录：%s", data)
+		t.Fatalf("会话日志应包含 %d 个完整记录：%s", records, data)
 	}
 	for i, line := range lines[:records] {
 		var event conversationsv1.ConversationEvent

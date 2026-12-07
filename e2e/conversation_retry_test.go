@@ -360,8 +360,9 @@ func TestModelCircuitSuccessResetsConsecutiveFailures(t *testing.T) {
 
 type reliabilityProvider struct {
 	modelsv1.UnimplementedProviderServer
-	requests atomic.Int32
-	respond  func(int32, modelsv1.Provider_ChatServer) error
+	requests      atomic.Int32
+	titleRequests atomic.Int32
+	respond       func(int32, modelsv1.Provider_ChatServer) error
 }
 
 func (*reliabilityProvider) Manifest() *kernelv1.Manifest {
@@ -379,7 +380,11 @@ func (*reliabilityProvider) Describe(context.Context, *modelsv1.DescribeRequest)
 	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS}}, nil
 }
 
-func (p *reliabilityProvider) Chat(_ *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
+func (p *reliabilityProvider) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
+	if request.GetChat().GetPurpose() == modelsv1.ChatPurpose_CHAT_PURPOSE_TITLE {
+		p.titleRequests.Add(1)
+		return sendModelResult(stream, nil)
+	}
 	return p.respond(p.requests.Add(1), stream)
 }
 

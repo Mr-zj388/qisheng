@@ -10,6 +10,8 @@ import {
   type AskRequestJson,
   type ContinueRequestJson,
   type ConversationEvent,
+  type ConversationListEvent,
+  type RenameConversationRequestJson,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import { request } from "@qisheng/ui-sdk";
 
@@ -33,6 +35,33 @@ export function getConversation(id: string, signal?: AbortSignal) {
     GetConversationResponseSchema,
     { signal },
   );
+}
+
+export function renameConversation(
+  id: string,
+  data: RenameConversationRequestJson,
+) {
+  return request(path + "/" + encodeURIComponent(id), null, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteConversation(id: string) {
+  return request(path + "/" + encodeURIComponent(id), null, {
+    method: "DELETE",
+  });
+}
+
+export function restoreConversation(id: string) {
+  return request(path + "/" + encodeURIComponent(id) + "/restore", null, {
+    method: "POST",
+  });
+}
+
+export function conversationExportURL(id: string) {
+  return path + "/" + encodeURIComponent(id) + "/export";
 }
 
 export function ask(id: string, data: AskRequestJson) {
@@ -78,8 +107,8 @@ export function subscribeConversation(
   callbacks: {
     onOpen: () => void;
     onEvent: (event: ConversationEvent) => void;
-    onDisconnect: () => void;
-    onListChange: () => void;
+    onDisconnect: (closed: boolean) => void;
+    onListChange: (event: ConversationListEvent) => void;
   },
 ) {
   return subscribeEvents({
@@ -106,7 +135,7 @@ export function subscribeConversation(
     onDisconnect: callbacks.onDisconnect,
     onData: (type, data) => {
       if (type === "conversation_list_changed") {
-        readListChange(data, callbacks.onListChange);
+        callbacks.onListChange(readListChange(data));
         return;
       }
       callbacks.onEvent(
@@ -116,25 +145,28 @@ export function subscribeConversation(
   });
 }
 
-export function subscribeConversationList(onChange: () => void) {
+export function subscribeConversationList(
+  onChange: (event?: ConversationListEvent) => void,
+) {
   return subscribeEvents({
     url: () => path + "/events",
     names: ["conversation_list_changed"],
     onOpen: onChange,
-    onData: (_, data) => readListChange(data, onChange),
+    onData: (_, data) => onChange(readListChange(data)),
   });
 }
 
-function readListChange(data: JsonValue, onChange: () => void) {
-  fromJson(ConversationListEventSchema, data, { ignoreUnknownFields: true });
-  onChange();
+function readListChange(data: JsonValue) {
+  return fromJson(ConversationListEventSchema, data, {
+    ignoreUnknownFields: true,
+  });
 }
 
 interface EventSubscription {
   url: (lastId: string) => string;
   names: string[];
   onOpen: () => void;
-  onDisconnect?: () => void;
+  onDisconnect?: (closed: boolean) => void;
   onData: (type: string, data: JsonValue) => void;
 }
 
@@ -152,16 +184,17 @@ function subscribeEvents(subscription: EventSubscription) {
     source.onerror = (event) => {
       // “error” 业务事件由运行结束事件统一展示。
       if (event instanceof MessageEvent) return;
-      subscription.onDisconnect?.();
       // 正常断线由浏览器携带 Last-Event-ID 重连，流被关闭时重新订阅。
-      if (source.readyState === EventSource.CLOSED) reconnect();
+      const closed = source.readyState === EventSource.CLOSED;
+      subscription.onDisconnect?.(closed);
+      if (closed) reconnect();
     };
     const receive = (event: MessageEvent<string>) => {
       try {
         subscription.onData(event.type, JSON.parse(event.data));
         if (event.lastEventId) lastId = event.lastEventId;
       } catch {
-        subscription.onDisconnect?.();
+        subscription.onDisconnect?.(false);
         reconnect();
       }
     };

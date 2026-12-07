@@ -6,14 +6,18 @@ import { withConsole, type ConsoleInstance } from "./console.fixture";
 
 interface FakeModel {
   baseUrl: string;
-  requests: () => Promise<unknown[]>;
+  requests: (purpose?: "title") => Promise<unknown[]>;
   register: (request: APIRequestContext, preset?: string) => Promise<void>;
   release: (name: string) => Promise<void>;
 }
 
 export const test = base.extend<{
   instance: ConsoleInstance;
-  modelScript: { models?: [string, ...string[]]; responses: unknown[] };
+  modelScript: {
+    models?: [string, ...string[]];
+    responses: unknown[];
+    titleResponses?: unknown[];
+  };
   fakeModel: FakeModel;
 }>({
   // 首次登记的模型是默认模型，每个剧本使用独立的数据目录。
@@ -50,8 +54,11 @@ export const test = base.extend<{
       const baseUrl = "http://" + address.trim();
       await use({
         baseUrl,
-        async requests() {
-          const response = await fetch(baseUrl + "/__fakemodel/requests");
+        async requests(purpose) {
+          const query = purpose === "title" ? "?purpose=title" : "";
+          const response = await fetch(
+            baseUrl + "/__fakemodel/requests" + query,
+          );
           expect(response.ok).toBeTruthy();
           return response.json();
         },

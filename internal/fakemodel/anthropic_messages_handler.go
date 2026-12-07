@@ -21,8 +21,7 @@ func (s *Server) listAnthropicModels(w http.ResponseWriter) {
 	writeChatJSON(w, http.StatusOK, page)
 }
 
-func (s *Server) serveAnthropicMessages(w http.ResponseWriter, r *http.Request, model string, index int) {
-	response := s.script.Responses[index]
+func (s *Server) serveAnthropicMessages(w http.ResponseWriter, r *http.Request, model string, index int, response Response) {
 	if fault := response.Fault; fault != nil {
 		if fault.RetryAfter != "" {
 			w.Header().Set("Retry-After", fault.RetryAfter)

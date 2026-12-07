@@ -1,40 +1,57 @@
-import {
-  Alert,
-  Button,
-  Card,
-  Flex,
-  Input,
-  Select,
-  Typography,
-  theme,
-} from "antd";
+import { Alert, Button, Card, Flex, Input, Select, Typography } from "antd";
 import { ItemStatus } from "@qisheng/proto/common/v1/conversation_item_pb";
 import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
+import {
+  ConversationListEventType,
+  type ConversationListEvent,
+} from "@qisheng/proto/conversations/v1/conversations_pb";
 import {
   useInfiniteQuery,
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { ConversationMessages } from "./ConversationMessages";
 import * as api from "./conversations.api";
+import { ConversationSidebarItems } from "./ConversationSidebarItems";
 import { conversationListKey, useConversation } from "./useConversation";
 
 export function ConversationPage() {
   const { conversationId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const client = useQueryClient();
-  const { token } = theme.useToken();
+  const [indexSyncFailed, setIndexSyncFailed] = useState(false);
   const refreshList = useCallback(() => {
     // 列表首次读取可能早于订阅建立，重新读取以覆盖这段间隔。
     void client
       .cancelQueries({ queryKey: conversationListKey })
       .then(() => client.invalidateQueries({ queryKey: conversationListKey }));
   }, [client]);
+  const leaveUnavailable = useCallback(() => {
+    void navigate("/conversations", {
+      replace: true,
+      state: { unavailableConversation: true },
+    });
+  }, [navigate]);
+  const onListChange = useCallback(
+    (event?: ConversationListEvent) => {
+      if (event?.type === ConversationListEventType.INDEX_SYNC_FAILED) {
+        setIndexSyncFailed(true);
+      } else if (
+        event?.type === ConversationListEventType.DELETED &&
+        event.conversationId === conversationId
+      ) {
+        leaveUnavailable();
+      }
+      refreshList();
+    },
+    [conversationId, leaveUnavailable, refreshList],
+  );
   useEffect(() => {
-    if (!conversationId) return api.subscribeConversationList(refreshList);
-  }, [conversationId, refreshList]);
+    if (!conversationId) return api.subscribeConversationList(onListChange);
+  }, [conversationId, onListChange]);
   const list = useInfiniteQuery({
     queryKey: conversationListKey,
     initialPageParam: "",
@@ -54,6 +71,16 @@ export function ConversationPage() {
   return (
     <>
       <Typography.Title level={1}>会话</Typography.Title>
+      {!conversationId && location.state?.unavailableConversation === true && (
+        <Alert type="info" title="会话已删除或无法打开" />
+      )}
+      {indexSyncFailed && (
+        <Alert
+          type="warning"
+          title="会话列表同步失败，列表可能滞后。可以重试删除或撤销，或重启工作台。"
+          closable={{ afterClose: () => setIndexSyncFailed(false) }}
+        />
+      )}
       <Flex gap="large" align="flex-start" wrap>
         <Card size="small" style={{ width: "min(100%, 14rem)" }}>
           <Flex vertical gap="small">
@@ -72,36 +99,14 @@ export function ConversationPage() {
               />
             )}
             <Flex vertical gap="small" role="navigation" aria-label="会话列表">
-              {list.data?.pages
-                .flatMap((page) => page.items)
-                .map((item) => {
-                  const id = item.metadata?.id;
-                  return (
-                    <Link
-                      key={id}
-                      to={"/conversations/" + id}
-                      aria-current={id === conversationId ? "page" : undefined}
-                      style={{
-                        color:
-                          id === conversationId
-                            ? token.colorPrimaryText
-                            : token.colorText,
-                        background:
-                          id === conversationId
-                            ? token.colorPrimaryBg
-                            : undefined,
-                        borderRadius: token.borderRadius,
-                        padding: token.paddingXS,
-                      }}
-                    >
-                      {item.title || "日常会话"}
-                      <br />
-                      <Typography.Text type="secondary">
-                        {new Date(item.createdAt).toLocaleString()}
-                      </Typography.Text>
-                    </Link>
-                  );
-                })}
+              <ConversationSidebarItems
+                items={list.data?.pages.flatMap((page) => page.items) ?? []}
+                selectedId={conversationId}
+                onChange={refreshList}
+                onDelete={(id) => {
+                  if (id === conversationId) void navigate("/conversations");
+                }}
+              />
               {list.hasNextPage && (
                 <Button
                   loading={list.isFetchingNextPage}
@@ -118,7 +123,8 @@ export function ConversationPage() {
             <ConversationPanel
               key={conversationId}
               id={conversationId}
-              onListChange={refreshList}
+              onListChange={onListChange}
+              onMissing={leaveUnavailable}
             />
           ) : (
             <Card>新建会话或从侧栏打开已有会话。</Card>
@@ -132,13 +138,16 @@ export function ConversationPage() {
 function ConversationPanel({
   id,
   onListChange,
+  onMissing,
 }: {
   id: string;
-  onListChange: () => void;
+  onListChange: (event?: ConversationListEvent) => void;
+  onMissing: () => void;
 }) {
   const { view, loadError, disconnected, mutation } = useConversation(
     id,
     onListChange,
+    onMissing,
   );
   const [text, setText] = useState("");
   const [thinking, setThinking] = useState("");

@@ -26,23 +26,28 @@ func (h *handler) serveEvents(w http.ResponseWriter, r *http.Request, current *s
 			return err
 		}
 	}
+	current.mu.Lock()
+	if current.state.GetDeletedAt() != "" {
+		current.mu.Unlock()
+		return errNotFound
+	}
 	if r.Method == http.MethodHead {
+		current.mu.Unlock()
 		return h.serveEventStream(w, r, streamSubscription{})
 	}
-	current.mu.Lock()
 	if cursor.sequence > current.sequence {
 		current.mu.Unlock()
 		return errInvalidEventCursor
 	}
 	replay := current.captureReplay(cursor, value != "", resume)
 	events := current.subscribers.subscribe()
+	listEvents, unsubscribe := h.service.listEvents.subscribe()
 	current.mu.Unlock()
 	defer func() {
 		current.mu.Lock()
 		delete(current.subscribers, events)
 		current.mu.Unlock()
 	}()
-	listEvents, unsubscribe := h.service.listEvents.subscribe()
 	defer unsubscribe()
 	return h.serveEventStream(w, r, streamSubscription{events: events, list: listEvents, replay: replay})
 }

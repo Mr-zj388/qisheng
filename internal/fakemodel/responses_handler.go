@@ -14,8 +14,7 @@ type responsesItem struct {
 	text  strings.Builder
 }
 
-func (s *Server) serveResponses(w http.ResponseWriter, r *http.Request, model string, index int) {
-	script := s.script.Responses[index]
+func (s *Server) serveResponses(w http.ResponseWriter, r *http.Request, model string, index int, script Response) {
 	if fault := script.Fault; fault != nil {
 		switch fault.Kind {
 		case FaultHTTP, FaultQuotaExceeded:

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	conversationsv1 "github.com/Mr-zj388/qisheng/gen/go/conversations/v1"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -66,10 +67,29 @@ func appendRecord(path string, record *conversationsv1.ConversationEvent, create
 // through 为零时读到文件末尾，否则在指定的已提交事件处停止。
 func readJournal(ctx context.Context, path string, through int64, warn func(int),
 	visit func(*conversationsv1.ConversationEvent) error) (err error) {
-	file, err := os.Open(path)
+	file, err := openJournal(path)
 	if err != nil {
-		return fmt.Errorf("打开会话日志: %w", err)
+		return err
 	}
+	return scanJournal(ctx, file, through, warn, visit)
+}
+
+// Root.Open 的读取句柄在 Windows 上允许在下载或补发期间移动文件。
+func openJournal(path string) (*os.File, error) {
+	root, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("打开会话日志目录: %w", err)
+	}
+	defer func() { _ = root.Close() }()
+	file, err := root.Open(filepath.Base(path))
+	if err != nil {
+		return nil, fmt.Errorf("打开会话日志: %w", err)
+	}
+	return file, nil
+}
+
+func scanJournal(ctx context.Context, file *os.File, through int64, warn func(int),
+	visit func(*conversationsv1.ConversationEvent) error) (err error) {
 	defer func() {
 		if closeErr := file.Close(); closeErr != nil {
 			err = errors.Join(err, fmt.Errorf("关闭会话日志: %w", closeErr))
@@ -92,7 +112,7 @@ func readJournal(ctx context.Context, path string, through int64, warn func(int)
 		if len(line) != 0 {
 			record := &conversationsv1.ConversationEvent{}
 			parseErr := decode.Unmarshal(line, record)
-			if parseErr != nil || record.GetSequence() <= sequence || record.GetId() == "" ||
+			if parseErr != nil || record.GetSequence() <= sequence || record.GetId() == "" || record.GetType() == "" ||
 				(number == 1 && record.GetMetadata().GetId() == "") {
 				if number == 1 {
 					return errors.New("会话日志缺少有效的元信息")

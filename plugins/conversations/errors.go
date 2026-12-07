@@ -13,6 +13,7 @@ var (
 	errMethodNotAllowed   = errs.New("METHOD_NOT_ALLOWED", http.StatusMethodNotAllowed, codes.Unimplemented, "请求方法不受支持")
 	errInvalidJSON        = errs.New("INVALID_JSON", http.StatusBadRequest, codes.InvalidArgument, "请求须包含有效的提问 JSON")
 	errInvalidQuestion    = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请输入内容后再发送")
+	errInvalidTitle       = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "请输入 1 到 30 个字的单行会话标题")
 	errInvalidThinking    = errs.New("MODEL_INVALID_REQUEST", http.StatusUnprocessableEntity, codes.InvalidArgument, "当前模型不支持所选思考档位，请重新选择")
 	errInvalidPagination  = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "会话列表的游标或每页数量无效")
 	errInvalidEventCursor = errs.New("VALIDATION_FAILED", http.StatusUnprocessableEntity, codes.InvalidArgument, "会话事件的续传游标无效")

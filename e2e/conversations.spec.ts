@@ -50,6 +50,11 @@ test.describe("会话续传与中断", () => {
           ],
           finishReason: "stop",
         },
+        { chunks: [{ text: "标题失败前的回答" }], finishReason: "stop" },
+      ],
+      titleResponses: [
+        { chunks: [{ text: "分段回答" }] },
+        { fault: { kind: "http", status: 401 } },
       ],
     },
   });
@@ -244,6 +249,9 @@ test.describe("会话续传与中断", () => {
       });
       await expect(answer).toHaveText("第一块文字，第二块文字。");
       await expect(page.getByText("正在生成回答…")).toBeHidden();
+      await expect(
+        peerList.getByRole("link", { name: /分段回答/ }),
+      ).toBeVisible();
       await peer.close();
       const completed = (
         await readFile(
@@ -290,6 +298,13 @@ test.describe("会话续传与中断", () => {
         thinking: { type: "enabled" },
         reasoning_effort: "high",
       });
+      const titleRequests = await fakeModel.requests("title");
+      expect(titleRequests).toHaveLength(1);
+      expect(titleRequests[0]).toMatchObject({
+        thinking: { type: "disabled" },
+        max_tokens: 256,
+      });
+      expect(titleRequests[0]).not.toHaveProperty("reasoning_effort");
       expect(firstRequests[1]).toMatchObject({
         thinking: { type: "disabled" },
       });
@@ -375,6 +390,20 @@ test.describe("会话续传与中断", () => {
         await fakeModel.release("storage-tail");
         await expect(page.getByRole("alert")).toContainText("无法保存会话");
         await expect(page.getByText("正在生成回答…")).toBeHidden();
+      });
+      await test.step("自动标题失败时侧栏使用提问的前二十个字", async () => {
+        const original = page.url();
+        const prefix = "甲乙丙丁戊己庚辛壬癸一二三四五六七八九十";
+        await page.getByRole("button", { name: "新建会话" }).click();
+        await expect(page).not.toHaveURL(original);
+        await input.fill(prefix + "这里不显示");
+        await send.click();
+        await expect(answer.last()).toHaveText("标题失败前的回答");
+        await expect(
+          page
+            .getByRole("navigation", { name: "会话列表" })
+            .getByRole("link", { name: new RegExp("^" + prefix + " ") }),
+        ).toBeVisible();
       });
     } finally {
       await proxy.close();

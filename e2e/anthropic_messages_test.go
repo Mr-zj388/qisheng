@@ -46,6 +46,7 @@ func TestConsoleAnthropicPresetConversation(t *testing.T) {
 			},
 			Usage: &fakemodel.Usage{InputTokens: 20, OutputTokens: 10},
 		}},
+		TitleResponses: []fakemodel.Response{{Chunks: []fakemodel.Chunk{{Text: "Anthropic 会话标题"}}}},
 	})
 	dataDir := filepath.Join(testpath.TempDir(t), "data")
 	testConsoleServeInDataDir(t, *probePath, dataDir, false, func(ctx context.Context, client *http.Client, origin string) {
@@ -105,6 +106,16 @@ func TestConsoleAnthropicPresetConversation(t *testing.T) {
 		}
 		journal := conversationLogPath(t, dataDir, detail.GetConversation().GetMetadata().GetId())
 		assertAnthropicSignatureInJournal(t, journal, thought.GetId())
+		api.waitForTitle(conversation, "Anthropic 会话标题")
+		titleRequests := waitForUpstreamRequests(api, upstream, "?purpose=title", 1)
+		var titleRequest struct {
+			Model     string `json:"model"`
+			MaxTokens int32  `json:"max_tokens"`
+		}
+		if err := json.Unmarshal(titleRequests[0], &titleRequest); err != nil ||
+			titleRequest.Model != "claude-haiku-5-5" || titleRequest.MaxTokens != 256 {
+			t.Fatalf("标题请求未使用 Anthropic 绑定模型和标题预算：%s，%v", titleRequests[0], err)
+		}
 		status, body, err := request(ctx, client, http.MethodGet, upstream+"/__fakemodel/requests")
 		var calls []struct {
 			Model        string                  `json:"model"`

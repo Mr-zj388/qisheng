@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,7 @@ type service struct {
 	ctx        context.Context
 	runTimeout time.Duration
 	root       string
+	archive    string
 	db         *sqlite.DB
 	logger     *slog.Logger
 	agents     agentsv1.AgentServiceClient
@@ -37,6 +39,7 @@ type service struct {
 	sessions         map[string]*session
 	failedRecoveries map[string]struct{}
 	runs             sync.WaitGroup
+	titles           sync.WaitGroup
 	indexWrites      sync.WaitGroup
 	listEvents       conversationListEvents
 }
@@ -58,18 +61,20 @@ type session struct {
 	subscribers       eventSubscribers[sessionEvent]
 	storageFailure    *conversationsv1.ConversationEvent
 	pendingListEvents []*conversationsv1.ConversationListEvent
+	firstQuestion     *conversationsv1.ConversationEvent
+	firstCompleted    bool
 }
 
 func (s *service) loadSessions(ctx context.Context) error {
 	if err := os.MkdirAll(s.root, 0o700); err != nil {
 		return fmt.Errorf("创建会话日志目录: %w", err)
 	}
-	indexed, err := indexSequences(ctx, s.db)
+	indexed, err := indexPositions(ctx, s.db)
 	if err != nil {
 		return err
 	}
 	s.failedRecoveries = make(map[string]struct{})
-	return filepath.WalkDir(s.root, func(path string, entry fs.DirEntry, err error) error {
+	load := func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return fmt.Errorf("遍历会话日志目录: %w", err)
 		}
@@ -80,12 +85,26 @@ func (s *service) loadSessions(ctx context.Context) error {
 			return nil
 		}
 		current := &session{path: path, state: &conversationsv1.Conversation{}}
+		if entryPath, err := filepath.Rel(s.archive, path); err == nil && filepath.IsLocal(entryPath) {
+			separator := string(filepath.Separator)
+			dir, original, _ := strings.Cut(entryPath, separator)
+			stamp, archiveID, _ := strings.Cut(dir, "_")
+			deletedAt, err := time.Parse(archiveTimeFormat, stamp)
+			if err != nil || filepath.Base(path) != archiveID+".jsonl" || !strings.HasPrefix(original, filepath.Base(s.root)+separator) {
+				s.logger.WarnContext(ctx, "跳过归档路径无效的会话日志", "file", filepath.Base(path))
+				return nil
+			}
+			current.state.DeletedAt = deletedAt.Format(logTimeFormat)
+		}
 		var recovery interruptedRun
-		err = s.readSession(current, func(record *conversationsv1.ConversationEvent) {
+		err = s.readSession(ctx, current, func(record *conversationsv1.ConversationEvent) {
 			current.apply(record)
 			recovery.apply(record)
 		})
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			s.logger.WarnContext(ctx, "跳过无法读取的会话日志", "file", filepath.Base(path), "error", err)
 			return nil
 		}
@@ -95,6 +114,7 @@ func (s *service) loadSessions(ctx context.Context) error {
 			s.logger.WarnContext(ctx, "跳过会话 ID 与文件不匹配的日志", "file", filepath.Base(path))
 			return nil
 		}
+		replayedSequence := current.sequence
 		if recovery.id != "" {
 			if err := s.recoverRun(ctx, current, recovery); err != nil {
 				// 只有日志文件追加失败可隔离，共享检查点数据库的错误仍需上报。
@@ -106,7 +126,15 @@ func (s *service) loadSessions(ctx context.Context) error {
 				return nil
 			}
 		}
-		if indexed[id] != current.sequence {
+		if current.firstCompleted && current.firstQuestion != nil && current.state.GetTitle() == "" {
+			// 首轮已落盘。启动恢复使用同一回退规则，无需重复发送模型请求。
+			record := titleRecord(fallbackTitle(current.firstQuestion), conversationsv1.TitleSource_TITLE_SOURCE_AUTOMATIC)
+			if err := s.appendJournal(current, record, false); err != nil {
+				s.logger.WarnContext(ctx, "恢复会话标题失败", "conversation_id", id, "error", err)
+			}
+		}
+		if current.sequence != replayedSequence ||
+			indexed[id] != (indexPosition{sequence: current.sequence, deletedAt: current.state.GetDeletedAt()}) {
 			if err := updateIndex(ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
 				return err
 			}
@@ -116,7 +144,14 @@ func (s *service) loadSessions(ctx context.Context) error {
 		current.indexedListEntry = listEntry(current.state)
 		s.sessions[id] = current
 		return nil
-	})
+	}
+	if err := filepath.WalkDir(s.root, load); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(s.archive, 0o700); err != nil {
+		return fmt.Errorf("创建会话归档目录: %w", err)
+	}
+	return filepath.WalkDir(s.archive, load)
 }
 
 func (s *service) createConversation(ctx context.Context) (*conversationsv1.Conversation, error) {
@@ -180,8 +215,8 @@ func (s *service) findSession(id string) (*session, error) {
 	return current, nil
 }
 
-func (s *service) readSession(current *session, visit func(*conversationsv1.ConversationEvent)) error {
-	return readJournal(context.Background(), current.path, 0, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent) error {
+func (s *service) readSession(ctx context.Context, current *session, visit func(*conversationsv1.ConversationEvent)) error {
+	return readJournal(ctx, current.path, 0, s.warnJournalLine(current.path), func(record *conversationsv1.ConversationEvent) error {
 		visit(record)
 		return nil
 	})
@@ -195,6 +230,10 @@ func (s *service) warnJournalLine(path string) func(int) {
 
 func (s *service) getConversation(ctx context.Context, current *session) (*conversationsv1.GetConversationResponse, error) {
 	current.mu.Lock()
+	if current.state.GetDeletedAt() != "" {
+		current.mu.Unlock()
+		return nil, errNotFound
+	}
 	ref := current.model
 	result := &conversationsv1.GetConversationResponse{
 		Conversation: proto.CloneOf(current.state), LastSequence: current.sequence, LastRun: current.lastRun,
@@ -203,7 +242,7 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 		result.ActiveRunId = current.activeRun.id
 		result.ActiveRetry = current.activeRun.retry
 	}
-	err := s.readSession(current, func(record *conversationsv1.ConversationEvent) {
+	err := s.readSession(ctx, current, func(record *conversationsv1.ConversationEvent) {
 		switch {
 		case record.GetQuestion() != nil:
 			question := record.GetQuestion()
@@ -234,6 +273,9 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 func (s *service) ask(ctx context.Context, current *session, kind conversationsv1.QuestionType, text, thinkingLevel string) (string, error) {
 	current.mu.Lock()
 	defer current.mu.Unlock()
+	if current.state.GetDeletedAt() != "" {
+		return "", errNotFound
+	}
 	if current.activeRun != nil {
 		return "", errRunActive
 	}
@@ -326,14 +368,8 @@ func (s *service) append(current *session, record *conversationsv1.ConversationE
 			ConversationId: current.state.GetMetadata().GetId(), RunId: record.GetRunId(), RunStatus: status,
 		})
 	}
-	if !create && !current.indexing {
-		current.indexing = true
-		conversationID := current.state.GetMetadata().GetId()
-		s.indexWrites.Go(func() {
-			if err := s.flushIndex(current); err != nil {
-				s.logger.Error("会话已写入日志，索引更新失败", "conversation_id", conversationID, "error", err)
-			}
-		})
+	if !create {
+		s.scheduleIndex(current)
 	}
 	current.subscribers.publish(sessionEvent{cursor: eventCursor{sequence: record.GetSequence()}, record: record})
 	return nil
@@ -362,6 +398,14 @@ func (s *service) appendJournal(current *session, record *conversationsv1.Conver
 
 func (c *session) apply(record *conversationsv1.ConversationEvent) {
 	c.sequence = record.GetSequence()
+	if title := record.GetTitleSet(); title != nil {
+		c.state.Title = title.GetTitle()
+		c.firstQuestion = nil
+		return
+	}
+	if record.GetTitleRequested() != nil {
+		return
+	}
 	c.state.UpdatedAt = record.GetAt()
 	c.state.BranchLeafEventId = record.GetId()
 	c.applySystemPrompt(record)
@@ -370,13 +414,17 @@ func (c *session) apply(record *conversationsv1.ConversationEvent) {
 		c.state.CreatedAt = record.GetAt()
 		c.model = metadata.GetInitialModel()
 	}
-	if record.GetTitleSet() != nil {
-		c.state.Title = record.GetTitleSet().GetTitle()
-	}
-	if record.GetQuestion() != nil {
+	if question := record.GetQuestion(); question != nil {
+		if !c.firstCompleted && c.firstQuestion == nil && c.state.GetTitle() == "" &&
+			question.GetType() == conversationsv1.QuestionType_QUESTION_TYPE_NORMAL {
+			c.firstQuestion = record
+		}
 		c.lastRun = nil
 	} else if finished := record.GetRun().GetRunFinished(); finished != nil {
 		c.lastRun = finished
+		if finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			c.firstCompleted = true
+		}
 	} else if c.model == nil && record.GetRun().GetRunStarted() != nil {
 		c.model = record.GetRun().GetRunStarted().GetModel()
 	}

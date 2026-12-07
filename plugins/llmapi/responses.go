@@ -103,6 +103,10 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 			failure.Error.Message = "Responses 的输出上限至少为 16 token，请检查模型配置"
 			return failure, nil
 		}
+	} else if chat.GetPurpose() == modelsv1.ChatPurpose_CHAT_PURPOSE_TITLE {
+		failure := modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false)
+		failure.Error.Message = "该模型服务禁用了输出上限，无法生成标题"
+		return failure, nil
 	}
 	if effort := chat.GetThinkingLevel(); effort != "" || len(model.GetCapabilities().GetThinkingLevels()) > 0 {
 		payload.Reasoning = &responsesReasoning{Effort: effort}

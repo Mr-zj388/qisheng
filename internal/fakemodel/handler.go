@@ -19,6 +19,7 @@ type Request struct {
 	Body     []byte
 	Snapshot *FileSnapshot
 	IsChat   bool
+	isTitle  bool
 }
 
 // Server 按收到完整聊天请求的顺序分配响应。流的播放可以并行进行。
@@ -27,9 +28,10 @@ type Server struct {
 	wait   func(context.Context, time.Duration) error
 	gates  map[string]*gate
 
-	mu       sync.Mutex
-	requests []Request
-	next     int
+	mu        sync.Mutex
+	requests  []Request
+	next      int
+	nextTitle int
 }
 
 type gate struct {
@@ -56,10 +58,12 @@ func New(script Script, wait func(context.Context, time.Duration) error) (*Serve
 		}
 	}
 	gates := make(map[string]*gate)
-	for _, response := range snapshot.Responses {
-		for _, chunk := range response.Chunks {
-			if name := chunk.BeforeGate; name != "" && gates[name] == nil {
-				gates[name] = &gate{open: make(chan struct{})}
+	for _, responses := range [][]Response{snapshot.Responses, snapshot.TitleResponses} {
+		for _, response := range responses {
+			for _, chunk := range response.Chunks {
+				if name := chunk.BeforeGate; name != "" && gates[name] == nil {
+					gates[name] = &gate{open: make(chan struct{})}
+				}
 			}
 		}
 	}
@@ -76,24 +80,37 @@ func (s *Server) ReleaseGate(name string) bool {
 	return true
 }
 
-// Requests 返回已收到的请求快照。Path 是包括查询串的请求目标。
+// Requests 返回普通请求快照。Path 是包括查询串的请求目标。
 func (s *Server) Requests() []Request {
+	return s.requestSnapshots(false)
+}
+
+// TitleRequests 返回已收到的标题请求快照。
+func (s *Server) TitleRequests() []Request {
+	return s.requestSnapshots(true)
+}
+
+func (s *Server) requestSnapshots(title bool) []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	requests := slices.Clone(s.requests)
-	for i := range requests {
-		requests[i].Header = requests[i].Header.Clone()
-		requests[i].Body = slices.Clone(requests[i].Body)
-		if snapshot := requests[i].Snapshot; snapshot != nil {
-			requests[i].Snapshot = new(*snapshot)
+	var requests []Request
+	for _, request := range s.requests {
+		if request.isTitle != title {
+			continue
 		}
+		request.Header = request.Header.Clone()
+		request.Body = slices.Clone(request.Body)
+		if snapshot := request.Snapshot; snapshot != nil {
+			request.Snapshot = new(*snapshot)
+		}
+		requests = append(requests, request)
 	}
 	return requests
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	anthropic := r.URL.Path == "/v1/messages"
-	chat := (r.URL.Path == "/chat/completions" || r.URL.Path == "/responses" || anthropic) && r.Method == http.MethodPost
+	path := r.URL.Path
+	chat := (path == "/chat/completions" || path == "/responses" || path == "/v1/messages") && r.Method == http.MethodPost
 	geminiModel, gemini := strings.CutPrefix(r.URL.Path, "/v1beta/models/")
 	geminiModel, stream := strings.CutSuffix(geminiModel, ":streamGenerateContent")
 	gemini = gemini && stream && r.Method == http.MethodPost
@@ -115,51 +132,35 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	header.Set("Host", r.Host)
 	record := Request{Method: r.Method, Path: r.URL.RequestURI(), Header: header, Body: body, Snapshot: snapshot}
 
-	var input struct {
-		Model string `json:"model"`
-	}
-	if chat {
+	var input modelRequest
+	if chat || gemini {
 		err = json.Unmarshal(body, &input)
 	}
 	if gemini {
-		var payload struct{ Contents []json.RawMessage }
-		err = json.Unmarshal(body, &payload)
 		input.Model = geminiModel
-		if r.URL.Query().Get("alt") != "sse" || payload.Contents == nil {
+		if r.URL.Query().Get("alt") != "sse" || input.Contents == nil {
 			input.Model = ""
 		}
 	}
 	record.IsChat = (chat || gemini) && err == nil && input.Model != ""
-	// 请求记录与响应分配一起更新，测试可以在接收首块时读到对应的请求。
-	s.mu.Lock()
-	s.requests = append(s.requests, record)
-	index := s.next
-	if record.IsChat && index < len(s.script.Responses) {
-		s.next++
-	}
-	s.mu.Unlock()
+	record.isTitle = record.IsChat && input.requestsTitle(path, gemini)
+	response, index, available := s.recordRequest(record)
 
 	if gemini {
 		switch {
 		case !record.IsChat:
 			writeGeminiError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "Gemini 请求须包含模型、JSON 请求体及 alt=sse")
-		case index == len(s.script.Responses):
+		case !available:
 			writeGeminiError(w, http.StatusInternalServerError, "INTERNAL", "假模型剧本已用完")
 		default:
-			s.serveGemini(w, r, s.script.Responses[index])
+			s.serveGemini(w, r, response)
 		}
 		return
 	}
-	switch r.URL.Path {
+	switch path {
 	case "/v1beta/models":
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			s.listGeminiModels(w)
-			return
-		}
-		w.Header().Set("Allow", "GET, HEAD")
-	case "/v1/models":
-		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			s.listAnthropicModels(w)
 			return
 		}
 		w.Header().Set("Allow", "GET, HEAD")
@@ -169,31 +170,39 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Allow", "GET, HEAD")
-	case "/chat/completions", "/responses", "/v1/messages":
+	case "/v1/models":
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			s.listAnthropicModels(w)
+			return
+		}
+		w.Header().Set("Allow", "GET, HEAD")
+	case "/v1/messages":
+		if chat {
+			switch {
+			case !record.IsChat:
+				writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "请求体必须是含 model 的 JSON 对象")
+			case !available:
+				writeAnthropicError(w, http.StatusInternalServerError, "api_error", "假模型剧本已用完")
+			default:
+				s.serveAnthropicMessages(w, r, input.Model, index, response)
+			}
+			return
+		}
+		w.Header().Set("Allow", "POST")
+	case "/chat/completions", "/responses":
 		if chat {
 			if !record.IsChat {
-				if anthropic {
-					writeAnthropicError(w, http.StatusBadRequest, "invalid_request_error", "请求体必须是含 model 的 JSON 对象")
-					return
-				}
 				writeChatError(w, chatError{status: http.StatusBadRequest, message: "请求体必须是含 model 的 JSON 对象", kind: "invalid_request_error", param: "model"})
 				return
 			}
-			if index == len(s.script.Responses) {
-				if anthropic {
-					writeAnthropicError(w, http.StatusInternalServerError, "api_error", "假模型剧本已用完")
-					return
-				}
+			if !available {
 				writeChatError(w, chatError{status: http.StatusInternalServerError, message: "假模型剧本已用完", kind: "server_error", code: "script_exhausted"})
 				return
 			}
-			switch r.URL.Path {
-			case "/responses":
-				s.serveResponses(w, r, input.Model, index)
-			case "/v1/messages":
-				s.serveAnthropicMessages(w, r, input.Model, index)
-			default:
-				s.serveChatCompletion(w, r, input.Model, index)
+			if path == "/responses" {
+				s.serveResponses(w, r, input.Model, index, response)
+			} else {
+				s.serveChatCompletion(w, r, input.Model, index, response)
 			}
 			return
 		}
@@ -203,4 +212,33 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeChatError(w, chatError{status: http.StatusMethodNotAllowed, message: "假模型不支持此请求方法", kind: "invalid_request_error"})
+}
+
+// recordRequest 在一个锁内记录请求并分配对应队列的响应。
+func (s *Server) recordRequest(record Request) (Response, int, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.requests = append(s.requests, record)
+	if !record.IsChat {
+		return Response{}, 0, false
+	}
+	if record.isTitle {
+		next := s.nextTitle
+		s.nextTitle++
+		index := len(s.script.Responses) + next
+		if next < len(s.script.TitleResponses) {
+			response := s.script.TitleResponses[next]
+			if response.FinishReason == "" {
+				response.FinishReason = "stop"
+			}
+			return response, index, true
+		}
+		return Response{Chunks: []Chunk{{Text: "测试会话标题"}}, FinishReason: "stop"}, index, true
+	}
+	if s.next == len(s.script.Responses) {
+		return Response{}, 0, false
+	}
+	index := s.next
+	s.next++
+	return s.script.Responses[index], index, true
 }

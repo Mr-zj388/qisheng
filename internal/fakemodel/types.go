@@ -4,9 +4,10 @@ package fakemodel
 import "encoding/json"
 
 type Script struct {
-	Models       []string   `json:"models"`
-	Responses    []Response `json:"responses"`
-	SnapshotFile string     `json:"snapshotFile,omitempty"`
+	Models         []string   `json:"models"`
+	Responses      []Response `json:"responses"`
+	TitleResponses []Response `json:"titleResponses,omitempty"`
+	SnapshotFile   string     `json:"snapshotFile,omitempty"`
 }
 
 // FileSnapshot 保存聊天请求进入处理器时读取的文件内容或读取错误。

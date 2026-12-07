@@ -32,7 +32,7 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 			// 每次尝试都使用会话日志推导出的提示词。设置修改在下一次运行生效。
 			request.Agent.SystemPrompt = *current.systemPrompt
 		}
-		err := s.readSession(current, func(record *conversationsv1.ConversationEvent) {
+		err := s.readSession(ctx, current, func(record *conversationsv1.ConversationEvent) {
 			request.Items = appendContext(request.Items, record)
 		})
 		current.mu.Unlock()

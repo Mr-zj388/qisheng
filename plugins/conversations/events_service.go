@@ -50,7 +50,7 @@ func (c *session) publishTransient(run *activeRun, kind string, event *commonv1.
 }
 
 type sessionReplay struct {
-	path    string
+	session *session
 	after   int64
 	through int64
 	pending []sessionEvent
@@ -60,7 +60,7 @@ type sessionReplay struct {
 func (current *session) captureReplay(cursor eventCursor, hasCursor, resume bool) sessionReplay {
 	replay := sessionReplay{}
 	if hasCursor && cursor.sequence < current.sequence {
-		replay.path, replay.after, replay.through = current.path, cursor.sequence, current.sequence
+		replay.session, replay.after, replay.through = current, cursor.sequence, current.sequence
 	}
 	if run := current.activeRun; run != nil {
 		expired := run.buffer.droppedThrough.compare(cursor) > 0
@@ -91,7 +91,14 @@ func (current *session) captureReplay(cursor eventCursor, hasCursor, resume bool
 func (s *service) writeReplay(ctx context.Context, replay sessionReplay, write func(sessionEvent) error) error {
 	pending := replay.pending
 	if replay.through != 0 {
-		err := readJournal(ctx, replay.path, replay.through, s.warnJournalLine(replay.path), func(record *conversationsv1.ConversationEvent) error {
+		replay.session.mu.Lock()
+		path := replay.session.path
+		file, err := openJournal(path)
+		replay.session.mu.Unlock()
+		if err != nil {
+			return err
+		}
+		err = scanJournal(ctx, file, replay.through, s.warnJournalLine(path), func(record *conversationsv1.ConversationEvent) error {
 			if record.GetSequence() <= replay.after {
 				return nil
 			}
