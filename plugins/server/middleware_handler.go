@@ -12,6 +12,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// 499 仅用于访问日志，表示客户端在收到响应头前取消了请求。
+const clientClosedRequest = 499
+
 func accessLog(logger *slog.Logger, expectedHost string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		response := &statusWriter{ResponseWriter: w, cspNonce: rand.Text(), expectedHost: expectedHost}
@@ -25,8 +28,12 @@ func accessLog(logger *slog.Logger, expectedHost string, next http.Handler) http
 		r = r.WithContext(tracecontext.WithRequestID(r.Context(), requestID))
 		w.Header().Set(httpx.RequestIDHeader, requestID)
 		defer func() {
+			code := response.code
+			if code == 0 && r.Context().Err() != nil {
+				code = clientClosedRequest
+			}
 			logger.InfoContext(r.Context(), "HTTP 请求已结束", "request_id", requestID, "method", r.Method,
-				"path", r.URL.EscapedPath(), "http_status", response.code, "duration", time.Since(started))
+				"path", r.URL.EscapedPath(), "http_status", code, "duration", time.Since(started))
 		}()
 		for name := range r.Header {
 			if strings.HasPrefix(strings.ToLower(name), strings.ToLower(httpx.InternalHeaderPrefix)) || strings.EqualFold(name, httpx.RequestIDHeader) {
@@ -35,7 +42,7 @@ func accessLog(logger *slog.Logger, expectedHost string, next http.Handler) http
 		}
 		r.Header.Set(httpx.CSPNonceHeader, response.cspNonce)
 		next.ServeHTTP(response, r)
-		if response.code == 0 {
+		if response.code == 0 && r.Context().Err() == nil {
 			response.WriteHeader(http.StatusOK)
 		}
 	})

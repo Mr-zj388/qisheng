@@ -61,12 +61,13 @@ func routeProbe(handler http.Handler) testPlugin {
 
 // 直接观察插件对外报告的监听地址和访问日志。
 type serverLog struct {
-	address chan string
-	access  chan map[string]any
+	address  chan string
+	access   chan map[string]any
+	failures chan map[string]any
 }
 
 func newServerLog() *serverLog {
-	return &serverLog{address: make(chan string, 1), access: make(chan map[string]any, 16)}
+	return &serverLog{address: make(chan string, 1), access: make(chan map[string]any, 16), failures: make(chan map[string]any, 16)}
 }
 
 func (l *serverLog) Write(data []byte) (int, error) {
@@ -80,13 +81,16 @@ func (l *serverLog) Write(data []byte) (int, error) {
 	if record["msg"] == "HTTP 请求已结束" {
 		l.access <- record
 	}
+	if record["level"] == "ERROR" && record["plugin_id"] == "server" {
+		l.failures <- record
+	}
 	return len(data), nil
 }
 
 func startServer(t *testing.T, logs *serverLog, plugins ...sdk.Plugin) {
 	t.Helper()
 	logger := slog.New(slog.NewJSONHandler(logs, nil))
-	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, append([]sdk.Plugin{New("test", "", nil), sessionProbe()}, plugins...)...); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, append([]sdk.Plugin{New("test", "", nil), sessionProbe(testLoginSessions{})}, plugins...)...); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -103,13 +107,29 @@ func (testLoginSessions) ExchangeLoginToken(context.Context, *authv1.ExchangeLog
 	return &authv1.ExchangeLoginTokenResponse{SessionToken: "test", Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP}, nil
 }
 
-func sessionProbe() testPlugin {
+type gatedLoginSessions struct {
+	testLoginSessions
+	entered chan<- struct{}
+	release <-chan struct{}
+}
+
+func (s gatedLoginSessions) ValidateLoginSession(ctx context.Context, req *authv1.ValidateLoginSessionRequest) (*authv1.ValidateLoginSessionResponse, error) {
+	s.entered <- struct{}{}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-s.release:
+		return s.testLoginSessions.ValidateLoginSession(ctx, req)
+	}
+}
+
+func sessionProbe(sessions authv1.LoginSessionServiceServer) testPlugin {
 	return testPlugin{
 		manifest: &kernelv1.Manifest{Id: "testauth", Provides: []*kernelv1.ServiceProvision{
 			{ServiceName: authv1.LoginSessionService_ServiceDesc.ServiceName},
 		}},
 		start: func(_ context.Context, host sdk.Host) error {
-			authv1.RegisterLoginSessionServiceServer(host, testLoginSessions{})
+			authv1.RegisterLoginSessionServiceServer(host, sessions)
 			return nil
 		},
 	}
@@ -532,15 +552,22 @@ func TestHTTPRouteAbortsResponseAfterStreamingError(t *testing.T) {
 func TestHTTPRouteBecomesAvailableOnProviderStart(t *testing.T) {
 	logs := newServerLog()
 	client := testClient(t)
+	client.Timeout = time.Second
 	release := make(chan struct{})
+	registered := make(chan struct{})
+	authEntered := make(chan struct{}, 2)
 	probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	register := probe.start
 	probe.start = func(ctx context.Context, host sdk.Host) error {
+		if err := register(ctx, host); err != nil {
+			return err
+		}
+		close(registered)
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-release:
-			return register(ctx, host)
+			return nil
 		}
 	}
 	type result struct {
@@ -552,20 +579,86 @@ func TestHTTPRouteBecomesAvailableOnProviderStart(t *testing.T) {
 	go func() {
 		defer close(release)
 		select {
+		case <-registered:
+		case <-t.Context().Done():
+			initial <- result{err: t.Context().Err()}
+			return
+		}
+		select {
 		case base := <-logs.address:
-			url := base + probeAPI + "/"
-			res, err := client.Get(url)
+			url := base + probeAPI + "/private"
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+			if err != nil {
+				initial <- result{err: err}
+				return
+			}
+			req.AddCookie(&http.Cookie{Name: loginCookieName(""), Value: "test"})
+			res, err := client.Do(req)
 			initial <- result{url: url, res: res, err: err}
 		case <-t.Context().Done():
 			initial <- result{err: t.Context().Err()}
 		}
 	}()
-	startServer(t, logs, probe)
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
+	auth := sessionProbe(gatedLoginSessions{entered: authEntered, release: release})
+	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, New("test", "", nil), auth, probe); err != nil {
+		t.Fatal(err)
+	}
 	first := await(t, initial)
+	if len(authEntered) != 0 {
+		t.Fatalf("提供方仍在 Start 时进入了会话校验：%v", first.err)
+	}
 	assertHTTPError(t, first.res, first.err, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "")
-	res, err := client.Get(first.url)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, first.url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: loginCookieName(""), Value: "test"})
+	res, err := client.Do(req)
 	if body := readHTTP(t, res, err); res.StatusCode != http.StatusNoContent || body != "" {
 		t.Fatalf("同一监听地址未随提供方启动恢复：%d %q", res.StatusCode, body)
+	}
+}
+
+func TestHTTPLogsCancellationDuringAuthentication(t *testing.T) {
+	logs := newServerLog()
+	logger := slog.New(slog.NewJSONHandler(logs, nil))
+	entered := make(chan struct{}, 1)
+	auth := sessionProbe(gatedLoginSessions{entered: entered})
+	probe := routeProbe(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("取消校验时不应进入插件处理器")
+	}))
+	if err := plugintest.Start(t, plugintest.Options{Logger: logger}, New("test", "", nil), auth, probe); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, await(t, logs.address)+probeAPI+"/private", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: loginCookieName(""), Value: "test"})
+	client := testClient(t)
+	done := make(chan error, 1)
+	go func() {
+		res, err := client.Do(req)
+		if res != nil {
+			_ = res.Body.Close()
+		}
+		done <- err
+	}()
+	await(t, entered)
+	cancel()
+	if err := await(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("客户端请求未取消：%v", err)
+	}
+	if record := await(t, logs.access); record["http_status"] != float64(499) {
+		t.Fatalf("客户端取消应记录为 499：%v", record)
+	}
+	select {
+	case record := <-logs.failures:
+		t.Fatalf("客户端取消不应记为服务端错误：%v", record)
+	default:
 	}
 }
 
@@ -603,7 +696,7 @@ func TestHTTPRouteRecoversAfterProviderRestart(t *testing.T) {
 			}
 			return nil
 		}
-		if err := plugintest.Start(t, plugintest.Options{}, serverUnderTest, sessionProbe(), probe); err != nil {
+		if err := plugintest.Start(t, plugintest.Options{}, serverUnderTest, sessionProbe(testLoginSessions{}), probe); err != nil {
 			t.Fatal(err)
 		}
 

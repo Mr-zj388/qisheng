@@ -35,7 +35,7 @@ func loginCookieName(dataDir string) string {
 	return loginCookiePrefix + hex.EncodeToString(digest[:8])
 }
 
-func (h loginHandler) authenticate(w http.ResponseWriter, r *http.Request, public, localOnly bool) (*http.Request, error) {
+func (h loginHandler) authenticate(w http.ResponseWriter, r *http.Request, public, localOnly, unavailable bool) (*http.Request, error) {
 	ctx := r.Context()
 	fromSocket := ctx.Value(localSocketKey{}) == true
 	isLocalUser := fromSocket && len(r.Header.Values("Authorization")) == 0
@@ -43,23 +43,29 @@ func (h loginHandler) authenticate(w http.ResponseWriter, r *http.Request, publi
 	if localOnly && !isLocalUser {
 		return r, loginRequired
 	}
+	cookie, _ := r.Cookie(h.cookieName)
+	if unavailable {
+		if !public && !isLocalUser && (fromSocket || cookie == nil) {
+			return r, loginRequired
+		}
+		// 无法转发时直接拒绝请求，无需等待登录会话校验或续期。
+		return r, routeUnavailable
+	}
 	var client commonv1.ClientKind
 	if isLocalUser {
 		client = commonv1.ClientKind_CLIENT_KIND_CLI
 		if issue {
 			w.Header().Set(datadir.HTTPOriginHeader, h.origin)
 		}
-	} else if !fromSocket {
-		if cookie, err := r.Cookie(h.cookieName); err == nil {
-			session, err := h.sessions.ValidateLoginSession(ctx, &authv1.ValidateLoginSessionRequest{SessionToken: cookie.Value})
-			if err == nil {
-				client = session.GetClient()
-				if !public && client == commonv1.ClientKind_CLIENT_KIND_BROWSER {
-					h.setLoginCookie(w, cookie.Value, client, session.GetIdleTimeoutSeconds())
-				}
-			} else if !public && status.Code(err) != codes.Unauthenticated {
-				return r, err
+	} else if !fromSocket && cookie != nil {
+		session, err := h.sessions.ValidateLoginSession(ctx, &authv1.ValidateLoginSessionRequest{SessionToken: cookie.Value})
+		if err == nil {
+			client = session.GetClient()
+			if !public && client == commonv1.ClientKind_CLIENT_KIND_BROWSER {
+				h.setLoginCookie(w, cookie.Value, client, session.GetIdleTimeoutSeconds())
 			}
+		} else if !public && status.Code(err) != codes.Unauthenticated {
+			return r, err
 		}
 	}
 	if client == commonv1.ClientKind_CLIENT_KIND_UNSPECIFIED && !public {

@@ -20,6 +20,9 @@ var (
 )
 
 func writeError(logger *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
+	if r.Context().Err() != nil {
+		return
+	}
 	if _, ok := errs.FromGRPC(err); !ok {
 		logger.ErrorContext(r.Context(), "处理 HTTP 请求失败", "request_id", httpx.RequestID(r.Context()), "error", err)
 	}

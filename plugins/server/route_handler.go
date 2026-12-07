@@ -10,6 +10,9 @@ import (
 	serverv1 "github.com/Mr-zj388/qisheng/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type routeHandler struct {
@@ -26,7 +29,22 @@ func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(logger, w, r, err)
 		return
 	}
-	r, err = h.login.authenticate(w, r, isPublicPath(manifest, path), slices.Contains(manifest.GetHttp().GetLocalSocketPaths(), path))
+	var route grpc.ClientConnInterface
+	if manifest != nil {
+		providers, err := h.host.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
+		if err != nil {
+			writeError(logger, w, r, err)
+			return
+		}
+		for _, provider := range providers {
+			if provider.PluginID == manifest.GetId() {
+				route = provider.Conn
+				break
+			}
+		}
+	}
+	r, err = h.login.authenticate(w, r, isPublicPath(manifest, path),
+		slices.Contains(manifest.GetHttp().GetLocalSocketPaths(), path), manifest != nil && route == nil)
 	if err != nil {
 		// 认证失败时 authenticate 不替换原请求。
 		writeError(logger, w, r, err)
@@ -36,18 +54,7 @@ func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(logger, w, r, routeNotFound)
 		return
 	}
-	providers, err := h.host.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
-	if err != nil {
-		writeError(logger, w, r, err)
-		return
-	}
-	for _, provider := range providers {
-		if provider.PluginID == manifest.GetId() {
-			httpx.RouteHandler(serverv1.NewRouteProviderClient(provider.Conn), logger).ServeHTTP(w, r)
-			return
-		}
-	}
-	writeError(logger, w, r, routeUnavailable)
+	httpx.RouteHandler(serverv1.NewRouteProviderClient(route), logger).ServeHTTP(w, r)
 }
 
 // IsPublicPath 查询插件清单声明的免登录路径。path 取 URL.EscapedPath()。
@@ -70,25 +77,22 @@ func routeManifest(ctx context.Context, plugins kernelv1.PluginServiceClient, pa
 		return nil, nil
 	}
 
-	// 清单定义路由归属。运行状态由本次请求实际拿到的提供方决定。
-	listed, err := plugins.ListPlugins(ctx, &kernelv1.ListPluginsRequest{})
+	// 清单在内核启动时固定。运行状态由本次请求实际拿到的提供方决定。
+	listed, err := plugins.GetPluginManifest(ctx, &kernelv1.GetPluginManifestRequest{PluginId: id})
+	if status.Code(err) == codes.NotFound {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	for _, plugin := range listed.GetPlugins() {
-		manifest := plugin.GetManifest()
-		if manifest.GetId() != id {
-			continue
-		}
-		if namespace == "api" && manifest.GetHttp().GetEnabled() {
-			return manifest, nil
-		}
-		if namespace != "api" && slices.ContainsFunc(manifest.GetProvides(), func(service *kernelv1.ServiceProvision) bool {
-			return service.GetServiceName() == serverv1.RouteProvider_ServiceDesc.ServiceName
-		}) {
-			return manifest, nil
-		}
-		break
+	manifest := listed.GetManifest()
+	if namespace == "api" && manifest.GetHttp().GetEnabled() {
+		return manifest, nil
+	}
+	if namespace != "api" && slices.ContainsFunc(manifest.GetProvides(), func(service *kernelv1.ServiceProvision) bool {
+		return service.GetServiceName() == serverv1.RouteProvider_ServiceDesc.ServiceName
+	}) {
+		return manifest, nil
 	}
 	return nil, nil
 }

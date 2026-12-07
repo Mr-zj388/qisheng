@@ -174,7 +174,7 @@ go tool '-modfile=tools/go.mod' task dev
 - 会话重试使用持久事件 `item_invalidated` 和 `retry_scheduled`。后者记录重试序号、适用上限、等待毫秒数及失败原因。后续增量以最新持久事件的序号作为 SSE ID 的前缀。
 - **SSE 辅助**：用 `httpx.LastEventID(r)` 读取续传位置。先完成鉴权和参数校验，再调用 `httpx.NewSSEWriter(w, r)` 写出流响应头。用 `errors.Is(err, httpx.ErrSSEHead)` 识别已处理的 `HEAD` 请求并直接返回。取得写入器后立即登记 `defer stream.Close()`。`stream.WriteEvent(id, event, message)` 原样写入符合 SSE 单行要求的 ID 和事件类型，用 protojson 编码消息并逐条刷新。写入器设置 `Cache-Control: no-store`，每空闲 15 秒刷新一条注释心跳。处理器用 `stream.Context()` 等待事件，客户端断开时结束处理。流建立后遇到事件源或写入错误时，先显式调用 `stream.Close()` 等待心跳退出，再调用 `httpx.WriteError(w, r, err)` 让隧道中止响应，随后返回。心跳失败的原因可从 `context.Cause(stream.Context())` 取得。
 - **插件之间（gRPC）**：使用 gRPC 标准状态码。项目业务错误的 `google.rpc.ErrorInfo` 详情使用 `qisheng` 域，`reason` 保存业务错误码，`metadata.http_status` 保存 HTTP 状态。`errs.FromGRPC` 从详情还原业务错误，供调用方获取错误码和可展示消息，也供后续 `server` 转换统一响应体。
-- **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。
+- **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。客户端在响应头发出前取消时仅在访问日志记为 499，已经发出响应头时保留实际状态。
 - **安全**：GET、HEAD、OPTIONS 请求不得改动数据。TCP 请求的 Host 必须与实际监听地址一致，采用绝对形式请求目标的请求也拒绝，统一返回 `400 INVALID_HOST`。跨源写请求返回 `403 CROSS_ORIGIN_REQUEST`。由 `net/http` 在进入 HTTP 处理器前拒绝的报文（如完全缺失 Host 头的 HTTP/1.1 请求）使用标准库的协议错误响应。AF_UNIX 不做 Host 和跨源检查。两种监听的应用响应都由 `server` 统一设置安全响应头和 CSP，且不开放 CORS。
 - **前端资源**：CSP 只放行当前来源，插件前端包的字体、脚本和图片随包提供。渲染外壳时通过 `httpx.CSPNonce(r)` 取得本次响应的随机 nonce，为内联 import map 和 Ant Design 注入的样式设置同一个值。带 nonce 的入口 HTML 需按请求渲染。
 - **请求 ID**：每个进入 HTTP 处理器的请求生成 UUIDv7 请求 ID，写入响应头 `X-Request-Id` 并带进日志。
