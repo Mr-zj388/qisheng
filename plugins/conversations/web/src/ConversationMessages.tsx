@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ConversationAnswer } from "./ConversationAnswer";
+import { ConversationMarkdown } from "./ConversationMarkdown";
 import { ConversationThinking } from "./ConversationThinking";
 import type { Message } from "./useConversation";
 import markdownStyles from "@ant-design/x-markdown/es/XMarkdown/index.css?inline";
@@ -137,7 +137,8 @@ export function ConversationMessages({
                       {message.text}
                     </div>
                   ) : (
-                    <ConversationAnswer
+                    <ConversationMarkdown
+                      label="回答内容"
                       text={message.text}
                       streaming={hasActiveRun && !!message.pending}
                     />

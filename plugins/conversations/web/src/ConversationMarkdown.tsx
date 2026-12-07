@@ -122,7 +122,7 @@ const markdownHTML: XMarkdownProps["dompurifyConfig"] = {
   ALLOW_DATA_ATTR: false,
 };
 
-function AnswerLink({ href, children }: ComponentProps<{ href?: string }>) {
+function MarkdownLink({ href, children }: ComponentProps<{ href?: string }>) {
   const client = useContext(ExternalLinkClientContext);
   const [error, setError] = useState("");
   const url = href && URL.parse(href);
@@ -156,7 +156,7 @@ function AnswerLink({ href, children }: ComponentProps<{ href?: string }>) {
   );
 }
 
-function AnswerCode({ block, lang, children }: ComponentProps) {
+function MarkdownCode({ block, lang, children }: ComponentProps) {
   const [copy, setCopy] = useState<{ code: string; label: string }>();
   if (!block || typeof children !== "string") return <code>{children}</code>;
 
@@ -196,21 +196,21 @@ function AnswerCode({ block, lang, children }: ComponentProps) {
 }
 
 const markdownComponents = {
-  a: AnswerLink,
-  code: AnswerCode,
+  a: MarkdownLink,
+  code: MarkdownCode,
   pre: ({ children }: ComponentProps) => (
     <div className="conversation-messages__code">{children}</div>
   ),
 };
 
-export function ConversationAnswer({
+export function ConversationMarkdown({
   text,
   streaming,
-  label = "回答内容",
+  label,
 }: {
   text: string;
   streaming: boolean;
-  label?: string;
+  label: "回答内容" | "思考内容";
 }) {
   const streamingOptions = useMemo(
     () => ({ hasNextChunk: streaming, incremental: true }),

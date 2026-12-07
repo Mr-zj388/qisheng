@@ -6,15 +6,18 @@ import { withConsole } from "./console.fixture";
 import { test } from "./fakemodel.fixture";
 import { issueLoginToken } from "./login.fixture";
 
+const thoughtImage = '<img src="https://thinking.example.test/diagram.png">';
+const finalThought = `，再确认\n\n\\${thoughtImage}`;
+
 test.use({
   modelScript: {
     models: ["deepseek-flash"],
     responses: [
       {
         chunks: [
-          { reasoning: "分析问题" },
+          { reasoning: "**分析问题**" },
           { reasoning: "，核对条件", beforeGate: "thinking-tail" },
-          { reasoning: "，再确认", beforeGate: "thinking-finish" },
+          { reasoning: finalThought, beforeGate: "thinking-finish" },
           { text: "第一块文字", beforeGate: "answer-head" },
           { text: "，第二块文字", beforeGate: "browser-tail" },
           { text: "。", beforeGate: "browser-finish" },
@@ -102,7 +105,13 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     };
   });
   const proxy = await conversationStreamProxy(instance.url);
+  const thoughtRequests: string[] = [];
+  const recordThoughtRequests = (request: { url(): string }) => {
+    if (request.url().startsWith("https://thinking.example.test/"))
+      thoughtRequests.push(request.url());
+  };
   try {
+    page.on("request", recordThoughtRequests);
     const token = await issueLoginToken(page.request);
     expect(
       (await page.request.post("/login", { data: { token } })).status(),
@@ -116,6 +125,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await fakeModel.register(page.request, "deepseek");
 
     const peer = await page.context().newPage();
+    peer.on("request", recordThoughtRequests);
     const peerList = peer.getByRole("navigation", { name: "会话列表" });
     const subscribed = peer.waitForResponse(
       (response) =>
@@ -214,6 +224,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await expect(thoughts).toBeVisible();
     await expect(thoughts).toHaveText("分析问题");
     await expect(peerThoughts).toHaveText("分析问题");
+    await expect(thoughts.locator("strong")).toHaveText("分析问题");
     await expect(answer).toHaveCount(0);
 
     await test.step("断线补发思考增量，刷新后从条目快照接续同一段思考", async () => {
@@ -233,10 +244,17 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       await expect(peer.getByText("正在思考", { exact: true })).toBeVisible();
       await expect(peerThoughts).toBeVisible();
       await expect(peerThoughts).toHaveText("分析问题，核对条件");
+      await expect(peerThoughts.locator("strong")).toHaveText("分析问题");
       await expect(peerAnswer).toHaveCount(0);
       await fakeModel.release("thinking-finish");
-      await expect(thoughts).toHaveText("分析问题，核对条件，再确认");
-      await expect(peerThoughts).toHaveText("分析问题，核对条件，再确认");
+      for (const content of [thoughts, peerThoughts]) {
+        await expect(content.locator("p")).toHaveText([
+          "分析问题，核对条件，再确认",
+          thoughtImage,
+        ]);
+        await expect(content.locator("img, [src]")).toHaveCount(0);
+      }
+      expect(thoughtRequests).toEqual([]);
       await expect(peerThoughts).toHaveCount(1);
     });
 
@@ -275,7 +293,7 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
       .filter((record) => record.type === "item_completed");
     expect(completed).toHaveLength(2);
     expect(completed[0].run.itemCompleted.thinking).toEqual({
-      text: "分析问题，核对条件，再确认",
+      text: "**分析问题**，核对条件" + finalThought,
     });
     expect(completed[1].run.itemCompleted.message.content).toEqual([
       { text: { text: "第一块文字，第二块文字。" } },
@@ -285,6 +303,12 @@ test("日常会话支持流式回答、停止、继续、重连和模型错误�
     await expect(thoughts).toBeHidden();
     await page.getByText("思考过程", { exact: true }).click();
     await expect(thoughts).toBeVisible();
+    await expect(thoughts.locator("strong")).toHaveText("分析问题");
+    await expect(
+      thoughts.getByText(thoughtImage, { exact: true }),
+    ).toBeVisible();
+    await expect(thoughts.locator("img, [src]")).toHaveCount(0);
+    expect(thoughtRequests).toEqual([]);
 
     await levels.click();
     await page.getByText("关闭思考", { exact: true }).click();
