@@ -1,6 +1,8 @@
-import { writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import { unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
+import type { ListPluginsResponseJson } from "../gen/ts/proto/system/v1/plugins_pb";
 import { test, waitForPluginReady, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
@@ -22,6 +24,42 @@ const systemAsset = "/plugins/system/assets/";
 const pluginsPath = "/system/plugins";
 const systemAPI = "/api/system/plugins";
 
+function pluginRow(page: Page, id: string) {
+  return page
+    .getByRole("table")
+    .getByRole("row")
+    .filter({
+      has: page
+        .getByText(id, { exact: true })
+        .and(page.locator("td:first-child code")),
+    });
+}
+
+async function watchBrowserErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await page.addInitScript(() => {
+    document.addEventListener(
+      "securitypolicyviolation",
+      ({ effectiveDirective, blockedURI }) => {
+        document.documentElement.setAttribute(
+          "data-csp-violation",
+          `${effectiveDirective} ${blockedURI}`,
+        );
+      },
+    );
+  });
+  return async () => {
+    expect(errors).toEqual([]);
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-csp-violation",
+    );
+  };
+}
+
 async function loginAndWaitForSystem(page: Page) {
   const token = await issueLoginToken(page.request);
   const response = await page.goto(`/#login=${token}`);
@@ -33,27 +71,25 @@ async function loginAndWaitForSystem(page: Page) {
   return response;
 }
 
+async function openPluginPageWithFailure(page: Page) {
+  const token = await issueLoginToken(page.request);
+  // 先写入登录会话，再打开受保护的插件页。故障夹具中的会话插件也会等待依赖。
+  expect((await page.request.post("/login", { data: { token } })).ok()).toBe(
+    true,
+  );
+  await waitForPluginReady(page.request, systemAPI);
+  expect((await page.goto(pluginsPath))?.ok()).toBe(true);
+}
+
 test("登录后按需加载插件包，共享 React，并展示组合中的插件和依赖", async ({
   page,
 }) => {
   expect((await page.request.get(systemAPI)).status()).toBe(401);
+  const assertBrowserClean = await watchBrowserErrors(page);
   const requests: string[] = [];
-  const browserErrors: string[] = [];
   page.on("request", (request) => {
     if (request.resourceType() === "script")
       requests.push(new URL(request.url()).pathname);
-  });
-  page.on("pageerror", (error) => browserErrors.push(error.message));
-  await page.addInitScript(() => {
-    document.addEventListener(
-      "securitypolicyviolation",
-      ({ effectiveDirective, blockedURI }) => {
-        document.documentElement.setAttribute(
-          "data-csp-violation",
-          effectiveDirective + " " + blockedURI,
-        );
-      },
-    );
   });
 
   const homeResponse = await loginAndWaitForSystem(page);
@@ -116,13 +152,8 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
     pluginIDs.length,
   );
   for (const id of pluginIDs) {
-    const row = table.getByRole("row").filter({
-      has: page
-        .getByText(id, { exact: true })
-        .and(page.locator("td:first-child code")),
-    });
     await expect(
-      row.getByRole("cell", { name: "运行中", exact: true }),
+      pluginRow(page, id).getByRole("cell", { name: "运行中", exact: true }),
     ).toBeVisible();
   }
   const systemRow = table
@@ -145,8 +176,7 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
   expect(requests.filter((path) => path.startsWith(systemAsset))).toEqual([
     entry,
   ]);
-  expect(browserErrors).toEqual([]);
-  await expect(page.locator("html")).not.toHaveAttribute("data-csp-violation");
+  await assertBrowserClean();
 
   expect((await page.reload())?.status()).toBe(200);
   await expect(
@@ -155,7 +185,7 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
   await expect(
     table.getByText("kernel.v1.PluginService").first(),
   ).toBeVisible();
-  await expect(page.locator("html")).not.toHaveAttribute("data-csp-violation");
+  await assertBrowserClean();
 });
 
 test("非关键插件失败时显示真实失败原因和状态变化时间", async ({ browser }) => {
@@ -164,13 +194,9 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
     async ({ url }) => {
       const page = await browser.newPage({ baseURL: url });
       try {
-        await loginAndWaitForSystem(page);
-        await page.getByRole("link", { name: "插件", exact: true }).click();
-        const failed = page.getByRole("row").filter({
-          has: page
-            .locator("td:first-child code")
-            .and(page.getByText("secrets", { exact: true })),
-        });
+        const assertBrowserClean = await watchBrowserErrors(page);
+        await openPluginPageWithFailure(page);
+        const failed = pluginRow(page, "secrets");
         await expect(
           failed.getByRole("cell", { name: "失败", exact: true }),
         ).toBeVisible();
@@ -190,6 +216,7 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
           "datetime",
           /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
         );
+        await assertBrowserClean();
       } finally {
         await page.close();
       }
@@ -206,15 +233,21 @@ test("非关键插件运行故障后自动重启，并在插件页保留失败�
     async ({ url, dataDir }) => {
       const page = await browser.newPage({ baseURL: url });
       try {
+        const assertBrowserClean = await watchBrowserErrors(page);
         await loginAndWaitForSystem(page);
+        const stream = page.waitForResponse(
+          (response) =>
+            response.url().includes(`${systemAPI}/events?`) &&
+            response.status() === 200,
+        );
         await page.getByRole("link", { name: "插件", exact: true }).click();
-        const row = page.getByRole("row").filter({
-          has: page
-            .locator("td:first-child code")
-            .and(page.getByText("secrets", { exact: true })),
-        });
+        const row = pluginRow(page, "secrets");
         const running = row.getByRole("cell", { name: "运行中", exact: true });
         await expect(running).toBeVisible();
+        expect((await stream).headers()["content-type"]).toContain(
+          "text/event-stream",
+        );
+        await expect(row.getByText("进程内", { exact: true })).toBeVisible();
         await row.getByText("状态记录", { exact: true }).click();
         await writeFile(join(dataDir, triggerName), "", { flag: "wx" });
 
@@ -229,7 +262,11 @@ test("非关键插件运行故障后自动重启，并在插件页保留失败�
           }),
         ).toBeVisible();
         await expect(running).toBeVisible();
+        await expect(
+          row.getByRole("cell", { name: "1", exact: true }),
+        ).toBeVisible();
         expect((await page.request.get("/readyz")).status()).toBe(200);
+        await assertBrowserClean();
       } finally {
         await page.close();
       }
@@ -238,6 +275,295 @@ test("非关键插件运行故障后自动重启，并在插件页保留失败�
       environment: (dataDir) => ({
         QISHENG_E2E_SECRETS_FAILURE_FILE: join(dataDir, triggerName),
       }),
+    },
+  );
+});
+
+test("保护关键插件并在停用前展示必需下游，启用后恢复运行", async ({ page }) => {
+  const assertBrowserClean = await watchBrowserErrors(page);
+  await loginAndWaitForSystem(page);
+  await page.getByRole("link", { name: "插件", exact: true }).click();
+
+  const system = pluginRow(page, "system");
+  await expect(system.getByRole("switch")).toBeDisabled();
+  await expect(system.getByTitle("插件管理入口受保护，不能停用")).toBeVisible();
+  const storage = pluginRow(page, "storage");
+  await expect(storage.getByRole("switch")).toBeDisabled();
+  await expect(storage.getByText("关键", { exact: true })).toBeVisible();
+
+  const secrets = pluginRow(page, "secrets");
+  const conversations = pluginRow(page, "conversations");
+  await expect(
+    conversations.getByRole("cell", { name: "运行中", exact: true }),
+  ).toBeVisible();
+  await secrets.getByRole("switch").click();
+  const confirmation = page.getByRole("dialog", { name: /停用/ });
+  await expect(
+    confirmation.getByText(
+      "重新启用后，仅未被单独停用且无自身故障的下游会自动恢复。",
+    ),
+  ).toBeVisible();
+  await expect(
+    confirmation.getByRole("listitem").filter({ hasText: "conversations" }),
+  ).toBeVisible();
+  await confirmation.getByRole("button", { name: "取消" }).click();
+  await expect(secrets.getByRole("switch")).toBeChecked();
+
+  await secrets.getByRole("switch").click();
+  await confirmation.getByRole("button", { name: "确认停用" }).click();
+  await expect(
+    secrets.getByRole("cell", { name: "已停用", exact: true }),
+  ).toBeVisible();
+  await expect(
+    conversations.getByRole("cell", { name: "等待依赖", exact: true }),
+  ).toBeVisible();
+  expect((await page.request.get("/readyz")).status()).toBe(200);
+  await secrets.getByRole("switch").click();
+  await expect(
+    conversations.getByRole("cell", { name: "运行中", exact: true }),
+  ).toBeVisible();
+  await assertBrowserClean();
+});
+
+test("SSE 断线后重新建立连接时读取最新快照", async ({ page }) => {
+  const assertBrowserClean = await watchBrowserErrors(page);
+  await loginAndWaitForSystem(page);
+  let reconnectCursor: string | undefined;
+  await page.route(`**${systemAPI}/events?*`, async (route) => {
+    if (reconnectCursor !== undefined) {
+      const url = new URL(route.request().url());
+      // 用当前游标连接真实流，避免靠补发事件触发读快照。
+      url.searchParams.set("after", reconnectCursor);
+      await route.continue({ url: url.href });
+      return;
+    }
+    expect((await page.request.post(`${systemAPI}/llmapi/disable`)).ok()).toBe(
+      true,
+    );
+    const snapshot = await page.request.get(systemAPI);
+    reconnectCursor = (await snapshot.json()).data.lastSequence;
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: "retry: 100\n\n",
+    });
+  });
+  try {
+    await page.getByRole("link", { name: "插件", exact: true }).click();
+    await expect(
+      pluginRow(page, "llmapi").getByRole("cell", {
+        name: "已停用",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await assertBrowserClean();
+  } finally {
+    if (reconnectCursor !== undefined) {
+      expect((await page.request.post(`${systemAPI}/llmapi/enable`)).ok()).toBe(
+        true,
+      );
+    }
+  }
+});
+
+test("依赖关系图高亮上下游并联动详情，时间线展开启动区间", async ({ page }) => {
+  const assertBrowserClean = await watchBrowserErrors(page);
+  await loginAndWaitForSystem(page);
+  // 当前应用入口默认使用进程内组合，用快照契约覆盖进程外徽章的浏览器渲染。
+  await page.route(`**${systemAPI}`, async (route) => {
+    const response = await route.fetch();
+    const body: { data: ListPluginsResponseJson } = await response.json();
+    const plugin = body.data.plugins?.find(({ id }) => id === "secrets");
+    if (!plugin) throw new Error("插件快照缺少 secrets");
+    plugin.executionMode = "EXECUTION_MODE_OUT_OF_PROCESS";
+    plugin.pid = 9123;
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByRole("link", { name: "插件", exact: true }).click();
+  await expect(
+    pluginRow(page, "secrets").getByText("进程外 · PID 9123", { exact: true }),
+  ).toBeVisible();
+  const graph = page.locator('svg[aria-label="插件依赖关系图"]');
+  await expect(graph).toBeVisible();
+  await expect(
+    graph.getByRole("button", { name: "kernel", exact: true }),
+  ).toBeVisible();
+  const node = graph.getByRole("button", { name: "secrets", exact: true });
+  await expect(
+    node
+      .getByText("进程外 · PID 9123", { exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await node.click();
+  await expect(node).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    graph.locator('path[data-provider="storage"][data-consumer="secrets"]'),
+  ).toHaveAttribute("data-highlighted", "true");
+  await expect(
+    graph.locator('path[data-provider="secrets"][data-consumer="egress"]'),
+  ).toHaveAttribute("data-highlighted", "true");
+  await expect(
+    graph.locator('path[data-edge-kind="extension"]').first(),
+  ).toHaveAttribute("stroke-dasharray", /\d+ \d+ \d+ \d+/);
+  const details = page.getByRole("region", { name: "插件详情" });
+  await expect(
+    details.getByText("secrets", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    details.getByText("storage.v1.StorageService", { exact: true }),
+  ).toBeVisible();
+
+  const timeline = page.getByRole("region", { name: "启动时间线" });
+  await expect(timeline.locator("svg").first()).toBeVisible();
+  await expect(
+    timeline.getByText(/关键插件全部就绪/).filter({ visible: true }),
+  ).toBeVisible();
+  const history = timeline.locator("details").filter({
+    has: page.getByRole("img", { name: "secrets 状态区间", exact: true }),
+  });
+  await history.locator("summary").click();
+  await expect(
+    history.getByText("等待依赖", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    history.getByText("加载中", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(history.getByText(/^持续 .*ms$/).first()).toBeVisible();
+  await assertBrowserClean();
+});
+
+test("运行一小时后仍能区分启动短阶段并查看真实等待依赖和多行诊断", async ({
+  page,
+}) => {
+  const assertBrowserClean = await watchBrowserErrors(page);
+  await loginAndWaitForSystem(page);
+  const started = Date.now() - 3_600_000;
+  const at = (ms: number) => new Date(started + ms).toISOString();
+  const diagnostic =
+    "插件进程意外退出\nstderr: <em>诊断原文</em>\nexit code: 1";
+  await page.route(`**${systemAPI}`, async (route) => {
+    const response = await route.fetch();
+    const body: { data: ListPluginsResponseJson } = await response.json();
+    const storage = body.data.plugins?.find(({ id }) => id === "storage");
+    const secrets = body.data.plugins?.find(({ id }) => id === "secrets");
+    const models = body.data.plugins?.find(({ id }) => id === "models");
+    if (!storage || !secrets || !models)
+      throw new Error("插件快照缺少测试所需插件");
+    body.data.kernelStartedAt = at(0);
+    storage.stateChanges = [
+      { sequence: "1", state: "PLUGIN_STATE_RUNNING", changedAt: at(10) },
+    ];
+    secrets.stateChanges = [
+      { sequence: "3", state: "PLUGIN_STATE_RUNNING", changedAt: at(30) },
+    ];
+    models.state = "PLUGIN_STATE_FAILED";
+    models.stateChanges = [
+      {
+        sequence: "2",
+        state: "PLUGIN_STATE_WAITING_DEPENDENCIES",
+        changedAt: at(20),
+      },
+      { sequence: "4", state: "PLUGIN_STATE_LOADING", changedAt: at(40) },
+      { sequence: "5", state: "PLUGIN_STATE_RUNNING", changedAt: at(60) },
+      {
+        sequence: "6",
+        state: "PLUGIN_STATE_FAILED",
+        changedAt: at(100),
+        reason: diagnostic,
+      },
+    ];
+    body.data.plugins = [storage, secrets, models];
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByRole("link", { name: "插件", exact: true }).click();
+
+  const chart = page.getByRole("img", { name: "models 状态区间" });
+  const waiting = chart.locator("rect").filter({ hasText: /^等待依赖 ·/ });
+  const loading = chart.locator("rect").filter({ hasText: /^加载中 ·/ });
+  await expect(waiting).toBeVisible();
+  await expect(loading).toBeVisible();
+  const waitingBox = await waiting.boundingBox();
+  const loadingBox = await loading.boundingBox();
+  if (!waitingBox || !loadingBox) throw new Error("启动阶段没有可见区间");
+  expect(waitingBox.width).toBeGreaterThanOrEqual(4);
+  expect(loadingBox.width).toBeGreaterThanOrEqual(4);
+  expect(waitingBox.x + waitingBox.width).toBeLessThanOrEqual(
+    loadingBox.x + 0.01,
+  );
+
+  const history = page.locator("details").filter({ has: chart });
+  await history.locator("summary").click();
+  await expect(
+    history.getByText("持续 20 ms", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    history.getByText("secrets.v1.SecretService", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    history.getByText("storage.v1.StorageService", { exact: true }),
+  ).toHaveCount(0);
+
+  const row = pluginRow(page, "models");
+  await row.getByText("状态记录", { exact: true }).click();
+  for (const scope of [row.locator("details"), history]) {
+    const reason = scope.getByText(diagnostic, { exact: true });
+    await expect(reason).toBeVisible();
+    expect(await reason.textContent()).toBe(diagnostic);
+    await expect(reason).toHaveCSS("white-space", "pre-wrap");
+    await expect(reason.locator("em")).toHaveCount(0);
+  }
+  await assertBrowserClean();
+});
+
+test("自动重启达到上限后可手动重试并恢复运行", async ({ browser }) => {
+  test.setTimeout(45_000);
+  const triggerName = "e2e-secrets-start-failure";
+  await withConsole(
+    async ({ url, dataDir }) => {
+      const page = await browser.newPage({ baseURL: url });
+      try {
+        const assertBrowserClean = await watchBrowserErrors(page);
+        await openPluginPageWithFailure(page);
+        const secrets = pluginRow(page, "secrets");
+        await expect(
+          secrets.getByText(/停止自动重启/).filter({ visible: true }),
+        ).toBeVisible({
+          timeout: 25_000,
+        });
+        await unlink(join(dataDir, triggerName));
+        await secrets
+          .getByRole("button", { name: "重试", exact: true })
+          .click();
+        await expect(
+          secrets.getByRole("cell", { name: "运行中", exact: true }),
+        ).toBeVisible();
+        const history = page
+          .getByRole("region", { name: "启动时间线" })
+          .locator("details")
+          .filter({
+            has: page.getByRole("img", {
+              name: "secrets 状态区间",
+              exact: true,
+            }),
+          });
+        await history.locator("summary").click();
+        await expect(
+          history.getByText(/测试密钥插件启动故障/).first(),
+        ).toBeVisible();
+        await expect(
+          history.getByText("用户手动重启插件").first(),
+        ).toBeVisible();
+        await assertBrowserClean();
+      } finally {
+        await page.close();
+      }
+    },
+    {
+      config: "plugins: {}\n",
+      environment: (dataDir) => {
+        const trigger = join(dataDir, triggerName);
+        writeFileSync(trigger, "", { flag: "wx" });
+        return { QISHENG_E2E_SECRETS_START_FAILURE_FILE: trigger };
+      },
     },
   );
 });
