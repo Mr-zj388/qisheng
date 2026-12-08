@@ -13,6 +13,8 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
+	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -30,7 +32,7 @@ type serviceConn struct {
 }
 
 func (c *serviceConn) Invoke(ctx context.Context, method string, request, response any, opts ...grpc.CallOption) error {
-	return sdk.UnaryClientIdentityInterceptor()(ctx, method, request, response, nil,
+	return sdk.UnaryClientIdentityInterceptor()(tracecontext.OutgoingContext(ctx), method, request, response, nil,
 		func(ctx context.Context, method string, req, reply any, _ *grpc.ClientConn, opts ...grpc.CallOption) error {
 			return c.invoke(ctx, method, req, reply, opts...)
 		}, opts...)
@@ -49,17 +51,18 @@ func (c *serviceConn) invoke(ctx context.Context, method string, request, respon
 		return status.Error(codes.InvalidArgument, "接收响应需要有效的 Protobuf 消息")
 	}
 	ctx, finish := c.bindCall(ctx, provider)
-	ctx, revokeHop := c.prepareOutboundIdentity(ctx, provider)
-	defer func() {
-		revokeHop()
-		finish()
-	}()
+	defer finish()
+	ctx, revokeHop, err := c.prepareOutboundIdentity(ctx, provider)
+	if err != nil {
+		return err
+	}
+	defer revokeHop()
 	// 通道在服务端 goroutine 中解码，取消返回后仍可能读取交给它的消息。
 	return provider.channel.Invoke(ctx, method, proto.Clone(req), response, opts...)
 }
 
 func (c *serviceConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
-	return sdk.StreamClientIdentityInterceptor()(ctx, desc, nil, method,
+	return sdk.StreamClientIdentityInterceptor()(tracecontext.OutgoingContext(ctx), desc, nil, method,
 		func(ctx context.Context, desc *grpc.StreamDesc, _ *grpc.ClientConn, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
 			return c.newStream(ctx, desc, method, opts...)
 		}, opts...)
@@ -74,7 +77,11 @@ func (c *serviceConn) newStream(ctx context.Context, desc *grpc.StreamDesc, meth
 		return nil, status.Error(codes.InvalidArgument, "缺少流式调用的描述")
 	}
 	ctx, finish := c.bindCall(ctx, provider)
-	ctx, revokeHop := c.prepareOutboundIdentity(ctx, provider)
+	ctx, revokeHop, err := c.prepareOutboundIdentity(ctx, provider)
+	if err != nil {
+		finish()
+		return nil, err
+	}
 	var once sync.Once
 	cleanup := func() {
 		once.Do(func() {
@@ -96,13 +103,20 @@ func (c *serviceConn) newStream(ctx context.Context, desc *grpc.StreamDesc, meth
 	return &clientStream{ClientStream: stream, serverStreams: desc.ServerStreams, finish: cleanup}, nil
 }
 
-func (c *serviceConn) prepareOutboundIdentity(ctx context.Context, provider serviceProvider) (context.Context, func()) {
+func (c *serviceConn) prepareOutboundIdentity(ctx context.Context, provider serviceProvider) (context.Context, func(), error) {
 	var md metadata.MD
 	if existing, ok := metadata.FromOutgoingContext(ctx); ok {
 		md = existing.Copy()
 	} else {
 		md = metadata.MD{}
 	}
+	requestID, err := requestIDFromMetadata(md.Get(tracecontext.MetadataKey))
+	if err != nil {
+		c.caller.logger.ErrorContext(ctx, "生成 RPC 请求 ID 失败", "error", err)
+		return nil, nil, internalError.GRPCStatus().Err()
+	}
+	md.Set(tracecontext.MetadataKey, requestID)
+	md.Delete(proxyHeaderKey)
 	requester := systemRequester()
 	var source *requesterEntry
 	handles := md.Get(sdk.IdentityRequesterHandleKey)
@@ -139,13 +153,23 @@ func (c *serviceConn) prepareOutboundIdentity(ctx context.Context, provider serv
 			c.services.requesters.revoke(hopHandle)
 		}
 	}
-	return metadata.NewOutgoingContext(ctx, md), revoke
+	return metadata.NewOutgoingContext(ctx, md), revoke, nil
+}
+
+func requestIDFromMetadata(values []string) (string, error) {
+	if len(values) == 1 {
+		if id, err := uuid.Parse(values[0]); err == nil && id.Version() == 7 {
+			return id.String(), nil
+		}
+	}
+	id, err := uuid.NewV7()
+	return id.String(), err
 }
 
 func (c *serviceConn) resolve(ctx context.Context, method string) (serviceProvider, error) {
 	// inprocgrpc 期望标准的 /服务全名/方法名，先校验再交给通道。
-	name, rpc, ok := strings.Cut(strings.TrimPrefix(method, "/"), "/")
-	if !ok || rpc == "" || strings.Contains(rpc, "/") {
+	name, _, ok := splitRPCMethod(method)
+	if !ok {
 		return serviceProvider{}, status.Error(codes.InvalidArgument, "RPC 方法名必须包含服务全名和方法名")
 	}
 	if name != c.serviceName {
@@ -175,6 +199,11 @@ func (c *serviceConn) resolve(ctx context.Context, method string) (serviceProvid
 		return provider, nil
 	}
 	return serviceProvider{}, unavailableService(name, "没有就绪的提供方").GRPCStatus().Err()
+}
+
+func splitRPCMethod(method string) (service, rpc string, valid bool) {
+	service, rpc, found := strings.Cut(strings.TrimPrefix(method, "/"), "/")
+	return service, rpc, found && service != "" && rpc != "" && !strings.Contains(rpc, "/")
 }
 
 func (c *serviceConn) bindCall(ctx context.Context, provider serviceProvider) (context.Context, func()) {

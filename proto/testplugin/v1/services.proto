@@ -21,6 +21,7 @@ service ProbeExtensionService {
 
 service TargetService {
   rpc Identify(IdentifyRequest) returns (IdentifyResponse);
+  rpc ForwardTunnel(stream ForwardTunnelRequest) returns (stream ForwardTunnelResponse);
 }
 
 service ProbeHookService {
@@ -58,6 +59,8 @@ message ExchangeResponse {
   string forwarded_caller_id = 3;
   common.v1.Requester requester = 4;
   common.v1.Requester forwarded_requester = 5;
+  string request_id = 6;
+  string forwarded_request_id = 7;
 }
 
 message TunnelRequest {
@@ -72,6 +75,14 @@ message TunnelResponse {
   common.v1.Requester requester = 3;
 }
 
+message ForwardTunnelRequest {
+  TunnelRequest request = 1;
+}
+
+message ForwardTunnelResponse {
+  TunnelResponse response = 1;
+}
+
 message InspectRequest {}
 
 message InspectResponse {
@@ -84,4 +95,5 @@ message IdentifyRequest {}
 message IdentifyResponse {
   string caller_id = 1;
   common.v1.Requester requester = 2;
+  string request_id = 3;
 }

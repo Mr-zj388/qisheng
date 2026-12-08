@@ -42,7 +42,10 @@ func (p *routeProvider) ServeHTTP(stream serverv1.RouteProvider_ServeHTTPServer)
 		return status.Error(codes.InvalidArgument, "HTTP 隧道需要有效的请求头部")
 	}
 	// 派生自 RPC 上下文，保留内核传来的调用方、请求者与取消信号。
-	ctx := tracecontext.WithRequestID(stream.Context(), head.GetRequestId())
+	ctx := stream.Context()
+	if tracecontext.RequestID(ctx) == "" {
+		ctx = tracecontext.WithRequestID(ctx, head.GetRequestId())
+	}
 	request, err := http.NewRequestWithContext(ctx, head.GetMethod(), head.GetPath(), nil)
 	if err != nil || request.URL.Host != "" || request.URL.EscapedPath() != head.GetPath() {
 		return status.Error(codes.InvalidArgument, "HTTP 隧道请求目标无效")

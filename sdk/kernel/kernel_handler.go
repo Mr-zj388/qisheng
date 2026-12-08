@@ -30,7 +30,7 @@ func (k *lifecycle) registerKernelServices(ctx context.Context) (func() error, e
 	kernelv1.RegisterPluginServiceServer(host, handler)
 	kernelv1.RegisterPluginControlServiceServer(host, handler)
 	kernelv1.RegisterKernelServiceServer(host, handler)
-	if err := host.publish(); err != nil {
+	if err := host.publish(host.channel); err != nil {
 		cancel()
 		return nil, fmt.Errorf("注册内核服务: %w", err)
 	}

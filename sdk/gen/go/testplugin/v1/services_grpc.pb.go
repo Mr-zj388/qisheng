@@ -261,7 +261,8 @@ var ProbeExtensionService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	TargetService_Identify_FullMethodName = "/testplugin.v1.TargetService/Identify"
+	TargetService_Identify_FullMethodName      = "/testplugin.v1.TargetService/Identify"
+	TargetService_ForwardTunnel_FullMethodName = "/testplugin.v1.TargetService/ForwardTunnel"
 )
 
 // TargetServiceClient is the client API for TargetService service.
@@ -269,6 +270,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type TargetServiceClient interface {
 	Identify(ctx context.Context, in *IdentifyRequest, opts ...grpc.CallOption) (*IdentifyResponse, error)
+	ForwardTunnel(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ForwardTunnelRequest, ForwardTunnelResponse], error)
 }
 
 type targetServiceClient struct {
@@ -289,11 +291,25 @@ func (c *targetServiceClient) Identify(ctx context.Context, in *IdentifyRequest,
 	return out, nil
 }
 
+func (c *targetServiceClient) ForwardTunnel(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ForwardTunnelRequest, ForwardTunnelResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &TargetService_ServiceDesc.Streams[0], TargetService_ForwardTunnel_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ForwardTunnelRequest, ForwardTunnelResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type TargetService_ForwardTunnelClient = grpc.BidiStreamingClient[ForwardTunnelRequest, ForwardTunnelResponse]
+
 // TargetServiceServer is the server API for TargetService service.
 // All implementations must embed UnimplementedTargetServiceServer
 // for forward compatibility.
 type TargetServiceServer interface {
 	Identify(context.Context, *IdentifyRequest) (*IdentifyResponse, error)
+	ForwardTunnel(grpc.BidiStreamingServer[ForwardTunnelRequest, ForwardTunnelResponse]) error
 	mustEmbedUnimplementedTargetServiceServer()
 }
 
@@ -306,6 +322,9 @@ type UnimplementedTargetServiceServer struct{}
 
 func (UnimplementedTargetServiceServer) Identify(context.Context, *IdentifyRequest) (*IdentifyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Identify not implemented")
+}
+func (UnimplementedTargetServiceServer) ForwardTunnel(grpc.BidiStreamingServer[ForwardTunnelRequest, ForwardTunnelResponse]) error {
+	return status.Error(codes.Unimplemented, "method ForwardTunnel not implemented")
 }
 func (UnimplementedTargetServiceServer) mustEmbedUnimplementedTargetServiceServer() {}
 func (UnimplementedTargetServiceServer) testEmbeddedByValue()                       {}
@@ -346,6 +365,13 @@ func _TargetService_Identify_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _TargetService_ForwardTunnel_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(TargetServiceServer).ForwardTunnel(&grpc.GenericServerStream[ForwardTunnelRequest, ForwardTunnelResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type TargetService_ForwardTunnelServer = grpc.BidiStreamingServer[ForwardTunnelRequest, ForwardTunnelResponse]
+
 // TargetService_ServiceDesc is the grpc.ServiceDesc for TargetService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -358,7 +384,14 @@ var TargetService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _TargetService_Identify_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ForwardTunnel",
+			Handler:       _TargetService_ForwardTunnel_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+	},
 	Metadata: "testplugin/v1/services.proto",
 }
 

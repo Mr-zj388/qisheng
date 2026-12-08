@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package kernel.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1;kernelv1";
+
+// 主通道上固定登记的生命周期控制。
+service PluginRuntimeService {
+  rpc Start(PluginRuntimeServiceStartRequest) returns (PluginRuntimeServiceStartResponse);
+  rpc Stop(PluginRuntimeServiceStopRequest) returns (PluginRuntimeServiceStopResponse);
+}
+
+// 唯一 Broker 回调通道上固定登记的宿主能力。
+service HostBridgeService {
+  rpc ReportFailure(ReportFailureRequest) returns (ReportFailureResponse);
+}
+
+message PluginRuntimeServiceStartRequest {
+  string plugin_id = 1;
+  // 内核按插件清单校验并合并后的 JSON 配置快照。
+  bytes config_json = 2;
+}
+
+message PluginRuntimeServiceStartResponse {}
+
+message PluginRuntimeServiceStopRequest {}
+
+message PluginRuntimeServiceStopResponse {}
+
+message ReportFailureRequest {
+  string reason = 1;
+}
+
+message ReportFailureResponse {}

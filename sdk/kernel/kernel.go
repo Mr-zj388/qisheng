@@ -49,6 +49,7 @@ type lifecycle struct {
 
 type pluginInstance struct {
 	plugin               sdk.Plugin
+	process              ProcessCommand
 	manifest             *kernelv1.Manifest
 	declarations         pluginDeclarations
 	timeout              time.Duration
@@ -89,6 +90,8 @@ type Options struct {
 	ProfileConfig map[string]yaml.Node
 	// UserConfig 指定用户对插件配置的覆盖。
 	UserConfig map[string]yaml.Node
+	// OutOfProcess 指定由独立命令运行的插件。清单仍由 plugins 中对应的项提供。
+	OutOfProcess map[string]ProcessCommand
 }
 
 // Run 运行选定的插件，直到收到关停请求、上下文取消或故障策略要求关停。
@@ -209,7 +212,7 @@ func (k *lifecycle) handleEvent(ctx context.Context, event attemptEvent) error {
 			err = context.Cause(a.failure)
 		}
 		if err == nil {
-			err = a.host.publish()
+			err = a.host.publish(a.runtime.connection())
 		}
 		if err == nil {
 			var pid uint32

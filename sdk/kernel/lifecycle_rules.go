@@ -3,6 +3,7 @@ package kernel
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,6 +33,12 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 		if err != nil {
 			return nil, fmt.Errorf("插件 %q 的清单无效: %w", id, err)
 		}
+		if command, ok := options.OutOfProcess[id]; ok {
+			if command.Path == "" {
+				return nil, fmt.Errorf("进程外插件 %q 缺少启动命令", id)
+			}
+			p.process = ProcessCommand{Path: command.Path, Args: slices.Clone(command.Args)}
+		}
 		byID[id] = p
 		k.plugins = append(k.plugins, p)
 		for _, provision := range manifest.GetProvides() {
@@ -40,6 +47,11 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 				return nil, fmt.Errorf("普通服务 %q 由插件 %q 和 %q 重复提供", name, other[0], id)
 			}
 			providers[name] = append(providers[name], id)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(options.OutOfProcess)) {
+		if byID[id] == nil {
+			return nil, fmt.Errorf("进程外插件 %q 不在当前组合中", id)
 		}
 	}
 	k.byID = byID

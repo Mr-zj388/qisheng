@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file testplugin/v1/services.proto.
  */
 export const file_testplugin_v1_services: GenFile = /*@__PURE__*/
-  fileDesc("Chx0ZXN0cGx1Z2luL3YxL3NlcnZpY2VzLnByb3RvEg10ZXN0cGx1Z2luLnYxIiAKDFByb2JlVXBkYXRlZBIQCghzZXF1ZW5jZRgBIAEoBSJOCg9FdmFsdWF0ZVJlcXVlc3QSEAoIcHJvYmVfaWQYASABKAkSDQoFaW5wdXQYAiABKAkSGgoSYWRkaXRpb25hbF9jb250ZXh0GAMgAygJInIKEEV2YWx1YXRlUmVzcG9uc2USFAoMYmxvY2tfcmVhc29uGAEgASgJEhoKDXVwZGF0ZWRfaW5wdXQYAiABKAlIAIgBARIaChJhZGRpdGlvbmFsX2NvbnRleHQYAyADKAlCEAoOX3VwZGF0ZWRfaW5wdXQiTwoPRXhjaGFuZ2VSZXF1ZXN0Eg8KB3BheWxvYWQYASABKAwSGwoTcmVzcG9uc2Vfc2l6ZV9ieXRlcxgCIAEoBRIOCgZhY3Rpb24YAyABKAkirwEKEEV4Y2hhbmdlUmVzcG9uc2USDwoHcGF5bG9hZBgBIAEoDBIRCgljYWxsZXJfaWQYAiABKAkSGwoTZm9yd2FyZGVkX2NhbGxlcl9pZBgDIAEoCRInCglyZXF1ZXN0ZXIYBCABKAsyFC5jb21tb24udjEuUmVxdWVzdGVyEjEKE2ZvcndhcmRlZF9yZXF1ZXN0ZXIYBSABKAsyFC5jb21tb24udjEuUmVxdWVzdGVyIk0KDVR1bm5lbFJlcXVlc3QSDwoHcGF5bG9hZBgBIAEoDBIbChNyZXNwb25zZV9zaXplX2J5dGVzGAIgASgFEg4KBmFjdGlvbhgDIAEoCSJdCg5UdW5uZWxSZXNwb25zZRIPCgdwYXlsb2FkGAEgASgMEhEKCWNhbGxlcl9pZBgCIAEoCRInCglyZXF1ZXN0ZXIYAyABKAsyFC5jb21tb24udjEuUmVxdWVzdGVyIhAKDkluc3BlY3RSZXF1ZXN0IjkKD0luc3BlY3RSZXNwb25zZRITCgtwcm92aWRlcl9pZBgBIAEoCRIRCgljYWxsZXJfaWQYAiABKAkiEQoPSWRlbnRpZnlSZXF1ZXN0Ik4KEElkZW50aWZ5UmVzcG9uc2USEQoJY2FsbGVyX2lkGAEgASgJEicKCXJlcXVlc3RlchgCIAEoCzIULmNvbW1vbi52MS5SZXF1ZXN0ZXIypgEKDFByb2JlU2VydmljZRJLCghFeGNoYW5nZRIeLnRlc3RwbHVnaW4udjEuRXhjaGFuZ2VSZXF1ZXN0Gh8udGVzdHBsdWdpbi52MS5FeGNoYW5nZVJlc3BvbnNlEkkKBlR1bm5lbBIcLnRlc3RwbHVnaW4udjEuVHVubmVsUmVxdWVzdBodLnRlc3RwbHVnaW4udjEuVHVubmVsUmVzcG9uc2UoATABMmcKFVByb2JlRXh0ZW5zaW9uU2VydmljZRJICgdJbnNwZWN0Eh0udGVzdHBsdWdpbi52MS5JbnNwZWN0UmVxdWVzdBoeLnRlc3RwbHVnaW4udjEuSW5zcGVjdFJlc3BvbnNlGgSAtRgBMlwKDVRhcmdldFNlcnZpY2USSwoISWRlbnRpZnkSHi50ZXN0cGx1Z2luLnYxLklkZW50aWZ5UmVxdWVzdBofLnRlc3RwbHVnaW4udjEuSWRlbnRpZnlSZXNwb25zZTJpChBQcm9iZUhvb2tTZXJ2aWNlEksKCEV2YWx1YXRlEh4udGVzdHBsdWdpbi52MS5FdmFsdWF0ZVJlcXVlc3QaHy50ZXN0cGx1Z2luLnYxLkV2YWx1YXRlUmVzcG9uc2UaCIC1GAGItRgBQkNaQWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL3Rlc3RwbHVnaW4vdjE7dGVzdHBsdWdpbnYxYgZwcm90bzM", [file_common_v1_requester, file_kernel_v1_service_options]);
+  fileDesc("Chx0ZXN0cGx1Z2luL3YxL3NlcnZpY2VzLnByb3RvEg10ZXN0cGx1Z2luLnYxIiAKDFByb2JlVXBkYXRlZBIQCghzZXF1ZW5jZRgBIAEoBSJOCg9FdmFsdWF0ZVJlcXVlc3QSEAoIcHJvYmVfaWQYASABKAkSDQoFaW5wdXQYAiABKAkSGgoSYWRkaXRpb25hbF9jb250ZXh0GAMgAygJInIKEEV2YWx1YXRlUmVzcG9uc2USFAoMYmxvY2tfcmVhc29uGAEgASgJEhoKDXVwZGF0ZWRfaW5wdXQYAiABKAlIAIgBARIaChJhZGRpdGlvbmFsX2NvbnRleHQYAyADKAlCEAoOX3VwZGF0ZWRfaW5wdXQiTwoPRXhjaGFuZ2VSZXF1ZXN0Eg8KB3BheWxvYWQYASABKAwSGwoTcmVzcG9uc2Vfc2l6ZV9ieXRlcxgCIAEoBRIOCgZhY3Rpb24YAyABKAki4QEKEEV4Y2hhbmdlUmVzcG9uc2USDwoHcGF5bG9hZBgBIAEoDBIRCgljYWxsZXJfaWQYAiABKAkSGwoTZm9yd2FyZGVkX2NhbGxlcl9pZBgDIAEoCRInCglyZXF1ZXN0ZXIYBCABKAsyFC5jb21tb24udjEuUmVxdWVzdGVyEjEKE2ZvcndhcmRlZF9yZXF1ZXN0ZXIYBSABKAsyFC5jb21tb24udjEuUmVxdWVzdGVyEhIKCnJlcXVlc3RfaWQYBiABKAkSHAoUZm9yd2FyZGVkX3JlcXVlc3RfaWQYByABKAkiTQoNVHVubmVsUmVxdWVzdBIPCgdwYXlsb2FkGAEgASgMEhsKE3Jlc3BvbnNlX3NpemVfYnl0ZXMYAiABKAUSDgoGYWN0aW9uGAMgASgJIl0KDlR1bm5lbFJlc3BvbnNlEg8KB3BheWxvYWQYASABKAwSEQoJY2FsbGVyX2lkGAIgASgJEicKCXJlcXVlc3RlchgDIAEoCzIULmNvbW1vbi52MS5SZXF1ZXN0ZXIiRQoURm9yd2FyZFR1bm5lbFJlcXVlc3QSLQoHcmVxdWVzdBgBIAEoCzIcLnRlc3RwbHVnaW4udjEuVHVubmVsUmVxdWVzdCJIChVGb3J3YXJkVHVubmVsUmVzcG9uc2USLwoIcmVzcG9uc2UYASABKAsyHS50ZXN0cGx1Z2luLnYxLlR1bm5lbFJlc3BvbnNlIhAKDkluc3BlY3RSZXF1ZXN0IjkKD0luc3BlY3RSZXNwb25zZRITCgtwcm92aWRlcl9pZBgBIAEoCRIRCgljYWxsZXJfaWQYAiABKAkiEQoPSWRlbnRpZnlSZXF1ZXN0ImIKEElkZW50aWZ5UmVzcG9uc2USEQoJY2FsbGVyX2lkGAEgASgJEicKCXJlcXVlc3RlchgCIAEoCzIULmNvbW1vbi52MS5SZXF1ZXN0ZXISEgoKcmVxdWVzdF9pZBgDIAEoCTKmAQoMUHJvYmVTZXJ2aWNlEksKCEV4Y2hhbmdlEh4udGVzdHBsdWdpbi52MS5FeGNoYW5nZVJlcXVlc3QaHy50ZXN0cGx1Z2luLnYxLkV4Y2hhbmdlUmVzcG9uc2USSQoGVHVubmVsEhwudGVzdHBsdWdpbi52MS5UdW5uZWxSZXF1ZXN0Gh0udGVzdHBsdWdpbi52MS5UdW5uZWxSZXNwb25zZSgBMAEyZwoVUHJvYmVFeHRlbnNpb25TZXJ2aWNlEkgKB0luc3BlY3QSHS50ZXN0cGx1Z2luLnYxLkluc3BlY3RSZXF1ZXN0Gh4udGVzdHBsdWdpbi52MS5JbnNwZWN0UmVzcG9uc2UaBIC1GAEyvAEKDVRhcmdldFNlcnZpY2USSwoISWRlbnRpZnkSHi50ZXN0cGx1Z2luLnYxLklkZW50aWZ5UmVxdWVzdBofLnRlc3RwbHVnaW4udjEuSWRlbnRpZnlSZXNwb25zZRJeCg1Gb3J3YXJkVHVubmVsEiMudGVzdHBsdWdpbi52MS5Gb3J3YXJkVHVubmVsUmVxdWVzdBokLnRlc3RwbHVnaW4udjEuRm9yd2FyZFR1bm5lbFJlc3BvbnNlKAEwATJpChBQcm9iZUhvb2tTZXJ2aWNlEksKCEV2YWx1YXRlEh4udGVzdHBsdWdpbi52MS5FdmFsdWF0ZVJlcXVlc3QaHy50ZXN0cGx1Z2luLnYxLkV2YWx1YXRlUmVzcG9uc2UaCIC1GAGItRgBQkNaQWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL3Rlc3RwbHVnaW4vdjE7dGVzdHBsdWdpbnYxYgZwcm90bzM", [file_common_v1_requester, file_kernel_v1_service_options]);
 
 /**
  * @generated from message testplugin.v1.ProbeUpdated
@@ -211,6 +211,16 @@ export type ExchangeResponse = Message<"testplugin.v1.ExchangeResponse"> & {
    * @generated from field: common.v1.Requester forwarded_requester = 5;
    */
   forwardedRequester?: Requester | undefined;
+
+  /**
+   * @generated from field: string request_id = 6;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: string forwarded_request_id = 7;
+   */
+  forwardedRequestId: string;
 };
 
 /**
@@ -241,6 +251,16 @@ export type ExchangeResponseJson = {
    * @generated from field: common.v1.Requester forwarded_requester = 5;
    */
   forwardedRequester?: RequesterJson;
+
+  /**
+   * @generated from field: string request_id = 6;
+   */
+  requestId?: string;
+
+  /**
+   * @generated from field: string forwarded_request_id = 7;
+   */
+  forwardedRequestId?: string;
 };
 
 /**
@@ -345,6 +365,60 @@ export const TunnelResponseSchema: GenMessage<TunnelResponse, {jsonType: TunnelR
   messageDesc(file_testplugin_v1_services, 6);
 
 /**
+ * @generated from message testplugin.v1.ForwardTunnelRequest
+ */
+export type ForwardTunnelRequest = Message<"testplugin.v1.ForwardTunnelRequest"> & {
+  /**
+   * @generated from field: testplugin.v1.TunnelRequest request = 1;
+   */
+  request?: TunnelRequest | undefined;
+};
+
+/**
+ * @generated from message testplugin.v1.ForwardTunnelRequest
+ */
+export type ForwardTunnelRequestJson = {
+  /**
+   * @generated from field: testplugin.v1.TunnelRequest request = 1;
+   */
+  request?: TunnelRequestJson;
+};
+
+/**
+ * Describes the message testplugin.v1.ForwardTunnelRequest.
+ * Use `create(ForwardTunnelRequestSchema)` to create a new message.
+ */
+export const ForwardTunnelRequestSchema: GenMessage<ForwardTunnelRequest, {jsonType: ForwardTunnelRequestJson}> = /*@__PURE__*/
+  messageDesc(file_testplugin_v1_services, 7);
+
+/**
+ * @generated from message testplugin.v1.ForwardTunnelResponse
+ */
+export type ForwardTunnelResponse = Message<"testplugin.v1.ForwardTunnelResponse"> & {
+  /**
+   * @generated from field: testplugin.v1.TunnelResponse response = 1;
+   */
+  response?: TunnelResponse | undefined;
+};
+
+/**
+ * @generated from message testplugin.v1.ForwardTunnelResponse
+ */
+export type ForwardTunnelResponseJson = {
+  /**
+   * @generated from field: testplugin.v1.TunnelResponse response = 1;
+   */
+  response?: TunnelResponseJson;
+};
+
+/**
+ * Describes the message testplugin.v1.ForwardTunnelResponse.
+ * Use `create(ForwardTunnelResponseSchema)` to create a new message.
+ */
+export const ForwardTunnelResponseSchema: GenMessage<ForwardTunnelResponse, {jsonType: ForwardTunnelResponseJson}> = /*@__PURE__*/
+  messageDesc(file_testplugin_v1_services, 8);
+
+/**
  * @generated from message testplugin.v1.InspectRequest
  */
 export type InspectRequest = Message<"testplugin.v1.InspectRequest"> & {
@@ -361,7 +435,7 @@ export type InspectRequestJson = {
  * Use `create(InspectRequestSchema)` to create a new message.
  */
 export const InspectRequestSchema: GenMessage<InspectRequest, {jsonType: InspectRequestJson}> = /*@__PURE__*/
-  messageDesc(file_testplugin_v1_services, 7);
+  messageDesc(file_testplugin_v1_services, 9);
 
 /**
  * @generated from message testplugin.v1.InspectResponse
@@ -398,7 +472,7 @@ export type InspectResponseJson = {
  * Use `create(InspectResponseSchema)` to create a new message.
  */
 export const InspectResponseSchema: GenMessage<InspectResponse, {jsonType: InspectResponseJson}> = /*@__PURE__*/
-  messageDesc(file_testplugin_v1_services, 8);
+  messageDesc(file_testplugin_v1_services, 10);
 
 /**
  * @generated from message testplugin.v1.IdentifyRequest
@@ -417,7 +491,7 @@ export type IdentifyRequestJson = {
  * Use `create(IdentifyRequestSchema)` to create a new message.
  */
 export const IdentifyRequestSchema: GenMessage<IdentifyRequest, {jsonType: IdentifyRequestJson}> = /*@__PURE__*/
-  messageDesc(file_testplugin_v1_services, 9);
+  messageDesc(file_testplugin_v1_services, 11);
 
 /**
  * @generated from message testplugin.v1.IdentifyResponse
@@ -432,6 +506,11 @@ export type IdentifyResponse = Message<"testplugin.v1.IdentifyResponse"> & {
    * @generated from field: common.v1.Requester requester = 2;
    */
   requester?: Requester | undefined;
+
+  /**
+   * @generated from field: string request_id = 3;
+   */
+  requestId: string;
 };
 
 /**
@@ -447,6 +526,11 @@ export type IdentifyResponseJson = {
    * @generated from field: common.v1.Requester requester = 2;
    */
   requester?: RequesterJson;
+
+  /**
+   * @generated from field: string request_id = 3;
+   */
+  requestId?: string;
 };
 
 /**
@@ -454,7 +538,7 @@ export type IdentifyResponseJson = {
  * Use `create(IdentifyResponseSchema)` to create a new message.
  */
 export const IdentifyResponseSchema: GenMessage<IdentifyResponse, {jsonType: IdentifyResponseJson}> = /*@__PURE__*/
-  messageDesc(file_testplugin_v1_services, 10);
+  messageDesc(file_testplugin_v1_services, 12);
 
 /**
  * 这些契约只供插件集成测试使用。
@@ -507,6 +591,14 @@ export const TargetService: GenService<{
     methodKind: "unary";
     input: typeof IdentifyRequestSchema;
     output: typeof IdentifyResponseSchema;
+  },
+  /**
+   * @generated from rpc testplugin.v1.TargetService.ForwardTunnel
+   */
+  forwardTunnel: {
+    methodKind: "bidi_streaming";
+    input: typeof ForwardTunnelRequestSchema;
+    output: typeof ForwardTunnelResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_testplugin_v1_services, 2);

@@ -20,7 +20,9 @@ const (
 
 type pluginAttempt struct {
 	host      *pluginHost
+	runtime   pluginRuntime
 	cancel    context.CancelFunc
+	endStart  context.CancelFunc
 	failure   context.Context
 	startDone chan struct{}
 	cleaned   chan struct{}
@@ -50,17 +52,20 @@ func (k *lifecycle) start(ctx context.Context, p *pluginInstance) {
 	host := k.newPluginHost(instanceCtx, p.manifest.GetId(), p.declarations)
 	host.fail = fail
 	host.config = p.config
-	a := &pluginAttempt{host: host, cancel: cancel, failure: failure, startDone: make(chan struct{}), retryNow: make(chan struct{}, 1)}
+	startCtx, finishStart := context.WithTimeout(instanceCtx, p.timeout)
+	a := &pluginAttempt{
+		host: host, runtime: newPluginRuntime(p, host, cancel), cancel: cancel,
+		endStart: finishStart, failure: failure, startDone: make(chan struct{}), retryNow: make(chan struct{}, 1),
+	}
 	p.attempt = a
 	k.transition(p, kernelv1.PluginState_PLUGIN_STATE_LOADING, cmp.Or(p.startReason, "必需依赖已就绪"))
 	p.startReason = ""
 
-	startCtx, finishStart := context.WithTimeout(instanceCtx, p.timeout)
 	go func() {
 		result := make(chan error, 1)
 		go func() {
 			defer close(a.startDone)
-			result <- p.plugin.Start(instanceCtx, host)
+			result <- a.runtime.start(startCtx)
 		}()
 
 		var err error
@@ -205,17 +210,21 @@ func (a *pluginAttempt) beginStop() {
 		return
 	}
 	a.host.services.remove(a.host)
-	a.cancel()
-	a.host.closeSubscriptions()
+	remote, outOfProcess := a.runtime.(*processRuntime)
+	if !outOfProcess {
+		a.cancel()
+		a.host.closeSubscriptions()
+	}
+	a.endStart()
 	a.cleaned = make(chan struct{})
 	a.stopDone = make(chan struct{})
 	result := make(chan error, 1)
-	timer := time.NewTimer(shutdownTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	go func() {
 		defer close(a.cleaned)
 		// 超时或被卸载的 Start 可能还在退出，等它交还资源再清理。
 		<-a.startDone
-		err := a.host.stop()
+		err := a.runtime.stop(ctx)
 		if err != nil {
 			a.host.logger.Error("清理插件失败", "error", err)
 		}
@@ -223,12 +232,18 @@ func (a *pluginAttempt) beginStop() {
 	}()
 	go func() {
 		defer close(a.stopDone)
-		defer timer.Stop()
+		defer cancel()
 		select {
 		case a.stopErr = <-result:
-		case <-timer.C:
-			a.host.logger.Warn("插件卸载超时，继续关停", "timeout", shutdownTimeout)
-			a.stopErr = errShutdownTimeout
+			if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return
+			}
+		case <-ctx.Done():
 		}
+		if outOfProcess {
+			remote.releaseHost()
+		}
+		a.host.logger.Warn("插件卸载超时，继续关停", "timeout", shutdownTimeout)
+		a.stopErr = errShutdownTimeout
 	}()
 }
