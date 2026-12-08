@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -53,7 +54,13 @@ func TestProcessPluginHelper(t *testing.T) {
 			}
 			go func() { _ = holder.Wait() }()
 		}
-		if args[1] == "processhandshake" {
+		if args[1] == "processstalledtls" {
+			ready := waitForProcessFile(t, args[2]+".ready")
+			_, address, _ := strings.Cut(ready, "\n")
+			// 孙进程接受连接但不响应 yamux/TLS。go-plugin 的 stdio 建流会等待它。
+			fmt.Printf("1|1|tcp|%s|grpc||true\n", address)
+		}
+		if args[1] == "processhandshake" || args[1] == "processstalledtls" {
 			// 模拟启动了孙进程、但还没发出 go-plugin 握手的插件。
 			time.Sleep(time.Minute)
 			return
@@ -71,7 +78,21 @@ func TestProcessPluginHelper(t *testing.T) {
 func TestProcessPluginPipeHolder(t *testing.T) {
 	if args := flag.Args(); len(args) == 2 && args[0] == "qisheng-test-pipe-holder" {
 		release := args[1]
-		if err := os.WriteFile(release+".ready", []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = listener.Close() }()
+		go func() {
+			conn, err := listener.Accept()
+			if err == nil {
+				defer func() { _ = conn.Close() }()
+				_ = os.WriteFile(release+".connected", []byte("connected"), 0o600)
+				<-t.Context().Done()
+			}
+		}()
+		ready := fmt.Sprintf("%d\n%s", os.Getpid(), listener.Addr())
+		if err := os.WriteFile(release+".ready", []byte(ready), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		deadline := time.Now().Add(18 * time.Second)
@@ -182,7 +203,9 @@ func startProcessTest(t *testing.T, id string, options kernel.Options, others ..
 	if options.OutOfProcess == nil {
 		options.OutOfProcess = map[string]kernel.ProcessCommand{}
 	}
-	options.OutOfProcess[id] = processCommand(t, id)
+	if _, ok := options.OutOfProcess[id]; !ok {
+		options.OutOfProcess[id] = processCommand(t, id)
+	}
 	options.CriticalPluginIDs = append(options.CriticalPluginIDs, id, "testcaller")
 	var conn grpc.ClientConnInterface
 	var callerHost sdk.Host
@@ -482,27 +505,31 @@ func TestProcessPluginShutdownBudget(t *testing.T) {
 	}
 	wantExitCode := -1 // Unix 的 SIGKILL 没有正常退出码。
 	if runtime.GOOS == "windows" {
-		wantExitCode = 1 // Windows 的 os.Process.Kill 使用 TerminateProcess(handle, 1)。
+		wantExitCode = 1 // Windows 的 TerminateJobObject 使用退出码 1。
 	}
 	if state.Success() || state.ExitCode() != wantExitCode {
 		t.Fatalf("期望 PID %d 被强制终止，实际退出状态 %v", state.Pid(), state)
 	}
-	if elapsed := time.Since(started); elapsed < 9*time.Second || elapsed > 15*time.Second {
+	if elapsed := time.Since(started); elapsed < 9*time.Second || elapsed > 12*time.Second {
 		t.Fatalf("未在约 10 秒的卸载预算内结束，实际 %s", elapsed)
 	}
 	if _, err := os.Stat(file); err != nil {
 		t.Fatalf("插件应在超时前执行清理函数，实际 %v", err)
 	}
-	if _, err := os.Stat(release + ".ready"); err != nil {
-		t.Fatalf("持有管道的孙进程未就绪: %v", err)
-	}
+	assertPipeHolderExited(t, waitForProcessFile(t, release+".ready"))
 	if _, err := os.Stat(release + ".done"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("内核应在持有管道的孙进程结束前返回，实际 %v", err)
+		t.Fatalf("持有管道的孙进程应被强杀，实际 %v", err)
 	}
 }
 
 func TestProcessPluginCancelHandshakeWithInheritedPipes(t *testing.T) {
-	const id = "processhandshake"
+	for id, ready := range map[string]string{"processhandshake": ".ready", "processstalledtls": ".connected"} {
+		t.Run(id, func(t *testing.T) { checkProcessPluginCancelStart(t, id, ready) })
+	}
+}
+
+func checkProcessPluginCancelStart(t *testing.T, id, ready string) {
+	t.Helper()
 	release := filepath.Join(t.TempDir(), "release-pipe-holder")
 	command := processCommand(t, id)
 	command.Args = append(command.Args, release)
@@ -515,64 +542,63 @@ func TestProcessPluginCancelHandshakeWithInheritedPipes(t *testing.T) {
 			CriticalPluginIDs: []string{id}, OutOfProcess: map[string]kernel.ProcessCommand{id: command},
 		})
 	}()
-	readyDeadline := time.After(5 * time.Second)
-	for {
-		if _, err := os.Stat(release + ".ready"); err == nil {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("内核在等待握手时提前退出: %v", err)
-		case <-readyDeadline:
-			t.Fatal("持有管道的孙进程未就绪")
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
+	waitForProcessFile(t, release+ready)
 	started := time.Now()
 	cancel()
-	if err := <-done; err != nil {
-		t.Fatalf("取消握手时关停失败: %v", err)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("取消握手时关停失败: %v", err)
+		}
+	case <-time.After(11 * time.Second):
+		t.Fatal("取消握手超出卸载预算")
 	}
 	if elapsed := time.Since(started); elapsed > 5*time.Second {
 		t.Errorf("取消握手仍在等待继承的管道关闭，实际 %s", elapsed)
 	}
-	if _, err := os.Stat(release + ".done"); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("内核应在持有管道的孙进程结束前返回，实际 %v", err)
-	}
+	assertPipeHolderExited(t, waitForProcessFile(t, release+".ready"))
 }
 
 func releaseProcessPipeHolder(t *testing.T, release string) {
 	t.Helper()
-	var holder *os.Process
-	if runtime.GOOS == "windows" {
-		// Go 删除临时测试程序前，等待复用该程序的孙进程退出。
-		if data, err := os.ReadFile(release + ".ready"); err == nil {
-			if pid, err := strconv.Atoi(string(data)); err == nil {
-				holder, _ = os.FindProcess(pid)
-			}
-		}
-	}
-	if err := os.WriteFile(release, nil, 0o600); err != nil {
-		t.Error(err)
-		return
-	}
-	if holder != nil {
-		if _, err := holder.Wait(); err != nil {
+	if data, err := os.ReadFile(release + ".ready"); err == nil {
+		if err := os.WriteFile(release, nil, 0o600); err != nil {
 			t.Error(err)
 		}
-		return
+		assertPipeHolderExited(t, string(data))
 	}
-	if _, err := os.Stat(release + ".ready"); err != nil {
+}
+
+func waitForProcessFile(t *testing.T, path string) string {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if data, err := os.ReadFile(path); err == nil && len(data) != 0 {
+			return string(data)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("测试进程未写入 %s", path)
+	return ""
+}
+
+func assertPipeHolderExited(t *testing.T, ready string) {
+	t.Helper()
+	_, address, ok := strings.Cut(ready, "\n")
+	if !ok || address == "" {
+		t.Errorf("无效的测试孙进程地址: %q", ready)
 		return
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, err := os.Stat(release + ".done"); err == nil {
+		conn, err := net.DialTimeout("tcp", address, 100*time.Millisecond)
+		if err != nil {
 			return
 		}
+		_ = conn.Close()
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Error("持管道的测试孙进程未确认释放")
+	t.Errorf("持有回环端口 %s 的测试孙进程仍在运行", address)
 }
 
 func registerProcessTestRoute(instance context.Context, host sdk.Host, file string) {
@@ -657,12 +683,14 @@ func processTestPlugin(id string) sdk.Plugin {
 	if id == "processhooks" {
 		plugin.dependencies = []string{hookService}
 	}
+	// ServePlugin 会重定向 os.Stderr。测试需要保留进程继承的原生管道。
+	nativeStderr := os.Stderr
 	plugin.start = func(ctx context.Context, host sdk.Host) error {
 		var config struct{ Message, File string }
 		if err := host.Config(&config); err != nil {
 			return err
 		}
-		probe := processProbe{message: config.Message, host: host, id: id}
+		probe := processProbe{message: config.Message, host: host, id: id, nativeStderr: nativeStderr}
 		if id == "processrelay" {
 			conn, err := host.Dependency(targetService)
 			if err != nil {
@@ -690,7 +718,8 @@ func processTestPlugin(id string) sdk.Plugin {
 			host.Defer(func() error {
 				_, _ = fmt.Fprint(os.Stdout, strings.Repeat("d", 32<<10)+"stdout-drain-end")
 				_, _ = fmt.Fprint(os.Stderr, "stderr-drain-end")
-				return nil
+				_, err := fmt.Fprintln(nativeStderr, strings.Repeat("n", 3<<10)+"native-stderr-stop-end")
+				return err
 			})
 		}
 		registerProcessTestRoute(ctx, host, file)
@@ -701,13 +730,20 @@ func processTestPlugin(id string) sdk.Plugin {
 
 type processProbe struct {
 	testv1.UnimplementedProbeServiceServer
-	message string
-	conn    grpc.ClientConnInterface
-	host    sdk.Host
-	id      string
+	message      string
+	conn         grpc.ClientConnInterface
+	host         sdk.Host
+	id           string
+	nativeStderr *os.File
 }
 
 func (p processProbe) Exchange(ctx context.Context, req *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
+	if p.id == "processlogs" && req.GetAction() == "crash" {
+		if _, err := fmt.Fprint(p.nativeStderr, strings.Repeat("n", 3<<10)+"native-stderr-crash-end"); err != nil {
+			return nil, err
+		}
+		os.Exit(7)
+	}
 	if p.id == "processlogs" && req.GetAction() == "log" {
 		p.host.Logger().With("plugin_id", "伪造").InfoContext(ctx, "structured-probe", "counter", 7)
 		var group sync.WaitGroup
