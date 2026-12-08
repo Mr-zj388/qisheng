@@ -114,9 +114,7 @@ func (k *lifecycle) applyControl(ctx context.Context, request controlRequest) co
 		}
 		p.failures, p.backoff, p.startReason = nil, 0, "用户手动重启插件"
 		k.transition(p, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, p.startReason)
-		if a := p.attempt; a != nil {
-			a.retryNow <- struct{}{}
-		}
+		p.skipBackoff()
 	}
 	return controlResult{}
 }
@@ -145,19 +143,20 @@ func (k *lifecycle) disable(ctx context.Context, p *pluginInstance, preview bool
 	}
 	reason := fmt.Sprintf("必需依赖的插件 %s 已停用", id)
 	for _, downstream := range dependents {
-		if downstream.state == kernelv1.PluginState_PLUGIN_STATE_RUNNING || downstream.state == kernelv1.PluginState_PLUGIN_STATE_LOADING {
+		switch downstream.state {
+		case kernelv1.PluginState_PLUGIN_STATE_RUNNING, kernelv1.PluginState_PLUGIN_STATE_LOADING:
 			k.unload(ctx, downstream, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, reason)
+		case kernelv1.PluginState_PLUGIN_STATE_FAILED:
+			if downstream.startReason != "" {
+				downstream.startReason = "必需依赖已恢复，重新启动"
+				k.transition(downstream, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, reason)
+				downstream.skipBackoff()
+			}
 		}
 	}
 	p.startReason = ""
 	k.unload(ctx, p, kernelv1.PluginState_PLUGIN_STATE_DISABLED, "用户停用了插件")
-	if a := p.attempt; a != nil {
-		// 失败退避和手动卸载共用同一轮清理，允许再次启用时立即恢复。
-		select {
-		case a.retryNow <- struct{}{}:
-		default:
-		}
-	}
+	p.skipBackoff()
 	return controlResult{}
 }
 

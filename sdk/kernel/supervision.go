@@ -190,6 +190,16 @@ func (k *lifecycle) finishAttempt(ctx context.Context, p *pluginInstance, restar
 	}()
 }
 
+// skipBackoff 结束退避等待，仍由原实例完成清理后通知监督循环。
+func (p *pluginInstance) skipBackoff() {
+	if a := p.attempt; a != nil {
+		select {
+		case a.retryNow <- struct{}{}:
+		default:
+		}
+	}
+}
+
 func (a *pluginAttempt) beginStop() {
 	if a.stopDone != nil {
 		return

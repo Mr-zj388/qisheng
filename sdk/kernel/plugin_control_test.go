@@ -229,6 +229,66 @@ func (p controlProbe) Exchange(ctx context.Context, _ *testv1.ExchangeRequest) (
 	return &testv1.ExchangeResponse{}, err
 }
 
+func TestPluginControlSuspendsPendingRetryWhenDependencyIsDisabled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var reader kernelv1.PluginServiceClient
+		var caller sdk.Host
+		trigger := make(chan struct{})
+		firstStart := true
+		retrying := testPlugin{id: "retrying", dependencies: []string{probeService}, start: func(_ context.Context, host sdk.Host) error {
+			if firstStart {
+				firstStart = false
+				host.Go(func(ctx context.Context) error {
+					select {
+					case <-trigger:
+						return errors.New("测试运行故障")
+					case <-ctx.Done():
+						return nil
+					}
+				})
+			}
+			return nil
+		}}
+		exhausted := testPlugin{id: "exhausted", dependencies: []string{probeService}, start: func(context.Context, sdk.Host) error {
+			return errors.New("测试启动故障")
+		}}
+		if err := plugintest.Start(t, plugintest.Options{DataDir: t.TempDir()}, probeProvider(), retrying, exhausted,
+			controlCaller("server", &caller), pluginObserver(&reader)); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		terminal := assertPluginState(t, supervisionList(t, reader), "exhausted", failed)
+		if terminal.GetRestartCount() != 4 {
+			t.Fatalf("测试插件尚未耗尽重试预算：%v", terminal)
+		}
+		close(trigger)
+		synctest.Wait()
+		assertPluginState(t, supervisionList(t, reader), "retrying", failed)
+		client := pluginControlClient(t, caller)
+		ctx := userRequest(t.Context(), caller)
+		if _, err := client.DisablePlugin(ctx, &kernelv1.DisablePluginRequest{PluginId: "provider"}); err != nil {
+			t.Fatal(err)
+		}
+		list := supervisionList(t, reader)
+		assertPluginState(t, list, "retrying", waiting)
+		assertPluginState(t, list, "exhausted", failed)
+		beforeBackoff := time.Now()
+		if _, err := client.EnablePlugin(ctx, &kernelv1.EnablePluginRequest{PluginId: "provider"}); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		list = supervisionList(t, reader)
+		assertPluginState(t, list, "retrying", running)
+		if !time.Now().Equal(beforeBackoff) {
+			t.Fatal("下游恢复前不应继续等待旧的退避计时")
+		}
+		if got := assertPluginState(t, list, "exhausted", failed).GetRestartCount(); got != terminal.GetRestartCount() {
+			t.Fatalf("已耗尽重试预算的下游被重新启动：%d", got)
+		}
+	})
+}
+
 func TestPluginControlRestartsAfterFailureBudgetExhausted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var reader kernelv1.PluginServiceClient

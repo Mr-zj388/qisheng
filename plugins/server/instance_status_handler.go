@@ -37,10 +37,16 @@ func (h instanceStatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 		Profile: h.profile, Version: h.version, HttpPort: int32(h.port),
 		Plugins: make([]*serverv1.InstancePluginStatus, 0, len(list.GetPlugins())),
 	}
+	includeRuntime := r.URL.Query().Get("details") == "runtime"
 	for _, plugin := range list.GetPlugins() {
-		result.Plugins = append(result.Plugins, &serverv1.InstancePluginStatus{
-			Id: plugin.GetManifest().GetId(), State: plugin.GetState(), Mode: plugin.GetMode(), Pid: plugin.GetPid(),
-		})
+		item := &serverv1.InstancePluginStatus{Id: plugin.GetManifest().GetId(), State: plugin.GetState()}
+		if includeRuntime {
+			item.Mode, item.Pid = plugin.GetMode(), plugin.GetPid()
+		} else if item.State == kernelv1.PluginState_PLUGIN_STATE_DISABLED {
+			// 旧命令行严格解码枚举名，只能识别已有状态。
+			item.State = kernelv1.PluginState_PLUGIN_STATE_UNLOADED
+		}
+		result.Plugins = append(result.Plugins, item)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	if err := httpx.WriteJSON(w, http.StatusOK, result); err != nil {

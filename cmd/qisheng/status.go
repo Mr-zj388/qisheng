@@ -75,7 +75,7 @@ func newStatusCommand() *cobra.Command {
 func requestInstanceStatus(ctx context.Context, dataDir string) (*serverv1.InstanceStatus, error) {
 	client := newLocalHTTPClient(dataDir)
 	defer client.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://qisheng/api/server/status", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://qisheng/api/server/status?details=runtime", nil)
 	if err != nil {
 		return nil, err
 	}

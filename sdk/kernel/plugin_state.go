@@ -72,5 +72,5 @@ func writePluginState(path string, enabled map[string]bool) error {
 	if err := errors.Join(err, file.Close()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), path)
+	return replacePluginState(file.Name(), path)
 }

@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,14 +37,17 @@ func TestBuiltinRequesterPermission(t *testing.T) {
 	}
 }
 
-func TestStatusShowsProcessAdapterPID(t *testing.T) {
+func TestStatusNegotiatesRuntimeDetails(t *testing.T) {
 	dataDir := testpath.TempDir(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	finished := make(chan error, 1)
 	go func() {
-		selection := []profiles.Plugin{{ID: "server", Critical: true}, {ID: "storage"}, {ID: "auth"}, {ID: "processprobe"}}
+		selection := []profiles.Plugin{
+			{ID: "server", Critical: true}, {ID: "storage"}, {ID: "auth"},
+			{ID: "processprobe"}, {ID: "disabledprobe", Enabled: new(false)},
+		}
 		finished <- serve(ctx, io.Discard, dataDir, "headless", selection, func(dir string, instance *datadir.Instance) []sdk.Plugin {
-			return append(builtinPlugins(dir, instance), statusProcessProbe{})
+			return append(builtinPlugins(dir, instance), statusProcessProbe{"processprobe"}, statusProcessProbe{"disabledprobe"})
 		}, false)
 	}()
 	t.Cleanup(func() {
@@ -63,6 +68,10 @@ func TestStatusShowsProcessAdapterPID(t *testing.T) {
 		lastErr = cmd.ExecuteContext(ctx)
 		lastOutput = output.String()
 		if lastErr == nil && strings.Contains(lastOutput, "processprobe\t运行中\t进程外\tPID 4242") {
+			if !strings.Contains(lastOutput, "disabledprobe\t已停用\t进程外\n") {
+				t.Fatalf("扩展响应缺少停用状态或报告了无效的 PID：%s", lastOutput)
+			}
+			assertLegacyInstanceStatus(t, ctx, dataDir)
 			return
 		}
 		select {
@@ -73,10 +82,50 @@ func TestStatusShowsProcessAdapterPID(t *testing.T) {
 	t.Fatalf("状态命令未显示进程外适配器的 PID：%s，%v", lastOutput, lastErr)
 }
 
-type statusProcessProbe struct{}
+func assertLegacyInstanceStatus(t *testing.T, ctx context.Context, dataDir string) {
+	t.Helper()
+	client := newLocalHTTPClient(dataDir)
+	defer client.CloseIdleConnections()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://qisheng/api/server/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var body struct {
+		Code    int
+		Message string
+		Data    struct {
+			Profile  string
+			Version  string
+			HTTPPort int
+			Plugins  []struct{ ID, State string }
+		}
+	}
+	decoder := json.NewDecoder(resp.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		t.Fatalf("旧请求收到不兼容字段：%v", err)
+	}
+	if resp.StatusCode != http.StatusOK || body.Code != http.StatusOK || body.Data.Profile != "headless" {
+		t.Fatalf("旧请求的状态响应无效：HTTP %d，%+v", resp.StatusCode, body)
+	}
+	states := make(map[string]string)
+	for _, plugin := range body.Data.Plugins {
+		states[plugin.ID] = plugin.State
+	}
+	if states["processprobe"] != "PLUGIN_STATE_RUNNING" || states["disabledprobe"] != "PLUGIN_STATE_UNLOADED" {
+		t.Fatalf("旧请求应收到旧版识别的插件状态：%v", states)
+	}
+}
 
-func (statusProcessProbe) Manifest() *kernelv1.Manifest {
-	return &kernelv1.Manifest{Id: "processprobe"}
+type statusProcessProbe struct{ id string }
+
+func (p statusProcessProbe) Manifest() *kernelv1.Manifest {
+	return &kernelv1.Manifest{Id: p.id}
 }
 
 func (statusProcessProbe) Start(context.Context, sdk.Host) error { return nil }
