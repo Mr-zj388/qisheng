@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"embed"
+	"fmt"
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/frontend"
@@ -51,8 +52,16 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 func (p *plugin) Start(_ context.Context, host sdk.Host) error {
 	conn, err := host.Dependency(kernelv1.PluginService_ServiceDesc.ServiceName)
 	if err != nil {
-		return err
+		return fmt.Errorf("获取内核插件状态服务: %w", err)
 	}
-	httpx.RegisterRouteProvider(host, handler{plugins: kernelv1.NewPluginServiceClient(conn), logger: host.Logger()})
+	controlConn, err := host.Dependency(kernelv1.PluginControlService_ServiceDesc.ServiceName)
+	if err != nil {
+		return fmt.Errorf("获取内核插件控制服务: %w", err)
+	}
+	httpx.RegisterRouteProvider(host, handler{
+		plugins: kernelv1.NewPluginServiceClient(conn),
+		control: kernelv1.NewPluginControlServiceClient(controlConn),
+		logger:  host.Logger(),
+	})
 	return nil
 }

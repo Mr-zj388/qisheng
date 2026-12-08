@@ -14,6 +14,7 @@ import (
 	v1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -25,10 +26,14 @@ const (
 
 // ListPluginsResponse 是 GET /api/system/plugins 的响应数据。
 type ListPluginsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Plugins       []*PluginStatus        `protobuf:"bytes,1,rep,name=plugins,proto3" json:"plugins,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Plugins []*PluginStatus        `protobuf:"bytes,1,rep,name=plugins,proto3" json:"plugins,omitempty"`
+	// 快照已包含的最后一条状态变化序号，可用作 SSE 订阅的起点。
+	LastSequence uint64 `protobuf:"varint,2,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
+	// 本次内核运行的启动基准时间。
+	KernelStartedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=kernel_started_at,json=kernelStartedAt,proto3" json:"kernel_started_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ListPluginsResponse) Reset() {
@@ -68,6 +73,20 @@ func (x *ListPluginsResponse) GetPlugins() []*PluginStatus {
 	return nil
 }
 
+func (x *ListPluginsResponse) GetLastSequence() uint64 {
+	if x != nil {
+		return x.LastSequence
+	}
+	return 0
+}
+
+func (x *ListPluginsResponse) GetKernelStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.KernelStartedAt
+	}
+	return nil
+}
+
 type PluginStatus struct {
 	state         protoimpl.MessageState  `protogen:"open.v1"`
 	Id            string                  `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -77,6 +96,13 @@ type PluginStatus struct {
 	State         v1.PluginState          `protobuf:"varint,5,opt,name=state,proto3,enum=kernel.v1.PluginState" json:"state,omitempty"`
 	Dependencies  []*v1.PluginDependency  `protobuf:"bytes,6,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
 	StateChanges  []*v1.PluginStateChange `protobuf:"bytes,7,rep,name=state_changes,json=stateChanges,proto3" json:"state_changes,omitempty"`
+	ExecutionMode v1.ExecutionMode        `protobuf:"varint,8,opt,name=execution_mode,json=executionMode,proto3,enum=kernel.v1.ExecutionMode" json:"execution_mode,omitempty"`
+	Protected     bool                    `protobuf:"varint,9,opt,name=protected,proto3" json:"protected,omitempty"`
+	Critical      bool                    `protobuf:"varint,10,opt,name=critical,proto3" json:"critical,omitempty"`
+	// 进程外实例运行中的 PID，其他情形为 0。
+	Pid uint32 `protobuf:"varint,11,opt,name=pid,proto3" json:"pid,omitempty"`
+	// 本次内核运行中首启之后启动实例的次数。
+	RestartCount  uint32 `protobuf:"varint,12,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -160,13 +186,141 @@ func (x *PluginStatus) GetStateChanges() []*v1.PluginStateChange {
 	return nil
 }
 
+func (x *PluginStatus) GetExecutionMode() v1.ExecutionMode {
+	if x != nil {
+		return x.ExecutionMode
+	}
+	return v1.ExecutionMode(0)
+}
+
+func (x *PluginStatus) GetProtected() bool {
+	if x != nil {
+		return x.Protected
+	}
+	return false
+}
+
+func (x *PluginStatus) GetCritical() bool {
+	if x != nil {
+		return x.Critical
+	}
+	return false
+}
+
+func (x *PluginStatus) GetPid() uint32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
+func (x *PluginStatus) GetRestartCount() uint32 {
+	if x != nil {
+		return x.RestartCount
+	}
+	return 0
+}
+
+// WatchPluginStatesResponse 是 plugin_state_changed SSE 事件的数据。
+type WatchPluginStatesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Change        *v1.PluginStateChange  `protobuf:"bytes,1,opt,name=change,proto3" json:"change,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchPluginStatesResponse) Reset() {
+	*x = WatchPluginStatesResponse{}
+	mi := &file_system_v1_plugins_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchPluginStatesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchPluginStatesResponse) ProtoMessage() {}
+
+func (x *WatchPluginStatesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_system_v1_plugins_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchPluginStatesResponse.ProtoReflect.Descriptor instead.
+func (*WatchPluginStatesResponse) Descriptor() ([]byte, []int) {
+	return file_system_v1_plugins_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *WatchPluginStatesResponse) GetChange() *v1.PluginStateChange {
+	if x != nil {
+		return x.Change
+	}
+	return nil
+}
+
+// PreviewDisablePluginResponse 是停用预检的响应数据。
+type PreviewDisablePluginResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 受影响且未被单独停用的必需下游插件 ID，按卸载顺序排列。
+	AffectedPluginIds []string `protobuf:"bytes,1,rep,name=affected_plugin_ids,json=affectedPluginIds,proto3" json:"affected_plugin_ids,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *PreviewDisablePluginResponse) Reset() {
+	*x = PreviewDisablePluginResponse{}
+	mi := &file_system_v1_plugins_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PreviewDisablePluginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PreviewDisablePluginResponse) ProtoMessage() {}
+
+func (x *PreviewDisablePluginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_system_v1_plugins_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PreviewDisablePluginResponse.ProtoReflect.Descriptor instead.
+func (*PreviewDisablePluginResponse) Descriptor() ([]byte, []int) {
+	return file_system_v1_plugins_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PreviewDisablePluginResponse) GetAffectedPluginIds() []string {
+	if x != nil {
+		return x.AffectedPluginIds
+	}
+	return nil
+}
+
 var File_system_v1_plugins_proto protoreflect.FileDescriptor
 
 const file_system_v1_plugins_proto_rawDesc = "" +
 	"\n" +
-	"\x17system/v1/plugins.proto\x12\tsystem.v1\x1a\x16kernel/v1/plugin.proto\"H\n" +
+	"\x17system/v1/plugins.proto\x12\tsystem.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16kernel/v1/plugin.proto\"\xb5\x01\n" +
 	"\x13ListPluginsResponse\x121\n" +
-	"\aplugins\x18\x01 \x03(\v2\x17.system.v1.PluginStatusR\aplugins\"\xaf\x02\n" +
+	"\aplugins\x18\x01 \x03(\v2\x17.system.v1.PluginStatusR\aplugins\x12#\n" +
+	"\rlast_sequence\x18\x02 \x01(\x04R\flastSequence\x12F\n" +
+	"\x11kernel_started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0fkernelStartedAt\"\xe1\x03\n" +
 	"\fPluginStatus\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12 \n" +
@@ -174,7 +328,17 @@ const file_system_v1_plugins_proto_rawDesc = "" +
 	"\aversion\x18\x04 \x01(\tR\aversion\x12,\n" +
 	"\x05state\x18\x05 \x01(\x0e2\x16.kernel.v1.PluginStateR\x05state\x12?\n" +
 	"\fdependencies\x18\x06 \x03(\v2\x1b.kernel.v1.PluginDependencyR\fdependencies\x12A\n" +
-	"\rstate_changes\x18\a \x03(\v2\x1c.kernel.v1.PluginStateChangeR\fstateChangesB;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/system/v1;systemv1b\x06proto3"
+	"\rstate_changes\x18\a \x03(\v2\x1c.kernel.v1.PluginStateChangeR\fstateChanges\x12?\n" +
+	"\x0eexecution_mode\x18\b \x01(\x0e2\x18.kernel.v1.ExecutionModeR\rexecutionMode\x12\x1c\n" +
+	"\tprotected\x18\t \x01(\bR\tprotected\x12\x1a\n" +
+	"\bcritical\x18\n" +
+	" \x01(\bR\bcritical\x12\x10\n" +
+	"\x03pid\x18\v \x01(\rR\x03pid\x12#\n" +
+	"\rrestart_count\x18\f \x01(\rR\frestartCount\"Q\n" +
+	"\x19WatchPluginStatesResponse\x124\n" +
+	"\x06change\x18\x01 \x01(\v2\x1c.kernel.v1.PluginStateChangeR\x06change\"N\n" +
+	"\x1cPreviewDisablePluginResponse\x12.\n" +
+	"\x13affected_plugin_ids\x18\x01 \x03(\tR\x11affectedPluginIdsB;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/system/v1;systemv1b\x06proto3"
 
 var (
 	file_system_v1_plugins_proto_rawDescOnce sync.Once
@@ -188,24 +352,31 @@ func file_system_v1_plugins_proto_rawDescGZIP() []byte {
 	return file_system_v1_plugins_proto_rawDescData
 }
 
-var file_system_v1_plugins_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_system_v1_plugins_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_system_v1_plugins_proto_goTypes = []any{
-	(*ListPluginsResponse)(nil),  // 0: system.v1.ListPluginsResponse
-	(*PluginStatus)(nil),         // 1: system.v1.PluginStatus
-	(v1.PluginState)(0),          // 2: kernel.v1.PluginState
-	(*v1.PluginDependency)(nil),  // 3: kernel.v1.PluginDependency
-	(*v1.PluginStateChange)(nil), // 4: kernel.v1.PluginStateChange
+	(*ListPluginsResponse)(nil),          // 0: system.v1.ListPluginsResponse
+	(*PluginStatus)(nil),                 // 1: system.v1.PluginStatus
+	(*WatchPluginStatesResponse)(nil),    // 2: system.v1.WatchPluginStatesResponse
+	(*PreviewDisablePluginResponse)(nil), // 3: system.v1.PreviewDisablePluginResponse
+	(*timestamppb.Timestamp)(nil),        // 4: google.protobuf.Timestamp
+	(v1.PluginState)(0),                  // 5: kernel.v1.PluginState
+	(*v1.PluginDependency)(nil),          // 6: kernel.v1.PluginDependency
+	(*v1.PluginStateChange)(nil),         // 7: kernel.v1.PluginStateChange
+	(v1.ExecutionMode)(0),                // 8: kernel.v1.ExecutionMode
 }
 var file_system_v1_plugins_proto_depIdxs = []int32{
 	1, // 0: system.v1.ListPluginsResponse.plugins:type_name -> system.v1.PluginStatus
-	2, // 1: system.v1.PluginStatus.state:type_name -> kernel.v1.PluginState
-	3, // 2: system.v1.PluginStatus.dependencies:type_name -> kernel.v1.PluginDependency
-	4, // 3: system.v1.PluginStatus.state_changes:type_name -> kernel.v1.PluginStateChange
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4, // 1: system.v1.ListPluginsResponse.kernel_started_at:type_name -> google.protobuf.Timestamp
+	5, // 2: system.v1.PluginStatus.state:type_name -> kernel.v1.PluginState
+	6, // 3: system.v1.PluginStatus.dependencies:type_name -> kernel.v1.PluginDependency
+	7, // 4: system.v1.PluginStatus.state_changes:type_name -> kernel.v1.PluginStateChange
+	8, // 5: system.v1.PluginStatus.execution_mode:type_name -> kernel.v1.ExecutionMode
+	7, // 6: system.v1.WatchPluginStatesResponse.change:type_name -> kernel.v1.PluginStateChange
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_system_v1_plugins_proto_init() }
@@ -219,7 +390,7 @@ func file_system_v1_plugins_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_system_v1_plugins_proto_rawDesc), len(file_system_v1_plugins_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

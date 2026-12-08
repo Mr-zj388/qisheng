@@ -163,6 +163,8 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - `POST /login` 接收公共消息 `common.v1.LoginToken`，成功时设置登录 Cookie，响应的 `data` 为 `null`。受保护的 TCP 请求在登录会话缺失或失效时返回 `401 UNAUTHORIZED`。经本机套接字且未提供 `Authorization` 的请求，以用户本人和命令行客户端进入插件处理器。认证系统可在读取请求中刷新登录活动时间。
 - 本机套接字要求两端属于同一 Windows 用户且提权状态一致。客户端校验运行目录后先比对实例记录中的 `elevated`，连接建立后双方用对端进程令牌核验实际身份与权限。出现权限差异时，以已有实例的运行权限重新执行 `qisheng status`、`qisheng open` 或启动桌面版（ADR-0014）。
 - `GET /api/server/status?details=runtime` 返回插件的运行方式 `executionMode` 及进程外 PID，并以 `PLUGIN_STATE_DISABLED` 表示已停用。省略查询参数时沿用旧版响应字段，已停用以 `PLUGIN_STATE_UNLOADED` 表示。
+- `GET /api/system/plugins` 返回每个插件的 `executionMode`、`pid`、`protected`、`critical`、`restartCount`，以及快照的 `kernelStartedAt` 和 `lastSequence`。用 `GET /api/system/plugins/events?after=<lastSequence>` 接续快照。流中的 `plugin_state_changed` 事件用变化序号作 ID，数据为 `system.v1.WatchPluginStatesResponse`。重连时 `Last-Event-ID` 优先于 `after`，游标仅适用于本次内核运行。无游标时从第一条记录开始，格式无效或超过本次最新序号时返回 `422 PLUGIN_EVENT_CURSOR_INVALID`。
+- `POST /api/system/plugins/{id}/{action}` 仅接受由 `server` 转发的已认证用户。动作包括 `preview-disable`（返回按卸载顺序排列的 `affectedPluginIds`）、`disable`、`enable`、`retry`。后三者成功时返回 `data: null`，内核的 `PLUGIN_PROTECTED`、`PLUGIN_NOT_FAILED` 和 `PLUGIN_CONFIG_INVALID` 按原业务错误返回。插件不在组合中时返回 `404 PLUGIN_NOT_FOUND`。
 - `GET /healthz` 用 HTTP 200 表示进程存活，响应体为空。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致。无数据的成功响应返回 `data: null`，前端调用 `request(path, null, init)`。失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
 - **类型来源**：请求体、有数据的成功响应和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
