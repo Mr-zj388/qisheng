@@ -4,7 +4,7 @@ status: accepted
 
 # 插件清单的结构：权限就是依赖
 
-清单（`proto/kernel/v1/manifest.proto` 中的 `Manifest`）是插件的自我介绍，内核据此决定给插件什么。ADR-0010 规定插件只拿得到声明依赖的服务、只能读取声明的密钥、只能注册声明的钩子、路由、界面扩展和事件订阅。我们把它落成一条原则：**权限就是依赖**——插件能不能做某件事，看清单里有没有依赖对应的服务。敏感能力因此拆成单独的服务：签发一次性登录令牌是 `auth.v1.LoginTokenService`（`desktop` 依赖），校验登录会话是 `auth.v1.LoginSessionService`（`server` 依赖），整体关闭是 `kernel.v1.KernelService` 的 `StopKernel`，读取插件的清单和状态是 `kernel.v1.PluginService`。清单的 `permissions` 只放无法用依赖表达的两项：要用的密钥名或密钥名前缀（仍限于自己的命名空间）和设定请求者（ADR-0019）。
+清单（`proto/kernel/v1/manifest.proto` 中的 `Manifest`）是插件的自我介绍，内核据此决定给插件什么。ADR-0010 规定插件只拿得到声明依赖的服务、只能读取声明的密钥、只能注册声明的钩子、路由、界面扩展和事件订阅。我们把它落成一条原则：**权限就是依赖**——插件能不能做某件事，看清单里有没有依赖对应的服务。敏感能力因此拆成单独的服务：签发一次性登录令牌是 `auth.v1.LoginTokenService`（`desktop` 依赖），校验登录会话是 `auth.v1.LoginSessionService`（`server` 依赖），整体关闭是 `kernel.v1.KernelService` 的 `StopKernel`，读取插件的清单和状态是 `kernel.v1.PluginService`，启用、停用和手动重试插件是独立的 `kernel.v1.PluginControlService`（[ADR-0026](0026-out-of-process-plugin-runtime.md)）。清单的 `permissions` 只放无法用依赖表达的两项：要用的密钥名或密钥名前缀（仍限于自己的命名空间）和设定请求者（ADR-0019）。
 
 清单的字段：`id`、`version`、`display_name`、`description`；`provides`（提供的服务全名；处理钩子时，在同一条目上附带顺序、失败策略和 `timeout_ms`，见 ADR-0021）；`dependencies`（服务全名和是否可选）；`publishes`、`subscribes`（事件主题）；`permissions`；`config_schema`（`google.protobuf.Struct`）；`http`（是否提供接口、免登录的路径）；`web`（前端包入口、导航项、页面、设置分区，见 ADR-0017）。插件 ID 以小写字母开头，只含小写字母和数字，2–32 位，与目录名和 Go 包名相同；保留 `api`、`plugins`、`settings`、`healthz`、`readyz`、`assets`、`login`、`kernel`。
 
