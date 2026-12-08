@@ -3,7 +3,6 @@ package kernel
 import (
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"syscall"
 	"unsafe"
@@ -13,10 +12,19 @@ import (
 
 var ntResumeProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtResumeProcess")
 
-func startProcessTree(cmd *exec.Cmd) (_ func() error, err error) {
+func startProcessTree(cmd *exec.Cmd) (func() error, error) {
 	if err := ntResumeProcess.Find(); err != nil {
 		return nil, err
 	}
+	return startWindowsProcessTree(cmd, windows.AssignProcessToJobObject, func(process windows.Handle) error {
+		if status, _, _ := ntResumeProcess.Call(uintptr(process)); int32(status) < 0 {
+			return fmt.Errorf("NtResumeProcess NTSTATUS %#x", uint32(status))
+		}
+		return nil
+	})
+}
+
+func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Handle) error, resume func(windows.Handle) error) (_ func() error, err error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("创建插件 Job: %w", err)
@@ -40,17 +48,17 @@ func startProcessTree(cmd *exec.Cmd) (_ func() error, err error) {
 	// 属性后可在这里消除该窗口。https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812
 	var bindErr error
 	handleErr := cmd.Process.WithHandle(func(handle uintptr) {
-		if err := windows.AssignProcessToJobObject(job, windows.Handle(handle)); err != nil {
+		if err := assign(job, windows.Handle(handle)); err != nil {
 			bindErr = fmt.Errorf("绑定插件 Job: %w", err)
 			return
 		}
-		if status, _, _ := ntResumeProcess.Call(handle); int32(status) < 0 {
-			bindErr = fmt.Errorf("恢复插件进程: NtResumeProcess NTSTATUS %#x", uint32(status))
+		if err := resume(windows.Handle(handle)); err != nil {
+			bindErr = fmt.Errorf("恢复插件进程: %w", err)
 		}
 	})
 	if err := errors.Join(handleErr, bindErr); err != nil {
-		if killErr := cmd.Process.Kill(); killErr != nil && !errors.Is(killErr, os.ErrProcessDone) {
-			return nil, errors.Join(err, killErr)
+		if killErr := cmd.Process.Kill(); killErr != nil {
+			return nil, errors.Join(err, killErr, cmd.Process.Release())
 		}
 		_ = cmd.Wait()
 		return nil, err
