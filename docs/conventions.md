@@ -40,7 +40,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task check; Remove-Item Env:G
 ```
 
 - `task gen` 用 buf 生成 `sdk/gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
-- `task lint` 和 `task check` 用 `buf breaking` 检查公开 Protobuf 契约，忽略测试专用目录 `proto/testplugin`。本地默认对比 `origin/main`，运行 `git fetch origin` 可更新基线。CI 的拉取请求默认对比检出合并提交的第一父提交，推送默认对比事件的 `before`。创建分支时用第一父提交，首个提交没有历史契约可比较。环境变量 `BUF_BREAKING_BASELINE` 可指定发布标签或其他 Git 引用，GitHub Actions 也支持同名仓库变量。
+- `task lint` 和 `task check` 用 `buf breaking` 检查公开 Protobuf 契约，忽略测试专用目录 `proto/testplugin`，并打印实际使用的基线。本地默认对比 `git merge-base HEAD origin/main`，可用 `QISHENG_BUF_BREAKING_BASELINE` 环境变量或 Task 参数覆盖。CI 的拉取请求默认对比检出合并提交的第一父提交，推送到 `main` 默认对比事件的 `before`。CI 可通过同名 GitHub Actions 仓库变量覆盖基线，值须为固定版本标签或提交 SHA，避免使用 `origin/main` 等浮动引用。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
 - `task build VERSION=v0.1.0` 按目录构建 `plugins/*/web` 的全部前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
 - `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。

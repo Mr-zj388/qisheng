@@ -66,7 +66,12 @@ tasks:
       - "{{.GO_TOOL}} buf lint"
       - |
         set -o pipefail
-        git archive --format=zip "${BUF_BREAKING_BASELINE:-origin/main}" |
+        baseline={{.QISHENG_BUF_BREAKING_BASELINE | default "" | shellQuote}}
+        if [ -z "$baseline" ]; then
+          baseline=$(git merge-base HEAD origin/main) || exit $?
+        fi
+        printf 'Protobuf 契约基线：%s\n' "$baseline"
+        git archive --format=zip "$baseline" |
           {{.GO_TOOL}} buf breaking --against '-#format=zip'
       - "{{.PNPM}} exec eslint ."
 
