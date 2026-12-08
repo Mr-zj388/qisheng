@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"sync"
 	"time"
@@ -13,6 +12,7 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"github.com/hashicorp/go-hclog"
 	goplugin "github.com/hashicorp/go-plugin"
+	"github.com/hashicorp/go-plugin/runner"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -64,7 +64,7 @@ type processRuntime struct {
 	command     ProcessCommand
 	timeout     time.Duration
 	releaseHost func()
-	cmd         *exec.Cmd
+	process     *processRunner
 	client      *goplugin.Client
 	terminate   context.CancelFunc
 	conn        *grpc.ClientConn
@@ -76,12 +76,18 @@ type processRuntime struct {
 func (r *processRuntime) start(ctx context.Context) error {
 	processCtx, terminate := context.WithCancel(context.Background())
 	r.terminate = terminate
-	r.cmd = exec.CommandContext(processCtx, r.command.Path, r.command.Args...)
 	r.client = goplugin.NewClient(&goplugin.ClientConfig{
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{host: r.host}},
-		Cmd:             r.cmd, AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
-		AutoMTLS: true, GRPCBrokerMultiplex: true, StartTimeout: r.timeout, Logger: hclog.NewNullLogger(),
+		RunnerFunc: func(_ hclog.Logger, spec *exec.Cmd, _ string) (runner.Runner, error) {
+			cmd := exec.CommandContext(processCtx, r.command.Path, r.command.Args...)
+			// 保留 go-plugin 注入的握手、AutoMTLS 和套接字配置。
+			cmd.Env, cmd.Stdin = spec.Env, spec.Stdin
+			r.process = &processRunner{cmd: cmd}
+			return r.process, nil
+		},
+		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
+		AutoMTLS:         true, GRPCBrokerMultiplex: true, StartTimeout: r.timeout, Logger: hclog.NewNullLogger(),
 		GRPCDialOptions: []grpc.DialOption{grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(maxMessageBytes), grpc.MaxCallSendMsgSize(maxMessageBytes))},
 	})
@@ -148,9 +154,11 @@ func (r *processRuntime) stop(ctx context.Context) error {
 	}
 	forceStop := sync.OnceFunc(func() {
 		r.releaseHost()
-		if child := r.cmd.Process; child != nil {
-			if err := child.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		if r.process != nil && r.process.exited != nil {
+			if err := r.process.Kill(context.Background()); err != nil {
 				r.host.logger.Error("强制停止进程外插件", "error", err)
+			} else {
+				<-r.process.exited
 			}
 		}
 		r.terminate()
@@ -163,7 +171,7 @@ func (r *processRuntime) stop(ctx context.Context) error {
 		if ctx.Err() != nil {
 			forceStop()
 		}
-		// go-plugin 会等其启动的命令 Wait 返回后再结束。
+		// 超时时已回收直系进程、关闭输出读端，go-plugin 可完成连接清理。
 		r.client.Kill()
 	}()
 	if r.conn == nil {

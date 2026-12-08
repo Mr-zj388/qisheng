@@ -22,10 +22,11 @@ func StartWithChildProcessStateForTest(ctx context.Context, logger *slog.Logger,
 	return func() (*os.ProcessState, error) {
 		k.cancel(context.Canceled)
 		<-k.closed
-		// go-plugin 在启动命令的 Wait 返回并写入 ProcessState 后才设置 Exited。
-		if !runtime.client.Exited() {
+		select {
+		case <-runtime.process.exited:
+			return runtime.process.cmd.ProcessState, k.err
+		default:
 			return nil, k.err
 		}
-		return runtime.cmd.ProcessState, k.err
 	}, nil
 }

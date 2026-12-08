@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,9 +37,41 @@ import (
 )
 
 func TestProcessPluginHelper(t *testing.T) {
-	if args := flag.Args(); len(args) == 2 && args[0] == "qisheng-test-plugin" {
+	if args := flag.Args(); len(args) >= 2 && args[0] == "qisheng-test-plugin" {
+		if len(args) == 3 {
+			exe, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// ServePlugin 会重定向输出，因此要在调用它前继承宿主的原始管道。
+			holder := exec.Command(exe, "-test.run=^TestProcessPluginPipeHolder$", "--", "qisheng-test-pipe-holder", args[2])
+			holder.Stdout, holder.Stderr = os.Stdout, os.Stderr
+			if err := holder.Start(); err != nil {
+				t.Fatal(err)
+			}
+			go func() { _ = holder.Wait() }()
+		}
 		if err := kernel.ServePlugin(processTestPlugin(args[1]), slog.Default()); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestProcessPluginPipeHolder(t *testing.T) {
+	if args := flag.Args(); len(args) == 2 && args[0] == "qisheng-test-pipe-holder" {
+		release := args[1]
+		if err := os.WriteFile(release+".ready", []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(18 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(release); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if err := os.WriteFile(release+".done", nil, 0o600); err != nil {
+			t.Error(err)
 		}
 	}
 }
@@ -345,13 +379,18 @@ func checkProcessPluginDrain(t *testing.T, path string) {
 
 func TestProcessPluginShutdownBudget(t *testing.T) {
 	const id = "processbudget"
-	file := filepath.Join(t.TempDir(), "cleanup-started")
+	dir := t.TempDir()
+	file := filepath.Join(dir, "cleanup-started")
+	release := filepath.Join(dir, "release-pipe-holder")
 	var config yaml.Node
 	if err := config.Encode(map[string]string{"file": file}); err != nil {
 		t.Fatal(err)
 	}
+	command := processCommand(t, id)
+	command.Args = append(command.Args, release)
+	t.Cleanup(func() { releaseProcessPipeHolder(t, release) })
 	stop, err := kernel.StartWithChildProcessStateForTest(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), processTestPlugin(id), kernel.Options{
-		CriticalPluginIDs: []string{id}, OutOfProcess: map[string]kernel.ProcessCommand{id: processCommand(t, id)}, UserConfig: map[string]yaml.Node{id: config},
+		CriticalPluginIDs: []string{id}, OutOfProcess: map[string]kernel.ProcessCommand{id: command}, UserConfig: map[string]yaml.Node{id: config},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -377,6 +416,46 @@ func TestProcessPluginShutdownBudget(t *testing.T) {
 	if _, err := os.Stat(file); err != nil {
 		t.Fatalf("插件应在超时前执行清理函数，实际 %v", err)
 	}
+	if _, err := os.Stat(release + ".ready"); err != nil {
+		t.Fatalf("持有管道的孙进程未就绪: %v", err)
+	}
+	if _, err := os.Stat(release + ".done"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("内核应在持有管道的孙进程结束前返回，实际 %v", err)
+	}
+}
+
+func releaseProcessPipeHolder(t *testing.T, release string) {
+	t.Helper()
+	var holder *os.Process
+	if runtime.GOOS == "windows" {
+		// Go 删除临时测试程序前，等待复用该程序的孙进程退出。
+		if data, err := os.ReadFile(release + ".ready"); err == nil {
+			if pid, err := strconv.Atoi(string(data)); err == nil {
+				holder, _ = os.FindProcess(pid)
+			}
+		}
+	}
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Error(err)
+		return
+	}
+	if holder != nil {
+		if _, err := holder.Wait(); err != nil {
+			t.Error(err)
+		}
+		return
+	}
+	if _, err := os.Stat(release + ".ready"); err != nil {
+		return
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(release + ".done"); err == nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("持管道的测试孙进程未确认释放")
 }
 
 func registerProcessTestRoute(instance context.Context, host sdk.Host, file string) {
