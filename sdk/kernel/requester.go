@@ -146,13 +146,13 @@ func (s *requesterStore) retain(h *pluginHost, sourceHandle string, ttl time.Dur
 	return handle, proto.CloneOf(requester), deadline, true
 }
 
-func (s *requesterStore) release(handle string, logger *slog.Logger) {
+func (s *requesterStore) release(instanceID uint64, handle string, logger *slog.Logger) {
 	if handle == "" {
 		return
 	}
 	s.mu.Lock()
 	entry, ok := s.entries[handle]
-	if !ok || entry.revoked {
+	if !ok || entry.instanceID != instanceID || entry.revoked {
 		s.mu.Unlock()
 		return
 	}
@@ -264,13 +264,20 @@ func isActiveLocked(entry *requesterEntry, now time.Time) bool {
 	return true
 }
 
-func (h *pluginHost) WithRequester(ctx context.Context, requester *commonv1.Requester) context.Context {
+func (h *pluginHost) checkSetRequester(ctx context.Context, requester *commonv1.Requester) bool {
 	if !h.canSetRequester {
 		h.logger.WarnContext(ctx, "插件未声明设定请求者权限")
-		return ctx
+		return false
 	}
 	if !isValidRequester(requester) {
 		h.logger.WarnContext(ctx, "忽略无效的请求者")
+		return false
+	}
+	return true
+}
+
+func (h *pluginHost) WithRequester(ctx context.Context, requester *commonv1.Requester) context.Context {
+	if !h.checkSetRequester(ctx, requester) {
 		return ctx
 	}
 	if requester.GetKind() == commonv1.RequesterKind_REQUESTER_KIND_SYSTEM {
@@ -285,28 +292,27 @@ func (h *pluginHost) WithRequester(ctx context.Context, requester *commonv1.Requ
 
 func (h *pluginHost) RetainRequester(ctx context.Context, ttl time.Duration) (context.Context, func()) {
 	base := context.WithoutCancel(ctx)
-	callerID := sdk.CallerID(ctx)
-	sourceHandle := incomingHandle(ctx)
+	handle, requester := h.retainRequester(ctx, incomingHandle(ctx), ttl)
+	return withIncomingIdentity(base, sdk.CallerID(ctx), requester, handle), sync.OnceFunc(func() {
+		h.services.requesters.release(h.instanceID, handle, h.logger)
+	})
+}
+
+func (h *pluginHost) retainRequester(ctx context.Context, sourceHandle string, ttl time.Duration) (string, *commonv1.Requester) {
 	if sourceHandle == "" {
-		return withIncomingIdentity(base, callerID, systemRequester(), ""), func() {}
+		return "", systemRequester()
 	}
 	if ttl <= 0 {
 		h.logger.WarnContext(ctx, "保留请求者的期限无效，按系统请求者处理")
-		return withIncomingIdentity(base, callerID, systemRequester(), ""), func() {}
+		return "", systemRequester()
 	}
 	handle, requester, deadline, ok := h.services.requesters.retain(h, sourceHandle, ttl)
 	if !ok {
 		h.logger.WarnContext(ctx, "请求者句柄无效或已失效，无法保留，按系统请求者处理")
-		return withIncomingIdentity(base, callerID, systemRequester(), ""), func() {}
+		return "", systemRequester()
 	}
 	h.logger.InfoContext(ctx, "已保留请求者", "requester_kind", requester.GetKind().String(), "deadline", deadline.UTC().Format(time.RFC3339Nano))
-	var once sync.Once
-	release := func() {
-		once.Do(func() {
-			h.services.requesters.release(handle, h.logger)
-		})
-	}
-	return withIncomingIdentity(base, callerID, requester, handle), release
+	return handle, requester
 }
 
 func systemRequester() *commonv1.Requester {

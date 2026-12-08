@@ -257,12 +257,19 @@ func (h *pluginHost) checkDependency(serviceName string) error {
 	return nil
 }
 
-func (h *pluginHost) Providers(serviceName string) ([]sdk.Provider, error) {
+func (h *pluginHost) checkProviders(serviceName string) error {
 	if _, ok := h.dependencies[serviceName]; !ok {
-		return nil, undeclaredDependency(serviceName)
+		return undeclaredDependency(serviceName)
 	}
 	if !isExtensionPoint(serviceName) {
-		return nil, wrongServiceKind(serviceName, "普通服务", "Dependency")
+		return wrongServiceKind(serviceName, "普通服务", "Dependency")
+	}
+	return nil
+}
+
+func (h *pluginHost) Providers(serviceName string) ([]sdk.Provider, error) {
+	if err := h.checkProviders(serviceName); err != nil {
+		return nil, err
 	}
 	h.services.mu.RLock()
 	defer h.services.mu.RUnlock()

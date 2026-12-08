@@ -4,13 +4,556 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Requester, RequesterJson } from "../../common/v1/requester_pb.js";
+import { file_common_v1_requester } from "../../common/v1/requester_pb.js";
+import type { Any, AnyJson } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_any } from "@bufbuild/protobuf/wkt";
+import type { HookFailurePolicy, HookFailurePolicyJson } from "./manifest_pb.js";
+import { file_kernel_v1_manifest } from "./manifest_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file kernel/v1/runtime.proto.
  */
 export const file_kernel_v1_runtime: GenFile = /*@__PURE__*/
-  fileDesc("ChdrZXJuZWwvdjEvcnVudGltZS5wcm90bxIJa2VybmVsLnYxIjwKElN0YXJ0UGx1Z2luUmVxdWVzdBIRCglwbHVnaW5faWQYASABKAkSEwoLY29uZmlnX2pzb24YAiABKAwiFQoTU3RhcnRQbHVnaW5SZXNwb25zZSITChFTdG9wUGx1Z2luUmVxdWVzdCIUChJTdG9wUGx1Z2luUmVzcG9uc2UiJgoUUmVwb3J0RmFpbHVyZVJlcXVlc3QSDgoGcmVhc29uGAEgASgJIhcKFVJlcG9ydEZhaWx1cmVSZXNwb25zZTKvAQoUUGx1Z2luUnVudGltZVNlcnZpY2USTAoLU3RhcnRQbHVnaW4SHS5rZXJuZWwudjEuU3RhcnRQbHVnaW5SZXF1ZXN0Gh4ua2VybmVsLnYxLlN0YXJ0UGx1Z2luUmVzcG9uc2USSQoKU3RvcFBsdWdpbhIcLmtlcm5lbC52MS5TdG9wUGx1Z2luUmVxdWVzdBodLmtlcm5lbC52MS5TdG9wUGx1Z2luUmVzcG9uc2UyZwoRSG9zdEJyaWRnZVNlcnZpY2USUgoNUmVwb3J0RmFpbHVyZRIfLmtlcm5lbC52MS5SZXBvcnRGYWlsdXJlUmVxdWVzdBogLmtlcm5lbC52MS5SZXBvcnRGYWlsdXJlUmVzcG9uc2VCO1o5Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28va2VybmVsL3YxO2tlcm5lbHYxYgZwcm90bzM");
+  fileDesc("ChdrZXJuZWwvdjEvcnVudGltZS5wcm90bxIJa2VybmVsLnYxIiwKFExpc3RQcm92aWRlcnNSZXF1ZXN0EhQKDHNlcnZpY2VfbmFtZRgBIAEoCSJIChVMaXN0UHJvdmlkZXJzUmVzcG9uc2USLwoJcHJvdmlkZXJzGAEgAygLMhwua2VybmVsLnYxLkV4dGVuc2lvblByb3ZpZGVyIn8KEUV4dGVuc2lvblByb3ZpZGVyEhEKCXBsdWdpbl9pZBgBIAEoCRINCgVvcmRlchgCIAEoBRI0Cg5mYWlsdXJlX3BvbGljeRgDIAEoDjIcLmtlcm5lbC52MS5Ib29rRmFpbHVyZVBvbGljeRISCgp0aW1lb3V0X21zGAQgASgDIkkKE1B1Ymxpc2hFdmVudFJlcXVlc3QSDQoFdG9waWMYASABKAkSIwoFZXZlbnQYAiABKAsyFC5nb29nbGUucHJvdG9idWYuQW55IhYKFFB1Ymxpc2hFdmVudFJlc3BvbnNlIicKFlN1YnNjcmliZUV2ZW50c1JlcXVlc3QSDQoFdG9waWMYASABKAkiQwoXU3Vic2NyaWJlRXZlbnRzUmVzcG9uc2USFwoPc3Vic2NyaXB0aW9uX2lkGAEgASgEEg8KB2Ryb3BwZWQYAiABKAQiKwoQUmVjdkV2ZW50UmVxdWVzdBIXCg9zdWJzY3JpcHRpb25faWQYASABKAQiOAoRUmVjdkV2ZW50UmVzcG9uc2USIwoFZXZlbnQYASABKAsyFC5nb29nbGUucHJvdG9idWYuQW55IkUKG0dldEV2ZW50U3Vic2NyaXB0aW9uUmVxdWVzdBIXCg9zdWJzY3JpcHRpb25faWQYASABKAQSDQoFY2xvc2UYAiABKAgiLwocR2V0RXZlbnRTdWJzY3JpcHRpb25SZXNwb25zZRIPCgdkcm9wcGVkGAEgASgEIkMKGFJlZ2lzdGVyUmVxdWVzdGVyUmVxdWVzdBInCglyZXF1ZXN0ZXIYASABKAsyFC5jb21tb24udjEuUmVxdWVzdGVyIlQKGVJlZ2lzdGVyUmVxdWVzdGVyUmVzcG9uc2USDgoGaGFuZGxlGAEgASgJEicKCXJlcXVlc3RlchgCIAEoCzIULmNvbW1vbi52MS5SZXF1ZXN0ZXIiPwoWUmV0YWluUmVxdWVzdGVyUmVxdWVzdBIVCg1zb3VyY2VfaGFuZGxlGAEgASgJEg4KBnR0bF9ucxgCIAEoAyJSChdSZXRhaW5SZXF1ZXN0ZXJSZXNwb25zZRIOCgZoYW5kbGUYASABKAkSJwoJcmVxdWVzdGVyGAIgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlciIpChdSZWxlYXNlUmVxdWVzdGVyUmVxdWVzdBIOCgZoYW5kbGUYASABKAkiGgoYUmVsZWFzZVJlcXVlc3RlclJlc3BvbnNlIjwKElN0YXJ0UGx1Z2luUmVxdWVzdBIRCglwbHVnaW5faWQYASABKAkSEwoLY29uZmlnX2pzb24YAiABKAwiFQoTU3RhcnRQbHVnaW5SZXNwb25zZSITChFTdG9wUGx1Z2luUmVxdWVzdCIUChJTdG9wUGx1Z2luUmVzcG9uc2UiJgoUUmVwb3J0RmFpbHVyZVJlcXVlc3QSDgoGcmVhc29uGAEgASgJIhcKFVJlcG9ydEZhaWx1cmVSZXNwb25zZTKvAQoUUGx1Z2luUnVudGltZVNlcnZpY2USTAoLU3RhcnRQbHVnaW4SHS5rZXJuZWwudjEuU3RhcnRQbHVnaW5SZXF1ZXN0Gh4ua2VybmVsLnYxLlN0YXJ0UGx1Z2luUmVzcG9uc2USSQoKU3RvcFBsdWdpbhIcLmtlcm5lbC52MS5TdG9wUGx1Z2luUmVxdWVzdBodLmtlcm5lbC52MS5TdG9wUGx1Z2luUmVzcG9uc2UysgYKEUhvc3RCcmlkZ2VTZXJ2aWNlElIKDUxpc3RQcm92aWRlcnMSHy5rZXJuZWwudjEuTGlzdFByb3ZpZGVyc1JlcXVlc3QaIC5rZXJuZWwudjEuTGlzdFByb3ZpZGVyc1Jlc3BvbnNlEk8KDFB1Ymxpc2hFdmVudBIeLmtlcm5lbC52MS5QdWJsaXNoRXZlbnRSZXF1ZXN0Gh8ua2VybmVsLnYxLlB1Ymxpc2hFdmVudFJlc3BvbnNlEloKD1N1YnNjcmliZUV2ZW50cxIhLmtlcm5lbC52MS5TdWJzY3JpYmVFdmVudHNSZXF1ZXN0GiIua2VybmVsLnYxLlN1YnNjcmliZUV2ZW50c1Jlc3BvbnNlMAESRgoJUmVjdkV2ZW50Ehsua2VybmVsLnYxLlJlY3ZFdmVudFJlcXVlc3QaHC5rZXJuZWwudjEuUmVjdkV2ZW50UmVzcG9uc2USZwoUR2V0RXZlbnRTdWJzY3JpcHRpb24SJi5rZXJuZWwudjEuR2V0RXZlbnRTdWJzY3JpcHRpb25SZXF1ZXN0Gicua2VybmVsLnYxLkdldEV2ZW50U3Vic2NyaXB0aW9uUmVzcG9uc2USYAoRUmVnaXN0ZXJSZXF1ZXN0ZXISIy5rZXJuZWwudjEuUmVnaXN0ZXJSZXF1ZXN0ZXJSZXF1ZXN0GiQua2VybmVsLnYxLlJlZ2lzdGVyUmVxdWVzdGVyUmVzcG9uc2UwARJYCg9SZXRhaW5SZXF1ZXN0ZXISIS5rZXJuZWwudjEuUmV0YWluUmVxdWVzdGVyUmVxdWVzdBoiLmtlcm5lbC52MS5SZXRhaW5SZXF1ZXN0ZXJSZXNwb25zZRJbChBSZWxlYXNlUmVxdWVzdGVyEiIua2VybmVsLnYxLlJlbGVhc2VSZXF1ZXN0ZXJSZXF1ZXN0GiMua2VybmVsLnYxLlJlbGVhc2VSZXF1ZXN0ZXJSZXNwb25zZRJSCg1SZXBvcnRGYWlsdXJlEh8ua2VybmVsLnYxLlJlcG9ydEZhaWx1cmVSZXF1ZXN0GiAua2VybmVsLnYxLlJlcG9ydEZhaWx1cmVSZXNwb25zZUI7WjlnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9rZXJuZWwvdjE7a2VybmVsdjFiBnByb3RvMw", [file_common_v1_requester, file_google_protobuf_any, file_kernel_v1_manifest]);
+
+/**
+ * @generated from message kernel.v1.ListProvidersRequest
+ */
+export type ListProvidersRequest = Message<"kernel.v1.ListProvidersRequest"> & {
+  /**
+   * @generated from field: string service_name = 1;
+   */
+  serviceName: string;
+};
+
+/**
+ * @generated from message kernel.v1.ListProvidersRequest
+ */
+export type ListProvidersRequestJson = {
+  /**
+   * @generated from field: string service_name = 1;
+   */
+  serviceName?: string;
+};
+
+/**
+ * Describes the message kernel.v1.ListProvidersRequest.
+ * Use `create(ListProvidersRequestSchema)` to create a new message.
+ */
+export const ListProvidersRequestSchema: GenMessage<ListProvidersRequest, {jsonType: ListProvidersRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 0);
+
+/**
+ * @generated from message kernel.v1.ListProvidersResponse
+ */
+export type ListProvidersResponse = Message<"kernel.v1.ListProvidersResponse"> & {
+  /**
+   * @generated from field: repeated kernel.v1.ExtensionProvider providers = 1;
+   */
+  providers: ExtensionProvider[];
+};
+
+/**
+ * @generated from message kernel.v1.ListProvidersResponse
+ */
+export type ListProvidersResponseJson = {
+  /**
+   * @generated from field: repeated kernel.v1.ExtensionProvider providers = 1;
+   */
+  providers?: ExtensionProviderJson[];
+};
+
+/**
+ * Describes the message kernel.v1.ListProvidersResponse.
+ * Use `create(ListProvidersResponseSchema)` to create a new message.
+ */
+export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse, {jsonType: ListProvidersResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 1);
+
+/**
+ * @generated from message kernel.v1.ExtensionProvider
+ */
+export type ExtensionProvider = Message<"kernel.v1.ExtensionProvider"> & {
+  /**
+   * @generated from field: string plugin_id = 1;
+   */
+  pluginId: string;
+
+  /**
+   * @generated from field: int32 order = 2;
+   */
+  order: number;
+
+  /**
+   * @generated from field: kernel.v1.HookFailurePolicy failure_policy = 3;
+   */
+  failurePolicy: HookFailurePolicy;
+
+  /**
+   * @generated from field: int64 timeout_ms = 4;
+   */
+  timeoutMs: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.ExtensionProvider
+ */
+export type ExtensionProviderJson = {
+  /**
+   * @generated from field: string plugin_id = 1;
+   */
+  pluginId?: string;
+
+  /**
+   * @generated from field: int32 order = 2;
+   */
+  order?: number;
+
+  /**
+   * @generated from field: kernel.v1.HookFailurePolicy failure_policy = 3;
+   */
+  failurePolicy?: HookFailurePolicyJson;
+
+  /**
+   * @generated from field: int64 timeout_ms = 4;
+   */
+  timeoutMs?: string;
+};
+
+/**
+ * Describes the message kernel.v1.ExtensionProvider.
+ * Use `create(ExtensionProviderSchema)` to create a new message.
+ */
+export const ExtensionProviderSchema: GenMessage<ExtensionProvider, {jsonType: ExtensionProviderJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 2);
+
+/**
+ * @generated from message kernel.v1.PublishEventRequest
+ */
+export type PublishEventRequest = Message<"kernel.v1.PublishEventRequest"> & {
+  /**
+   * @generated from field: string topic = 1;
+   */
+  topic: string;
+
+  /**
+   * @generated from field: google.protobuf.Any event = 2;
+   */
+  event?: Any | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.PublishEventRequest
+ */
+export type PublishEventRequestJson = {
+  /**
+   * @generated from field: string topic = 1;
+   */
+  topic?: string;
+
+  /**
+   * @generated from field: google.protobuf.Any event = 2;
+   */
+  event?: AnyJson;
+};
+
+/**
+ * Describes the message kernel.v1.PublishEventRequest.
+ * Use `create(PublishEventRequestSchema)` to create a new message.
+ */
+export const PublishEventRequestSchema: GenMessage<PublishEventRequest, {jsonType: PublishEventRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 3);
+
+/**
+ * @generated from message kernel.v1.PublishEventResponse
+ */
+export type PublishEventResponse = Message<"kernel.v1.PublishEventResponse"> & {
+};
+
+/**
+ * @generated from message kernel.v1.PublishEventResponse
+ */
+export type PublishEventResponseJson = {
+};
+
+/**
+ * Describes the message kernel.v1.PublishEventResponse.
+ * Use `create(PublishEventResponseSchema)` to create a new message.
+ */
+export const PublishEventResponseSchema: GenMessage<PublishEventResponse, {jsonType: PublishEventResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 4);
+
+/**
+ * @generated from message kernel.v1.SubscribeEventsRequest
+ */
+export type SubscribeEventsRequest = Message<"kernel.v1.SubscribeEventsRequest"> & {
+  /**
+   * @generated from field: string topic = 1;
+   */
+  topic: string;
+};
+
+/**
+ * @generated from message kernel.v1.SubscribeEventsRequest
+ */
+export type SubscribeEventsRequestJson = {
+  /**
+   * @generated from field: string topic = 1;
+   */
+  topic?: string;
+};
+
+/**
+ * Describes the message kernel.v1.SubscribeEventsRequest.
+ * Use `create(SubscribeEventsRequestSchema)` to create a new message.
+ */
+export const SubscribeEventsRequestSchema: GenMessage<SubscribeEventsRequest, {jsonType: SubscribeEventsRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 5);
+
+/**
+ * @generated from message kernel.v1.SubscribeEventsResponse
+ */
+export type SubscribeEventsResponse = Message<"kernel.v1.SubscribeEventsResponse"> & {
+  /**
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId: bigint;
+
+  /**
+   * @generated from field: uint64 dropped = 2;
+   */
+  dropped: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.SubscribeEventsResponse
+ */
+export type SubscribeEventsResponseJson = {
+  /**
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId?: string;
+
+  /**
+   * @generated from field: uint64 dropped = 2;
+   */
+  dropped?: string;
+};
+
+/**
+ * Describes the message kernel.v1.SubscribeEventsResponse.
+ * Use `create(SubscribeEventsResponseSchema)` to create a new message.
+ */
+export const SubscribeEventsResponseSchema: GenMessage<SubscribeEventsResponse, {jsonType: SubscribeEventsResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 6);
+
+/**
+ * @generated from message kernel.v1.RecvEventRequest
+ */
+export type RecvEventRequest = Message<"kernel.v1.RecvEventRequest"> & {
+  /**
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.RecvEventRequest
+ */
+export type RecvEventRequestJson = {
+  /**
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId?: string;
+};
+
+/**
+ * Describes the message kernel.v1.RecvEventRequest.
+ * Use `create(RecvEventRequestSchema)` to create a new message.
+ */
+export const RecvEventRequestSchema: GenMessage<RecvEventRequest, {jsonType: RecvEventRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 7);
+
+/**
+ * @generated from message kernel.v1.RecvEventResponse
+ */
+export type RecvEventResponse = Message<"kernel.v1.RecvEventResponse"> & {
+  /**
+   * @generated from field: google.protobuf.Any event = 1;
+   */
+  event?: Any | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.RecvEventResponse
+ */
+export type RecvEventResponseJson = {
+  /**
+   * @generated from field: google.protobuf.Any event = 1;
+   */
+  event?: AnyJson;
+};
+
+/**
+ * Describes the message kernel.v1.RecvEventResponse.
+ * Use `create(RecvEventResponseSchema)` to create a new message.
+ */
+export const RecvEventResponseSchema: GenMessage<RecvEventResponse, {jsonType: RecvEventResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 8);
+
+/**
+ * @generated from message kernel.v1.GetEventSubscriptionRequest
+ */
+export type GetEventSubscriptionRequest = Message<"kernel.v1.GetEventSubscriptionRequest"> & {
+  /**
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId: bigint;
+
+  /**
+   * @generated from field: bool close = 2;
+   */
+  close: boolean;
+};
+
+/**
+ * @generated from message kernel.v1.GetEventSubscriptionRequest
+ */
+export type GetEventSubscriptionRequestJson = {
+  /**
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId?: string;
+
+  /**
+   * @generated from field: bool close = 2;
+   */
+  close?: boolean;
+};
+
+/**
+ * Describes the message kernel.v1.GetEventSubscriptionRequest.
+ * Use `create(GetEventSubscriptionRequestSchema)` to create a new message.
+ */
+export const GetEventSubscriptionRequestSchema: GenMessage<GetEventSubscriptionRequest, {jsonType: GetEventSubscriptionRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 9);
+
+/**
+ * @generated from message kernel.v1.GetEventSubscriptionResponse
+ */
+export type GetEventSubscriptionResponse = Message<"kernel.v1.GetEventSubscriptionResponse"> & {
+  /**
+   * @generated from field: uint64 dropped = 1;
+   */
+  dropped: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.GetEventSubscriptionResponse
+ */
+export type GetEventSubscriptionResponseJson = {
+  /**
+   * @generated from field: uint64 dropped = 1;
+   */
+  dropped?: string;
+};
+
+/**
+ * Describes the message kernel.v1.GetEventSubscriptionResponse.
+ * Use `create(GetEventSubscriptionResponseSchema)` to create a new message.
+ */
+export const GetEventSubscriptionResponseSchema: GenMessage<GetEventSubscriptionResponse, {jsonType: GetEventSubscriptionResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 10);
+
+/**
+ * @generated from message kernel.v1.RegisterRequesterRequest
+ */
+export type RegisterRequesterRequest = Message<"kernel.v1.RegisterRequesterRequest"> & {
+  /**
+   * @generated from field: common.v1.Requester requester = 1;
+   */
+  requester?: Requester | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.RegisterRequesterRequest
+ */
+export type RegisterRequesterRequestJson = {
+  /**
+   * @generated from field: common.v1.Requester requester = 1;
+   */
+  requester?: RequesterJson;
+};
+
+/**
+ * Describes the message kernel.v1.RegisterRequesterRequest.
+ * Use `create(RegisterRequesterRequestSchema)` to create a new message.
+ */
+export const RegisterRequesterRequestSchema: GenMessage<RegisterRequesterRequest, {jsonType: RegisterRequesterRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 11);
+
+/**
+ * @generated from message kernel.v1.RegisterRequesterResponse
+ */
+export type RegisterRequesterResponse = Message<"kernel.v1.RegisterRequesterResponse"> & {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+
+  /**
+   * 请求者无效或调用方无登记权限时省略，SDK 保留原上下文。
+   *
+   * @generated from field: common.v1.Requester requester = 2;
+   */
+  requester?: Requester | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.RegisterRequesterResponse
+ */
+export type RegisterRequesterResponseJson = {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+
+  /**
+   * 请求者无效或调用方无登记权限时省略，SDK 保留原上下文。
+   *
+   * @generated from field: common.v1.Requester requester = 2;
+   */
+  requester?: RequesterJson;
+};
+
+/**
+ * Describes the message kernel.v1.RegisterRequesterResponse.
+ * Use `create(RegisterRequesterResponseSchema)` to create a new message.
+ */
+export const RegisterRequesterResponseSchema: GenMessage<RegisterRequesterResponse, {jsonType: RegisterRequesterResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 12);
+
+/**
+ * @generated from message kernel.v1.RetainRequesterRequest
+ */
+export type RetainRequesterRequest = Message<"kernel.v1.RetainRequesterRequest"> & {
+  /**
+   * @generated from field: string source_handle = 1;
+   */
+  sourceHandle: string;
+
+  /**
+   * @generated from field: int64 ttl_ns = 2;
+   */
+  ttlNs: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.RetainRequesterRequest
+ */
+export type RetainRequesterRequestJson = {
+  /**
+   * @generated from field: string source_handle = 1;
+   */
+  sourceHandle?: string;
+
+  /**
+   * @generated from field: int64 ttl_ns = 2;
+   */
+  ttlNs?: string;
+};
+
+/**
+ * Describes the message kernel.v1.RetainRequesterRequest.
+ * Use `create(RetainRequesterRequestSchema)` to create a new message.
+ */
+export const RetainRequesterRequestSchema: GenMessage<RetainRequesterRequest, {jsonType: RetainRequesterRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 13);
+
+/**
+ * @generated from message kernel.v1.RetainRequesterResponse
+ */
+export type RetainRequesterResponse = Message<"kernel.v1.RetainRequesterResponse"> & {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+
+  /**
+   * @generated from field: common.v1.Requester requester = 2;
+   */
+  requester?: Requester | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.RetainRequesterResponse
+ */
+export type RetainRequesterResponseJson = {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+
+  /**
+   * @generated from field: common.v1.Requester requester = 2;
+   */
+  requester?: RequesterJson;
+};
+
+/**
+ * Describes the message kernel.v1.RetainRequesterResponse.
+ * Use `create(RetainRequesterResponseSchema)` to create a new message.
+ */
+export const RetainRequesterResponseSchema: GenMessage<RetainRequesterResponse, {jsonType: RetainRequesterResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 14);
+
+/**
+ * @generated from message kernel.v1.ReleaseRequesterRequest
+ */
+export type ReleaseRequesterRequest = Message<"kernel.v1.ReleaseRequesterRequest"> & {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+};
+
+/**
+ * @generated from message kernel.v1.ReleaseRequesterRequest
+ */
+export type ReleaseRequesterRequestJson = {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+};
+
+/**
+ * Describes the message kernel.v1.ReleaseRequesterRequest.
+ * Use `create(ReleaseRequesterRequestSchema)` to create a new message.
+ */
+export const ReleaseRequesterRequestSchema: GenMessage<ReleaseRequesterRequest, {jsonType: ReleaseRequesterRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 15);
+
+/**
+ * @generated from message kernel.v1.ReleaseRequesterResponse
+ */
+export type ReleaseRequesterResponse = Message<"kernel.v1.ReleaseRequesterResponse"> & {
+};
+
+/**
+ * @generated from message kernel.v1.ReleaseRequesterResponse
+ */
+export type ReleaseRequesterResponseJson = {
+};
+
+/**
+ * Describes the message kernel.v1.ReleaseRequesterResponse.
+ * Use `create(ReleaseRequesterResponseSchema)` to create a new message.
+ */
+export const ReleaseRequesterResponseSchema: GenMessage<ReleaseRequesterResponse, {jsonType: ReleaseRequesterResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 16);
 
 /**
  * @generated from message kernel.v1.StartPluginRequest
@@ -51,7 +594,7 @@ export type StartPluginRequestJson = {
  * Use `create(StartPluginRequestSchema)` to create a new message.
  */
 export const StartPluginRequestSchema: GenMessage<StartPluginRequest, {jsonType: StartPluginRequestJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 0);
+  messageDesc(file_kernel_v1_runtime, 17);
 
 /**
  * @generated from message kernel.v1.StartPluginResponse
@@ -70,7 +613,7 @@ export type StartPluginResponseJson = {
  * Use `create(StartPluginResponseSchema)` to create a new message.
  */
 export const StartPluginResponseSchema: GenMessage<StartPluginResponse, {jsonType: StartPluginResponseJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 1);
+  messageDesc(file_kernel_v1_runtime, 18);
 
 /**
  * @generated from message kernel.v1.StopPluginRequest
@@ -89,7 +632,7 @@ export type StopPluginRequestJson = {
  * Use `create(StopPluginRequestSchema)` to create a new message.
  */
 export const StopPluginRequestSchema: GenMessage<StopPluginRequest, {jsonType: StopPluginRequestJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 2);
+  messageDesc(file_kernel_v1_runtime, 19);
 
 /**
  * @generated from message kernel.v1.StopPluginResponse
@@ -108,7 +651,7 @@ export type StopPluginResponseJson = {
  * Use `create(StopPluginResponseSchema)` to create a new message.
  */
 export const StopPluginResponseSchema: GenMessage<StopPluginResponse, {jsonType: StopPluginResponseJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 3);
+  messageDesc(file_kernel_v1_runtime, 20);
 
 /**
  * @generated from message kernel.v1.ReportFailureRequest
@@ -135,7 +678,7 @@ export type ReportFailureRequestJson = {
  * Use `create(ReportFailureRequestSchema)` to create a new message.
  */
 export const ReportFailureRequestSchema: GenMessage<ReportFailureRequest, {jsonType: ReportFailureRequestJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 4);
+  messageDesc(file_kernel_v1_runtime, 21);
 
 /**
  * @generated from message kernel.v1.ReportFailureResponse
@@ -154,7 +697,7 @@ export type ReportFailureResponseJson = {
  * Use `create(ReportFailureResponseSchema)` to create a new message.
  */
 export const ReportFailureResponseSchema: GenMessage<ReportFailureResponse, {jsonType: ReportFailureResponseJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 5);
+  messageDesc(file_kernel_v1_runtime, 22);
 
 /**
  * 主通道上固定登记的生命周期控制。
@@ -191,6 +734,86 @@ export const PluginRuntimeService: GenService<{
  * @generated from service kernel.v1.HostBridgeService
  */
 export const HostBridgeService: GenService<{
+  /**
+   * 查询调用方已声明的扩展点提供方及其生效的钩子策略。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.ListProviders
+   */
+  listProviders: {
+    methodKind: "unary";
+    input: typeof ListProvidersRequestSchema;
+    output: typeof ListProvidersResponseSchema;
+  },
+  /**
+   * 向调用方已声明的主题发布一个事件。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.PublishEvent
+   */
+  publishEvent: {
+    methodKind: "unary";
+    input: typeof PublishEventRequestSchema;
+    output: typeof PublishEventResponseSchema;
+  },
+  /**
+   * 建立订阅，首帧确认登记。流结束时回收订阅，正常结束时返回最终丢弃数。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.SubscribeEvents
+   */
+  subscribeEvents: {
+    methodKind: "server_streaming";
+    input: typeof SubscribeEventsRequestSchema;
+    output: typeof SubscribeEventsResponseSchema;
+  },
+  /**
+   * 从指定订阅取出一个事件，订阅结束时省略事件。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.RecvEvent
+   */
+  recvEvent: {
+    methodKind: "unary";
+    input: typeof RecvEventRequestSchema;
+    output: typeof RecvEventResponseSchema;
+  },
+  /**
+   * 查询指定订阅的累计丢弃数，可同时关闭订阅。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.GetEventSubscription
+   */
+  getEventSubscription: {
+    methodKind: "unary";
+    input: typeof GetEventSubscriptionRequestSchema;
+    output: typeof GetEventSubscriptionResponseSchema;
+  },
+  /**
+   * 登记经认证的入口请求者。首帧返回句柄，流结束时撤销登记。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.RegisterRequester
+   */
+  registerRequester: {
+    methodKind: "server_streaming";
+    input: typeof RegisterRequesterRequestSchema;
+    output: typeof RegisterRequesterResponseSchema;
+  },
+  /**
+   * 从当前实例的有效句柄保留请求者，授权不超过原任务期限。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.RetainRequester
+   */
+  retainRequester: {
+    methodKind: "unary";
+    input: typeof RetainRequesterRequestSchema;
+    output: typeof RetainRequesterResponseSchema;
+  },
+  /**
+   * 释放当前实例持有的请求者句柄，可重复调用。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.ReleaseRequester
+   */
+  releaseRequester: {
+    methodKind: "unary";
+    input: typeof ReleaseRequesterRequestSchema;
+    output: typeof ReleaseRequesterResponseSchema;
+  },
   /**
    * 向宿主报告当前插件的受管任务失败。
    *

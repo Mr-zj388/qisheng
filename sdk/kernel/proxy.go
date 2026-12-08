@@ -13,8 +13,9 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// 每次跨进程跳转携带目标普通服务名，内核将它与实际方法、清单权限一并校验。
+// 跨进程跳转携带目标服务名和可选的扩展点提供方 ID。
 const targetServiceKey = "qisheng-target-service"
+const targetProviderKey = "qisheng-target-provider"
 
 // 进程内代理用一个只在本地通道可见的键表示显式发送的空响应头。
 const proxyHeaderKey = "qisheng-proxy-header"

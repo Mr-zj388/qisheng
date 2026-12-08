@@ -10,8 +10,10 @@ import (
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 const eventQueueCapacity = 64
@@ -61,23 +63,38 @@ type eventBroker struct {
 type eventSubscription struct {
 	host    *pluginHost
 	topic   string
-	queue   []proto.Message
+	queue   []eventPayload
 	head    int
 	length  int
 	ready   chan struct{}
 	dropped uint64
+	closed  chan struct{}
+}
+
+// 进程外发布的契约可能只链接在发布方和订阅方的二进制中。
+type eventPayload struct {
+	message proto.Message
+	wire    *anypb.Any
 }
 
 func (h *pluginHost) Publish(topic string, message proto.Message) error {
+	return h.publishEvent(topic, eventPayload{message: message})
+}
+
+func (h *pluginHost) publishEvent(topic string, payload eventPayload) error {
 	if _, declared := h.eventDeclarations.publishes[topic]; !declared {
 		return undeclaredEvent(topic, "发布").GRPCStatus().Err()
 	}
-	message, err := checkMessage(message, true)
-	if err != nil {
-		return err
+	if payload.wire == nil {
+		message, err := checkMessage(payload.message, true)
+		if err != nil {
+			return err
+		}
+		// 队列共享只读快照，Recv 交付独立副本。
+		payload.message = proto.Clone(message)
+	} else if payload.wire.MessageName() == "" {
+		return status.Error(codes.InvalidArgument, "事件需要有效的 Protobuf 类型名")
 	}
-	// 队列共享只读快照，Recv 交付独立副本。
-	snapshot := proto.Clone(message)
 	b := h.eventBroker
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -85,7 +102,7 @@ func (h *pluginHost) Publish(topic string, message proto.Message) error {
 		return status.FromContextError(err).Err()
 	}
 	for sub := range b.topics[topic] {
-		sub.queue[(sub.head+sub.length)%eventQueueCapacity] = snapshot
+		sub.queue[(sub.head+sub.length)%eventQueueCapacity] = payload
 		if sub.length == eventQueueCapacity {
 			sub.head = (sub.head + 1) % eventQueueCapacity
 			sub.dropped++
@@ -100,6 +117,14 @@ func (h *pluginHost) Publish(topic string, message proto.Message) error {
 }
 
 func (h *pluginHost) Subscribe(topic string) (sdk.EventSubscription, error) {
+	sub, err := h.subscribeEvent(topic)
+	if err != nil {
+		return nil, err
+	}
+	return sub, nil
+}
+
+func (h *pluginHost) subscribeEvent(topic string) (*eventSubscription, error) {
 	if _, declared := h.eventDeclarations.subscribes[topic]; !declared {
 		return nil, undeclaredEvent(topic, "订阅").GRPCStatus().Err()
 	}
@@ -110,7 +135,8 @@ func (h *pluginHost) Subscribe(topic string) (sdk.EventSubscription, error) {
 		return nil, status.FromContextError(err).Err()
 	}
 	sub := &eventSubscription{
-		host: h, topic: topic, queue: make([]proto.Message, eventQueueCapacity), ready: make(chan struct{}),
+		host: h, topic: topic, queue: make([]eventPayload, eventQueueCapacity),
+		ready: make(chan struct{}), closed: make(chan struct{}),
 	}
 	if b.topics[topic] == nil {
 		b.topics[topic] = make(map[*eventSubscription]struct{})
@@ -124,27 +150,38 @@ func (h *pluginHost) Subscribe(topic string) (sdk.EventSubscription, error) {
 }
 
 func (s *eventSubscription) Recv(ctx context.Context) (proto.Message, error) {
+	payload, err := s.recv(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if payload.wire != nil {
+		return payload.wire.UnmarshalNew()
+	}
+	return proto.Clone(payload.message), nil
+}
+
+func (s *eventSubscription) recv(ctx context.Context) (eventPayload, error) {
 	b := s.host.eventBroker
 	for {
 		b.mu.Lock()
 		if s.queue == nil || s.host.ctx.Err() != nil {
 			b.mu.Unlock()
-			return nil, io.EOF
+			return eventPayload{}, io.EOF
 		}
 		if err := ctx.Err(); err != nil {
 			b.mu.Unlock()
-			return nil, err
+			return eventPayload{}, err
 		}
 		if s.length > 0 {
 			message := s.queue[s.head]
-			s.queue[s.head] = nil
+			s.queue[s.head] = eventPayload{}
 			s.head = (s.head + 1) % eventQueueCapacity
 			s.length--
 			if s.length == 0 {
 				s.ready = make(chan struct{})
 			}
 			b.mu.Unlock()
-			return proto.Clone(message), nil
+			return message, nil
 		}
 		ready := s.ready
 		b.mu.Unlock()
@@ -193,4 +230,5 @@ func (s *eventSubscription) closeLocked() {
 		close(s.ready)
 	}
 	s.queue = nil
+	close(s.closed)
 }

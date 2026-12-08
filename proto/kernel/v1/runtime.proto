@@ -2,6 +2,10 @@ syntax = "proto3";
 
 package kernel.v1;
 
+import "common/v1/requester.proto";
+import "google/protobuf/any.proto";
+import "kernel/v1/manifest.proto";
+
 option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1;kernelv1";
 
 // 主通道上固定登记的生命周期控制。
@@ -14,9 +18,99 @@ service PluginRuntimeService {
 
 // 唯一 Broker 回调通道上固定登记的宿主能力。
 service HostBridgeService {
+  // 查询调用方已声明的扩展点提供方及其生效的钩子策略。
+  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
+  // 向调用方已声明的主题发布一个事件。
+  rpc PublishEvent(PublishEventRequest) returns (PublishEventResponse);
+  // 建立订阅，首帧确认登记。流结束时回收订阅，正常结束时返回最终丢弃数。
+  rpc SubscribeEvents(SubscribeEventsRequest) returns (stream SubscribeEventsResponse);
+  // 从指定订阅取出一个事件，订阅结束时省略事件。
+  rpc RecvEvent(RecvEventRequest) returns (RecvEventResponse);
+  // 查询指定订阅的累计丢弃数，可同时关闭订阅。
+  rpc GetEventSubscription(GetEventSubscriptionRequest) returns (GetEventSubscriptionResponse);
+  // 登记经认证的入口请求者。首帧返回句柄，流结束时撤销登记。
+  rpc RegisterRequester(RegisterRequesterRequest) returns (stream RegisterRequesterResponse);
+  // 从当前实例的有效句柄保留请求者，授权不超过原任务期限。
+  rpc RetainRequester(RetainRequesterRequest) returns (RetainRequesterResponse);
+  // 释放当前实例持有的请求者句柄，可重复调用。
+  rpc ReleaseRequester(ReleaseRequesterRequest) returns (ReleaseRequesterResponse);
   // 向宿主报告当前插件的受管任务失败。
   rpc ReportFailure(ReportFailureRequest) returns (ReportFailureResponse);
 }
+
+message ListProvidersRequest {
+  string service_name = 1;
+}
+
+message ListProvidersResponse {
+  repeated ExtensionProvider providers = 1;
+}
+
+message ExtensionProvider {
+  string plugin_id = 1;
+  int32 order = 2;
+  HookFailurePolicy failure_policy = 3;
+  int64 timeout_ms = 4;
+}
+
+message PublishEventRequest {
+  string topic = 1;
+  google.protobuf.Any event = 2;
+}
+
+message PublishEventResponse {}
+
+message SubscribeEventsRequest {
+  string topic = 1;
+}
+
+message SubscribeEventsResponse {
+  uint64 subscription_id = 1;
+  uint64 dropped = 2;
+}
+
+message RecvEventRequest {
+  uint64 subscription_id = 1;
+}
+
+message RecvEventResponse {
+  google.protobuf.Any event = 1;
+}
+
+message GetEventSubscriptionRequest {
+  uint64 subscription_id = 1;
+  bool close = 2;
+}
+
+message GetEventSubscriptionResponse {
+  uint64 dropped = 1;
+}
+
+message RegisterRequesterRequest {
+  common.v1.Requester requester = 1;
+}
+
+message RegisterRequesterResponse {
+  string handle = 1;
+  // 请求者无效或调用方无登记权限时省略，SDK 保留原上下文。
+  common.v1.Requester requester = 2;
+}
+
+message RetainRequesterRequest {
+  string source_handle = 1;
+  int64 ttl_ns = 2;
+}
+
+message RetainRequesterResponse {
+  string handle = 1;
+  common.v1.Requester requester = 2;
+}
+
+message ReleaseRequesterRequest {
+  string handle = 1;
+}
+
+message ReleaseRequesterResponse {}
 
 message StartPluginRequest {
   string plugin_id = 1;

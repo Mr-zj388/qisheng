@@ -92,6 +92,7 @@ qisheng/
 ```
 
 - 插件平台模块（`sdk/`，含 `sdk/kernel/`、Go 契约和插件 SDK）和框架层插件属于框架层，`@qisheng/ui-sdk` 提供公共界面组件。业务插件各自构成业务模块，通用纯函数可以放在工具层 `pkg/`。平台模块独立于应用模块，不引入 Wails，外部插件只需依赖 `github.com/Mr-zj388/qisheng/sdk`（[ADR-0025](adr/0025-plugin-identity-and-modules.md)）。
+- 进程外插件通过唯一的 Broker 回调通道调用宿主和其他插件。扩展点权限、钩子策略、事件队列和请求者句柄由内核统一管理，回调断开即回收该实例的句柄和订阅。插件日志和标准输出、错误汇入宿主日志器，内核统一写入 `plugin_id`。进程意外退出时，失败原因可附带清洗后的最近 16 KiB stderr 摘要（[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
 - **插件内的调用方向**：入口层 → 管理层 → 执行层与数据访问层。没有编排职责（权限、事务、多步流程）的简单操作，入口层可以直接调用执行层或数据访问层。执行层不读取时间、随机数和配置，由管理层取得后作为参数传入。
 - **前端包内部**同样分层：页面组件、`use<Entities>` Hook（管理层）、`<module>.rules.ts`（执行层）、`<module>.api.ts`（数据访问层）。
 - 前端工程是仓库根目录的 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`。`task build` 按目录构建全部插件前端包，Vite 产物各自生成到 `site/dist` 并嵌入所属插件。外壳还包含未构建提示页。插件使用 `sdk/frontend.Entry` 为清单选择发布或开发入口。`task dev` 从 Go 来源转发 Vite 资源和热更新连接，按当前运行的插件清单和登录会话校验插件源码请求。接入步骤和开发模式的 CSP 例外见[开发规范](conventions.md#前端开发)。
