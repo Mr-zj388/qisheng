@@ -1,3 +1,5 @@
+export { LoginResponseSchema } from "@qisheng/proto/auth/v1/login_pb";
+export type { LoginTokenJson } from "@qisheng/proto/common/v1/login_token_pb";
 export {
   ExecutionMode,
   PluginState,

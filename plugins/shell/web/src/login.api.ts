@@ -1,6 +1,9 @@
-import { LoginResponseSchema } from "@qisheng/proto/auth/v1/login_pb";
-import type { LoginTokenJson } from "@qisheng/proto/common/v1/login_token_pb";
-import { request, writeControlToken } from "@qisheng/ui-sdk";
+import {
+  LoginResponseSchema,
+  request,
+  writeControlToken,
+  type LoginTokenJson,
+} from "@qisheng/ui-sdk";
 
 export async function exchangeLoginToken(token: string): Promise<void> {
   const body: LoginTokenJson = { token };

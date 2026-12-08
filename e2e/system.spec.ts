@@ -1,7 +1,13 @@
 import { writeFileSync } from "node:fs";
 import { unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import {
+  expect,
+  type APIResponse,
+  type Page,
+  type Response,
+} from "@playwright/test";
+import type { LoginResponseJson } from "../gen/ts/proto/auth/v1/login_pb";
 import type { ListPluginsResponseJson } from "../gen/ts/proto/system/v1/plugins_pb";
 import { test, waitForPluginReady, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
@@ -35,11 +41,18 @@ function pluginRow(page: Page, id: string) {
     });
 }
 
-async function watchBrowserErrors(page: Page) {
+async function watchBrowserErrors(page: Page, expectedDeniedPath?: string) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    if (message.type() !== "error") return;
+    if (
+      expectedDeniedPath &&
+      message.location().url.endsWith(expectedDeniedPath) &&
+      /Failed to load resource:.*403/.test(message.text())
+    )
+      return;
+    errors.push(message.text());
   });
   await page.addInitScript(() => {
     document.addEventListener(
@@ -71,14 +84,29 @@ async function loginAndWaitForSystem(page: Page) {
   return response;
 }
 
+async function loginControlToken(response: Response | APIResponse | null) {
+  if (!response?.ok()) throw new Error("未成功兑换登录令牌");
+  const { data }: { data: LoginResponseJson } = await response.json();
+  if (!data.controlToken) throw new Error("登录响应未返回控制令牌");
+  return data.controlToken;
+}
+
 async function openPluginPageWithFailure(page: Page) {
   const token = await issueLoginToken(page.request);
   // 先写入登录会话，再打开受保护的插件页。故障夹具中的会话插件也会等待依赖。
-  expect((await page.request.post("/login", { data: { token } })).ok()).toBe(
-    true,
+  const controlToken = await loginControlToken(
+    await page.request.post("/login", { data: { token } }),
   );
   await waitForPluginReady(page.request, systemAPI);
   expect((await page.goto(pluginsPath))?.ok()).toBe(true);
+  await page.evaluate(
+    async ({ moduleName, controlToken }) => {
+      const sdk: typeof import("../web/packages/ui-sdk/src/index") =
+        await import(moduleName);
+      sdk.writeControlToken(controlToken);
+    },
+    { moduleName: "@qisheng/ui-sdk", controlToken },
+  );
 }
 
 test("登录后按需加载插件包，共享 React，并展示组合中的插件和依赖", async ({
@@ -325,9 +353,48 @@ test("保护关键插件并在停用前展示必需下游，启用后恢复运�
   await assertBrowserClean();
 });
 
+test("缺少控制令牌时拒绝停用预检并提示重新打开", async ({ page }) => {
+  const previewPath = `${systemAPI}/llmapi/preview-disable`;
+  const assertBrowserClean = await watchBrowserErrors(page, previewPath);
+  const token = await issueLoginToken(page.request);
+  expect((await page.request.post("/login", { data: { token } })).ok()).toBe(
+    true,
+  );
+  await waitForPluginReady(page.request, systemAPI);
+  expect((await page.goto(pluginsPath))?.ok()).toBe(true);
+  const plugin = pluginRow(page, "llmapi");
+  await expect(
+    plugin.getByRole("cell", { name: "运行中", exact: true }),
+  ).toBeVisible();
+
+  const response = page.waitForResponse(
+    (result) =>
+      new URL(result.url()).pathname === previewPath &&
+      result.request().method() === "POST",
+  );
+  await plugin.getByRole("switch").click();
+  const denied = await response;
+  expect(denied.status()).toBe(403);
+  expect(await denied.json()).toMatchObject({
+    errorCode: "CONTROL_TOKEN_REQUIRED",
+  });
+  const alert = plugin.getByRole("alert");
+  await expect(alert).toContainText("qisheng open");
+  await expect(alert).toContainText("重启桌面窗口");
+  await expect(plugin.getByRole("switch")).toBeChecked();
+  await assertBrowserClean();
+});
+
 test("SSE 断线后重新建立连接时读取最新快照", async ({ page }) => {
   const assertBrowserClean = await watchBrowserErrors(page);
+  const login = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/login" &&
+      response.request().method() === "POST",
+  );
   await loginAndWaitForSystem(page);
+  const controlToken = await loginControlToken(await login);
+  const headers = { "X-Qisheng-Control-Token": controlToken };
   let reconnectCursor: string | undefined;
   await page.route(`**${systemAPI}/events?*`, async (route) => {
     if (reconnectCursor !== undefined) {
@@ -337,9 +404,11 @@ test("SSE 断线后重新建立连接时读取最新快照", async ({ page }) =>
       await route.continue({ url: url.href });
       return;
     }
-    expect((await page.request.post(`${systemAPI}/llmapi/disable`)).ok()).toBe(
-      true,
-    );
+    expect(
+      (
+        await page.request.post(`${systemAPI}/llmapi/disable`, { headers })
+      ).ok(),
+    ).toBe(true);
     const snapshot = await page.request.get(systemAPI);
     reconnectCursor = (await snapshot.json()).data.lastSequence;
     await route.fulfill({
@@ -358,9 +427,11 @@ test("SSE 断线后重新建立连接时读取最新快照", async ({ page }) =>
     await assertBrowserClean();
   } finally {
     if (reconnectCursor !== undefined) {
-      expect((await page.request.post(`${systemAPI}/llmapi/enable`)).ok()).toBe(
-        true,
-      );
+      expect(
+        (
+          await page.request.post(`${systemAPI}/llmapi/enable`, { headers })
+        ).ok(),
+      ).toBe(true);
     }
   }
 });

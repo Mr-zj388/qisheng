@@ -63,12 +63,14 @@ describe("插件前端依赖边界", () => {
     ]);
   });
 
-  test("允许外壳登录入口导入登录响应契约", async () => {
+  test("外壳登录入口也禁止直接导入 auth 契约", async () => {
     const [result] = await eslint.lintText(
       'import "@qisheng/proto/auth/v1/login_pb";',
       { filePath: "plugins/shell/web/src/login.api.ts" },
     );
-    expect(result.messages).toEqual([]);
+    expect(result.messages).toMatchObject([
+      { ruleId: "module-boundaries/imports", severity: 2, line: 1 },
+    ]);
   });
 
   test("测试文件可导入 Vitest，仍受插件依赖边界约束", async () => {

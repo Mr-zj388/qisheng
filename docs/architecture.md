@@ -322,7 +322,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 框架层插件不依赖业务插件的契约。它们可以导入框架层插件的契约，以及公共和内核契约（`sdk/gen/go/common/v1`、`sdk/gen/go/kernel/v1`）。业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
 - 业务插件（含提供方插件）禁止导入仓库根目录的 `internal/` 包和平台底层辅助包（`sdk/tracecontext`、`sdk/egresshttp`、`sdk/devweb`），仅 `_test.go` 文件可导入 archlint 明确允许的测试替身：`internal/fakemodel`、`internal/modeltest` 和 `internal/testpath`。框架层插件可按需导入根目录的 `internal/` 包与平台底层辅助包。上下文压缩共用的纯文本表示放在 `pkg/modelcontext`，供 `agents`、`models` 和假模型复用。（archlint 检查）
 - 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
-- 前端插件包可以导入 `@qisheng/ui-sdk` 的公开入口、自己插件和公共的生成类型（`@qisheng/proto/<插件>/v1`、`@qisheng/proto/common/v1`）、自己的前端文件以及约定的前端框架依赖。外壳的 `login.api.ts` 可从 `auth.v1` 导入登录响应契约。跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
+- 前端插件包可以导入 `@qisheng/ui-sdk` 的公开入口、自己插件和公共的生成类型（`@qisheng/proto/<插件>/v1`、`@qisheng/proto/common/v1`）、自己的前端文件以及约定的前端框架依赖。跨插件的界面组合通过外壳的扩展位置完成。（ESLint 的 boundaries 规则检查）
 - 外壳构建 [共享模块](../web/shared-modules.ts)，插件前端包通过 import map 使用同一份模块。仓库内的共享依赖及对应类型包由 [pnpm catalog](../pnpm-workspace.yaml) 统一版本，依赖声明见[前端开发规范](conventions.md#前端开发)。
 - `plugins/` 下的每个一级目录都须在 [plugin_layers.go](../tools/archlint/plugin_layers.go) 的 `pluginLayers` 表中登记为框架层（`framework`）或业务层（`business`）。登记表与上面的已实现框架层插件表保持一致，`scheduler` 和 `notifications` 等规划项在创建目录时登记。`task lint` 核对目录与登记表，再分别按 `e2e`、`e2e,dev` 标签检查导入和出网用法。出现导入环时仍分析可解析的导入声明，出网豁免规则见[开发规范](conventions.md)。`task test` 运行检查器的诊断测试。
 - 插件内的分层方向（入口层 → 管理层 → 执行层与数据访问层）由代码评审检查，这些文件属于同一个 Go 包。
