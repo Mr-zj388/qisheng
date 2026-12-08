@@ -64,6 +64,10 @@ tasks:
       - 'cd sdk && GOOS=windows GOWORK=off ../bin/golangci-lint{{exeExt}} run -c ../.golangci.yml --build-tags=e2e ./...'
       - 'cd sdk && GOOS=windows GOWORK=off ../bin/golangci-lint{{exeExt}} run -c ../.golangci.yml --build-tags=e2e,dev ./...'
       - "{{.GO_TOOL}} buf lint"
+      - |
+        set -o pipefail
+        git archive --format=zip "${BUF_BREAKING_BASELINE:-origin/main}" |
+          {{.GO_TOOL}} buf breaking --against '-#format=zip'
       - "{{.PNPM}} exec eslint ."
 
   typecheck:

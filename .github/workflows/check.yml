@@ -50,6 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-linux
         with:
@@ -58,6 +59,7 @@ jobs:
         shell: bash
         env:
           GOLANGCI_LINT_CACHE: ${{ runner.temp }}/golangci-lint
+          BUF_BREAKING_BASELINE: ${{ vars.BUF_BREAKING_BASELINE }}
         run: GOWORK=off go tool -modfile=tools/go.mod task verify:linux
 
   race:
