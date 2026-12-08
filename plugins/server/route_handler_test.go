@@ -329,6 +329,10 @@ func TestHTTPRouteConvertsBusinessErrorAndRejectsWebSocket(t *testing.T) {
 	logs := newServerLog()
 	probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 业务错误必须保留 gRPC ErrorInfo 中的自定义 HTTP 状态。
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Length", "0")
+		w.Header().Set("X-Request-Id", "plugin-supplied")
+		w.Header().Set("X-Qisheng-Probe", "internal")
 		conflict := errs.New("PROBE_CONFLICT", http.StatusConflict, codes.FailedPrecondition, "测试资源冲突")
 		if err := httpx.WriteError(w, r, conflict.GRPCStatus().Err()); err != nil {
 			t.Error(err)
@@ -339,6 +343,10 @@ func TestHTTPRouteConvertsBusinessErrorAndRejectsWebSocket(t *testing.T) {
 	url := await(t, logs.address) + probeAPI + "/"
 	res, err := client.Get(url)
 	assertHTTPError(t, res, err, http.StatusConflict, "PROBE_CONFLICT", "测试资源冲突")
+	if res.Header.Get("Cache-Control") != "no-store" || res.Header.Get("X-Request-Id") == "plugin-supplied" ||
+		res.Header.Get("X-Qisheng-Probe") != "" {
+		t.Fatal("错误响应应保留业务缓存头，并继续过滤插件提供的内部头和追踪 ID")
+	}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -9,8 +9,10 @@ import (
 	"net/http"
 
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -18,6 +20,7 @@ import (
 const (
 	RequestIDHeader      = "X-Request-Id"
 	InternalHeaderPrefix = "X-Qisheng-"
+	errorResponseHeaders = "qisheng-http-error-headers-bin"
 )
 
 // RequestID 返回当前 HTTP 请求的追踪 ID。
@@ -56,13 +59,26 @@ func WriteJSON(w http.ResponseWriter, code int, data proto.Message) error {
 }
 
 // WriteError 在隧道插件端结束 RPC 并交由 server 转换，在本地 HTTP 入口直接写响应。
-// 插件调用后应结束处理。已写出响应时，隧道会中止当前响应。
+// 插件调用后应结束处理。未写出响应时保留显式设置的响应头，已写出时中止当前响应。
 func WriteError(w http.ResponseWriter, r *http.Request, err error) error {
 	if writer, ok := w.(*tunnelWriter); ok {
-		if writer.err == nil {
-			writer.err = err
+		if writer.err != nil {
+			return nil
 		}
-		return nil
+		writer.err = err
+		if writer.sent || len(writer.header) == 0 {
+			return nil
+		}
+		// 用 gRPC 元数据传递头部，让内核和 server 继续按原流程处理 RPC 错误。
+		head := &serverv1.ResponseHead{Headers: encodeHeaders(writer.header)}
+		if proto.Size(head) > maxHeadBytes {
+			return fmt.Errorf("HTTP 隧道错误响应头部超过 %d 字节", maxHeadBytes)
+		}
+		data, err := proto.Marshal(head)
+		if err != nil {
+			return fmt.Errorf("编码 HTTP 隧道错误响应头部: %w", err)
+		}
+		return writer.stream.SetHeader(metadata.Pairs(errorResponseHeaders, string(data)))
 	}
 	appErr, ok := errs.FromGRPC(err)
 	if !ok {

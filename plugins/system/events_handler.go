@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
@@ -15,13 +16,16 @@ import (
 const pluginStateChanged = "plugin_state_changed"
 
 func (h handler) watchPluginStates(w http.ResponseWriter, r *http.Request) error {
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		return invalidEventCursor
+	}
 	cursor := httpx.LastEventID(r)
 	if cursor == "" {
-		cursor = r.URL.Query().Get("after")
+		cursor = query.Get("after")
 	}
 	var after uint64
 	if cursor != "" {
-		var err error
 		after, err = strconv.ParseUint(cursor, 10, 64)
 		if err != nil {
 			return invalidEventCursor

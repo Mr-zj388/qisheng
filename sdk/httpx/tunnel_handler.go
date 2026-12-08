@@ -188,17 +188,24 @@ func receiveResponse(w http.ResponseWriter, controller *http.ResponseController,
 		return false, fmt.Errorf("HTTP 隧道未返回响应头部")
 	}
 	if err != nil {
+		md, _ := stream.Header()
+		if values := md.Get(errorResponseHeaders); len(values) == 1 && len(values[0]) <= maxHeadBytes {
+			var head serverv1.ResponseHead
+			if proto.Unmarshal([]byte(values[0]), &head) == nil {
+				headers := decodeHeaders(head.GetHeaders())
+				// 错误正文由 server 重新生成，原响应的长度和编码不适用。
+				headers.Del("Content-Length")
+				headers.Del("Content-Encoding")
+				copyResponseHeaders(w.Header(), headers)
+			}
+		}
 		return false, err
 	}
 	head := first.GetHead()
 	if head == nil || head.GetStatusCode() < 200 || head.GetStatusCode() > 599 || proto.Size(first) > maxHeadBytes {
 		return false, fmt.Errorf("HTTP 隧道响应头部无效")
 	}
-	for name, values := range decodeHeaders(head.GetHeaders()) {
-		if !strings.EqualFold(name, RequestIDHeader) && !strings.HasPrefix(strings.ToLower(name), strings.ToLower(InternalHeaderPrefix)) {
-			w.Header()[name] = values
-		}
-	}
+	copyResponseHeaders(w.Header(), decodeHeaders(head.GetHeaders()))
 	beforeResponse()
 	w.WriteHeader(int(head.GetStatusCode()))
 	for {
@@ -218,6 +225,14 @@ func receiveResponse(w http.ResponseWriter, controller *http.ResponseController,
 		}
 		if _, err := w.Write(body); err != nil {
 			return true, fmt.Errorf("写入 HTTP 隧道响应: %w", err)
+		}
+	}
+}
+
+func copyResponseHeaders(dst, src http.Header) {
+	for name, values := range src {
+		if !strings.EqualFold(name, RequestIDHeader) && !strings.HasPrefix(strings.ToLower(name), strings.ToLower(InternalHeaderPrefix)) {
+			dst[name] = values
 		}
 	}
 }

@@ -83,15 +83,33 @@ func TestSystemPluginEventsFollowRuntimeFailure(t *testing.T) {
 	if status.GetPid() != 9123 || status.GetRestartCount() != 1 {
 		t.Fatalf("自动重启后快照应记录 PID 和重启次数：%v", status)
 	}
-	target.failures <- fmt.Errorf("测试重新运行后故障")
-	waitForSystemState(t, reconnected, "processprobe", kernelv1.PluginState_PLUGIN_STATE_FAILED)
+}
+
+func TestSystemPluginControlRetriesExhaustedPlugin(t *testing.T) {
+	target := &systemProcessProbe{failures: make(chan error, 1)}
+	client, origin, _ := startSystemHTTP(t, target)
+	sequence := systemSnapshot(t, client, origin).GetLastSequence()
+	events := origin + systemPluginsPath + "/events?after=" + strconv.FormatUint(sequence, 10)
+	// 四轮自动重启共等待 15 秒。单独放宽测试订阅的期限，控制请求沿用原超时。
+	streamClient := *client
+	streamClient.Timeout = 45 * time.Second
+	reader, disconnect := openSystemEvents(t, &streamClient, events, 0)
+	defer disconnect()
+	for {
+		target.failures <- fmt.Errorf("测试运行故障")
+		failed := waitForSystemState(t, reader, "processprobe", kernelv1.PluginState_PLUGIN_STATE_FAILED)
+		if strings.Contains(failed.GetReason(), "停止自动重启") {
+			break
+		}
+		waitForSystemState(t, reader, "processprobe", kernelv1.PluginState_PLUGIN_STATE_RUNNING)
+	}
 	retry := systemHTTPRequest(t, client, http.MethodPost, origin+systemPluginsPath+"/processprobe/retry")
 	assertSystemResponse(t, retry, http.StatusOK, "")
-	waiting := waitForSystemState(t, reconnected, "processprobe", kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES)
+	waiting := waitForSystemState(t, reader, "processprobe", kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES)
 	if !strings.Contains(waiting.GetReason(), "手动重启") {
 		t.Fatalf("应收到手动重启事件：%v", waiting)
 	}
-	waitForSystemState(t, reconnected, "processprobe", kernelv1.PluginState_PLUGIN_STATE_RUNNING)
+	waitForSystemState(t, reader, "processprobe", kernelv1.PluginState_PLUGIN_STATE_RUNNING)
 }
 
 func TestSystemPluginControlThroughServer(t *testing.T) {
@@ -142,7 +160,7 @@ func TestSystemPluginRoutesRejectUnauthorizedRequests(t *testing.T) {
 	for _, action := range []string{"preview-disable", "disable", "enable", "retry"} {
 		assertSystemResponse(t, systemHTTPRequest(t, anonymous, http.MethodPost, path+"/processprobe/"+action), http.StatusUnauthorized, "UNAUTHORIZED")
 	}
-	for _, cursor := range []string{"invalid", "18446744073709551615"} {
+	for _, cursor := range []string{"invalid", "%zz", "18446744073709551615"} {
 		assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodGet, path+"/events?after="+cursor),
 			http.StatusUnprocessableEntity, "PLUGIN_EVENT_CURSOR_INVALID")
 	}
@@ -185,6 +203,23 @@ func TestSystemPluginRoutesRejectUnauthorizedRequests(t *testing.T) {
 		return
 	}
 	t.Fatal("没有找到 system 的 HTTP 路由提供方")
+}
+
+func TestSystemPluginMethodNotAllowedPreservesAllow(t *testing.T) {
+	client, origin, _ := startSystemHTTP(t, &systemProcessProbe{})
+	for _, tc := range []struct {
+		method, path, allow string
+	}{
+		{http.MethodPost, "", "GET, HEAD"},
+		{http.MethodPost, "/events", "GET, HEAD"},
+		{http.MethodGet, "/processprobe/disable", "POST"},
+	} {
+		response := systemHTTPRequest(t, client, tc.method, origin+systemPluginsPath+tc.path)
+		assertSystemResponse(t, response, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED")
+		if response.Allow != tc.allow {
+			t.Errorf("%s %s 的 Allow 为 %q，期望 %q", tc.method, systemPluginsPath+tc.path, response.Allow, tc.allow)
+		}
+	}
 }
 
 func assertSystemResponse(t *testing.T, response systemHTTPResponse, status int, code string) {
@@ -387,6 +422,7 @@ type systemHTTPResponse struct {
 	Data      json.RawMessage `json:"data"`
 	ErrorCode string          `json:"errorCode"`
 	TraceID   string          `json:"traceId"`
+	Allow     string          `json:"-"`
 }
 
 func systemHTTPRequest(t *testing.T, client *http.Client, method, url string) systemHTTPResponse {
@@ -407,10 +443,11 @@ func readSystemHTTP(t *testing.T, client *http.Client, req *http.Request) system
 	defer func() { _ = response.Body.Close() }()
 	var body systemHTTPResponse
 	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
-		t.Fatal(err)
+		t.Fatalf("%s %s 返回 HTTP %d，无法解析统一响应体：%v", req.Method, req.URL.RequestURI(), response.StatusCode, err)
 	}
 	if body.Code != response.StatusCode || (body.ErrorCode != "" && body.TraceID != response.Header.Get("X-Request-Id")) {
 		t.Fatalf("HTTP 状态或追踪 ID 与统一响应体不符：%d %+v", response.StatusCode, body)
 	}
+	body.Allow = response.Header.Get("Allow")
 	return body
 }
