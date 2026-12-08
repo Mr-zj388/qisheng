@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -32,6 +33,9 @@ type serviceConn struct {
 }
 
 func (c *serviceConn) Invoke(ctx context.Context, method string, request, response any, opts ...grpc.CallOption) error {
+	if err := validateCallOptions(opts); err != nil {
+		return err
+	}
 	return sdk.UnaryClientIdentityInterceptor()(tracecontext.OutgoingContext(ctx), method, request, response, nil,
 		func(ctx context.Context, method string, req, reply any, _ *grpc.ClientConn, opts ...grpc.CallOption) error {
 			return c.invoke(ctx, method, req, reply, opts...)
@@ -62,10 +66,32 @@ func (c *serviceConn) invoke(ctx context.Context, method string, request, respon
 }
 
 func (c *serviceConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	if err := validateCallOptions(opts); err != nil {
+		return nil, err
+	}
 	return sdk.StreamClientIdentityInterceptor()(tracecontext.OutgoingContext(ctx), desc, nil, method,
 		func(ctx context.Context, desc *grpc.StreamDesc, _ *grpc.ClientConn, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
 			return c.newStream(ctx, desc, method, opts...)
 		}, opts...)
+}
+
+func validateCallOptions(options []grpc.CallOption) error {
+	for _, option := range options {
+		value := reflect.Indirect(reflect.ValueOf(option))
+		if value.IsValid() {
+			// 嵌入 CallOption 也能继承凭据的注入行为，因此只接受已知的选项类型。
+			switch value.Interface().(type) {
+			case grpc.EmptyCallOption, grpc.StaticMethodCallOption, grpc.HeaderCallOption, grpc.TrailerCallOption,
+				grpc.PeerCallOption, grpc.FailFastCallOption, grpc.OnFinishCallOption, grpc.MaxRecvMsgSizeCallOption,
+				grpc.MaxSendMsgSizeCallOption, grpc.AuthorityOverrideCallOption, grpc.CompressorCallOption,
+				grpc.ContentSubtypeCallOption, grpc.ForceCodecCallOption, grpc.ForceCodecV2CallOption,
+				grpc.CustomCodecCallOption, grpc.MaxRetryRPCBufferSizeCallOption:
+				continue
+			}
+		}
+		return status.Errorf(codes.PermissionDenied, "插件服务连接不允许调用选项 %T", option)
+	}
+	return nil
 }
 
 func (c *serviceConn) newStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {

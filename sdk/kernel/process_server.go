@@ -17,7 +17,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/stats"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
@@ -41,11 +40,22 @@ func ServePlugin(plugin sdk.Plugin, logger *slog.Logger) error {
 	}
 	host.channel = host.newChannel()
 	runtime := &pluginRuntimeServer{plugin: plugin, host: host, cancel: cancel, startDone: make(chan struct{})}
+	// 已知上游竞态，复核于 2026-12-08，下次升级 go-plugin 时复核。
+	// github.com/hashicorp/go-plugin@v1.8.0 创建复用器并启动 acceptSession：
+	// https://github.com/hashicorp/go-plugin/blob/v1.8.0/server.go#L392-L394
+	// https://github.com/hashicorp/go-plugin/blob/v1.8.0/internal/grpcmux/grpc_server_muxer.go#L59
+	// 该协程调用 github.com/hashicorp/yamux@v0.1.2 的 DefaultConfig 读取 os.Stderr，
+	// 与 Serve 改写 os.Stdout、os.Stderr 无同步。随后 hclog 覆盖 cfg.Logger，
+	// 同时 cfg.LogOutput 置 nil，读到的值从未用于输出，因此不影响运行。
+	// https://github.com/hashicorp/go-plugin/blob/v1.8.0/internal/grpcmux/grpc_server_muxer.go#L77-L81
+	// https://github.com/hashicorp/go-plugin/blob/v1.8.0/server.go#L492-L493
+	// https://github.com/hashicorp/yamux/blob/v0.1.2/mux.go#L71
+	// go-plugin 发布在接收协程外构造 yamux 配置的版本后，移除 plugintest 的精确豁免。
 	goplugin.Serve(&goplugin.ServeConfig{
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{server: runtime}},
 		GRPCServer: func(options []grpc.ServerOption) *grpc.Server {
-			return proxyServer(append(options, grpc.StatsHandler(runtime)), runtime.forward)
+			return proxyServer(options, runtime.forward)
 		},
 		Logger: hclog.NewNullLogger(),
 	})
@@ -145,33 +155,12 @@ func (r *pluginRuntimeServer) forward(_ any, stream grpc.ServerStream) error {
 	}
 	r.active.Add(1)
 	r.mu.Unlock()
+	defer r.active.Done()
 	ctx := stream.Context()
-	ctx.Value(runtimeRPCKey{}).(*runtimeRPC).admitted = true
 	method, _ := grpc.MethodFromServerStream(stream)
 	md, _ := metadata.FromIncomingContext(ctx)
 	return proxyRPC(metadata.NewOutgoingContext(ctx, proxyMetadata(md)), stream, r.host.channel, method)
 }
-
-type runtimeRPCKey struct{}
-type runtimeRPC struct{ admitted bool }
-
-func (*pluginRuntimeServer) TagRPC(ctx context.Context, _ *stats.RPCTagInfo) context.Context {
-	return context.WithValue(ctx, runtimeRPCKey{}, new(runtimeRPC))
-}
-
-func (r *pluginRuntimeServer) HandleRPC(ctx context.Context, event stats.RPCStats) {
-	// gRPC 在 handler 返回后才写入最终状态。等待 End，确保停止确认排在
-	// 已接收业务调用的尾帧之后，再由内核关闭主通道。
-	if _, done := event.(*stats.End); done && ctx.Value(runtimeRPCKey{}).(*runtimeRPC).admitted {
-		r.active.Done()
-	}
-}
-
-func (*pluginRuntimeServer) TagConn(ctx context.Context, _ *stats.ConnTagInfo) context.Context {
-	return ctx
-}
-
-func (*pluginRuntimeServer) HandleConn(context.Context, stats.ConnStats) {}
 
 type processHost struct {
 	*pluginHost
@@ -223,9 +212,15 @@ func (d processDependency) outgoing(ctx context.Context) context.Context {
 }
 
 func (d processDependency) Invoke(ctx context.Context, method string, req, resp any, opts ...grpc.CallOption) error {
+	if err := validateCallOptions(opts); err != nil {
+		return err
+	}
 	return d.bridge.Invoke(d.outgoing(ctx), method, req, resp, opts...)
 }
 
 func (d processDependency) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	if err := validateCallOptions(opts); err != nil {
+		return nil, err
+	}
 	return d.bridge.NewStream(d.outgoing(ctx), desc, method, opts...)
 }

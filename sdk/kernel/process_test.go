@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	testv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/testplugin/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/kernel"
+	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
 	"go.yaml.in/yaml/v4"
 	"google.golang.org/grpc"
@@ -56,6 +58,7 @@ func TestProcessPluginUnaryAndConfig(t *testing.T) {
 
 func processCommand(t *testing.T, id string) kernel.ProcessCommand {
 	t.Helper()
+	plugintest.CheckChildRaces(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -232,6 +235,15 @@ func processRouteClient(t *testing.T, host sdk.Host) serverv1.RouteProviderClien
 }
 
 func TestProcessPluginGracefulStop(t *testing.T) {
+	for _, path := range []string{"/drain", "/drain-slow"} {
+		t.Run(strings.TrimPrefix(path, "/"), func(t *testing.T) { checkProcessPluginDrain(t, path) })
+	}
+}
+
+var slowDrainBody = bytes.Repeat([]byte("slow-drain"), 10_000)
+
+func checkProcessPluginDrain(t *testing.T, path string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	file := filepath.Join(t.TempDir(), "cleanup.txt")
@@ -259,7 +271,7 @@ func TestProcessPluginGracefulStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := stream.Send(&serverv1.ServeHTTPRequest{Frame: &serverv1.ServeHTTPRequest_Head{Head: &serverv1.RequestHead{
-		Method: http.MethodPost, Path: "/drain", HasBody: true,
+		Method: http.MethodPost, Path: path, HasBody: true,
 	}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -283,11 +295,40 @@ func TestProcessPluginGracefulStop(t *testing.T) {
 	if err := stream.CloseSend(); err != nil {
 		t.Fatal(err)
 	}
-	if frame, err := stream.Recv(); err != nil || string(frame.GetBody()) != "drained" {
-		t.Fatalf("排空前应完成 RPC，得到 %v，错误 %v", frame, err)
+	want := []byte("drained")
+	if path == "/drain-slow" {
+		want = slowDrainBody
+		// 等提供方结束处理后再读响应，迫使挂起的响应跨过 HTTP/2 流控窗口。
+		for {
+			got, _ := os.ReadFile(file)
+			if string(got) == "last\ntask\nfirst\n" {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+		select {
+		case err := <-stopped:
+			t.Fatalf("慢读流尚未接收响应时不应结束关停，实际 %v", err)
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
-	if _, err := stream.Recv(); !errors.Is(err, io.EOF) {
-		t.Fatalf("等待在途 RPC 正常结束，实际 %v", err)
+	var received []byte
+	for {
+		frame, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("已读 %d 字节，等待在途 RPC 正常结束时收到 %v", len(received), err)
+		}
+		received = append(received, frame.GetBody()...)
+	}
+	if !bytes.Equal(received, want) {
+		t.Fatalf("排空时应完整传输 %d 字节，实际 %d 字节", len(want), len(received))
 	}
 	select {
 	case err := <-stopped:
@@ -309,15 +350,26 @@ func TestProcessPluginShutdownBudget(t *testing.T) {
 	if err := config.Encode(map[string]string{"file": file}); err != nil {
 		t.Fatal(err)
 	}
-	stop, err := kernel.Start(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), []sdk.Plugin{processTestPlugin(id)}, kernel.Options{
+	stop, err := kernel.StartWithChildProcessStateForTest(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), processTestPlugin(id), kernel.Options{
 		CriticalPluginIDs: []string{id}, OutOfProcess: map[string]kernel.ProcessCommand{id: processCommand(t, id)}, UserConfig: map[string]yaml.Node{id: config},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	started := time.Now()
-	if err := stop(); err != nil {
+	state, err := stop()
+	if err != nil {
 		t.Fatal(err)
+	}
+	if state == nil {
+		t.Fatal("内核关停返回时 go-plugin 尚未回收直系子进程")
+	}
+	wantExitCode := -1 // Unix 的 SIGKILL 没有正常退出码。
+	if runtime.GOOS == "windows" {
+		wantExitCode = 1 // Windows 的 os.Process.Kill 使用 TerminateProcess(handle, 1)。
+	}
+	if state.Success() || state.ExitCode() != wantExitCode {
+		t.Fatalf("期望 PID %d 被强制终止，实际退出状态 %v", state.Pid(), state)
 	}
 	if elapsed := time.Since(started); elapsed < 9*time.Second || elapsed > 15*time.Second {
 		t.Fatalf("未在约 10 秒的卸载预算内结束，实际 %s", elapsed)
@@ -351,7 +403,7 @@ func registerProcessTestRoute(instance context.Context, host sdk.Host, file stri
 	}
 	httpx.RegisterRouteProvider(host, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Test-Trace", httpx.RequestID(r.Context()))
-		if r.URL.Path == "/drain" {
+		if r.URL.Path == "/drain" || r.URL.Path == "/drain-slow" {
 			controller := http.NewResponseController(w)
 			if controller.Flush() != nil {
 				return
@@ -368,6 +420,9 @@ func registerProcessTestRoute(instance context.Context, host sdk.Host, file stri
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			return
+		}
+		if r.URL.Path == "/drain-slow" {
+			body = slowDrainBody
 		}
 		_, _ = w.Write(body)
 	}))

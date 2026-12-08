@@ -210,7 +210,7 @@ func (a *pluginAttempt) beginStop() {
 		return
 	}
 	a.host.services.remove(a.host)
-	remote, outOfProcess := a.runtime.(*processRuntime)
+	_, outOfProcess := a.runtime.(*processRuntime)
 	if !outOfProcess {
 		a.cancel()
 		a.host.closeSubscriptions()
@@ -239,9 +239,10 @@ func (a *pluginAttempt) beginStop() {
 				return
 			}
 		case <-ctx.Done():
-		}
-		if outOfProcess {
-			remote.releaseHost()
+			// 进程外超时结束优雅等待。内核须在强杀和回收完成后才能宣布卸载。
+			if outOfProcess {
+				<-a.cleaned
+			}
 		}
 		a.host.logger.Warn("插件卸载超时，继续关停", "timeout", shutdownTimeout)
 		a.stopErr = errShutdownTimeout

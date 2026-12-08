@@ -26,6 +26,7 @@ type Host interface {
 	// 登记错误由内核统一在 Start 完成后报告。服务在 Start 成功后才对外可用。
 	grpc.ServiceRegistrar
 	// Dependency 返回绑定到已声明的普通服务的连接，每次调用时解析当前提供方。
+	// 插件服务连接只接受内核认可的 gRPC 调用选项，禁止使用逐 RPC 凭据注入 metadata。
 	Dependency(serviceName string) (grpc.ClientConnInterface, error)
 	// Providers 返回已声明的扩展点当前可用的提供方，按插件 ID 排序。
 	Providers(serviceName string) ([]Provider, error)

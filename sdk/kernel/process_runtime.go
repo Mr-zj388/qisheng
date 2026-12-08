@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"sync"
 	"time"
@@ -63,19 +64,23 @@ type processRuntime struct {
 	command     ProcessCommand
 	timeout     time.Duration
 	releaseHost func()
+	cmd         *exec.Cmd
 	client      *goplugin.Client
 	terminate   context.CancelFunc
 	conn        *grpc.ClientConn
+	callsMu     sync.Mutex
+	activeCalls int
+	drained     chan struct{}
 }
 
 func (r *processRuntime) start(ctx context.Context) error {
 	processCtx, terminate := context.WithCancel(context.Background())
 	r.terminate = terminate
-	cmd := exec.CommandContext(processCtx, r.command.Path, r.command.Args...)
+	r.cmd = exec.CommandContext(processCtx, r.command.Path, r.command.Args...)
 	r.client = goplugin.NewClient(&goplugin.ClientConfig{
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{host: r.host}},
-		Cmd:             cmd, AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
+		Cmd:             r.cmd, AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
 		AutoMTLS: true, GRPCBrokerMultiplex: true, StartTimeout: r.timeout, Logger: hclog.NewNullLogger(),
 		GRPCDialOptions: []grpc.DialOption{grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(maxMessageBytes), grpc.MaxCallSendMsgSize(maxMessageBytes))},
@@ -98,26 +103,86 @@ func (r *processRuntime) start(ctx context.Context) error {
 	return err
 }
 
-func (r *processRuntime) connection() grpc.ClientConnInterface { return r.conn }
+func (r *processRuntime) connection() grpc.ClientConnInterface { return r }
+
+func (r *processRuntime) Invoke(ctx context.Context, method string, req, resp any, opts ...grpc.CallOption) error {
+	if !r.beginCall() {
+		return status.Error(codes.Unavailable, "进程外插件正在卸载")
+	}
+	defer r.endCall()
+	return r.conn.Invoke(ctx, method, req, resp, opts...)
+}
+
+func (r *processRuntime) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	if !r.beginCall() {
+		return nil, status.Error(codes.Unavailable, "进程外插件正在卸载")
+	}
+	// 由宿主的 gRPC 客户端报告最终状态已读取，或该调用已取消。
+	opts = append([]grpc.CallOption{grpc.OnFinish(func(error) { r.endCall() })}, opts...)
+	return r.conn.NewStream(ctx, desc, method, opts...)
+}
+
+func (r *processRuntime) beginCall() bool {
+	r.callsMu.Lock()
+	defer r.callsMu.Unlock()
+	if r.drained != nil {
+		return false
+	}
+	r.activeCalls++
+	return true
+}
+
+func (r *processRuntime) endCall() {
+	r.callsMu.Lock()
+	defer r.callsMu.Unlock()
+	r.activeCalls--
+	if r.activeCalls == 0 && r.drained != nil {
+		close(r.drained)
+	}
+}
 
 func (r *processRuntime) stop(ctx context.Context) error {
 	if r.client == nil {
 		r.releaseHost()
 		return nil
 	}
-	stopTerminating := context.AfterFunc(ctx, func() {
+	forceStop := sync.OnceFunc(func() {
 		r.releaseHost()
+		if child := r.cmd.Process; child != nil {
+			if err := child.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+				r.host.logger.Error("强制停止进程外插件", "error", err)
+			}
+		}
 		r.terminate()
 	})
+	stopTerminating := context.AfterFunc(ctx, forceStop)
 	defer stopTerminating()
 	defer r.terminate()
-	defer r.client.Kill()
-	defer r.releaseHost()
+	defer func() {
+		r.releaseHost()
+		if ctx.Err() != nil {
+			forceStop()
+		}
+		// go-plugin 会等其启动的命令 Wait 返回后再结束。
+		r.client.Kill()
+	}()
 	if r.conn == nil {
 		return nil
 	}
+	r.callsMu.Lock()
+	r.drained = make(chan struct{})
+	if r.activeCalls == 0 {
+		close(r.drained)
+	}
+	r.callsMu.Unlock()
 	_, err := kernelv1.NewPluginRuntimeServiceClient(r.conn).Stop(ctx, &kernelv1.PluginRuntimeServiceStopRequest{})
-	return err
+	// Stop 确认只意味着插件完成了清理，仍可能有业务响应因流控滞留在网络上。
+	select {
+	case <-r.drained:
+		return err
+	case <-ctx.Done():
+		return errors.Join(err, ctx.Err())
+	}
 }
 
 type processTransport struct {
