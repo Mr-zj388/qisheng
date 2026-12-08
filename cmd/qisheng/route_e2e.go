@@ -49,9 +49,11 @@ func init() {
 			return now().Add(time.Duration(authClockOffset.Load()))
 		})
 	}
-	if trigger := os.Getenv("QISHENG_E2E_SECRETS_FAILURE_FILE"); trigger != "" {
+	runtimeFailure := os.Getenv("QISHENG_E2E_SECRETS_FAILURE_FILE")
+	startFailure := os.Getenv("QISHENG_E2E_SECRETS_START_FAILURE_FILE")
+	if runtimeFailure != "" || startFailure != "" {
 		newSecrets = func(version string) sdk.Plugin {
-			return runtimeFailureProbe{Plugin: secrets.New(version), trigger: trigger}
+			return secretsFailureProbe{Plugin: secrets.New(version), runtimeFailure: runtimeFailure, startFailure: startFailure}
 		}
 	}
 	if os.Getenv("QISHENG_E2E_CAPTURE_BROWSER_URL") == "1" {
@@ -62,15 +64,28 @@ func init() {
 	}
 }
 
-// runtimeFailureProbe 只消费一次故障信号，让下一次启动恢复真实插件。
-type runtimeFailureProbe struct {
+// secretsFailureProbe 支持单次运行故障和持续启动故障，供浏览器验证两种恢复路径。
+type secretsFailureProbe struct {
 	sdk.Plugin
-	trigger string
+	runtimeFailure string
+	startFailure   string
 }
 
-func (p runtimeFailureProbe) Start(ctx context.Context, host sdk.Host) error {
+func (p secretsFailureProbe) Start(ctx context.Context, host sdk.Host) error {
+	if p.startFailure != "" {
+		_, err := os.Stat(p.startFailure)
+		if err == nil {
+			return errors.New("测试密钥插件启动故障")
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("读取测试启动故障信号: %w", err)
+		}
+	}
 	if err := p.Plugin.Start(ctx, host); err != nil {
 		return err
+	}
+	if p.runtimeFailure == "" {
+		return nil
 	}
 	host.Go(func(ctx context.Context) error {
 		ticker := time.NewTicker(20 * time.Millisecond)
@@ -80,7 +95,7 @@ func (p runtimeFailureProbe) Start(ctx context.Context, host sdk.Host) error {
 			case <-ctx.Done():
 				return nil
 			case <-ticker.C:
-				err := os.Remove(p.trigger)
+				err := os.Remove(p.runtimeFailure)
 				if errors.Is(err, os.ErrNotExist) {
 					continue
 				}

@@ -1,6 +1,6 @@
 export { ApiError, request } from "./http-client";
 export { ExternalLinkClientContext, openExternalLink } from "./external-links";
-export { AppPluginState } from "./AppPluginState";
+export { AppPluginState, getPluginStatePresentation } from "./AppPluginState";
 export {
   AppThemeProvider,
   type ThemePreference,

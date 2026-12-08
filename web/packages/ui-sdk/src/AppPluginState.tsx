@@ -12,8 +12,13 @@ const states: Record<PluginState, { label: string; color?: string }> = {
   [PluginState.DISABLED]: { label: "已停用" },
 };
 
+/** 为标签、依赖关系图和启动时间线提供统一的状态文案与语义颜色。 */
+export function getPluginStatePresentation(state: PluginState) {
+  return states[state] ?? states[PluginState.UNSPECIFIED];
+}
+
 /** 统一显示内核插件的生命周期状态。 */
 export function AppPluginState({ state }: { state: PluginState }) {
-  const { label, color } = states[state] ?? states[PluginState.UNSPECIFIED];
+  const { label, color } = getPluginStatePresentation(state);
   return <Tag color={color}>{label}</Tag>;
 }

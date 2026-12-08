@@ -267,8 +267,8 @@ test("通过奇胜登录后加载插件页面并热更新外壳、插件页和�
   ).toBeVisible();
   await editSource(
     join(dir, "plugins/system/web/src/PluginListPage.tsx"),
-    'title: "名称"',
-    'title: "名称热更新"',
+    '"名称"',
+    '"名称热更新"',
   );
   await expect(
     page.getByRole("columnheader", { name: "名称热更新" }),
