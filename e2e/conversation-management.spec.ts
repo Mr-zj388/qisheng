@@ -1,7 +1,12 @@
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
-import { browserTest as test, withConsole } from "./console.fixture";
+import {
+  browserTest as test,
+  collectFailureArtifact,
+  withConsole,
+} from "./console.fixture";
+import { observeConversationEvents } from "./conversation-observation.fixture";
 import { issueLoginToken } from "./login.fixture";
 
 test("会话改名、导出、删除和撤销同步到另一个页面", async ({ page }) => {
@@ -18,6 +23,14 @@ test("会话改名、导出、删除和撤销同步到另一个页面", async ({
     const list = page.getByRole("navigation", { name: "会话列表" });
     const peer = await page.context().newPage();
     try {
+      if (process.env.CI === "true") {
+        const observations = await observeConversationEvents(peer, detailURL);
+        collectFailureArtifact("peer-sse.jsonl", () =>
+          observations
+            .map((observation) => JSON.stringify(observation))
+            .join("\n"),
+        );
+      }
       const connected = peer.waitForResponse(
         (response) =>
           new URL(response.url()).pathname ===
