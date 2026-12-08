@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync"
 )
 
 type processRunner struct {
@@ -20,6 +21,7 @@ type processRunner struct {
 	stopClosingOutput func() bool
 	exited            chan struct{}
 	waitErr           error
+	output            *processOutput
 }
 
 func (r *processRunner) Start(ctx context.Context) (err error) {
@@ -99,10 +101,29 @@ func (r *processRunner) ID() string {
 	return strconv.Itoa(r.cmd.Process.Pid)
 }
 
-func (r *processRunner) Name() string                    { return r.cmd.Path }
-func (r *processRunner) Stdout() io.ReadCloser           { return r.stdout }
-func (r *processRunner) Stderr() io.ReadCloser           { return r.stderr }
+func (r *processRunner) Name() string          { return r.cmd.Path }
+func (r *processRunner) Stdout() io.ReadCloser { return r.stdout }
+func (r *processRunner) Stderr() io.ReadCloser {
+	return &nativeStderrReader{ReadCloser: r.stderr, output: r.output}
+}
 func (r *processRunner) Diagnose(context.Context) string { return "" }
+
+type nativeStderrReader struct {
+	io.ReadCloser
+	output *processOutput
+	done   sync.Once
+}
+
+func (r *nativeStderrReader) Read(p []byte) (int, error) {
+	n, err := r.ReadCloser.Read(p)
+	if n > 0 {
+		r.output.tail.append(p[:n])
+	}
+	if err != nil {
+		r.done.Do(func() { close(r.output.nativeReadDone) })
+	}
+	return n, err
+}
 
 func (r *processRunner) PluginToHost(network, address string) (string, string, error) {
 	switch network {

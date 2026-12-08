@@ -152,7 +152,7 @@ func (c *serviceConn) prepareOutboundIdentity(ctx context.Context, provider serv
 		if resolved, entry, ok := c.services.requesters.resolve(c.caller.instanceID, handles[0]); ok {
 			requester, source = resolved, entry
 		} else {
-			c.caller.logger.WarnContext(ctx, "请求者句柄无效、已过期或与插件实例不匹配，按系统请求者处理")
+			c.caller.logger.WarnContext(ctx, invalidRequesterHandleWarning)
 		}
 	default:
 		c.caller.logger.WarnContext(ctx, "出站元数据包含多个请求者句柄，按系统请求者处理")

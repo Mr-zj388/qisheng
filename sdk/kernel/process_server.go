@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -9,7 +10,6 @@ import (
 	"time"
 
 	"github.com/Mr-zj388/qisheng/sdk"
-	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
 	"github.com/hashicorp/go-hclog"
@@ -18,7 +18,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 )
 
 // ServePlugin 在插件子进程中提供固定两通道协议，直到宿主关闭连接。
@@ -35,7 +34,7 @@ func ServePlugin(plugin sdk.Plugin, logger *slog.Logger) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	host := &pluginHost{
-		id: manifest.GetId(), ctx: ctx, logger: logger.With("plugin_id", manifest.GetId()),
+		id: manifest.GetId(), ctx: ctx, logger: processPluginLogger(os.Stderr, logger).With("plugin_id", manifest.GetId()),
 		provides: declarations.provides, dependencies: declarations.dependencies,
 	}
 	host.channel = host.newChannel()
@@ -55,7 +54,7 @@ func ServePlugin(plugin sdk.Plugin, logger *slog.Logger) error {
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{server: runtime}},
 		GRPCServer: func(options []grpc.ServerOption) *grpc.Server {
-			return proxyServer(options, runtime.forward)
+			return proxyServer(options, runtime.forward, maxMessageBytes)
 		},
 		Logger: hclog.NewNullLogger(),
 	})
@@ -67,7 +66,6 @@ type pluginRuntimeServer struct {
 	plugin    sdk.Plugin
 	broker    *goplugin.GRPCBroker
 	host      *pluginHost
-	bridge    *grpc.ClientConn
 	cancel    context.CancelFunc
 	startDone chan struct{}
 
@@ -93,12 +91,11 @@ func (r *pluginRuntimeServer) StartPlugin(ctx context.Context, req *kernelv1.Sta
 	stopCancel := context.AfterFunc(ctx, r.cancel)
 	defer stopCancel()
 
-	conn, err := r.broker.DialWithOptions(hostBridgeID, grpc.WithDefaultCallOptions(
+	conn, err := r.broker.DialWithOptions(hostBridgeID, grpc.WithIdleTimeout(0), grpc.WithDefaultCallOptions(
 		grpc.MaxCallRecvMsgSize(maxMessageBytes), grpc.MaxCallSendMsgSize(maxMessageBytes)))
 	if err != nil {
 		return nil, status.Errorf(codes.Unavailable, "连接内核宿主桥接: %v", err)
 	}
-	r.bridge = conn
 	r.host.config = req.GetConfigJson()
 	r.host.fail = func(err error) {
 		ctx, cancel := context.WithTimeout(r.host.ctx, shutdownTimeout)
@@ -123,7 +120,7 @@ func (r *pluginRuntimeServer) StartPlugin(ctx context.Context, req *kernelv1.Sta
 	return &kernelv1.StartPluginResponse{}, nil
 }
 
-func (r *pluginRuntimeServer) StopPlugin(context.Context, *kernelv1.StopPluginRequest) (*kernelv1.StopPluginResponse, error) {
+func (r *pluginRuntimeServer) StopPlugin(ctx context.Context, req *kernelv1.StopPluginRequest) (*kernelv1.StopPluginResponse, error) {
 	r.mu.Lock()
 	if r.stopping {
 		r.mu.Unlock()
@@ -138,11 +135,20 @@ func (r *pluginRuntimeServer) StopPlugin(context.Context, *kernelv1.StopPluginRe
 		<-r.startDone
 	}
 	r.active.Wait()
-	if r.bridge != nil {
-		defer func() { _ = r.bridge.Close() }()
+	cleanupErr := r.host.stop()
+	if marker := req.GetStdioMarker(); marker != "" {
+		// 先换行以结束插件未写完的最后一行，再分别确认两个输出管道。
+		_, stdoutErr := fmt.Fprintf(os.Stdout, "\n%s\n", marker)
+		_, stderrErr := fmt.Fprintf(os.Stderr, "\n%s\n", marker)
+		if err := errors.Join(stdoutErr, stderrErr); err != nil {
+			return nil, status.Errorf(codes.Internal, "写入同步输出标记: %v", errors.Join(cleanupErr, err))
+		}
+		if err := grpc.SetTrailer(ctx, metadata.Pairs(stdioMarkerWrittenKey, "1")); err != nil {
+			return nil, err
+		}
 	}
-	if err := r.host.stop(); err != nil {
-		return nil, status.Errorf(codes.Internal, "清理插件: %v", err)
+	if cleanupErr != nil {
+		return nil, status.Errorf(codes.Internal, "清理插件: %v", cleanupErr)
 	}
 	return &kernelv1.StopPluginResponse{}, nil
 }
@@ -171,34 +177,31 @@ func (h *processHost) Dependency(serviceName string) (grpc.ClientConnInterface, 
 	if err := h.checkDependency(serviceName); err != nil {
 		return nil, err
 	}
-	return processDependency{bridge: h.bridge, serviceName: serviceName}, nil
+	return processDependency{bridge: h.bridge, serviceName: serviceName, logger: h.logger}, nil
 }
 
-func (*processHost) Providers(string) ([]sdk.Provider, error) {
-	return nil, status.Error(codes.Unimplemented, "进程外宿主尚未提供扩展点查询")
-}
-
-func (*processHost) Publish(string, proto.Message) error {
-	return status.Error(codes.Unimplemented, "进程外宿主尚未提供事件发布")
-}
-
-func (*processHost) Subscribe(string) (sdk.EventSubscription, error) {
-	return nil, status.Error(codes.Unimplemented, "进程外宿主尚未提供事件订阅")
-}
-
-func (h *processHost) WithRequester(ctx context.Context, _ *commonv1.Requester) context.Context {
-	h.logger.WarnContext(ctx, "进程外宿主尚未提供请求者登记")
-	return ctx
-}
-
-func (h *processHost) RetainRequester(ctx context.Context, _ time.Duration) (context.Context, func()) {
-	h.logger.WarnContext(ctx, "进程外宿主尚未提供请求者保留")
-	return ctx, func() {}
+func (h *processHost) Providers(serviceName string) ([]sdk.Provider, error) {
+	reply, err := kernelv1.NewHostBridgeServiceClient(h.bridge).ListProviders(h.ctx, &kernelv1.ListProvidersRequest{ServiceName: serviceName})
+	if err != nil {
+		return nil, err
+	}
+	providers := make([]sdk.Provider, 0, len(reply.GetProviders()))
+	for _, provider := range reply.GetProviders() {
+		id := provider.GetPluginId()
+		providers = append(providers, sdk.Provider{
+			PluginID: id, Conn: processDependency{bridge: h.bridge, serviceName: serviceName, providerID: id, logger: h.logger},
+			Hook: sdk.HookPolicy{Order: provider.GetOrder(), FailurePolicy: provider.GetFailurePolicy(),
+				Timeout: time.Duration(provider.GetTimeoutMs()) * time.Millisecond},
+		})
+	}
+	return providers, nil
 }
 
 type processDependency struct {
 	bridge      *grpc.ClientConn
 	serviceName string
+	providerID  string
+	logger      *slog.Logger
 }
 
 func (d processDependency) outgoing(ctx context.Context) context.Context {
@@ -207,7 +210,19 @@ func (d processDependency) outgoing(ctx context.Context) context.Context {
 	if md == nil {
 		md = metadata.MD{}
 	}
+	if handles := md.Get(sdk.IdentityRequesterHandleKey); len(handles) == 1 && endedProcessRegistration(ctx, handles[0]) {
+		md.Delete(sdk.IdentityRequesterHandleKey)
+		if current := incomingHandle(ctx); current != "" && !endedProcessRegistration(ctx, current) {
+			md.Set(sdk.IdentityRequesterHandleKey, current)
+		} else {
+			d.logger.WarnContext(ctx, invalidRequesterHandleWarning)
+		}
+	}
 	md.Set(targetServiceKey, d.serviceName)
+	md.Delete(targetProviderKey)
+	if d.providerID != "" {
+		md.Set(targetProviderKey, d.providerID)
+	}
 	return metadata.NewOutgoingContext(ctx, md)
 }
 

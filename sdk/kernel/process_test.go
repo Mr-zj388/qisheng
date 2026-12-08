@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -56,6 +57,10 @@ func TestProcessPluginHelper(t *testing.T) {
 			// 模拟启动了孙进程、但还没发出 go-plugin 握手的插件。
 			time.Sleep(time.Minute)
 			return
+		}
+		if args[1] == "processlogs" {
+			_, _ = fmt.Fprintln(os.Stderr, `{"@message":7,"text":"native-stderr-probe"}`)
+			_, _ = fmt.Fprintln(os.Stderr, "native-long-probe\x1b"+strings.Repeat("z", 70<<10))
 		}
 		if err := kernel.ServePlugin(processTestPlugin(args[1]), slog.Default()); err != nil {
 			t.Fatal(err)
@@ -620,6 +625,20 @@ func registerProcessTestRoute(instance context.Context, host sdk.Host, file stri
 }
 
 func processTestPlugin(id string) sdk.Plugin {
+	if id == "processstartpanic" {
+		return testPlugin{id: id, start: func(context.Context, sdk.Host) error {
+			panic("startup-panic-begin" + strings.Repeat("x", 18<<10) + "\x1bstartup-panic-end")
+		}}
+	}
+	if id == "processrequester" {
+		return processRequesterPlugin()
+	}
+	if id == "processevents" {
+		return processEventPlugin()
+	}
+	if id == "processhook" {
+		return processHookProvider()
+	}
 	if id == "processtarget" {
 		return testPlugin{id: id, provides: []string{targetService}, start: func(_ context.Context, host sdk.Host) error {
 			testv1.RegisterTargetServiceServer(host, processTarget{})
@@ -635,12 +654,15 @@ func processTestPlugin(id string) sdk.Plugin {
 	if id == "processrelay" {
 		plugin.dependencies = []string{targetService}
 	}
+	if id == "processhooks" {
+		plugin.dependencies = []string{hookService}
+	}
 	plugin.start = func(ctx context.Context, host sdk.Host) error {
 		var config struct{ Message, File string }
 		if err := host.Config(&config); err != nil {
 			return err
 		}
-		probe := processProbe{message: config.Message}
+		probe := processProbe{message: config.Message, host: host, id: id}
 		if id == "processrelay" {
 			conn, err := host.Dependency(targetService)
 			if err != nil {
@@ -664,6 +686,13 @@ func processTestPlugin(id string) sdk.Plugin {
 			})
 			file = ""
 		}
+		if id == "processlogdrain" {
+			host.Defer(func() error {
+				_, _ = fmt.Fprint(os.Stdout, strings.Repeat("d", 32<<10)+"stdout-drain-end")
+				_, _ = fmt.Fprint(os.Stderr, "stderr-drain-end")
+				return nil
+			})
+		}
 		registerProcessTestRoute(ctx, host, file)
 		return nil
 	}
@@ -674,9 +703,36 @@ type processProbe struct {
 	testv1.UnimplementedProbeServiceServer
 	message string
 	conn    grpc.ClientConnInterface
+	host    sdk.Host
+	id      string
 }
 
 func (p processProbe) Exchange(ctx context.Context, req *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
+	if p.id == "processlogs" && req.GetAction() == "log" {
+		p.host.Logger().With("plugin_id", "伪造").InfoContext(ctx, "structured-probe", "counter", 7)
+		var group sync.WaitGroup
+		for range 8 {
+			group.Go(func() {
+				p.host.Logger().InfoContext(ctx, "concurrent-probe", "plugin_id", "伪造", "detail", map[string]string{"note": "before\x1bafter"})
+			})
+		}
+		group.Wait()
+		_, _ = fmt.Fprint(os.Stdout, "stdout-")
+		_, _ = fmt.Fprintln(os.Stdout, "probe")
+		_, _ = fmt.Fprintln(os.Stderr, "stderr-begin"+strings.Repeat("x", 18<<10)+"\x1bstderr-end")
+		return &testv1.ExchangeResponse{}, nil
+	}
+	if p.id == "processlogdrain" && req.GetAction() == "hold-log" {
+		_, _ = fmt.Fprintln(os.Stdout, "stdout-hold")
+		return &testv1.ExchangeResponse{}, nil
+	}
+	if p.id == "processhooks" {
+		result, err := runProcessHooks(ctx, p.host, string(req.GetPayload()))
+		if err != nil {
+			return nil, err
+		}
+		return &testv1.ExchangeResponse{Payload: []byte(result)}, nil
+	}
 	if req.GetAction() == "invalid" {
 		return nil, invalidProbe
 	}

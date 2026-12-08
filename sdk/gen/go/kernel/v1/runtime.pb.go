@@ -11,8 +11,10 @@ import (
 	sync "sync"
 	unsafe "unsafe"
 
+	v1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	anypb "google.golang.org/protobuf/types/known/anypb"
 )
 
 const (
@@ -21,6 +23,915 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+type ListProvidersRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 调用方清单中声明的扩展点服务全名。
+	ServiceName   string `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProvidersRequest) Reset() {
+	*x = ListProvidersRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProvidersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProvidersRequest) ProtoMessage() {}
+
+func (x *ListProvidersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProvidersRequest.ProtoReflect.Descriptor instead.
+func (*ListProvidersRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ListProvidersRequest) GetServiceName() string {
+	if x != nil {
+		return x.ServiceName
+	}
+	return ""
+}
+
+type ListProvidersResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 当前可用的提供方，按插件 ID 排序。
+	Providers     []*ExtensionProvider `protobuf:"bytes,1,rep,name=providers,proto3" json:"providers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListProvidersResponse) Reset() {
+	*x = ListProvidersResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListProvidersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListProvidersResponse) ProtoMessage() {}
+
+func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListProvidersResponse.ProtoReflect.Descriptor instead.
+func (*ListProvidersResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListProvidersResponse) GetProviders() []*ExtensionProvider {
+	if x != nil {
+		return x.Providers
+	}
+	return nil
+}
+
+type ExtensionProvider struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 内核登记的提供方插件 ID。
+	PluginId string `protobuf:"bytes,1,opt,name=plugin_id,json=pluginId,proto3" json:"plugin_id,omitempty"`
+	// 钩子执行顺序，数值小的先执行。
+	Order int32 `protobuf:"varint,2,opt,name=order,proto3" json:"order,omitempty"`
+	// 钩子调用失败后的处理策略。
+	FailurePolicy HookFailurePolicy `protobuf:"varint,3,opt,name=failure_policy,json=failurePolicy,proto3,enum=kernel.v1.HookFailurePolicy" json:"failure_policy,omitempty"`
+	// 单个钩子的生效超时。普通扩展点的钩子字段为零值。
+	TimeoutMs     int64 `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtensionProvider) Reset() {
+	*x = ExtensionProvider{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtensionProvider) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtensionProvider) ProtoMessage() {}
+
+func (x *ExtensionProvider) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtensionProvider.ProtoReflect.Descriptor instead.
+func (*ExtensionProvider) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ExtensionProvider) GetPluginId() string {
+	if x != nil {
+		return x.PluginId
+	}
+	return ""
+}
+
+func (x *ExtensionProvider) GetOrder() int32 {
+	if x != nil {
+		return x.Order
+	}
+	return 0
+}
+
+func (x *ExtensionProvider) GetFailurePolicy() HookFailurePolicy {
+	if x != nil {
+		return x.FailurePolicy
+	}
+	return HookFailurePolicy_HOOK_FAILURE_POLICY_UNSPECIFIED
+}
+
+func (x *ExtensionProvider) GetTimeoutMs() int64 {
+	if x != nil {
+		return x.TimeoutMs
+	}
+	return 0
+}
+
+type PublishEventRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 调用方清单中声明的发布主题。
+	Topic string `protobuf:"bytes,1,opt,name=topic,proto3" json:"topic,omitempty"`
+	// 事件载荷最多 4 MiB，Any 封套另有上限。
+	Event         *anypb.Any `protobuf:"bytes,2,opt,name=event,proto3" json:"event,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishEventRequest) Reset() {
+	*x = PublishEventRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishEventRequest) ProtoMessage() {}
+
+func (x *PublishEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishEventRequest.ProtoReflect.Descriptor instead.
+func (*PublishEventRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PublishEventRequest) GetTopic() string {
+	if x != nil {
+		return x.Topic
+	}
+	return ""
+}
+
+func (x *PublishEventRequest) GetEvent() *anypb.Any {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+type PublishEventResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublishEventResponse) Reset() {
+	*x = PublishEventResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublishEventResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublishEventResponse) ProtoMessage() {}
+
+func (x *PublishEventResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublishEventResponse.ProtoReflect.Descriptor instead.
+func (*PublishEventResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{4}
+}
+
+type SubscribeEventsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 调用方清单中声明的订阅主题。
+	Topic         string `protobuf:"bytes,1,opt,name=topic,proto3" json:"topic,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubscribeEventsRequest) Reset() {
+	*x = SubscribeEventsRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubscribeEventsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubscribeEventsRequest) ProtoMessage() {}
+
+func (x *SubscribeEventsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubscribeEventsRequest.ProtoReflect.Descriptor instead.
+func (*SubscribeEventsRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SubscribeEventsRequest) GetTopic() string {
+	if x != nil {
+		return x.Topic
+	}
+	return ""
+}
+
+type SubscribeEventsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 首帧给出本实例内的订阅 ID，终帧省略。
+	SubscriptionId uint64 `protobuf:"varint,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	// 终帧中的最终累计丢弃数。
+	DroppedCount  uint64 `protobuf:"varint,2,opt,name=dropped_count,json=droppedCount,proto3" json:"dropped_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubscribeEventsResponse) Reset() {
+	*x = SubscribeEventsResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubscribeEventsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubscribeEventsResponse) ProtoMessage() {}
+
+func (x *SubscribeEventsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubscribeEventsResponse.ProtoReflect.Descriptor instead.
+func (*SubscribeEventsResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SubscribeEventsResponse) GetSubscriptionId() uint64 {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return 0
+}
+
+func (x *SubscribeEventsResponse) GetDroppedCount() uint64 {
+	if x != nil {
+		return x.DroppedCount
+	}
+	return 0
+}
+
+type RecvEventRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 在当前实例的订阅流首帧中返回。
+	SubscriptionId uint64 `protobuf:"varint,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RecvEventRequest) Reset() {
+	*x = RecvEventRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecvEventRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecvEventRequest) ProtoMessage() {}
+
+func (x *RecvEventRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecvEventRequest.ProtoReflect.Descriptor instead.
+func (*RecvEventRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *RecvEventRequest) GetSubscriptionId() uint64 {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return 0
+}
+
+type RecvEventResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 订阅在等待期间结束时省略。
+	Event         *anypb.Any `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecvEventResponse) Reset() {
+	*x = RecvEventResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecvEventResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecvEventResponse) ProtoMessage() {}
+
+func (x *RecvEventResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecvEventResponse.ProtoReflect.Descriptor instead.
+func (*RecvEventResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *RecvEventResponse) GetEvent() *anypb.Any {
+	if x != nil {
+		return x.Event
+	}
+	return nil
+}
+
+type GetEventSubscriptionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 在当前实例的订阅流首帧中返回。
+	SubscriptionId uint64 `protobuf:"varint,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetEventSubscriptionRequest) Reset() {
+	*x = GetEventSubscriptionRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetEventSubscriptionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetEventSubscriptionRequest) ProtoMessage() {}
+
+func (x *GetEventSubscriptionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetEventSubscriptionRequest.ProtoReflect.Descriptor instead.
+func (*GetEventSubscriptionRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GetEventSubscriptionRequest) GetSubscriptionId() uint64 {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return 0
+}
+
+type GetEventSubscriptionResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 当前累计丢弃数。
+	DroppedCount  uint64 `protobuf:"varint,1,opt,name=dropped_count,json=droppedCount,proto3" json:"dropped_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetEventSubscriptionResponse) Reset() {
+	*x = GetEventSubscriptionResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetEventSubscriptionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetEventSubscriptionResponse) ProtoMessage() {}
+
+func (x *GetEventSubscriptionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetEventSubscriptionResponse.ProtoReflect.Descriptor instead.
+func (*GetEventSubscriptionResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *GetEventSubscriptionResponse) GetDroppedCount() uint64 {
+	if x != nil {
+		return x.DroppedCount
+	}
+	return 0
+}
+
+type CloseEventSubscriptionRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 在当前实例的订阅流首帧中返回。
+	SubscriptionId uint64 `protobuf:"varint,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *CloseEventSubscriptionRequest) Reset() {
+	*x = CloseEventSubscriptionRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloseEventSubscriptionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloseEventSubscriptionRequest) ProtoMessage() {}
+
+func (x *CloseEventSubscriptionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloseEventSubscriptionRequest.ProtoReflect.Descriptor instead.
+func (*CloseEventSubscriptionRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CloseEventSubscriptionRequest) GetSubscriptionId() uint64 {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return 0
+}
+
+type CloseEventSubscriptionResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 关闭后的最终累计丢弃数。
+	DroppedCount  uint64 `protobuf:"varint,1,opt,name=dropped_count,json=droppedCount,proto3" json:"dropped_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloseEventSubscriptionResponse) Reset() {
+	*x = CloseEventSubscriptionResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloseEventSubscriptionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloseEventSubscriptionResponse) ProtoMessage() {}
+
+func (x *CloseEventSubscriptionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloseEventSubscriptionResponse.ProtoReflect.Descriptor instead.
+func (*CloseEventSubscriptionResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *CloseEventSubscriptionResponse) GetDroppedCount() uint64 {
+	if x != nil {
+		return x.DroppedCount
+	}
+	return 0
+}
+
+type RegisterRequesterRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 入口插件认证得到的请求者。
+	Requester     *v1.Requester `protobuf:"bytes,1,opt,name=requester,proto3" json:"requester,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterRequesterRequest) Reset() {
+	*x = RegisterRequesterRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterRequesterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterRequesterRequest) ProtoMessage() {}
+
+func (x *RegisterRequesterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterRequesterRequest.ProtoReflect.Descriptor instead.
+func (*RegisterRequesterRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *RegisterRequesterRequest) GetRequester() *v1.Requester {
+	if x != nil {
+		return x.Requester
+	}
+	return nil
+}
+
+type RegisterRequesterResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 当前实例的登记句柄。没有签发句柄时省略。
+	Handle string `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	// 请求者无效或调用方无登记权限时省略，SDK 保留原上下文。
+	Requester     *v1.Requester `protobuf:"bytes,2,opt,name=requester,proto3" json:"requester,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RegisterRequesterResponse) Reset() {
+	*x = RegisterRequesterResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RegisterRequesterResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RegisterRequesterResponse) ProtoMessage() {}
+
+func (x *RegisterRequesterResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RegisterRequesterResponse.ProtoReflect.Descriptor instead.
+func (*RegisterRequesterResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *RegisterRequesterResponse) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *RegisterRequesterResponse) GetRequester() *v1.Requester {
+	if x != nil {
+		return x.Requester
+	}
+	return nil
+}
+
+type RetainRequesterRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 当前实例持有的原请求者句柄。
+	SourceHandle string `protobuf:"bytes,1,opt,name=source_handle,json=sourceHandle,proto3" json:"source_handle,omitempty"`
+	// 申请的保留期限，以毫秒计。
+	TtlMs         int64 `protobuf:"varint,2,opt,name=ttl_ms,json=ttlMs,proto3" json:"ttl_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetainRequesterRequest) Reset() {
+	*x = RetainRequesterRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetainRequesterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetainRequesterRequest) ProtoMessage() {}
+
+func (x *RetainRequesterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetainRequesterRequest.ProtoReflect.Descriptor instead.
+func (*RetainRequesterRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *RetainRequesterRequest) GetSourceHandle() string {
+	if x != nil {
+		return x.SourceHandle
+	}
+	return ""
+}
+
+func (x *RetainRequesterRequest) GetTtlMs() int64 {
+	if x != nil {
+		return x.TtlMs
+	}
+	return 0
+}
+
+type RetainRequesterResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 当前实例的保留句柄。回退到系统请求者时省略。
+	Handle string `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	// 内核确认的请求者。
+	Requester     *v1.Requester `protobuf:"bytes,2,opt,name=requester,proto3" json:"requester,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RetainRequesterResponse) Reset() {
+	*x = RetainRequesterResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RetainRequesterResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RetainRequesterResponse) ProtoMessage() {}
+
+func (x *RetainRequesterResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RetainRequesterResponse.ProtoReflect.Descriptor instead.
+func (*RetainRequesterResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *RetainRequesterResponse) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *RetainRequesterResponse) GetRequester() *v1.Requester {
+	if x != nil {
+		return x.Requester
+	}
+	return nil
+}
+
+type ReleaseRequesterRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 当前实例的句柄。已经回收或不属于该实例时无操作。
+	Handle        string `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReleaseRequesterRequest) Reset() {
+	*x = ReleaseRequesterRequest{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseRequesterRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseRequesterRequest) ProtoMessage() {}
+
+func (x *ReleaseRequesterRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseRequesterRequest.ProtoReflect.Descriptor instead.
+func (*ReleaseRequesterRequest) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ReleaseRequesterRequest) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+type ReleaseRequesterResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReleaseRequesterResponse) Reset() {
+	*x = ReleaseRequesterResponse{}
+	mi := &file_kernel_v1_runtime_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReleaseRequesterResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReleaseRequesterResponse) ProtoMessage() {}
+
+func (x *ReleaseRequesterResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_kernel_v1_runtime_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReleaseRequesterResponse.ProtoReflect.Descriptor instead.
+func (*ReleaseRequesterResponse) Descriptor() ([]byte, []int) {
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{18}
+}
 
 type StartPluginRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -33,7 +944,7 @@ type StartPluginRequest struct {
 
 func (x *StartPluginRequest) Reset() {
 	*x = StartPluginRequest{}
-	mi := &file_kernel_v1_runtime_proto_msgTypes[0]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -45,7 +956,7 @@ func (x *StartPluginRequest) String() string {
 func (*StartPluginRequest) ProtoMessage() {}
 
 func (x *StartPluginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_runtime_proto_msgTypes[0]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -58,7 +969,7 @@ func (x *StartPluginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartPluginRequest.ProtoReflect.Descriptor instead.
 func (*StartPluginRequest) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{0}
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *StartPluginRequest) GetPluginId() string {
@@ -83,7 +994,7 @@ type StartPluginResponse struct {
 
 func (x *StartPluginResponse) Reset() {
 	*x = StartPluginResponse{}
-	mi := &file_kernel_v1_runtime_proto_msgTypes[1]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -95,7 +1006,7 @@ func (x *StartPluginResponse) String() string {
 func (*StartPluginResponse) ProtoMessage() {}
 
 func (x *StartPluginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_runtime_proto_msgTypes[1]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -108,18 +1019,21 @@ func (x *StartPluginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartPluginResponse.ProtoReflect.Descriptor instead.
 func (*StartPluginResponse) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{1}
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{20}
 }
 
 type StopPluginRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 可选。清理后分别向 stdout 和 stderr 写入此独立标记行，并在
+	// qisheng-stdio-marker-written 响应尾确认已写入，供宿主等待两路输出排空。
+	StdioMarker   string `protobuf:"bytes,1,opt,name=stdio_marker,json=stdioMarker,proto3" json:"stdio_marker,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StopPluginRequest) Reset() {
 	*x = StopPluginRequest{}
-	mi := &file_kernel_v1_runtime_proto_msgTypes[2]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -131,7 +1045,7 @@ func (x *StopPluginRequest) String() string {
 func (*StopPluginRequest) ProtoMessage() {}
 
 func (x *StopPluginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_runtime_proto_msgTypes[2]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -144,7 +1058,14 @@ func (x *StopPluginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopPluginRequest.ProtoReflect.Descriptor instead.
 func (*StopPluginRequest) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{2}
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *StopPluginRequest) GetStdioMarker() string {
+	if x != nil {
+		return x.StdioMarker
+	}
+	return ""
 }
 
 type StopPluginResponse struct {
@@ -155,7 +1076,7 @@ type StopPluginResponse struct {
 
 func (x *StopPluginResponse) Reset() {
 	*x = StopPluginResponse{}
-	mi := &file_kernel_v1_runtime_proto_msgTypes[3]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -167,7 +1088,7 @@ func (x *StopPluginResponse) String() string {
 func (*StopPluginResponse) ProtoMessage() {}
 
 func (x *StopPluginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_runtime_proto_msgTypes[3]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -180,7 +1101,7 @@ func (x *StopPluginResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopPluginResponse.ProtoReflect.Descriptor instead.
 func (*StopPluginResponse) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{3}
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{22}
 }
 
 type ReportFailureRequest struct {
@@ -192,7 +1113,7 @@ type ReportFailureRequest struct {
 
 func (x *ReportFailureRequest) Reset() {
 	*x = ReportFailureRequest{}
-	mi := &file_kernel_v1_runtime_proto_msgTypes[4]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -204,7 +1125,7 @@ func (x *ReportFailureRequest) String() string {
 func (*ReportFailureRequest) ProtoMessage() {}
 
 func (x *ReportFailureRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_runtime_proto_msgTypes[4]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -217,7 +1138,7 @@ func (x *ReportFailureRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportFailureRequest.ProtoReflect.Descriptor instead.
 func (*ReportFailureRequest) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{4}
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ReportFailureRequest) GetReason() string {
@@ -235,7 +1156,7 @@ type ReportFailureResponse struct {
 
 func (x *ReportFailureResponse) Reset() {
 	*x = ReportFailureResponse{}
-	mi := &file_kernel_v1_runtime_proto_msgTypes[5]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -247,7 +1168,7 @@ func (x *ReportFailureResponse) String() string {
 func (*ReportFailureResponse) ProtoMessage() {}
 
 func (x *ReportFailureResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_kernel_v1_runtime_proto_msgTypes[5]
+	mi := &file_kernel_v1_runtime_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -260,20 +1181,66 @@ func (x *ReportFailureResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportFailureResponse.ProtoReflect.Descriptor instead.
 func (*ReportFailureResponse) Descriptor() ([]byte, []int) {
-	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{5}
+	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{24}
 }
 
 var File_kernel_v1_runtime_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_runtime_proto_rawDesc = "" +
 	"\n" +
-	"\x17kernel/v1/runtime.proto\x12\tkernel.v1\"R\n" +
+	"\x17kernel/v1/runtime.proto\x12\tkernel.v1\x1a\x19common/v1/requester.proto\x1a\x19google/protobuf/any.proto\x1a\x18kernel/v1/manifest.proto\"9\n" +
+	"\x14ListProvidersRequest\x12!\n" +
+	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"S\n" +
+	"\x15ListProvidersResponse\x12:\n" +
+	"\tproviders\x18\x01 \x03(\v2\x1c.kernel.v1.ExtensionProviderR\tproviders\"\xaa\x01\n" +
+	"\x11ExtensionProvider\x12\x1b\n" +
+	"\tplugin_id\x18\x01 \x01(\tR\bpluginId\x12\x14\n" +
+	"\x05order\x18\x02 \x01(\x05R\x05order\x12C\n" +
+	"\x0efailure_policy\x18\x03 \x01(\x0e2\x1c.kernel.v1.HookFailurePolicyR\rfailurePolicy\x12\x1d\n" +
+	"\n" +
+	"timeout_ms\x18\x04 \x01(\x03R\ttimeoutMs\"W\n" +
+	"\x13PublishEventRequest\x12\x14\n" +
+	"\x05topic\x18\x01 \x01(\tR\x05topic\x12*\n" +
+	"\x05event\x18\x02 \x01(\v2\x14.google.protobuf.AnyR\x05event\"\x16\n" +
+	"\x14PublishEventResponse\".\n" +
+	"\x16SubscribeEventsRequest\x12\x14\n" +
+	"\x05topic\x18\x01 \x01(\tR\x05topic\"g\n" +
+	"\x17SubscribeEventsResponse\x12'\n" +
+	"\x0fsubscription_id\x18\x01 \x01(\x04R\x0esubscriptionId\x12#\n" +
+	"\rdropped_count\x18\x02 \x01(\x04R\fdroppedCount\";\n" +
+	"\x10RecvEventRequest\x12'\n" +
+	"\x0fsubscription_id\x18\x01 \x01(\x04R\x0esubscriptionId\"?\n" +
+	"\x11RecvEventResponse\x12*\n" +
+	"\x05event\x18\x01 \x01(\v2\x14.google.protobuf.AnyR\x05event\"F\n" +
+	"\x1bGetEventSubscriptionRequest\x12'\n" +
+	"\x0fsubscription_id\x18\x01 \x01(\x04R\x0esubscriptionId\"C\n" +
+	"\x1cGetEventSubscriptionResponse\x12#\n" +
+	"\rdropped_count\x18\x01 \x01(\x04R\fdroppedCount\"H\n" +
+	"\x1dCloseEventSubscriptionRequest\x12'\n" +
+	"\x0fsubscription_id\x18\x01 \x01(\x04R\x0esubscriptionId\"E\n" +
+	"\x1eCloseEventSubscriptionResponse\x12#\n" +
+	"\rdropped_count\x18\x01 \x01(\x04R\fdroppedCount\"N\n" +
+	"\x18RegisterRequesterRequest\x122\n" +
+	"\trequester\x18\x01 \x01(\v2\x14.common.v1.RequesterR\trequester\"g\n" +
+	"\x19RegisterRequesterResponse\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x122\n" +
+	"\trequester\x18\x02 \x01(\v2\x14.common.v1.RequesterR\trequester\"T\n" +
+	"\x16RetainRequesterRequest\x12#\n" +
+	"\rsource_handle\x18\x01 \x01(\tR\fsourceHandle\x12\x15\n" +
+	"\x06ttl_ms\x18\x02 \x01(\x03R\x05ttlMs\"e\n" +
+	"\x17RetainRequesterResponse\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x122\n" +
+	"\trequester\x18\x02 \x01(\v2\x14.common.v1.RequesterR\trequester\"1\n" +
+	"\x17ReleaseRequesterRequest\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\"\x1a\n" +
+	"\x18ReleaseRequesterResponse\"R\n" +
 	"\x12StartPluginRequest\x12\x1b\n" +
 	"\tplugin_id\x18\x01 \x01(\tR\bpluginId\x12\x1f\n" +
 	"\vconfig_json\x18\x02 \x01(\fR\n" +
 	"configJson\"\x15\n" +
-	"\x13StartPluginResponse\"\x13\n" +
-	"\x11StopPluginRequest\"\x14\n" +
+	"\x13StartPluginResponse\"6\n" +
+	"\x11StopPluginRequest\x12!\n" +
+	"\fstdio_marker\x18\x01 \x01(\tR\vstdioMarker\"\x14\n" +
 	"\x12StopPluginResponse\".\n" +
 	"\x14ReportFailureRequest\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x17\n" +
@@ -281,8 +1248,17 @@ const file_kernel_v1_runtime_proto_rawDesc = "" +
 	"\x14PluginRuntimeService\x12L\n" +
 	"\vStartPlugin\x12\x1d.kernel.v1.StartPluginRequest\x1a\x1e.kernel.v1.StartPluginResponse\x12I\n" +
 	"\n" +
-	"StopPlugin\x12\x1c.kernel.v1.StopPluginRequest\x1a\x1d.kernel.v1.StopPluginResponse2g\n" +
+	"StopPlugin\x12\x1c.kernel.v1.StopPluginRequest\x1a\x1d.kernel.v1.StopPluginResponse2\xa1\a\n" +
 	"\x11HostBridgeService\x12R\n" +
+	"\rListProviders\x12\x1f.kernel.v1.ListProvidersRequest\x1a .kernel.v1.ListProvidersResponse\x12O\n" +
+	"\fPublishEvent\x12\x1e.kernel.v1.PublishEventRequest\x1a\x1f.kernel.v1.PublishEventResponse\x12Z\n" +
+	"\x0fSubscribeEvents\x12!.kernel.v1.SubscribeEventsRequest\x1a\".kernel.v1.SubscribeEventsResponse0\x01\x12F\n" +
+	"\tRecvEvent\x12\x1b.kernel.v1.RecvEventRequest\x1a\x1c.kernel.v1.RecvEventResponse\x12g\n" +
+	"\x14GetEventSubscription\x12&.kernel.v1.GetEventSubscriptionRequest\x1a'.kernel.v1.GetEventSubscriptionResponse\x12m\n" +
+	"\x16CloseEventSubscription\x12(.kernel.v1.CloseEventSubscriptionRequest\x1a).kernel.v1.CloseEventSubscriptionResponse\x12`\n" +
+	"\x11RegisterRequester\x12#.kernel.v1.RegisterRequesterRequest\x1a$.kernel.v1.RegisterRequesterResponse0\x01\x12X\n" +
+	"\x0fRetainRequester\x12!.kernel.v1.RetainRequesterRequest\x1a\".kernel.v1.RetainRequesterResponse\x12[\n" +
+	"\x10ReleaseRequester\x12\".kernel.v1.ReleaseRequesterRequest\x1a#.kernel.v1.ReleaseRequesterResponse\x12R\n" +
 	"\rReportFailure\x12\x1f.kernel.v1.ReportFailureRequest\x1a .kernel.v1.ReportFailureResponseB;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1;kernelv1b\x06proto3"
 
 var (
@@ -297,27 +1273,74 @@ func file_kernel_v1_runtime_proto_rawDescGZIP() []byte {
 	return file_kernel_v1_runtime_proto_rawDescData
 }
 
-var file_kernel_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_kernel_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_kernel_v1_runtime_proto_goTypes = []any{
-	(*StartPluginRequest)(nil),    // 0: kernel.v1.StartPluginRequest
-	(*StartPluginResponse)(nil),   // 1: kernel.v1.StartPluginResponse
-	(*StopPluginRequest)(nil),     // 2: kernel.v1.StopPluginRequest
-	(*StopPluginResponse)(nil),    // 3: kernel.v1.StopPluginResponse
-	(*ReportFailureRequest)(nil),  // 4: kernel.v1.ReportFailureRequest
-	(*ReportFailureResponse)(nil), // 5: kernel.v1.ReportFailureResponse
+	(*ListProvidersRequest)(nil),           // 0: kernel.v1.ListProvidersRequest
+	(*ListProvidersResponse)(nil),          // 1: kernel.v1.ListProvidersResponse
+	(*ExtensionProvider)(nil),              // 2: kernel.v1.ExtensionProvider
+	(*PublishEventRequest)(nil),            // 3: kernel.v1.PublishEventRequest
+	(*PublishEventResponse)(nil),           // 4: kernel.v1.PublishEventResponse
+	(*SubscribeEventsRequest)(nil),         // 5: kernel.v1.SubscribeEventsRequest
+	(*SubscribeEventsResponse)(nil),        // 6: kernel.v1.SubscribeEventsResponse
+	(*RecvEventRequest)(nil),               // 7: kernel.v1.RecvEventRequest
+	(*RecvEventResponse)(nil),              // 8: kernel.v1.RecvEventResponse
+	(*GetEventSubscriptionRequest)(nil),    // 9: kernel.v1.GetEventSubscriptionRequest
+	(*GetEventSubscriptionResponse)(nil),   // 10: kernel.v1.GetEventSubscriptionResponse
+	(*CloseEventSubscriptionRequest)(nil),  // 11: kernel.v1.CloseEventSubscriptionRequest
+	(*CloseEventSubscriptionResponse)(nil), // 12: kernel.v1.CloseEventSubscriptionResponse
+	(*RegisterRequesterRequest)(nil),       // 13: kernel.v1.RegisterRequesterRequest
+	(*RegisterRequesterResponse)(nil),      // 14: kernel.v1.RegisterRequesterResponse
+	(*RetainRequesterRequest)(nil),         // 15: kernel.v1.RetainRequesterRequest
+	(*RetainRequesterResponse)(nil),        // 16: kernel.v1.RetainRequesterResponse
+	(*ReleaseRequesterRequest)(nil),        // 17: kernel.v1.ReleaseRequesterRequest
+	(*ReleaseRequesterResponse)(nil),       // 18: kernel.v1.ReleaseRequesterResponse
+	(*StartPluginRequest)(nil),             // 19: kernel.v1.StartPluginRequest
+	(*StartPluginResponse)(nil),            // 20: kernel.v1.StartPluginResponse
+	(*StopPluginRequest)(nil),              // 21: kernel.v1.StopPluginRequest
+	(*StopPluginResponse)(nil),             // 22: kernel.v1.StopPluginResponse
+	(*ReportFailureRequest)(nil),           // 23: kernel.v1.ReportFailureRequest
+	(*ReportFailureResponse)(nil),          // 24: kernel.v1.ReportFailureResponse
+	(HookFailurePolicy)(0),                 // 25: kernel.v1.HookFailurePolicy
+	(*anypb.Any)(nil),                      // 26: google.protobuf.Any
+	(*v1.Requester)(nil),                   // 27: common.v1.Requester
 }
 var file_kernel_v1_runtime_proto_depIdxs = []int32{
-	0, // 0: kernel.v1.PluginRuntimeService.StartPlugin:input_type -> kernel.v1.StartPluginRequest
-	2, // 1: kernel.v1.PluginRuntimeService.StopPlugin:input_type -> kernel.v1.StopPluginRequest
-	4, // 2: kernel.v1.HostBridgeService.ReportFailure:input_type -> kernel.v1.ReportFailureRequest
-	1, // 3: kernel.v1.PluginRuntimeService.StartPlugin:output_type -> kernel.v1.StartPluginResponse
-	3, // 4: kernel.v1.PluginRuntimeService.StopPlugin:output_type -> kernel.v1.StopPluginResponse
-	5, // 5: kernel.v1.HostBridgeService.ReportFailure:output_type -> kernel.v1.ReportFailureResponse
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	2,  // 0: kernel.v1.ListProvidersResponse.providers:type_name -> kernel.v1.ExtensionProvider
+	25, // 1: kernel.v1.ExtensionProvider.failure_policy:type_name -> kernel.v1.HookFailurePolicy
+	26, // 2: kernel.v1.PublishEventRequest.event:type_name -> google.protobuf.Any
+	26, // 3: kernel.v1.RecvEventResponse.event:type_name -> google.protobuf.Any
+	27, // 4: kernel.v1.RegisterRequesterRequest.requester:type_name -> common.v1.Requester
+	27, // 5: kernel.v1.RegisterRequesterResponse.requester:type_name -> common.v1.Requester
+	27, // 6: kernel.v1.RetainRequesterResponse.requester:type_name -> common.v1.Requester
+	19, // 7: kernel.v1.PluginRuntimeService.StartPlugin:input_type -> kernel.v1.StartPluginRequest
+	21, // 8: kernel.v1.PluginRuntimeService.StopPlugin:input_type -> kernel.v1.StopPluginRequest
+	0,  // 9: kernel.v1.HostBridgeService.ListProviders:input_type -> kernel.v1.ListProvidersRequest
+	3,  // 10: kernel.v1.HostBridgeService.PublishEvent:input_type -> kernel.v1.PublishEventRequest
+	5,  // 11: kernel.v1.HostBridgeService.SubscribeEvents:input_type -> kernel.v1.SubscribeEventsRequest
+	7,  // 12: kernel.v1.HostBridgeService.RecvEvent:input_type -> kernel.v1.RecvEventRequest
+	9,  // 13: kernel.v1.HostBridgeService.GetEventSubscription:input_type -> kernel.v1.GetEventSubscriptionRequest
+	11, // 14: kernel.v1.HostBridgeService.CloseEventSubscription:input_type -> kernel.v1.CloseEventSubscriptionRequest
+	13, // 15: kernel.v1.HostBridgeService.RegisterRequester:input_type -> kernel.v1.RegisterRequesterRequest
+	15, // 16: kernel.v1.HostBridgeService.RetainRequester:input_type -> kernel.v1.RetainRequesterRequest
+	17, // 17: kernel.v1.HostBridgeService.ReleaseRequester:input_type -> kernel.v1.ReleaseRequesterRequest
+	23, // 18: kernel.v1.HostBridgeService.ReportFailure:input_type -> kernel.v1.ReportFailureRequest
+	20, // 19: kernel.v1.PluginRuntimeService.StartPlugin:output_type -> kernel.v1.StartPluginResponse
+	22, // 20: kernel.v1.PluginRuntimeService.StopPlugin:output_type -> kernel.v1.StopPluginResponse
+	1,  // 21: kernel.v1.HostBridgeService.ListProviders:output_type -> kernel.v1.ListProvidersResponse
+	4,  // 22: kernel.v1.HostBridgeService.PublishEvent:output_type -> kernel.v1.PublishEventResponse
+	6,  // 23: kernel.v1.HostBridgeService.SubscribeEvents:output_type -> kernel.v1.SubscribeEventsResponse
+	8,  // 24: kernel.v1.HostBridgeService.RecvEvent:output_type -> kernel.v1.RecvEventResponse
+	10, // 25: kernel.v1.HostBridgeService.GetEventSubscription:output_type -> kernel.v1.GetEventSubscriptionResponse
+	12, // 26: kernel.v1.HostBridgeService.CloseEventSubscription:output_type -> kernel.v1.CloseEventSubscriptionResponse
+	14, // 27: kernel.v1.HostBridgeService.RegisterRequester:output_type -> kernel.v1.RegisterRequesterResponse
+	16, // 28: kernel.v1.HostBridgeService.RetainRequester:output_type -> kernel.v1.RetainRequesterResponse
+	18, // 29: kernel.v1.HostBridgeService.ReleaseRequester:output_type -> kernel.v1.ReleaseRequesterResponse
+	24, // 30: kernel.v1.HostBridgeService.ReportFailure:output_type -> kernel.v1.ReportFailureResponse
+	19, // [19:31] is the sub-list for method output_type
+	7,  // [7:19] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_runtime_proto_init() }
@@ -325,13 +1348,14 @@ func file_kernel_v1_runtime_proto_init() {
 	if File_kernel_v1_runtime_proto != nil {
 		return
 	}
+	file_kernel_v1_manifest_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_runtime_proto_rawDesc), len(file_kernel_v1_runtime_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -4,13 +4,696 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Requester, RequesterJson } from "../../common/v1/requester_pb.js";
+import { file_common_v1_requester } from "../../common/v1/requester_pb.js";
+import type { Any, AnyJson } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_any } from "@bufbuild/protobuf/wkt";
+import type { HookFailurePolicy, HookFailurePolicyJson } from "./manifest_pb.js";
+import { file_kernel_v1_manifest } from "./manifest_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file kernel/v1/runtime.proto.
  */
 export const file_kernel_v1_runtime: GenFile = /*@__PURE__*/
-  fileDesc("ChdrZXJuZWwvdjEvcnVudGltZS5wcm90bxIJa2VybmVsLnYxIjwKElN0YXJ0UGx1Z2luUmVxdWVzdBIRCglwbHVnaW5faWQYASABKAkSEwoLY29uZmlnX2pzb24YAiABKAwiFQoTU3RhcnRQbHVnaW5SZXNwb25zZSITChFTdG9wUGx1Z2luUmVxdWVzdCIUChJTdG9wUGx1Z2luUmVzcG9uc2UiJgoUUmVwb3J0RmFpbHVyZVJlcXVlc3QSDgoGcmVhc29uGAEgASgJIhcKFVJlcG9ydEZhaWx1cmVSZXNwb25zZTKvAQoUUGx1Z2luUnVudGltZVNlcnZpY2USTAoLU3RhcnRQbHVnaW4SHS5rZXJuZWwudjEuU3RhcnRQbHVnaW5SZXF1ZXN0Gh4ua2VybmVsLnYxLlN0YXJ0UGx1Z2luUmVzcG9uc2USSQoKU3RvcFBsdWdpbhIcLmtlcm5lbC52MS5TdG9wUGx1Z2luUmVxdWVzdBodLmtlcm5lbC52MS5TdG9wUGx1Z2luUmVzcG9uc2UyZwoRSG9zdEJyaWRnZVNlcnZpY2USUgoNUmVwb3J0RmFpbHVyZRIfLmtlcm5lbC52MS5SZXBvcnRGYWlsdXJlUmVxdWVzdBogLmtlcm5lbC52MS5SZXBvcnRGYWlsdXJlUmVzcG9uc2VCO1o5Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28va2VybmVsL3YxO2tlcm5lbHYxYgZwcm90bzM");
+  fileDesc("ChdrZXJuZWwvdjEvcnVudGltZS5wcm90bxIJa2VybmVsLnYxIiwKFExpc3RQcm92aWRlcnNSZXF1ZXN0EhQKDHNlcnZpY2VfbmFtZRgBIAEoCSJIChVMaXN0UHJvdmlkZXJzUmVzcG9uc2USLwoJcHJvdmlkZXJzGAEgAygLMhwua2VybmVsLnYxLkV4dGVuc2lvblByb3ZpZGVyIn8KEUV4dGVuc2lvblByb3ZpZGVyEhEKCXBsdWdpbl9pZBgBIAEoCRINCgVvcmRlchgCIAEoBRI0Cg5mYWlsdXJlX3BvbGljeRgDIAEoDjIcLmtlcm5lbC52MS5Ib29rRmFpbHVyZVBvbGljeRISCgp0aW1lb3V0X21zGAQgASgDIkkKE1B1Ymxpc2hFdmVudFJlcXVlc3QSDQoFdG9waWMYASABKAkSIwoFZXZlbnQYAiABKAsyFC5nb29nbGUucHJvdG9idWYuQW55IhYKFFB1Ymxpc2hFdmVudFJlc3BvbnNlIicKFlN1YnNjcmliZUV2ZW50c1JlcXVlc3QSDQoFdG9waWMYASABKAkiSQoXU3Vic2NyaWJlRXZlbnRzUmVzcG9uc2USFwoPc3Vic2NyaXB0aW9uX2lkGAEgASgEEhUKDWRyb3BwZWRfY291bnQYAiABKAQiKwoQUmVjdkV2ZW50UmVxdWVzdBIXCg9zdWJzY3JpcHRpb25faWQYASABKAQiOAoRUmVjdkV2ZW50UmVzcG9uc2USIwoFZXZlbnQYASABKAsyFC5nb29nbGUucHJvdG9idWYuQW55IjYKG0dldEV2ZW50U3Vic2NyaXB0aW9uUmVxdWVzdBIXCg9zdWJzY3JpcHRpb25faWQYASABKAQiNQocR2V0RXZlbnRTdWJzY3JpcHRpb25SZXNwb25zZRIVCg1kcm9wcGVkX2NvdW50GAEgASgEIjgKHUNsb3NlRXZlbnRTdWJzY3JpcHRpb25SZXF1ZXN0EhcKD3N1YnNjcmlwdGlvbl9pZBgBIAEoBCI3Ch5DbG9zZUV2ZW50U3Vic2NyaXB0aW9uUmVzcG9uc2USFQoNZHJvcHBlZF9jb3VudBgBIAEoBCJDChhSZWdpc3RlclJlcXVlc3RlclJlcXVlc3QSJwoJcmVxdWVzdGVyGAEgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlciJUChlSZWdpc3RlclJlcXVlc3RlclJlc3BvbnNlEg4KBmhhbmRsZRgBIAEoCRInCglyZXF1ZXN0ZXIYAiABKAsyFC5jb21tb24udjEuUmVxdWVzdGVyIj8KFlJldGFpblJlcXVlc3RlclJlcXVlc3QSFQoNc291cmNlX2hhbmRsZRgBIAEoCRIOCgZ0dGxfbXMYAiABKAMiUgoXUmV0YWluUmVxdWVzdGVyUmVzcG9uc2USDgoGaGFuZGxlGAEgASgJEicKCXJlcXVlc3RlchgCIAEoCzIULmNvbW1vbi52MS5SZXF1ZXN0ZXIiKQoXUmVsZWFzZVJlcXVlc3RlclJlcXVlc3QSDgoGaGFuZGxlGAEgASgJIhoKGFJlbGVhc2VSZXF1ZXN0ZXJSZXNwb25zZSI8ChJTdGFydFBsdWdpblJlcXVlc3QSEQoJcGx1Z2luX2lkGAEgASgJEhMKC2NvbmZpZ19qc29uGAIgASgMIhUKE1N0YXJ0UGx1Z2luUmVzcG9uc2UiKQoRU3RvcFBsdWdpblJlcXVlc3QSFAoMc3RkaW9fbWFya2VyGAEgASgJIhQKElN0b3BQbHVnaW5SZXNwb25zZSImChRSZXBvcnRGYWlsdXJlUmVxdWVzdBIOCgZyZWFzb24YASABKAkiFwoVUmVwb3J0RmFpbHVyZVJlc3BvbnNlMq8BChRQbHVnaW5SdW50aW1lU2VydmljZRJMCgtTdGFydFBsdWdpbhIdLmtlcm5lbC52MS5TdGFydFBsdWdpblJlcXVlc3QaHi5rZXJuZWwudjEuU3RhcnRQbHVnaW5SZXNwb25zZRJJCgpTdG9wUGx1Z2luEhwua2VybmVsLnYxLlN0b3BQbHVnaW5SZXF1ZXN0Gh0ua2VybmVsLnYxLlN0b3BQbHVnaW5SZXNwb25zZTKhBwoRSG9zdEJyaWRnZVNlcnZpY2USUgoNTGlzdFByb3ZpZGVycxIfLmtlcm5lbC52MS5MaXN0UHJvdmlkZXJzUmVxdWVzdBogLmtlcm5lbC52MS5MaXN0UHJvdmlkZXJzUmVzcG9uc2USTwoMUHVibGlzaEV2ZW50Eh4ua2VybmVsLnYxLlB1Ymxpc2hFdmVudFJlcXVlc3QaHy5rZXJuZWwudjEuUHVibGlzaEV2ZW50UmVzcG9uc2USWgoPU3Vic2NyaWJlRXZlbnRzEiEua2VybmVsLnYxLlN1YnNjcmliZUV2ZW50c1JlcXVlc3QaIi5rZXJuZWwudjEuU3Vic2NyaWJlRXZlbnRzUmVzcG9uc2UwARJGCglSZWN2RXZlbnQSGy5rZXJuZWwudjEuUmVjdkV2ZW50UmVxdWVzdBocLmtlcm5lbC52MS5SZWN2RXZlbnRSZXNwb25zZRJnChRHZXRFdmVudFN1YnNjcmlwdGlvbhImLmtlcm5lbC52MS5HZXRFdmVudFN1YnNjcmlwdGlvblJlcXVlc3QaJy5rZXJuZWwudjEuR2V0RXZlbnRTdWJzY3JpcHRpb25SZXNwb25zZRJtChZDbG9zZUV2ZW50U3Vic2NyaXB0aW9uEigua2VybmVsLnYxLkNsb3NlRXZlbnRTdWJzY3JpcHRpb25SZXF1ZXN0Gikua2VybmVsLnYxLkNsb3NlRXZlbnRTdWJzY3JpcHRpb25SZXNwb25zZRJgChFSZWdpc3RlclJlcXVlc3RlchIjLmtlcm5lbC52MS5SZWdpc3RlclJlcXVlc3RlclJlcXVlc3QaJC5rZXJuZWwudjEuUmVnaXN0ZXJSZXF1ZXN0ZXJSZXNwb25zZTABElgKD1JldGFpblJlcXVlc3RlchIhLmtlcm5lbC52MS5SZXRhaW5SZXF1ZXN0ZXJSZXF1ZXN0GiIua2VybmVsLnYxLlJldGFpblJlcXVlc3RlclJlc3BvbnNlElsKEFJlbGVhc2VSZXF1ZXN0ZXISIi5rZXJuZWwudjEuUmVsZWFzZVJlcXVlc3RlclJlcXVlc3QaIy5rZXJuZWwudjEuUmVsZWFzZVJlcXVlc3RlclJlc3BvbnNlElIKDVJlcG9ydEZhaWx1cmUSHy5rZXJuZWwudjEuUmVwb3J0RmFpbHVyZVJlcXVlc3QaIC5rZXJuZWwudjEuUmVwb3J0RmFpbHVyZVJlc3BvbnNlQjtaOWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL2tlcm5lbC92MTtrZXJuZWx2MWIGcHJvdG8z", [file_common_v1_requester, file_google_protobuf_any, file_kernel_v1_manifest]);
+
+/**
+ * @generated from message kernel.v1.ListProvidersRequest
+ */
+export type ListProvidersRequest = Message<"kernel.v1.ListProvidersRequest"> & {
+  /**
+   * 调用方清单中声明的扩展点服务全名。
+   *
+   * @generated from field: string service_name = 1;
+   */
+  serviceName: string;
+};
+
+/**
+ * @generated from message kernel.v1.ListProvidersRequest
+ */
+export type ListProvidersRequestJson = {
+  /**
+   * 调用方清单中声明的扩展点服务全名。
+   *
+   * @generated from field: string service_name = 1;
+   */
+  serviceName?: string;
+};
+
+/**
+ * Describes the message kernel.v1.ListProvidersRequest.
+ * Use `create(ListProvidersRequestSchema)` to create a new message.
+ */
+export const ListProvidersRequestSchema: GenMessage<ListProvidersRequest, {jsonType: ListProvidersRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 0);
+
+/**
+ * @generated from message kernel.v1.ListProvidersResponse
+ */
+export type ListProvidersResponse = Message<"kernel.v1.ListProvidersResponse"> & {
+  /**
+   * 当前可用的提供方，按插件 ID 排序。
+   *
+   * @generated from field: repeated kernel.v1.ExtensionProvider providers = 1;
+   */
+  providers: ExtensionProvider[];
+};
+
+/**
+ * @generated from message kernel.v1.ListProvidersResponse
+ */
+export type ListProvidersResponseJson = {
+  /**
+   * 当前可用的提供方，按插件 ID 排序。
+   *
+   * @generated from field: repeated kernel.v1.ExtensionProvider providers = 1;
+   */
+  providers?: ExtensionProviderJson[];
+};
+
+/**
+ * Describes the message kernel.v1.ListProvidersResponse.
+ * Use `create(ListProvidersResponseSchema)` to create a new message.
+ */
+export const ListProvidersResponseSchema: GenMessage<ListProvidersResponse, {jsonType: ListProvidersResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 1);
+
+/**
+ * @generated from message kernel.v1.ExtensionProvider
+ */
+export type ExtensionProvider = Message<"kernel.v1.ExtensionProvider"> & {
+  /**
+   * 内核登记的提供方插件 ID。
+   *
+   * @generated from field: string plugin_id = 1;
+   */
+  pluginId: string;
+
+  /**
+   * 钩子执行顺序，数值小的先执行。
+   *
+   * @generated from field: int32 order = 2;
+   */
+  order: number;
+
+  /**
+   * 钩子调用失败后的处理策略。
+   *
+   * @generated from field: kernel.v1.HookFailurePolicy failure_policy = 3;
+   */
+  failurePolicy: HookFailurePolicy;
+
+  /**
+   * 单个钩子的生效超时。普通扩展点的钩子字段为零值。
+   *
+   * @generated from field: int64 timeout_ms = 4;
+   */
+  timeoutMs: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.ExtensionProvider
+ */
+export type ExtensionProviderJson = {
+  /**
+   * 内核登记的提供方插件 ID。
+   *
+   * @generated from field: string plugin_id = 1;
+   */
+  pluginId?: string;
+
+  /**
+   * 钩子执行顺序，数值小的先执行。
+   *
+   * @generated from field: int32 order = 2;
+   */
+  order?: number;
+
+  /**
+   * 钩子调用失败后的处理策略。
+   *
+   * @generated from field: kernel.v1.HookFailurePolicy failure_policy = 3;
+   */
+  failurePolicy?: HookFailurePolicyJson;
+
+  /**
+   * 单个钩子的生效超时。普通扩展点的钩子字段为零值。
+   *
+   * @generated from field: int64 timeout_ms = 4;
+   */
+  timeoutMs?: string;
+};
+
+/**
+ * Describes the message kernel.v1.ExtensionProvider.
+ * Use `create(ExtensionProviderSchema)` to create a new message.
+ */
+export const ExtensionProviderSchema: GenMessage<ExtensionProvider, {jsonType: ExtensionProviderJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 2);
+
+/**
+ * @generated from message kernel.v1.PublishEventRequest
+ */
+export type PublishEventRequest = Message<"kernel.v1.PublishEventRequest"> & {
+  /**
+   * 调用方清单中声明的发布主题。
+   *
+   * @generated from field: string topic = 1;
+   */
+  topic: string;
+
+  /**
+   * 事件载荷最多 4 MiB，Any 封套另有上限。
+   *
+   * @generated from field: google.protobuf.Any event = 2;
+   */
+  event?: Any | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.PublishEventRequest
+ */
+export type PublishEventRequestJson = {
+  /**
+   * 调用方清单中声明的发布主题。
+   *
+   * @generated from field: string topic = 1;
+   */
+  topic?: string;
+
+  /**
+   * 事件载荷最多 4 MiB，Any 封套另有上限。
+   *
+   * @generated from field: google.protobuf.Any event = 2;
+   */
+  event?: AnyJson;
+};
+
+/**
+ * Describes the message kernel.v1.PublishEventRequest.
+ * Use `create(PublishEventRequestSchema)` to create a new message.
+ */
+export const PublishEventRequestSchema: GenMessage<PublishEventRequest, {jsonType: PublishEventRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 3);
+
+/**
+ * @generated from message kernel.v1.PublishEventResponse
+ */
+export type PublishEventResponse = Message<"kernel.v1.PublishEventResponse"> & {
+};
+
+/**
+ * @generated from message kernel.v1.PublishEventResponse
+ */
+export type PublishEventResponseJson = {
+};
+
+/**
+ * Describes the message kernel.v1.PublishEventResponse.
+ * Use `create(PublishEventResponseSchema)` to create a new message.
+ */
+export const PublishEventResponseSchema: GenMessage<PublishEventResponse, {jsonType: PublishEventResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 4);
+
+/**
+ * @generated from message kernel.v1.SubscribeEventsRequest
+ */
+export type SubscribeEventsRequest = Message<"kernel.v1.SubscribeEventsRequest"> & {
+  /**
+   * 调用方清单中声明的订阅主题。
+   *
+   * @generated from field: string topic = 1;
+   */
+  topic: string;
+};
+
+/**
+ * @generated from message kernel.v1.SubscribeEventsRequest
+ */
+export type SubscribeEventsRequestJson = {
+  /**
+   * 调用方清单中声明的订阅主题。
+   *
+   * @generated from field: string topic = 1;
+   */
+  topic?: string;
+};
+
+/**
+ * Describes the message kernel.v1.SubscribeEventsRequest.
+ * Use `create(SubscribeEventsRequestSchema)` to create a new message.
+ */
+export const SubscribeEventsRequestSchema: GenMessage<SubscribeEventsRequest, {jsonType: SubscribeEventsRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 5);
+
+/**
+ * @generated from message kernel.v1.SubscribeEventsResponse
+ */
+export type SubscribeEventsResponse = Message<"kernel.v1.SubscribeEventsResponse"> & {
+  /**
+   * 首帧给出本实例内的订阅 ID，终帧省略。
+   *
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId: bigint;
+
+  /**
+   * 终帧中的最终累计丢弃数。
+   *
+   * @generated from field: uint64 dropped_count = 2;
+   */
+  droppedCount: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.SubscribeEventsResponse
+ */
+export type SubscribeEventsResponseJson = {
+  /**
+   * 首帧给出本实例内的订阅 ID，终帧省略。
+   *
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId?: string;
+
+  /**
+   * 终帧中的最终累计丢弃数。
+   *
+   * @generated from field: uint64 dropped_count = 2;
+   */
+  droppedCount?: string;
+};
+
+/**
+ * Describes the message kernel.v1.SubscribeEventsResponse.
+ * Use `create(SubscribeEventsResponseSchema)` to create a new message.
+ */
+export const SubscribeEventsResponseSchema: GenMessage<SubscribeEventsResponse, {jsonType: SubscribeEventsResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 6);
+
+/**
+ * @generated from message kernel.v1.RecvEventRequest
+ */
+export type RecvEventRequest = Message<"kernel.v1.RecvEventRequest"> & {
+  /**
+   * 在当前实例的订阅流首帧中返回。
+   *
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.RecvEventRequest
+ */
+export type RecvEventRequestJson = {
+  /**
+   * 在当前实例的订阅流首帧中返回。
+   *
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId?: string;
+};
+
+/**
+ * Describes the message kernel.v1.RecvEventRequest.
+ * Use `create(RecvEventRequestSchema)` to create a new message.
+ */
+export const RecvEventRequestSchema: GenMessage<RecvEventRequest, {jsonType: RecvEventRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 7);
+
+/**
+ * @generated from message kernel.v1.RecvEventResponse
+ */
+export type RecvEventResponse = Message<"kernel.v1.RecvEventResponse"> & {
+  /**
+   * 订阅在等待期间结束时省略。
+   *
+   * @generated from field: google.protobuf.Any event = 1;
+   */
+  event?: Any | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.RecvEventResponse
+ */
+export type RecvEventResponseJson = {
+  /**
+   * 订阅在等待期间结束时省略。
+   *
+   * @generated from field: google.protobuf.Any event = 1;
+   */
+  event?: AnyJson;
+};
+
+/**
+ * Describes the message kernel.v1.RecvEventResponse.
+ * Use `create(RecvEventResponseSchema)` to create a new message.
+ */
+export const RecvEventResponseSchema: GenMessage<RecvEventResponse, {jsonType: RecvEventResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 8);
+
+/**
+ * @generated from message kernel.v1.GetEventSubscriptionRequest
+ */
+export type GetEventSubscriptionRequest = Message<"kernel.v1.GetEventSubscriptionRequest"> & {
+  /**
+   * 在当前实例的订阅流首帧中返回。
+   *
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.GetEventSubscriptionRequest
+ */
+export type GetEventSubscriptionRequestJson = {
+  /**
+   * 在当前实例的订阅流首帧中返回。
+   *
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId?: string;
+};
+
+/**
+ * Describes the message kernel.v1.GetEventSubscriptionRequest.
+ * Use `create(GetEventSubscriptionRequestSchema)` to create a new message.
+ */
+export const GetEventSubscriptionRequestSchema: GenMessage<GetEventSubscriptionRequest, {jsonType: GetEventSubscriptionRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 9);
+
+/**
+ * @generated from message kernel.v1.GetEventSubscriptionResponse
+ */
+export type GetEventSubscriptionResponse = Message<"kernel.v1.GetEventSubscriptionResponse"> & {
+  /**
+   * 当前累计丢弃数。
+   *
+   * @generated from field: uint64 dropped_count = 1;
+   */
+  droppedCount: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.GetEventSubscriptionResponse
+ */
+export type GetEventSubscriptionResponseJson = {
+  /**
+   * 当前累计丢弃数。
+   *
+   * @generated from field: uint64 dropped_count = 1;
+   */
+  droppedCount?: string;
+};
+
+/**
+ * Describes the message kernel.v1.GetEventSubscriptionResponse.
+ * Use `create(GetEventSubscriptionResponseSchema)` to create a new message.
+ */
+export const GetEventSubscriptionResponseSchema: GenMessage<GetEventSubscriptionResponse, {jsonType: GetEventSubscriptionResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 10);
+
+/**
+ * @generated from message kernel.v1.CloseEventSubscriptionRequest
+ */
+export type CloseEventSubscriptionRequest = Message<"kernel.v1.CloseEventSubscriptionRequest"> & {
+  /**
+   * 在当前实例的订阅流首帧中返回。
+   *
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.CloseEventSubscriptionRequest
+ */
+export type CloseEventSubscriptionRequestJson = {
+  /**
+   * 在当前实例的订阅流首帧中返回。
+   *
+   * @generated from field: uint64 subscription_id = 1;
+   */
+  subscriptionId?: string;
+};
+
+/**
+ * Describes the message kernel.v1.CloseEventSubscriptionRequest.
+ * Use `create(CloseEventSubscriptionRequestSchema)` to create a new message.
+ */
+export const CloseEventSubscriptionRequestSchema: GenMessage<CloseEventSubscriptionRequest, {jsonType: CloseEventSubscriptionRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 11);
+
+/**
+ * @generated from message kernel.v1.CloseEventSubscriptionResponse
+ */
+export type CloseEventSubscriptionResponse = Message<"kernel.v1.CloseEventSubscriptionResponse"> & {
+  /**
+   * 关闭后的最终累计丢弃数。
+   *
+   * @generated from field: uint64 dropped_count = 1;
+   */
+  droppedCount: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.CloseEventSubscriptionResponse
+ */
+export type CloseEventSubscriptionResponseJson = {
+  /**
+   * 关闭后的最终累计丢弃数。
+   *
+   * @generated from field: uint64 dropped_count = 1;
+   */
+  droppedCount?: string;
+};
+
+/**
+ * Describes the message kernel.v1.CloseEventSubscriptionResponse.
+ * Use `create(CloseEventSubscriptionResponseSchema)` to create a new message.
+ */
+export const CloseEventSubscriptionResponseSchema: GenMessage<CloseEventSubscriptionResponse, {jsonType: CloseEventSubscriptionResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 12);
+
+/**
+ * @generated from message kernel.v1.RegisterRequesterRequest
+ */
+export type RegisterRequesterRequest = Message<"kernel.v1.RegisterRequesterRequest"> & {
+  /**
+   * 入口插件认证得到的请求者。
+   *
+   * @generated from field: common.v1.Requester requester = 1;
+   */
+  requester?: Requester | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.RegisterRequesterRequest
+ */
+export type RegisterRequesterRequestJson = {
+  /**
+   * 入口插件认证得到的请求者。
+   *
+   * @generated from field: common.v1.Requester requester = 1;
+   */
+  requester?: RequesterJson;
+};
+
+/**
+ * Describes the message kernel.v1.RegisterRequesterRequest.
+ * Use `create(RegisterRequesterRequestSchema)` to create a new message.
+ */
+export const RegisterRequesterRequestSchema: GenMessage<RegisterRequesterRequest, {jsonType: RegisterRequesterRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 13);
+
+/**
+ * @generated from message kernel.v1.RegisterRequesterResponse
+ */
+export type RegisterRequesterResponse = Message<"kernel.v1.RegisterRequesterResponse"> & {
+  /**
+   * 当前实例的登记句柄。没有签发句柄时省略。
+   *
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+
+  /**
+   * 请求者无效或调用方无登记权限时省略，SDK 保留原上下文。
+   *
+   * @generated from field: common.v1.Requester requester = 2;
+   */
+  requester?: Requester | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.RegisterRequesterResponse
+ */
+export type RegisterRequesterResponseJson = {
+  /**
+   * 当前实例的登记句柄。没有签发句柄时省略。
+   *
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+
+  /**
+   * 请求者无效或调用方无登记权限时省略，SDK 保留原上下文。
+   *
+   * @generated from field: common.v1.Requester requester = 2;
+   */
+  requester?: RequesterJson;
+};
+
+/**
+ * Describes the message kernel.v1.RegisterRequesterResponse.
+ * Use `create(RegisterRequesterResponseSchema)` to create a new message.
+ */
+export const RegisterRequesterResponseSchema: GenMessage<RegisterRequesterResponse, {jsonType: RegisterRequesterResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 14);
+
+/**
+ * @generated from message kernel.v1.RetainRequesterRequest
+ */
+export type RetainRequesterRequest = Message<"kernel.v1.RetainRequesterRequest"> & {
+  /**
+   * 当前实例持有的原请求者句柄。
+   *
+   * @generated from field: string source_handle = 1;
+   */
+  sourceHandle: string;
+
+  /**
+   * 申请的保留期限，以毫秒计。
+   *
+   * @generated from field: int64 ttl_ms = 2;
+   */
+  ttlMs: bigint;
+};
+
+/**
+ * @generated from message kernel.v1.RetainRequesterRequest
+ */
+export type RetainRequesterRequestJson = {
+  /**
+   * 当前实例持有的原请求者句柄。
+   *
+   * @generated from field: string source_handle = 1;
+   */
+  sourceHandle?: string;
+
+  /**
+   * 申请的保留期限，以毫秒计。
+   *
+   * @generated from field: int64 ttl_ms = 2;
+   */
+  ttlMs?: string;
+};
+
+/**
+ * Describes the message kernel.v1.RetainRequesterRequest.
+ * Use `create(RetainRequesterRequestSchema)` to create a new message.
+ */
+export const RetainRequesterRequestSchema: GenMessage<RetainRequesterRequest, {jsonType: RetainRequesterRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 15);
+
+/**
+ * @generated from message kernel.v1.RetainRequesterResponse
+ */
+export type RetainRequesterResponse = Message<"kernel.v1.RetainRequesterResponse"> & {
+  /**
+   * 当前实例的保留句柄。回退到系统请求者时省略。
+   *
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+
+  /**
+   * 内核确认的请求者。
+   *
+   * @generated from field: common.v1.Requester requester = 2;
+   */
+  requester?: Requester | undefined;
+};
+
+/**
+ * @generated from message kernel.v1.RetainRequesterResponse
+ */
+export type RetainRequesterResponseJson = {
+  /**
+   * 当前实例的保留句柄。回退到系统请求者时省略。
+   *
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+
+  /**
+   * 内核确认的请求者。
+   *
+   * @generated from field: common.v1.Requester requester = 2;
+   */
+  requester?: RequesterJson;
+};
+
+/**
+ * Describes the message kernel.v1.RetainRequesterResponse.
+ * Use `create(RetainRequesterResponseSchema)` to create a new message.
+ */
+export const RetainRequesterResponseSchema: GenMessage<RetainRequesterResponse, {jsonType: RetainRequesterResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 16);
+
+/**
+ * @generated from message kernel.v1.ReleaseRequesterRequest
+ */
+export type ReleaseRequesterRequest = Message<"kernel.v1.ReleaseRequesterRequest"> & {
+  /**
+   * 当前实例的句柄。已经回收或不属于该实例时无操作。
+   *
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+};
+
+/**
+ * @generated from message kernel.v1.ReleaseRequesterRequest
+ */
+export type ReleaseRequesterRequestJson = {
+  /**
+   * 当前实例的句柄。已经回收或不属于该实例时无操作。
+   *
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+};
+
+/**
+ * Describes the message kernel.v1.ReleaseRequesterRequest.
+ * Use `create(ReleaseRequesterRequestSchema)` to create a new message.
+ */
+export const ReleaseRequesterRequestSchema: GenMessage<ReleaseRequesterRequest, {jsonType: ReleaseRequesterRequestJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 17);
+
+/**
+ * @generated from message kernel.v1.ReleaseRequesterResponse
+ */
+export type ReleaseRequesterResponse = Message<"kernel.v1.ReleaseRequesterResponse"> & {
+};
+
+/**
+ * @generated from message kernel.v1.ReleaseRequesterResponse
+ */
+export type ReleaseRequesterResponseJson = {
+};
+
+/**
+ * Describes the message kernel.v1.ReleaseRequesterResponse.
+ * Use `create(ReleaseRequesterResponseSchema)` to create a new message.
+ */
+export const ReleaseRequesterResponseSchema: GenMessage<ReleaseRequesterResponse, {jsonType: ReleaseRequesterResponseJson}> = /*@__PURE__*/
+  messageDesc(file_kernel_v1_runtime, 18);
 
 /**
  * @generated from message kernel.v1.StartPluginRequest
@@ -51,7 +734,7 @@ export type StartPluginRequestJson = {
  * Use `create(StartPluginRequestSchema)` to create a new message.
  */
 export const StartPluginRequestSchema: GenMessage<StartPluginRequest, {jsonType: StartPluginRequestJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 0);
+  messageDesc(file_kernel_v1_runtime, 19);
 
 /**
  * @generated from message kernel.v1.StartPluginResponse
@@ -70,18 +753,32 @@ export type StartPluginResponseJson = {
  * Use `create(StartPluginResponseSchema)` to create a new message.
  */
 export const StartPluginResponseSchema: GenMessage<StartPluginResponse, {jsonType: StartPluginResponseJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 1);
+  messageDesc(file_kernel_v1_runtime, 20);
 
 /**
  * @generated from message kernel.v1.StopPluginRequest
  */
 export type StopPluginRequest = Message<"kernel.v1.StopPluginRequest"> & {
+  /**
+   * 可选。清理后分别向 stdout 和 stderr 写入此独立标记行，并在
+   * qisheng-stdio-marker-written 响应尾确认已写入，供宿主等待两路输出排空。
+   *
+   * @generated from field: string stdio_marker = 1;
+   */
+  stdioMarker: string;
 };
 
 /**
  * @generated from message kernel.v1.StopPluginRequest
  */
 export type StopPluginRequestJson = {
+  /**
+   * 可选。清理后分别向 stdout 和 stderr 写入此独立标记行，并在
+   * qisheng-stdio-marker-written 响应尾确认已写入，供宿主等待两路输出排空。
+   *
+   * @generated from field: string stdio_marker = 1;
+   */
+  stdioMarker?: string;
 };
 
 /**
@@ -89,7 +786,7 @@ export type StopPluginRequestJson = {
  * Use `create(StopPluginRequestSchema)` to create a new message.
  */
 export const StopPluginRequestSchema: GenMessage<StopPluginRequest, {jsonType: StopPluginRequestJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 2);
+  messageDesc(file_kernel_v1_runtime, 21);
 
 /**
  * @generated from message kernel.v1.StopPluginResponse
@@ -108,7 +805,7 @@ export type StopPluginResponseJson = {
  * Use `create(StopPluginResponseSchema)` to create a new message.
  */
 export const StopPluginResponseSchema: GenMessage<StopPluginResponse, {jsonType: StopPluginResponseJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 3);
+  messageDesc(file_kernel_v1_runtime, 22);
 
 /**
  * @generated from message kernel.v1.ReportFailureRequest
@@ -135,7 +832,7 @@ export type ReportFailureRequestJson = {
  * Use `create(ReportFailureRequestSchema)` to create a new message.
  */
 export const ReportFailureRequestSchema: GenMessage<ReportFailureRequest, {jsonType: ReportFailureRequestJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 4);
+  messageDesc(file_kernel_v1_runtime, 23);
 
 /**
  * @generated from message kernel.v1.ReportFailureResponse
@@ -154,7 +851,7 @@ export type ReportFailureResponseJson = {
  * Use `create(ReportFailureResponseSchema)` to create a new message.
  */
 export const ReportFailureResponseSchema: GenMessage<ReportFailureResponse, {jsonType: ReportFailureResponseJson}> = /*@__PURE__*/
-  messageDesc(file_kernel_v1_runtime, 5);
+  messageDesc(file_kernel_v1_runtime, 24);
 
 /**
  * 主通道上固定登记的生命周期控制。
@@ -191,6 +888,102 @@ export const PluginRuntimeService: GenService<{
  * @generated from service kernel.v1.HostBridgeService
  */
 export const HostBridgeService: GenService<{
+  /**
+   * 查询调用方已声明的扩展点提供方及其生效的钩子策略。
+   * 未声明依赖返回 PERMISSION_DENIED，目标不是扩展点返回 FAILED_PRECONDITION。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.ListProviders
+   */
+  listProviders: {
+    methodKind: "unary";
+    input: typeof ListProvidersRequestSchema;
+    output: typeof ListProvidersResponseSchema;
+  },
+  /**
+   * 向调用方已声明的主题发布一个事件。
+   * 未声明主题返回 PERMISSION_DENIED，事件无效返回 INVALID_ARGUMENT。
+   * 事件过大返回 RESOURCE_EXHAUSTED，发布实例已停止返回 CANCELED。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.PublishEvent
+   */
+  publishEvent: {
+    methodKind: "unary";
+    input: typeof PublishEventRequestSchema;
+    output: typeof PublishEventResponseSchema;
+  },
+  /**
+   * 建立订阅，首帧确认登记。流结束时回收订阅，正常结束时返回最终丢弃数。
+   * 未声明主题返回 PERMISSION_DENIED，实例已停止返回 CANCELED。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.SubscribeEvents
+   */
+  subscribeEvents: {
+    methodKind: "server_streaming";
+    input: typeof SubscribeEventsRequestSchema;
+    output: typeof SubscribeEventsResponseSchema;
+  },
+  /**
+   * 从指定订阅取出一个事件。关闭期间省略事件，未知订阅返回 NOT_FOUND。
+   * 等待被取消或到期时分别返回 CANCELED 或 DEADLINE_EXCEEDED，事件编码失败返回 INTERNAL。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.RecvEvent
+   */
+  recvEvent: {
+    methodKind: "unary";
+    input: typeof RecvEventRequestSchema;
+    output: typeof RecvEventResponseSchema;
+  },
+  /**
+   * 查询指定订阅的累计丢弃数。未知订阅返回 NOT_FOUND。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.GetEventSubscription
+   */
+  getEventSubscription: {
+    methodKind: "unary";
+    input: typeof GetEventSubscriptionRequestSchema;
+    output: typeof GetEventSubscriptionResponseSchema;
+  },
+  /**
+   * 关闭订阅并返回最终累计丢弃数。未知订阅返回 NOT_FOUND。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.CloseEventSubscription
+   */
+  closeEventSubscription: {
+    methodKind: "unary";
+    input: typeof CloseEventSubscriptionRequestSchema;
+    output: typeof CloseEventSubscriptionResponseSchema;
+  },
+  /**
+   * 登记经认证的入口请求者。首帧返回句柄，流结束时撤销登记。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.RegisterRequester
+   */
+  registerRequester: {
+    methodKind: "server_streaming";
+    input: typeof RegisterRequesterRequestSchema;
+    output: typeof RegisterRequesterResponseSchema;
+  },
+  /**
+   * 从当前实例的有效句柄保留请求者，授权不超过原任务期限。
+   * 无有效授权或期限非正数时返回系统请求者，期限超出可表示范围返回 INVALID_ARGUMENT。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.RetainRequester
+   */
+  retainRequester: {
+    methodKind: "unary";
+    input: typeof RetainRequesterRequestSchema;
+    output: typeof RetainRequesterResponseSchema;
+  },
+  /**
+   * 释放当前实例持有的请求者句柄，可重复调用。
+   *
+   * @generated from rpc kernel.v1.HostBridgeService.ReleaseRequester
+   */
+  releaseRequester: {
+    methodKind: "unary";
+    input: typeof ReleaseRequesterRequestSchema;
+    output: typeof ReleaseRequesterResponseSchema;
+  },
   /**
    * 向宿主报告当前插件的受管任务失败。
    *

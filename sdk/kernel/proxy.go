@@ -13,15 +13,16 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// 每次跨进程跳转携带目标普通服务名，内核将它与实际方法、清单权限一并校验。
+// 跨进程跳转携带目标服务名和可选的扩展点提供方 ID。
 const targetServiceKey = "qisheng-target-service"
+const targetProviderKey = "qisheng-target-provider"
 
 // 进程内代理用一个只在本地通道可见的键表示显式发送的空响应头。
 const proxyHeaderKey = "qisheng-proxy-header"
 
-func proxyServer(options []grpc.ServerOption, handler grpc.StreamHandler) *grpc.Server {
+func proxyServer(options []grpc.ServerOption, handler grpc.StreamHandler, messageBytes int) *grpc.Server {
 	return grpc.NewServer(append(options, grpc.ForceServerCodecV2(proxyCodec),
-		grpc.MaxRecvMsgSize(maxMessageBytes), grpc.MaxSendMsgSize(maxMessageBytes), grpc.UnknownServiceHandler(handler))...)
+		grpc.MaxRecvMsgSize(messageBytes), grpc.MaxSendMsgSize(messageBytes), grpc.UnknownServiceHandler(handler))...)
 }
 
 func proxyMetadata(md metadata.MD) metadata.MD {
@@ -73,7 +74,7 @@ func proxyRPC(ctx context.Context, downstream grpc.ServerStream, conn grpc.Clien
 
 func proxyUnary(ctx context.Context, downstream grpc.ServerStream, conn grpc.ClientConnInterface, method string) error {
 	var request, response rawFrame
-	if err := downstream.RecvMsg(&request); err != nil {
+	if err := recvProxyRequest(downstream, &request); err != nil {
 		if errors.Is(err, io.EOF) {
 			return status.Error(codes.InvalidArgument, "一元调用缺少请求消息")
 		}
@@ -98,7 +99,7 @@ func proxyStream(downstream grpc.ServerStream, upstream grpc.ClientStream, cance
 	go func() {
 		for {
 			var frame rawFrame
-			switch err := downstream.RecvMsg(&frame); {
+			switch err := recvProxyRequest(downstream, &frame); {
 			case errors.Is(err, io.EOF):
 				_ = upstream.CloseSend()
 				return
@@ -122,6 +123,17 @@ func proxyStream(downstream grpc.ServerStream, upstream grpc.ClientStream, cance
 	default:
 		return err
 	}
+}
+
+func recvProxyRequest(stream grpc.ServerStream, frame *rawFrame) error {
+	if err := stream.RecvMsg(frame); err != nil {
+		return err
+	}
+	// Broker 为静态事件 RPC 允许封套开销，透明代理仍限制业务请求为 4 MiB。
+	if len(frame.data) > maxMessageBytes {
+		return status.Error(codes.ResourceExhausted, "RPC 请求超过 4 MiB 上限")
+	}
+	return nil
 }
 
 func sendProxyResponses(downstream grpc.ServerStream, upstream grpc.ClientStream) error {
