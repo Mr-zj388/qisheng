@@ -54,7 +54,7 @@ Go 工作区模式拒绝 `-modfile`。迁移时分别处理应用和平台的工
 
 `sdk/plugintest` 留在平台模块并启动真实内核，[#74](https://github.com/Mr-zj388/qisheng/issues/74) 的框架服务测试替身也放在这里。同一份插件集成测试由环境变量切换运行方式。进程外方式下，`plugintest` 用 helper process 写法把当前测试二进制再启动一次，由子进程运行插件，省去额外构建。CI 和 `task` 都按两种方式各跑一遍。M2 的进程外传输实现前，只能运行进程内方式。
 
-测试子进程有独立的地址空间。父进程已构造的插件、替换的函数、局部 channel 和 `synctest` 假时钟都无法跨进程。例如 `plugins/desktop/dialog_handler_test.go` 在父进程替换 `runWindow`，用局部 channel 观察窗口回调。M2 验收时应在子进程按测试配置重建夹具和替身，通过显式协议同步就绪、触发动作并观察结果，同一组集成测试断言覆盖两种运行方式。依赖进程内状态或假时钟的单元测试继续在同进程运行，保留其覆盖。
+测试子进程有独立的地址空间。父进程已构造的插件、替换的函数、局部 channel 和 `synctest` 假时钟都无法跨进程。例如 `plugins/desktop/dialog_handler_test.go` 在父进程替换 `runWindow`，用局部 channel 观察窗口回调。M2 验收时应在子进程按测试配置重建夹具和替身，通过显式协议同步就绪、触发动作并观察结果，同一组集成测试断言覆盖两种运行方式。依赖进程内状态或假时钟的单元测试继续在同进程运行，保留其覆盖（[ADR-0026 修订](0026-out-of-process-plugin-runtime.md)：M2 中 server 与 desktop 限定仅进程内运行，不要求 desktop 自身以子进程方式运行，其协同路径通过跨进程集成测试覆盖，进程内白盒单测保留同进程运行）。
 
 ## Considered Options
 

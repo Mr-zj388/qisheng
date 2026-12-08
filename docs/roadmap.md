@@ -60,13 +60,14 @@
 ## M2 插件双运行方式
 
 - **前置**（已完成）：按 [ADR-0025](adr/0025-plugin-identity-and-modules.md) 落地 #74–#79 之后的迁移任务（#106，已由 PR #110、#111 合并）：统一身份 metadata 与请求者句柄、拆出独立插件平台模块并调整 `plugintest`。
-- **内容**：基于 [ADR-0026](adr/0026-out-of-process-plugin-runtime.md) 实现 go-plugin 进程外传输（固定 2 通道、透明 gRPC 代理、强制 AutoMTLS 与 Broker 复用、Windows 独立 Job Object 防孤儿进程、日志汇流与 16 KiB 崩溃诊断摘要）；把宿主接口（服务、扩展点、钩子、事件、配置、请求者保留、日志）开放给进程外插件；运行方式配置与主程序内置插件宿主入口；独立内核启停状态文件与读写分离的 `PluginControlService`；`plugintest` 双运行方式测试覆盖 M0/M1 插件；插件管理页（SSE 实时刷新、启用/停用与级联确认、失败手动重试、纯 SVG 依赖关系图、启动过程时间线追踪）；`buf breaking`（`FILE` 级，默认对比 `main` 基线）纳入 `task check`。
+- **内容**：基于 [ADR-0026](adr/0026-out-of-process-plugin-runtime.md) 实现 go-plugin 进程外传输（固定两通道、透明 gRPC 代理、强制 AutoMTLS 与 Broker 复用、Windows Job Object 防孤儿进程、日志汇流与崩溃诊断摘要）；把宿主接口（服务、扩展点、钩子、事件、配置、请求者保留、日志）开放给进程外插件；运行方式配置与主程序内置插件宿主入口；独立内核启停状态文件与读写分离的 `PluginControlService`；`plugintest` 两种运行方式测试覆盖 M0/M1 插件与示例外部插件；插件管理页（SSE 实时刷新、启用/停用与级联确认、失败手动重试、纯 SVG 依赖关系图、启动过程时间线追踪）及 `qisheng status` 运行方式/状态展示；`buf breaking`（`FILE` 级，默认对比 `main` 基线，排除 `proto/testplugin`）纳入 `task check` 与 CI。
 - **验收**：
-  - M0、M1 中支持双运行方式的 11 个插件在进程内和进程外两种方式下黑盒集成测试全部通过；M2 限定仅进程内运行的 `server` 和 `desktop` 通过与进程外插件的协同集成测试及既有同进程单测覆盖，`task check` 与 CI 双模式门禁通过。
+  - M0、M1 中除 `server` 与 `desktop` 外的内置插件及示例外部插件在进程内和进程外两种运行方式下黑盒集成测试全部通过；M2 限定仅进程内运行的 `server` 和 `desktop` 通过与进程外插件的协同集成测试及既有同进程单测覆盖，`task check` 与 CI 的两种运行方式门禁通过。
   - 把一个支持进程外的内置插件切换为进程外运行，功能不变；非法配置（如将 `server`/`desktop` 配为进程外或停用受保护插件）在启动前直接报错拒绝。
   - 让进程外插件进程崩溃，它按内核退避策略自动重启且主程序不受影响；强杀主进程或超时强杀单插件时，Windows 上不残留插件进程或孙进程。
-  - 插件管理页可经 SSE 实时查看运行方式、状态、依赖关系图与启动时间线，可停用非受保护插件（含级联确认与重新启用后自动恢复）及手动重试失败插件，受保护插件禁止停用。
-  - 故意引入破坏性 proto 变更时，`task check` 中的 `buf breaking` 报错拦截。
+  - 插件管理页可经 SSE 实时查看运行方式、状态、依赖关系图与启动时间线（依赖图与时间线零 CSP 违规），可停用非受保护插件（含级联确认与重新启用后自动恢复）及手动重试失败插件，受保护插件禁止停用；停用后重启保持已停用状态且不改写 `config.yaml`。
+  - `qisheng status` 展示运行方式、PID 与已停用状态，且非关键插件停用不影响 `/readyz`。
+  - 故意引入破坏性 proto 变更时，`task check` 与 CI 中的 `buf breaking` 报错拦截，且不因 `proto/testplugin` 误报。
 
 ## M3 Agent 能力
 
