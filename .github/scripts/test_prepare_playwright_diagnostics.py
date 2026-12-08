@@ -8,8 +8,9 @@ import zlib
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from secrets import token_urlsafe
 from unittest.mock import patch
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 prepare = runpy.run_path(str(Path(__file__).with_name("prepare-playwright-diagnostics.py")))["prepare"]
 
@@ -181,3 +182,125 @@ const { iso: { TraceLoader }, tools: { DirTraceLoaderBackend } } = require(
         for name in ("playwright-netlog-1.json", "playwright-netlog-2.json", "playwright-netlog-3.json", "playwright-netlog-5.json",
                      "test-failed-1.png"):
             self.assertIn(name, warnings.getvalue())
+
+    def test_har_redacts_query_headers_and_declared_text_resources(self):
+        self.summary([])
+        parameters = ["key", "api_key", "apiKey", "token", "secret", "password", "view"]
+        query = [{"name": name, "value": f"query-{name}-value"} for name in parameters]
+        record = {"type": "resource-snapshot", "snapshot": {
+            "request": {
+                "method": "POST",
+                "url": "http://localhost/model?" + "&".join(f"{item['name']}={item['value']}" for item in query),
+                "queryString": query,
+                "headers": [{"name": "X-aUtH-ToKeN", "value": "opaque-header-value"}],
+                "postData": {"mimeType": "application/x-www-form-urlencoded", "_file": "resources/form.dat"},
+            },
+            "response": {"status": 200, "content": {
+                "mimeType": "application/vnd.qisheng+json; charset=utf-8", "_file": "resources/response.dat",
+            }},
+        }}
+        with ZipFile(self.case / "trace.zip", "w") as archive:
+            archive.writestr("0-trace.network", json.dumps(record))
+            archive.writestr("resources/form.dat", "api_key=opaque-form-key&key=opaque-form-token&view=detail")
+            archive.writestr("resources/response.dat", '{"secret":"opaque-body-value","status":"ok"}')
+
+        prepare(self.results, self.scratch)
+
+        with ZipFile(self.output / self.case.name / "trace.zip") as archive:
+            request = json.loads(archive.read("0-trace.network"))["snapshot"]["request"]
+            for item in query[:-1]:
+                self.assertNotIn(item["value"], request["url"])
+            self.assertEqual(request["queryString"],
+                             [{**item, "value": "[REDACTED]"} for item in query[:-1]] + query[-1:])
+            self.assertEqual(request["headers"], [{"name": "X-aUtH-ToKeN", "value": "[REDACTED]"}])
+            self.assertEqual(archive.read("resources/form.dat"), b"api_key=[REDACTED]&key=[REDACTED]&view=detail")
+            self.assertEqual(json.loads(archive.read("resources/response.dat")),
+                             {"secret": "[REDACTED]", "status": "ok"})
+
+    def test_test_trace_redacts_random_credential_from_fill_params_and_title(self):
+        self.summary([])
+        keys = [f"random-{token_urlsafe(24)}" for _ in range(4)]
+        actions = [
+            {"title": f'Fill "{keys[0]}"', "params": {"locator": "getByLabel('API Key')", "value": keys[0]}},
+            {"title": f'Fill "{keys[1]}"', "params": {"selector": 'input[name="token"]', "value": keys[1]}},
+            {"title": f'Fill password with "{keys[2]}"', "params": {"value": keys[2]}},
+            {"title": f'Fill "{keys[3]}"', "subtitle": "getByLabel('Secret')", "params": {"value": keys[3]}},
+            {"title": 'Fill "the word secret"', "params": {"locator": "getByLabel('Title')", "value": "the word secret"}},
+        ]
+        with ZipFile(self.case / "trace.zip", "w") as archive:
+            archive.writestr("test.trace", "\n".join(json.dumps({
+                "type": "before", "callId": f"call@{index}", "class": "Test", "method": "pw:api", **action,
+            }) for index, action in enumerate(actions)))
+
+        prepare(self.results, self.scratch)
+
+        with ZipFile(self.output / self.case.name / "trace.zip") as archive:
+            records = list(map(json.loads, archive.read("test.trace").splitlines()))
+        for record, key in zip(records, keys):
+            self.assertEqual(record["params"]["value"], "[REDACTED]")
+            self.assertIn("Fill", record["title"])
+            self.assertNotIn(key, record["title"])
+        self.assertEqual(records[-1]["title"], actions[-1]["title"])
+        self.assertEqual(records[-1]["params"], actions[-1]["params"])
+
+    def test_bad_deflate_does_not_discard_other_diagnostics(self):
+        self.summary(["failed"])
+        broken_path = self.case / "trace.zip"
+        with ZipFile(broken_path, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("test.trace", '{"type":"console","text":"ready"}')
+            archive.writestr("resources/corrupt.txt", "broken resource")
+            offset = archive.getinfo("resources/corrupt.txt").header_offset
+        data = bytearray(broken_path.read_bytes())
+        name_length, extra_length = struct.unpack_from("<HH", data, offset + 26)
+        # BTYPE=3 非法，只破坏成员压缩流，保留其本地头和中央目录。
+        data[offset + 30 + name_length + extra_length] = 0x07
+        broken_path.write_bytes(data)
+        with ZipFile(broken_path) as archive:
+            self.assertIn("test.trace", archive.namelist())
+            with self.assertRaises(zlib.error):
+                archive.read("resources/corrupt.txt")
+
+        (self.case / "test-failed-1.png").write_bytes(b"screenshot")
+        attachments = self.case / "attachments"
+        attachments.mkdir()
+        (attachments / "console-access-0.log").write_text("token=opaque-log-value", encoding="utf-8")
+        (attachments / "peer-sse-0.jsonl").write_text('{"event":"connected"}', encoding="utf-8")
+        (self.scratch / "playwright-netlog-0.json").write_text(
+            '{"constants":{},"events":[{"type":5,"params":{"token":"opaque-netlog-value"}}]}', encoding="utf-8")
+        sibling = self.results / "other-case"
+        sibling.mkdir()
+        with ZipFile(sibling / "trace.zip", "w") as archive:
+            archive.writestr("test.trace", '{"type":"console","text":"token=opaque-trace-value"}')
+
+        warnings = StringIO()
+        with redirect_stdout(warnings):
+            prepare(self.results, self.scratch)
+
+        self.assertIn("trace.zip（zlib.error）", warnings.getvalue())
+        staged = self.output / self.case.name
+        self.assertFalse((staged / "trace.zip").exists())
+        self.assertEqual((staged / "test-failed-1.png").read_bytes(), b"screenshot")
+        self.assertEqual((staged / "attachments/console-access-0.log").read_bytes(), b"token=[REDACTED]")
+        self.assertEqual((staged / "attachments/peer-sse-0.jsonl").read_bytes(), b'{"event":"connected"}')
+        with ZipFile(self.output / sibling.name / "trace.zip") as archive:
+            self.assertEqual(json.loads(archive.read("test.trace"))["text"], "token=[REDACTED]")
+        netlog = json.loads((self.output / "playwright-netlog-0.json").read_bytes())
+        self.assertEqual(netlog["events"][0]["params"]["token"], "[REDACTED]")
+
+    def test_trace_rejects_resource_paths_outside_archive_root(self):
+        self.summary([])
+        for reference in ("../form.dat", "resources/../form.dat", r"resources\..\form.dat",
+                          "/resources/form.dat", "C:/resources/form.dat"):
+            with self.subTest(reference=reference):
+                record = {"type": "resource-snapshot", "snapshot": {
+                    "request": {"postData": {"mimeType": "application/x-www-form-urlencoded", "_file": reference}},
+                    "response": {},
+                }}
+                with ZipFile(self.case / "trace.zip", "w") as archive:
+                    archive.writestr("0-trace.network", json.dumps(record))
+                    archive.writestr("resources/form.dat", "key=opaque-form-key")
+                warnings = StringIO()
+                with redirect_stdout(warnings):
+                    prepare(self.results, self.scratch)
+                self.assertIn("trace.zip（ValueError）", warnings.getvalue())
+                self.assertFalse((self.output / self.case.name / "trace.zip").exists())
