@@ -72,6 +72,8 @@ jobs:
           fi
           export QISHENG_BUF_BREAKING_BASELINE
           GOWORK=off go tool -modfile=tools/go.mod task verify:linux
+      - name: 测试 Playwright 诊断归档
+        run: python3 -B -m unittest discover -s .github/scripts
 
   race:
     name: race
@@ -169,13 +171,14 @@ jobs:
         run: corepack pnpm exec playwright test --shard=${{ matrix.shard }}/3 --reporter=list,json
       - name: 准备失败的 Playwright 诊断结果
         if: failure() && steps.playwright.outcome == 'failure'
-        id: playwright-diagnostics
+        continue-on-error: true
         shell: pwsh
         env:
           PLAYWRIGHT_NETWORK_DIR: ${{ runner.temp }}
         run: python .github/scripts/prepare-playwright-diagnostics.py test-results "$env:PLAYWRIGHT_NETWORK_DIR"
       - name: 上传失败的 Playwright 诊断结果
-        if: failure() && steps.playwright-diagnostics.outcome == 'success'
+        if: failure() && steps.playwright.outcome == 'failure'
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: playwright-test-results-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}

@@ -8,6 +8,7 @@ import {
   test as base,
   type APIRequestContext,
   type Page,
+  type TestInfo,
 } from "@playwright/test";
 
 const TRANSIENT_NETWORK_ERRORS = new Set<unknown>([
@@ -17,6 +18,13 @@ const TRANSIENT_NETWORK_ERRORS = new Set<unknown>([
   "UND_ERR_SOCKET",
   "UND_ERR_CONNECT_TIMEOUT",
 ]);
+
+type FailureArtifacts = Map<() => string, string>;
+const failureArtifacts = new WeakMap<TestInfo, FailureArtifacts>();
+
+export function collectFailureArtifact(filename: string, read: () => string) {
+  failureArtifacts.get(base.info())?.set(read, filename);
+}
 
 export async function waitForConsoleReady(
   getConsoleURL: () => string | undefined,
@@ -90,6 +98,7 @@ export interface ConsoleInstance {
   url: string;
   dataDir: string;
   stderr: () => string;
+  accessLog: () => string;
 }
 
 interface ConsoleOptions {
@@ -139,6 +148,12 @@ async function runConsole(
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
     logs += chunk;
   });
+  const accessLog = () =>
+    logs
+      .split("\n")
+      .filter((line) => line.includes('msg="HTTP 请求已结束"'))
+      .join("\n");
+  collectFailureArtifact("console-access.log", accessLog);
   try {
     // close 在 stderr 排空后发出，进程退出可以打断正在进行的就绪探测。
     let failure: Error | undefined;
@@ -159,6 +174,7 @@ async function runConsole(
       url: await Promise.race([ready, failed]),
       dataDir,
       stderr: () => logs,
+      accessLog,
     });
   } finally {
     child.kill();
@@ -178,7 +194,37 @@ export async function throttlePage(
   await session.send("Emulation.setCPUThrottlingRate", { rate });
 }
 
-export const browserTest = base.extend<{ cpuRate: number }>({
+export const browserTest = base.extend<{
+  cpuRate: number;
+  failureDiagnostics: FailureArtifacts | undefined;
+}>({
+  failureDiagnostics: [
+    async ({}, use, testInfo) => {
+      if (process.env.CI !== "true") {
+        await use(undefined);
+        return;
+      }
+      const artifacts: FailureArtifacts = new Map();
+      failureArtifacts.set(testInfo, artifacts);
+      await use(artifacts);
+      if (testInfo.status === testInfo.expectedStatus) return;
+      let index = 0;
+      for (const [read, filename] of artifacts) {
+        const content = read();
+        if (!content) continue;
+        const name = filename.slice(0, filename.lastIndexOf("."));
+        const path = testInfo.outputPath(`${index++}-${filename}`);
+        await mkdir(testInfo.outputDir, { recursive: true });
+        await writeFile(path, content, "utf8");
+        try {
+          await testInfo.attach(name, { path, contentType: "text/plain" });
+        } finally {
+          await rm(path, { force: true });
+        }
+      }
+    },
+    { auto: true },
+  ],
   cpuRate: [Number(process.env.QISHENG_E2E_CPU_RATE ?? 1), { option: true }],
   page: async ({ page, cpuRate }, use) => {
     await throttlePage(page, cpuRate);
@@ -195,7 +241,8 @@ export const test = browserTest.extend<
     async ({ consoleOptions }, use) => withConsole(use, consoleOptions),
     { scope: "worker" },
   ],
-  baseURL: async ({ instance }, use) => {
+  baseURL: async ({ instance, failureDiagnostics }, use) => {
+    failureDiagnostics?.set(instance.accessLog, "console-access.log");
     await use(instance.url);
   },
 });
