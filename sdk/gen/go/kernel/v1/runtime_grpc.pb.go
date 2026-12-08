@@ -168,15 +168,16 @@ var PluginRuntimeService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	HostBridgeService_ListProviders_FullMethodName        = "/kernel.v1.HostBridgeService/ListProviders"
-	HostBridgeService_PublishEvent_FullMethodName         = "/kernel.v1.HostBridgeService/PublishEvent"
-	HostBridgeService_SubscribeEvents_FullMethodName      = "/kernel.v1.HostBridgeService/SubscribeEvents"
-	HostBridgeService_RecvEvent_FullMethodName            = "/kernel.v1.HostBridgeService/RecvEvent"
-	HostBridgeService_GetEventSubscription_FullMethodName = "/kernel.v1.HostBridgeService/GetEventSubscription"
-	HostBridgeService_RegisterRequester_FullMethodName    = "/kernel.v1.HostBridgeService/RegisterRequester"
-	HostBridgeService_RetainRequester_FullMethodName      = "/kernel.v1.HostBridgeService/RetainRequester"
-	HostBridgeService_ReleaseRequester_FullMethodName     = "/kernel.v1.HostBridgeService/ReleaseRequester"
-	HostBridgeService_ReportFailure_FullMethodName        = "/kernel.v1.HostBridgeService/ReportFailure"
+	HostBridgeService_ListProviders_FullMethodName          = "/kernel.v1.HostBridgeService/ListProviders"
+	HostBridgeService_PublishEvent_FullMethodName           = "/kernel.v1.HostBridgeService/PublishEvent"
+	HostBridgeService_SubscribeEvents_FullMethodName        = "/kernel.v1.HostBridgeService/SubscribeEvents"
+	HostBridgeService_RecvEvent_FullMethodName              = "/kernel.v1.HostBridgeService/RecvEvent"
+	HostBridgeService_GetEventSubscription_FullMethodName   = "/kernel.v1.HostBridgeService/GetEventSubscription"
+	HostBridgeService_CloseEventSubscription_FullMethodName = "/kernel.v1.HostBridgeService/CloseEventSubscription"
+	HostBridgeService_RegisterRequester_FullMethodName      = "/kernel.v1.HostBridgeService/RegisterRequester"
+	HostBridgeService_RetainRequester_FullMethodName        = "/kernel.v1.HostBridgeService/RetainRequester"
+	HostBridgeService_ReleaseRequester_FullMethodName       = "/kernel.v1.HostBridgeService/ReleaseRequester"
+	HostBridgeService_ReportFailure_FullMethodName          = "/kernel.v1.HostBridgeService/ReportFailure"
 )
 
 // HostBridgeServiceClient is the client API for HostBridgeService service.
@@ -186,18 +187,26 @@ const (
 // 唯一 Broker 回调通道上固定登记的宿主能力。
 type HostBridgeServiceClient interface {
 	// 查询调用方已声明的扩展点提供方及其生效的钩子策略。
+	// 未声明依赖返回 PERMISSION_DENIED，目标不是扩展点返回 FAILED_PRECONDITION。
 	ListProviders(ctx context.Context, in *ListProvidersRequest, opts ...grpc.CallOption) (*ListProvidersResponse, error)
 	// 向调用方已声明的主题发布一个事件。
+	// 未声明主题返回 PERMISSION_DENIED，事件无效返回 INVALID_ARGUMENT。
+	// 事件过大返回 RESOURCE_EXHAUSTED，发布实例已停止返回 CANCELED。
 	PublishEvent(ctx context.Context, in *PublishEventRequest, opts ...grpc.CallOption) (*PublishEventResponse, error)
 	// 建立订阅，首帧确认登记。流结束时回收订阅，正常结束时返回最终丢弃数。
+	// 未声明主题返回 PERMISSION_DENIED，实例已停止返回 CANCELED。
 	SubscribeEvents(ctx context.Context, in *SubscribeEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SubscribeEventsResponse], error)
-	// 从指定订阅取出一个事件，订阅结束时省略事件。
+	// 从指定订阅取出一个事件。关闭期间省略事件，未知订阅返回 NOT_FOUND。
+	// 等待被取消或到期时分别返回 CANCELED 或 DEADLINE_EXCEEDED，事件编码失败返回 INTERNAL。
 	RecvEvent(ctx context.Context, in *RecvEventRequest, opts ...grpc.CallOption) (*RecvEventResponse, error)
-	// 查询指定订阅的累计丢弃数，可同时关闭订阅。
+	// 查询指定订阅的累计丢弃数。未知订阅返回 NOT_FOUND。
 	GetEventSubscription(ctx context.Context, in *GetEventSubscriptionRequest, opts ...grpc.CallOption) (*GetEventSubscriptionResponse, error)
+	// 关闭订阅并返回最终累计丢弃数。未知订阅返回 NOT_FOUND。
+	CloseEventSubscription(ctx context.Context, in *CloseEventSubscriptionRequest, opts ...grpc.CallOption) (*CloseEventSubscriptionResponse, error)
 	// 登记经认证的入口请求者。首帧返回句柄，流结束时撤销登记。
 	RegisterRequester(ctx context.Context, in *RegisterRequesterRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[RegisterRequesterResponse], error)
 	// 从当前实例的有效句柄保留请求者，授权不超过原任务期限。
+	// 无有效授权或期限非正数时返回系统请求者，期限超出可表示范围返回 INVALID_ARGUMENT。
 	RetainRequester(ctx context.Context, in *RetainRequesterRequest, opts ...grpc.CallOption) (*RetainRequesterResponse, error)
 	// 释放当前实例持有的请求者句柄，可重复调用。
 	ReleaseRequester(ctx context.Context, in *ReleaseRequesterRequest, opts ...grpc.CallOption) (*ReleaseRequesterResponse, error)
@@ -272,6 +281,16 @@ func (c *hostBridgeServiceClient) GetEventSubscription(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *hostBridgeServiceClient) CloseEventSubscription(ctx context.Context, in *CloseEventSubscriptionRequest, opts ...grpc.CallOption) (*CloseEventSubscriptionResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CloseEventSubscriptionResponse)
+	err := c.cc.Invoke(ctx, HostBridgeService_CloseEventSubscription_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostBridgeServiceClient) RegisterRequester(ctx context.Context, in *RegisterRequesterRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[RegisterRequesterResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &HostBridgeService_ServiceDesc.Streams[1], HostBridgeService_RegisterRequester_FullMethodName, cOpts...)
@@ -328,18 +347,26 @@ func (c *hostBridgeServiceClient) ReportFailure(ctx context.Context, in *ReportF
 // 唯一 Broker 回调通道上固定登记的宿主能力。
 type HostBridgeServiceServer interface {
 	// 查询调用方已声明的扩展点提供方及其生效的钩子策略。
+	// 未声明依赖返回 PERMISSION_DENIED，目标不是扩展点返回 FAILED_PRECONDITION。
 	ListProviders(context.Context, *ListProvidersRequest) (*ListProvidersResponse, error)
 	// 向调用方已声明的主题发布一个事件。
+	// 未声明主题返回 PERMISSION_DENIED，事件无效返回 INVALID_ARGUMENT。
+	// 事件过大返回 RESOURCE_EXHAUSTED，发布实例已停止返回 CANCELED。
 	PublishEvent(context.Context, *PublishEventRequest) (*PublishEventResponse, error)
 	// 建立订阅，首帧确认登记。流结束时回收订阅，正常结束时返回最终丢弃数。
+	// 未声明主题返回 PERMISSION_DENIED，实例已停止返回 CANCELED。
 	SubscribeEvents(*SubscribeEventsRequest, grpc.ServerStreamingServer[SubscribeEventsResponse]) error
-	// 从指定订阅取出一个事件，订阅结束时省略事件。
+	// 从指定订阅取出一个事件。关闭期间省略事件，未知订阅返回 NOT_FOUND。
+	// 等待被取消或到期时分别返回 CANCELED 或 DEADLINE_EXCEEDED，事件编码失败返回 INTERNAL。
 	RecvEvent(context.Context, *RecvEventRequest) (*RecvEventResponse, error)
-	// 查询指定订阅的累计丢弃数，可同时关闭订阅。
+	// 查询指定订阅的累计丢弃数。未知订阅返回 NOT_FOUND。
 	GetEventSubscription(context.Context, *GetEventSubscriptionRequest) (*GetEventSubscriptionResponse, error)
+	// 关闭订阅并返回最终累计丢弃数。未知订阅返回 NOT_FOUND。
+	CloseEventSubscription(context.Context, *CloseEventSubscriptionRequest) (*CloseEventSubscriptionResponse, error)
 	// 登记经认证的入口请求者。首帧返回句柄，流结束时撤销登记。
 	RegisterRequester(*RegisterRequesterRequest, grpc.ServerStreamingServer[RegisterRequesterResponse]) error
 	// 从当前实例的有效句柄保留请求者，授权不超过原任务期限。
+	// 无有效授权或期限非正数时返回系统请求者，期限超出可表示范围返回 INVALID_ARGUMENT。
 	RetainRequester(context.Context, *RetainRequesterRequest) (*RetainRequesterResponse, error)
 	// 释放当前实例持有的请求者句柄，可重复调用。
 	ReleaseRequester(context.Context, *ReleaseRequesterRequest) (*ReleaseRequesterResponse, error)
@@ -369,6 +396,9 @@ func (UnimplementedHostBridgeServiceServer) RecvEvent(context.Context, *RecvEven
 }
 func (UnimplementedHostBridgeServiceServer) GetEventSubscription(context.Context, *GetEventSubscriptionRequest) (*GetEventSubscriptionResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetEventSubscription not implemented")
+}
+func (UnimplementedHostBridgeServiceServer) CloseEventSubscription(context.Context, *CloseEventSubscriptionRequest) (*CloseEventSubscriptionResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CloseEventSubscription not implemented")
 }
 func (UnimplementedHostBridgeServiceServer) RegisterRequester(*RegisterRequesterRequest, grpc.ServerStreamingServer[RegisterRequesterResponse]) error {
 	return status.Error(codes.Unimplemented, "method RegisterRequester not implemented")
@@ -486,6 +516,24 @@ func _HostBridgeService_GetEventSubscription_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _HostBridgeService_CloseEventSubscription_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CloseEventSubscriptionRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostBridgeServiceServer).CloseEventSubscription(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: HostBridgeService_CloseEventSubscription_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostBridgeServiceServer).CloseEventSubscription(ctx, req.(*CloseEventSubscriptionRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _HostBridgeService_RegisterRequester_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(RegisterRequesterRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -573,6 +621,10 @@ var HostBridgeService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetEventSubscription",
 			Handler:    _HostBridgeService_GetEventSubscription_Handler,
+		},
+		{
+			MethodName: "CloseEventSubscription",
+			Handler:    _HostBridgeService_CloseEventSubscription_Handler,
 		},
 		{
 			MethodName: "RetainRequester",

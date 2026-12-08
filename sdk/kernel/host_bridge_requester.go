@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"math"
 	"sync"
 	"time"
 
@@ -9,6 +10,8 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func (b *hostBridge) RegisterRequester(req *kernelv1.RegisterRequesterRequest, stream grpc.ServerStreamingServer[kernelv1.RegisterRequesterResponse]) error {
@@ -40,7 +43,11 @@ func (b *hostBridge) RegisterRequester(req *kernelv1.RegisterRequesterRequest, s
 }
 
 func (b *hostBridge) RetainRequester(ctx context.Context, req *kernelv1.RetainRequesterRequest) (*kernelv1.RetainRequesterResponse, error) {
-	handle, requester := b.host.retainRequester(ctx, req.GetSourceHandle(), time.Duration(req.GetTtlNs()))
+	ttlMS := req.GetTtlMs()
+	if ttlMS > math.MaxInt64/int64(time.Millisecond) {
+		return nil, status.Error(codes.InvalidArgument, "保留请求者的期限超出范围")
+	}
+	handle, requester := b.host.retainRequester(ctx, req.GetSourceHandle(), time.Duration(max(0, ttlMS))*time.Millisecond)
 	return &kernelv1.RetainRequesterResponse{Handle: handle, Requester: requester}, nil
 }
 
@@ -102,13 +109,17 @@ func (h *processHost) RetainRequester(ctx context.Context, ttl time.Duration) (c
 	base := context.WithoutCancel(ctx)
 	callerID := sdk.CallerID(ctx)
 	source := incomingHandle(ctx)
-	if source == "" || endedProcessRegistration(ctx, source) {
+	if source == "" {
+		return withIncomingIdentity(base, callerID, systemRequester(), ""), func() {}
+	}
+	if endedProcessRegistration(ctx, source) {
+		h.logger.WarnContext(ctx, cannotRetainRequesterWarning)
 		return withIncomingIdentity(base, callerID, systemRequester(), ""), func() {}
 	}
 	client := kernelv1.NewHostBridgeServiceClient(h.bridge)
 	callCtx, cancel := context.WithTimeout(h.ctx, shutdownTimeout)
 	defer cancel()
-	reply, err := client.RetainRequester(callCtx, &kernelv1.RetainRequesterRequest{SourceHandle: source, TtlNs: ttl.Nanoseconds()})
+	reply, err := client.RetainRequester(callCtx, &kernelv1.RetainRequesterRequest{SourceHandle: source, TtlMs: ttl.Milliseconds()})
 	if err != nil {
 		h.logger.WarnContext(ctx, "保留请求者失败，按系统请求者处理", "error", err)
 		return withIncomingIdentity(base, callerID, systemRequester(), ""), func() {}

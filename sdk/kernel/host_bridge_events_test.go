@@ -6,10 +6,28 @@ import (
 
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+func TestHostBridgeUnknownEventSubscription(t *testing.T) {
+	bridge := &hostBridge{}
+	_, err := bridge.RecvEvent(t.Context(), &kernelv1.RecvEventRequest{SubscriptionId: 42})
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("读取未知订阅应返回 NOT_FOUND，实际 %v", err)
+	}
+	_, err = bridge.GetEventSubscription(t.Context(), &kernelv1.GetEventSubscriptionRequest{SubscriptionId: 42})
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("查询未知订阅应返回 NOT_FOUND，实际 %v", err)
+	}
+	_, err = bridge.CloseEventSubscription(t.Context(), &kernelv1.CloseEventSubscriptionRequest{SubscriptionId: 42})
+	if status.Code(err) != codes.NotFound {
+		t.Fatalf("关闭未知订阅应返回 NOT_FOUND，实际 %v", err)
+	}
+}
 
 func TestProcessEventRecvKeepsSuccessfulResponseAfterCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())

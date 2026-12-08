@@ -625,6 +625,11 @@ func registerProcessTestRoute(instance context.Context, host sdk.Host, file stri
 }
 
 func processTestPlugin(id string) sdk.Plugin {
+	if id == "processstartpanic" {
+		return testPlugin{id: id, start: func(context.Context, sdk.Host) error {
+			panic("startup-panic-begin" + strings.Repeat("x", 18<<10) + "\x1bstartup-panic-end")
+		}}
+	}
 	if id == "processrequester" {
 		return processRequesterPlugin()
 	}

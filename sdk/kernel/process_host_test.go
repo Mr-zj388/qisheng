@@ -241,11 +241,19 @@ func TestProcessHostRequesterLifecycle(t *testing.T) {
 			defer cancel()
 			user := &commonv1.Requester{Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: commonv1.ClientKind_CLIENT_KIND_BROWSER}
 			system := &commonv1.Requester{Kind: commonv1.RequesterKind_REQUESTER_KIND_SYSTEM}
+			reply, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: "end-immediately"})
+			if err != nil || !proto.Equal(reply.GetRequester(), system) {
+				t.Fatalf("入口结束后应回退系统请求者，实际 %v，错误 %v", reply.GetRequester(), err)
+			}
+			waitProcessLogs(t, &logs, func(log string) bool {
+				return strings.Contains(log, "level=WARN msg=请求者句柄无效、已过期或与插件实例不匹配，按系统请求者处理 plugin_id="+id) &&
+					strings.Contains(log, "level=WARN msg=请求者句柄无效或已失效，无法保留，按系统请求者处理 plugin_id="+id)
+			})
 			for _, tc := range []struct {
 				action string
 				want   *commonv1.Requester
 			}{
-				{"end-immediately", system}, {"register", user}, {"registered-ended", system},
+				{"register", user}, {"registered-ended", system},
 				{"retained", user}, {"release", system}, {"register", user},
 			} {
 				reply, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: tc.action})
@@ -296,6 +304,12 @@ func (p *processRequesters) Exchange(ctx context.Context, req *testv1.ExchangeRe
 	switch req.GetAction() {
 	case "pid":
 		return &testv1.ExchangeResponse{Payload: []byte(strconv.Itoa(os.Getpid()))}, nil
+	case "disconnect-bridge":
+		if err := kernel.CloseProcessHostBridgeForTest(p.host); err != nil {
+			return nil, err
+		}
+		p.host.Logger().Info("测试插件关闭回调后仍在运行", "pid", os.Getpid())
+		return &testv1.ExchangeResponse{}, nil
 	case "end-immediately":
 		entry, cancel := context.WithCancel(ctx)
 		registered := p.host.WithRequester(entry, &commonv1.Requester{

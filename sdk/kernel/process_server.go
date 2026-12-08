@@ -91,7 +91,7 @@ func (r *pluginRuntimeServer) StartPlugin(ctx context.Context, req *kernelv1.Sta
 	stopCancel := context.AfterFunc(ctx, r.cancel)
 	defer stopCancel()
 
-	conn, err := r.broker.DialWithOptions(hostBridgeID, grpc.WithDefaultCallOptions(
+	conn, err := r.broker.DialWithOptions(hostBridgeID, grpc.WithIdleTimeout(0), grpc.WithDefaultCallOptions(
 		grpc.MaxCallRecvMsgSize(maxMessageBytes), grpc.MaxCallSendMsgSize(maxMessageBytes)))
 	if err != nil {
 		return nil, status.Errorf(codes.Unavailable, "连接内核宿主桥接: %v", err)
@@ -177,7 +177,7 @@ func (h *processHost) Dependency(serviceName string) (grpc.ClientConnInterface, 
 	if err := h.checkDependency(serviceName); err != nil {
 		return nil, err
 	}
-	return processDependency{bridge: h.bridge, serviceName: serviceName}, nil
+	return processDependency{bridge: h.bridge, serviceName: serviceName, logger: h.logger}, nil
 }
 
 func (h *processHost) Providers(serviceName string) ([]sdk.Provider, error) {
@@ -189,7 +189,7 @@ func (h *processHost) Providers(serviceName string) ([]sdk.Provider, error) {
 	for _, provider := range reply.GetProviders() {
 		id := provider.GetPluginId()
 		providers = append(providers, sdk.Provider{
-			PluginID: id, Conn: processDependency{bridge: h.bridge, serviceName: serviceName, providerID: id},
+			PluginID: id, Conn: processDependency{bridge: h.bridge, serviceName: serviceName, providerID: id, logger: h.logger},
 			Hook: sdk.HookPolicy{Order: provider.GetOrder(), FailurePolicy: provider.GetFailurePolicy(),
 				Timeout: time.Duration(provider.GetTimeoutMs()) * time.Millisecond},
 		})
@@ -201,6 +201,7 @@ type processDependency struct {
 	bridge      *grpc.ClientConn
 	serviceName string
 	providerID  string
+	logger      *slog.Logger
 }
 
 func (d processDependency) outgoing(ctx context.Context) context.Context {
@@ -213,6 +214,8 @@ func (d processDependency) outgoing(ctx context.Context) context.Context {
 		md.Delete(sdk.IdentityRequesterHandleKey)
 		if current := incomingHandle(ctx); current != "" && !endedProcessRegistration(ctx, current) {
 			md.Set(sdk.IdentityRequesterHandleKey, current)
+		} else {
+			d.logger.WarnContext(ctx, invalidRequesterHandleWarning)
 		}
 	}
 	md.Set(targetServiceKey, d.serviceName)

@@ -19,18 +19,26 @@ service PluginRuntimeService {
 // 唯一 Broker 回调通道上固定登记的宿主能力。
 service HostBridgeService {
   // 查询调用方已声明的扩展点提供方及其生效的钩子策略。
+  // 未声明依赖返回 PERMISSION_DENIED，目标不是扩展点返回 FAILED_PRECONDITION。
   rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
   // 向调用方已声明的主题发布一个事件。
+  // 未声明主题返回 PERMISSION_DENIED，事件无效返回 INVALID_ARGUMENT。
+  // 事件过大返回 RESOURCE_EXHAUSTED，发布实例已停止返回 CANCELED。
   rpc PublishEvent(PublishEventRequest) returns (PublishEventResponse);
   // 建立订阅，首帧确认登记。流结束时回收订阅，正常结束时返回最终丢弃数。
+  // 未声明主题返回 PERMISSION_DENIED，实例已停止返回 CANCELED。
   rpc SubscribeEvents(SubscribeEventsRequest) returns (stream SubscribeEventsResponse);
-  // 从指定订阅取出一个事件，订阅结束时省略事件。
+  // 从指定订阅取出一个事件。关闭期间省略事件，未知订阅返回 NOT_FOUND。
+  // 等待被取消或到期时分别返回 CANCELED 或 DEADLINE_EXCEEDED，事件编码失败返回 INTERNAL。
   rpc RecvEvent(RecvEventRequest) returns (RecvEventResponse);
-  // 查询指定订阅的累计丢弃数，可同时关闭订阅。
+  // 查询指定订阅的累计丢弃数。未知订阅返回 NOT_FOUND。
   rpc GetEventSubscription(GetEventSubscriptionRequest) returns (GetEventSubscriptionResponse);
+  // 关闭订阅并返回最终累计丢弃数。未知订阅返回 NOT_FOUND。
+  rpc CloseEventSubscription(CloseEventSubscriptionRequest) returns (CloseEventSubscriptionResponse);
   // 登记经认证的入口请求者。首帧返回句柄，流结束时撤销登记。
   rpc RegisterRequester(RegisterRequesterRequest) returns (stream RegisterRequesterResponse);
   // 从当前实例的有效句柄保留请求者，授权不超过原任务期限。
+  // 无有效授权或期限非正数时返回系统请求者，期限超出可表示范围返回 INVALID_ARGUMENT。
   rpc RetainRequester(RetainRequesterRequest) returns (RetainRequesterResponse);
   // 释放当前实例持有的请求者句柄，可重复调用。
   rpc ReleaseRequester(ReleaseRequesterRequest) returns (ReleaseRequesterResponse);
@@ -39,74 +47,105 @@ service HostBridgeService {
 }
 
 message ListProvidersRequest {
+  // 调用方清单中声明的扩展点服务全名。
   string service_name = 1;
 }
 
 message ListProvidersResponse {
+  // 当前可用的提供方，按插件 ID 排序。
   repeated ExtensionProvider providers = 1;
 }
 
 message ExtensionProvider {
+  // 内核登记的提供方插件 ID。
   string plugin_id = 1;
+  // 钩子执行顺序，数值小的先执行。
   int32 order = 2;
+  // 钩子调用失败后的处理策略。
   HookFailurePolicy failure_policy = 3;
+  // 单个钩子的生效超时。普通扩展点的钩子字段为零值。
   int64 timeout_ms = 4;
 }
 
 message PublishEventRequest {
+  // 调用方清单中声明的发布主题。
   string topic = 1;
+  // 事件载荷最多 4 MiB，Any 封套另有上限。
   google.protobuf.Any event = 2;
 }
 
 message PublishEventResponse {}
 
 message SubscribeEventsRequest {
+  // 调用方清单中声明的订阅主题。
   string topic = 1;
 }
 
 message SubscribeEventsResponse {
+  // 首帧给出本实例内的订阅 ID，终帧省略。
   uint64 subscription_id = 1;
-  uint64 dropped = 2;
+  // 终帧中的最终累计丢弃数。
+  uint64 dropped_count = 2;
 }
 
 message RecvEventRequest {
+  // 在当前实例的订阅流首帧中返回。
   uint64 subscription_id = 1;
 }
 
 message RecvEventResponse {
+  // 订阅在等待期间结束时省略。
   google.protobuf.Any event = 1;
 }
 
 message GetEventSubscriptionRequest {
+  // 在当前实例的订阅流首帧中返回。
   uint64 subscription_id = 1;
-  bool close = 2;
 }
 
 message GetEventSubscriptionResponse {
-  uint64 dropped = 1;
+  // 当前累计丢弃数。
+  uint64 dropped_count = 1;
+}
+
+message CloseEventSubscriptionRequest {
+  // 在当前实例的订阅流首帧中返回。
+  uint64 subscription_id = 1;
+}
+
+message CloseEventSubscriptionResponse {
+  // 关闭后的最终累计丢弃数。
+  uint64 dropped_count = 1;
 }
 
 message RegisterRequesterRequest {
+  // 入口插件认证得到的请求者。
   common.v1.Requester requester = 1;
 }
 
 message RegisterRequesterResponse {
+  // 当前实例的登记句柄。没有签发句柄时省略。
   string handle = 1;
   // 请求者无效或调用方无登记权限时省略，SDK 保留原上下文。
   common.v1.Requester requester = 2;
 }
 
 message RetainRequesterRequest {
+  // 当前实例持有的原请求者句柄。
   string source_handle = 1;
-  int64 ttl_ns = 2;
+  // 申请的保留期限，以毫秒计。
+  int64 ttl_ms = 2;
 }
 
 message RetainRequesterResponse {
+  // 当前实例的保留句柄。回退到系统请求者时省略。
   string handle = 1;
+  // 内核确认的请求者。
   common.v1.Requester requester = 2;
 }
 
 message ReleaseRequesterRequest {
+  // 当前实例的句柄。已经回收或不属于该实例时无操作。
   string handle = 1;
 }
 

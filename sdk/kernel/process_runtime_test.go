@@ -13,6 +13,10 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 )
 
+func CloseProcessHostBridgeForTest(host sdk.Host) error {
+	return host.(*processHost).bridge.Close()
+}
+
 func TestProcessPluginFailedStartRemovesSocketDir(t *testing.T) {
 	tmp := t.TempDir()
 	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {

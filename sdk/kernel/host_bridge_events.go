@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"sync"
 
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -51,19 +52,23 @@ func (b *hostBridge) SubscribeEvents(req *kernelv1.SubscribeEventsRequest, strea
 		sub.Close()
 	case <-sub.closed:
 	}
-	return stream.Send(&kernelv1.SubscribeEventsResponse{Dropped: sub.Dropped()})
+	return stream.Send(&kernelv1.SubscribeEventsResponse{DroppedCount: sub.Dropped()})
 }
 
-func (b *hostBridge) eventSubscription(id uint64) *eventSubscription {
+func (b *hostBridge) eventSubscription(id uint64) (*eventSubscription, error) {
 	b.eventMu.Lock()
 	defer b.eventMu.Unlock()
-	return b.eventSubs[id]
+	sub := b.eventSubs[id]
+	if sub == nil {
+		return nil, status.Error(codes.NotFound, "事件订阅不存在或已结束")
+	}
+	return sub, nil
 }
 
 func (b *hostBridge) RecvEvent(ctx context.Context, req *kernelv1.RecvEventRequest) (*kernelv1.RecvEventResponse, error) {
-	sub := b.eventSubscription(req.GetSubscriptionId())
-	if sub == nil {
-		return &kernelv1.RecvEventResponse{}, nil
+	sub, err := b.eventSubscription(req.GetSubscriptionId())
+	if err != nil {
+		return nil, err
 	}
 	payload, err := sub.recv(ctx)
 	if errors.Is(err, io.EOF) {
@@ -82,14 +87,20 @@ func (b *hostBridge) RecvEvent(ctx context.Context, req *kernelv1.RecvEventReque
 }
 
 func (b *hostBridge) GetEventSubscription(_ context.Context, req *kernelv1.GetEventSubscriptionRequest) (*kernelv1.GetEventSubscriptionResponse, error) {
-	sub := b.eventSubscription(req.GetSubscriptionId())
-	if sub == nil {
-		return nil, status.Error(codes.NotFound, "事件订阅已结束")
+	sub, err := b.eventSubscription(req.GetSubscriptionId())
+	if err != nil {
+		return nil, err
 	}
-	if req.GetClose() {
-		sub.Close()
+	return &kernelv1.GetEventSubscriptionResponse{DroppedCount: sub.Dropped()}, nil
+}
+
+func (b *hostBridge) CloseEventSubscription(_ context.Context, req *kernelv1.CloseEventSubscriptionRequest) (*kernelv1.CloseEventSubscriptionResponse, error) {
+	sub, err := b.eventSubscription(req.GetSubscriptionId())
+	if err != nil {
+		return nil, err
 	}
-	return &kernelv1.GetEventSubscriptionResponse{Dropped: sub.Dropped()}, nil
+	sub.Close()
+	return &kernelv1.CloseEventSubscriptionResponse{DroppedCount: sub.Dropped()}, nil
 }
 
 func (h *processHost) Publish(topic string, message proto.Message) error {
@@ -122,12 +133,12 @@ func (h *processHost) Subscribe(topic string) (sdk.EventSubscription, error) {
 		cancel()
 		return nil, err
 	}
-	sub := &processEventSubscription{client: client, id: first.GetSubscriptionId(), hostCtx: h.ctx, ctx: ctx, cancel: cancel}
+	sub := &processEventSubscription{client: client, logger: h.logger, id: first.GetSubscriptionId(), hostCtx: h.ctx, ctx: ctx, cancel: cancel}
 	go func() {
 		defer cancel()
 		last, err := stream.Recv()
 		if err == nil {
-			sub.recordDropped(last.GetDropped())
+			sub.recordDropped(last.GetDroppedCount())
 		}
 	}()
 	return sub, nil
@@ -135,6 +146,7 @@ func (h *processHost) Subscribe(topic string) (sdk.EventSubscription, error) {
 
 type processEventSubscription struct {
 	client  kernelv1.HostBridgeServiceClient
+	logger  *slog.Logger
 	id      uint64
 	hostCtx context.Context
 	ctx     context.Context
@@ -160,7 +172,7 @@ func (s *processEventSubscription) Recv(ctx context.Context) (proto.Message, err
 		return reply.GetEvent().UnmarshalNew()
 	case err == nil:
 		return nil, io.EOF
-	case s.ctx.Err() != nil || s.hostCtx.Err() != nil || status.Code(err) == codes.Unavailable:
+	case s.ctx.Err() != nil || s.hostCtx.Err() != nil || status.Code(err) == codes.Unavailable || status.Code(err) == codes.NotFound:
 		return nil, io.EOF
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
@@ -171,27 +183,35 @@ func (s *processEventSubscription) Recv(ctx context.Context) (proto.Message, err
 
 func (s *processEventSubscription) Close() {
 	s.close.Do(func() {
-		s.updateDropped(true)
-		s.cancel()
+		defer s.cancel()
+		if s.ctx.Err() != nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(s.ctx, shutdownTimeout)
+		defer cancel()
+		reply, err := s.client.CloseEventSubscription(ctx, &kernelv1.CloseEventSubscriptionRequest{SubscriptionId: s.id})
+		s.updateDropped("关闭事件订阅失败", reply.GetDroppedCount(), err)
 	})
 }
 
 func (s *processEventSubscription) Dropped() uint64 {
-	s.updateDropped(false)
+	if s.ctx.Err() == nil {
+		ctx, cancel := context.WithTimeout(s.ctx, shutdownTimeout)
+		defer cancel()
+		reply, err := s.client.GetEventSubscription(ctx, &kernelv1.GetEventSubscriptionRequest{SubscriptionId: s.id})
+		s.updateDropped("查询事件订阅失败", reply.GetDroppedCount(), err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.dropped
 }
 
-func (s *processEventSubscription) updateDropped(closeSubscription bool) {
-	if s.ctx.Err() != nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(s.ctx, shutdownTimeout)
-	defer cancel()
-	reply, err := s.client.GetEventSubscription(ctx, &kernelv1.GetEventSubscriptionRequest{SubscriptionId: s.id, Close: closeSubscription})
+func (s *processEventSubscription) updateDropped(message string, dropped uint64, err error) {
 	if err == nil {
-		s.recordDropped(reply.GetDropped())
+		s.recordDropped(dropped)
+	} else if s.ctx.Err() == nil && status.Code(err) != codes.NotFound {
+		// 流已经结束时，终帧保存的计数仍可读取。
+		s.logger.Warn(message, "error", err)
 	}
 }
 

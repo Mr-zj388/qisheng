@@ -23,8 +23,10 @@ import (
 const processPluginName = "qisheng"
 const hostBridgeID = 1
 const stdioMarkerWrittenKey = "qisheng-stdio-marker-written"
+const processExitObservationTimeout = 250 * time.Millisecond
 
 var errUnexpectedProcessExit = errors.New("进程外插件意外退出")
+var errHostBridgeDisconnected = errors.New("进程外插件的宿主回调通道断开")
 
 var processHandshake = goplugin.HandshakeConfig{
 	ProtocolVersion:  1,
@@ -103,17 +105,25 @@ func (r *processRuntime) start(ctx context.Context) (startErr error) {
 	r.terminate = terminate
 	r.output = newProcessOutput(r.host.logger)
 	defer func() {
-		if startErr != nil && r.process != nil {
-			select {
-			case <-r.process.exited:
-				startErr = r.output.withCrashTail(startErr)
-			default:
-			}
+		if startErr == nil || r.process == nil || r.process.exited == nil {
+			return
 		}
+		// 启动 RPC 可能先收到 EOF，随后 Wait 才确认子进程退出。
+		// 插件明确返回的业务错误直接上报，连接失败则限时收集诊断。
+		if r.conn != nil && status.Code(startErr) != codes.Unavailable {
+			return
+		}
+		r.awaitProcessExit(ctx)
+		startErr = r.output.withCrashTail(startErr)
 	}()
+	bridgeDone := make(chan struct{})
+	bridgeClosed := sync.OnceFunc(func() {
+		r.disconnectHost()
+		close(bridgeDone)
+	})
 	r.client = goplugin.NewClient(&goplugin.ClientConfig{
 		HandshakeConfig: processHandshake,
-		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{host: r.host, disconnectHost: r.disconnectHost}},
+		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{host: r.host, bridgeClosed: bridgeClosed}},
 		RunnerFunc: func(_ hclog.Logger, spec *exec.Cmd, socketDir string) (runner.Runner, error) {
 			cmd := exec.CommandContext(processCtx, r.command.Path, r.command.Args...)
 			// 保留 go-plugin 注入的握手、AutoMTLS 和套接字配置。
@@ -145,11 +155,26 @@ func (r *processRuntime) start(ctx context.Context) (startErr error) {
 	}); err != nil {
 		return err
 	}
-	r.watchProcessExit(processCtx)
+	r.watchProcess(processCtx, bridgeDone)
 	return nil
 }
 
-func (r *processRuntime) watchProcessExit(processCtx context.Context) {
+func (r *processRuntime) awaitProcessExit(ctx context.Context) bool {
+	if r.process == nil || r.process.exited == nil {
+		return false
+	}
+	timer := time.NewTimer(processExitObservationTimeout)
+	defer timer.Stop()
+	select {
+	case <-r.process.exited:
+		return true
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+	return false
+}
+
+func (r *processRuntime) watchProcess(processCtx context.Context, bridgeDone <-chan struct{}) {
 	ctx, cancel := context.WithCancel(processCtx)
 	done := make(chan struct{})
 	r.stopWatching = func() {
@@ -162,17 +187,27 @@ func (r *processRuntime) watchProcessExit(processCtx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-r.process.exited:
-			if ctx.Err() != nil {
+		case <-bridgeDone:
+			// 通道断开也可能是进程退出的先兆，优先报告有 stderr 诊断的退出。
+			if !r.awaitProcessExit(ctx) {
+				if ctx.Err() == nil {
+					r.host.fail(errHostBridgeDisconnected)
+				}
 				return
 			}
-			r.disconnectHost()
-			// runner 写入 Wait 的结果后才关闭 exited。
-			cause := errUnexpectedProcessExit
-			if r.process.waitErr != nil {
-				cause = fmt.Errorf("%w: %w", cause, r.process.waitErr)
-			}
-			r.host.fail(r.output.withCrashTail(cause))
+		case <-r.process.exited:
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		r.disconnectHost()
+		// runner 写入 Wait 的结果后才关闭 exited。
+		cause := errUnexpectedProcessExit
+		if r.process.waitErr != nil {
+			cause = fmt.Errorf("%w: %w", cause, r.process.waitErr)
+		}
+		if cause := r.output.withCrashTail(cause); ctx.Err() == nil {
+			r.host.fail(cause)
 		}
 	}()
 }
@@ -288,9 +323,9 @@ func (r *processRuntime) stop(ctx context.Context) error {
 
 type processTransport struct {
 	goplugin.NetRPCUnsupportedPlugin
-	host           *pluginHost
-	server         *pluginRuntimeServer
-	disconnectHost func()
+	host         *pluginHost
+	server       *pluginRuntimeServer
+	bridgeClosed func()
 }
 
 func (p *processTransport) GRPCServer(broker *goplugin.GRPCBroker, server *grpc.Server) error {
@@ -303,7 +338,7 @@ func (p *processTransport) GRPCClient(_ context.Context, broker *goplugin.GRPCBr
 	// 先建立主通道，再只启动一次 AcceptAndServe。插件在 Start 中 Dial。
 	bridge := &hostBridge{host: p.host}
 	go broker.AcceptAndServe(hostBridgeID, func(options []grpc.ServerOption) *grpc.Server {
-		options = append(options, grpc.StatsHandler(bridgeConnectionStats{disconnect: p.disconnectHost}))
+		options = append(options, grpc.StatsHandler(bridgeConnectionStats{disconnect: p.bridgeClosed}))
 		server := proxyServer(options, bridge.forward, eventBridgeMessageBytes)
 		kernelv1.RegisterHostBridgeServiceServer(server, bridge)
 		return server

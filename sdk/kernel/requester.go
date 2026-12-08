@@ -14,6 +14,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+const invalidRequesterHandleWarning = "请求者句柄无效、已过期或与插件实例不匹配，按系统请求者处理"
+const cannotRetainRequesterWarning = "请求者句柄无效或已失效，无法保留，按系统请求者处理"
+
 type requesterStore struct {
 	mu      sync.Mutex
 	entries map[string]*requesterEntry
@@ -308,7 +311,7 @@ func (h *pluginHost) retainRequester(ctx context.Context, sourceHandle string, t
 	}
 	handle, requester, deadline, ok := h.services.requesters.retain(h, sourceHandle, ttl)
 	if !ok {
-		h.logger.WarnContext(ctx, "请求者句柄无效或已失效，无法保留，按系统请求者处理")
+		h.logger.WarnContext(ctx, cannotRetainRequesterWarning)
 		return "", systemRequester()
 	}
 	h.logger.InfoContext(ctx, "已保留请求者", "requester_kind", requester.GetKind().String(), "deadline", deadline.UTC().Format(time.RFC3339Nano))
