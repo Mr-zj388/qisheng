@@ -37,6 +37,7 @@ type ProcessCommand struct {
 type pluginRuntime interface {
 	start(context.Context) error
 	connection() grpc.ClientConnInterface
+	pid() uint32
 	stop(context.Context) error
 }
 
@@ -58,6 +59,13 @@ type localRuntime struct {
 func (r localRuntime) start(context.Context) error          { return r.plugin.Start(r.host.ctx, r.host) }
 func (r localRuntime) connection() grpc.ClientConnInterface { return r.host.channel }
 func (r localRuntime) stop(context.Context) error           { return r.host.stop() }
+
+func (r localRuntime) pid() uint32 {
+	if plugin, ok := r.plugin.(processPlugin); ok {
+		return plugin.PID()
+	}
+	return 0
+}
 
 type processRuntime struct {
 	host        *pluginHost
@@ -110,6 +118,7 @@ func (r *processRuntime) start(ctx context.Context) error {
 }
 
 func (r *processRuntime) connection() grpc.ClientConnInterface { return r }
+func (r *processRuntime) pid() uint32                          { return uint32(r.process.cmd.Process.Pid) }
 
 func (r *processRuntime) Invoke(ctx context.Context, method string, req, resp any, opts ...grpc.CallOption) error {
 	if !r.beginCall() {

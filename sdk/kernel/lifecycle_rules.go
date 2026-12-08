@@ -38,6 +38,7 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 				return nil, fmt.Errorf("进程外插件 %q 缺少启动命令", id)
 			}
 			p.process = ProcessCommand{Path: command.Path, Args: slices.Clone(command.Args)}
+			p.executionMode = kernelv1.ExecutionMode_EXECUTION_MODE_OUT_OF_PROCESS
 		}
 		byID[id] = p
 		k.plugins = append(k.plugins, p)

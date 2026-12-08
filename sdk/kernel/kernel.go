@@ -215,11 +215,7 @@ func (k *lifecycle) handleEvent(ctx context.Context, event attemptEvent) error {
 			err = a.host.publish(a.runtime.connection())
 		}
 		if err == nil {
-			var pid uint32
-			if process, ok := p.plugin.(processPlugin); ok {
-				pid = process.PID()
-			}
-			k.transitionWithPID(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, "插件已启动", pid)
+			k.transitionWithPID(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, "插件已启动", a.runtime.pid())
 			a.host.logger.Info("插件已启动")
 			return nil
 		}

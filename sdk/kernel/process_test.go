@@ -21,6 +21,7 @@ import (
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	testv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/testplugin/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
@@ -93,6 +94,67 @@ func TestProcessPluginUnaryAndConfig(t *testing.T) {
 	if err != nil || string(resp.GetPayload()) != "跨进程配置" || resp.GetCallerId() != "testcaller" {
 		t.Fatalf("跨进程调用返回 %v，错误 %v", resp, err)
 	}
+}
+
+func TestProcessPluginControlReportsExecutionModeAndPID(t *testing.T) {
+	const id = "processprobe"
+	const outOfProcess = kernelv1.ExecutionMode_EXECUTION_MODE_OUT_OF_PROCESS
+	var reader kernelv1.PluginServiceClient
+	var caller sdk.Host
+	var dependency grpc.ClientConnInterface
+	consumer := testPlugin{id: "consumer", dependencies: []string{probeService}, start: func(_ context.Context, host sdk.Host) error {
+		var err error
+		dependency, err = host.Dependency(probeService)
+		return err
+	}}
+	options := kernel.Options{DataDir: t.TempDir(), OutOfProcess: map[string]kernel.ProcessCommand{id: processCommand(t, id)}}
+	stop, err := kernel.Start(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), []sdk.Plugin{
+		processTestPlugin(id), consumer, controlCaller("server", &caller), pluginObserver(&reader),
+	}, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopForTest(t, stop) })
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	checkRunning := func(restarts uint32) {
+		t.Helper()
+		item := assertPluginState(t, supervisionList(t, reader), id, running)
+		pid, err := testv1.NewProbeServiceClient(dependency).Exchange(ctx, &testv1.ExchangeRequest{Action: "pid"})
+		if err != nil || string(pid.GetPayload()) != strconv.FormatUint(uint64(item.GetPid()), 10) ||
+			item.GetPid() == 0 || item.GetExecutionMode() != outOfProcess || item.GetRestartCount() != restarts {
+			t.Fatalf("进程外实例状态应包含实际 PID 和重启次数，状态 %v，进程返回 %v，错误 %v", item, pid, err)
+		}
+	}
+	checkRunning(0)
+	control := pluginControlClient(t, caller)
+	userCtx := userRequest(ctx, caller)
+	if _, err := control.DisablePlugin(userCtx, &kernelv1.DisablePluginRequest{PluginId: id}); err != nil {
+		t.Fatal(err)
+	}
+	list := supervisionList(t, reader)
+	assertPluginState(t, list, "consumer", kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES)
+	item := assertPluginState(t, list, id, disabled)
+	if item.GetPid() != 0 || item.GetExecutionMode() != outOfProcess {
+		t.Fatalf("停用后应清空 PID 并保留运行方式，实际 %v", item)
+	}
+	if _, err := control.EnablePlugin(userCtx, &kernelv1.EnablePluginRequest{PluginId: id}); err != nil {
+		t.Fatal(err)
+	}
+	stream, err := reader.WatchPluginStates(ctx, &kernelv1.WatchPluginStatesRequest{AfterSequence: list.GetLastSequence()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		update, err := stream.Recv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if change := update.GetChange(); change.GetPluginId() == "consumer" && change.GetState() == running {
+			break
+		}
+	}
+	checkRunning(1)
 }
 
 func processCommand(t *testing.T, id string) kernel.ProcessCommand {
@@ -612,6 +674,9 @@ type processProbe struct {
 func (p processProbe) Exchange(ctx context.Context, req *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
 	if req.GetAction() == "invalid" {
 		return nil, invalidProbe
+	}
+	if req.GetAction() == "pid" {
+		return &testv1.ExchangeResponse{Payload: []byte(strconv.Itoa(os.Getpid()))}, nil
 	}
 	resp := &testv1.ExchangeResponse{Payload: []byte(p.message), CallerId: sdk.CallerID(ctx), Requester: sdk.Requester(ctx), RequestId: tracecontext.RequestID(ctx)}
 	if p.conn == nil {
