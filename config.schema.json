@@ -11,10 +11,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/server"
+                    "$ref": "#/$defs/server",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -35,10 +44,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/storage"
+                    "$ref": "#/$defs/storage",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -59,10 +77,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/secrets"
+                    "$ref": "#/$defs/secrets",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -83,10 +110,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/auth"
+                    "$ref": "#/$defs/auth",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -107,10 +143,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/shell"
+                    "$ref": "#/$defs/shell",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -131,10 +176,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/system"
+                    "$ref": "#/$defs/system",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -155,10 +209,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/egress"
+                    "$ref": "#/$defs/egress",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -179,10 +242,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/models"
+                    "$ref": "#/$defs/models",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -203,10 +275,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/llmapi"
+                    "$ref": "#/$defs/llmapi",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -227,10 +308,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/agents"
+                    "$ref": "#/$defs/agents",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -251,10 +341,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/projects"
+                    "$ref": "#/$defs/projects",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -275,10 +374,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/conversations"
+                    "$ref": "#/$defs/conversations",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -299,10 +407,19 @@
                 "type": "object",
                 "properties": {
                   "config": {
-                    "$ref": "#/$defs/desktop"
+                    "$ref": "#/$defs/desktop",
+                    "not": {
+                      "required": [
+                        "enabled"
+                      ]
+                    }
                   },
                   "critical": {
                     "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
                   },
                   "id": {
                     "type": "string",
@@ -376,15 +493,31 @@
   "$defs": {
     "agents": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "auth": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "conversations": {
       "type": "object",
       "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        },
         "runTimeoutMs": {
           "type": "integer",
           "description": "单次运行的最长时间（毫秒），省略时为 1800000",
@@ -397,31 +530,71 @@
     },
     "desktop": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "egress": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "llmapi": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "models": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "projects": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "secrets": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "server": {
       "type": "object",
       "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        },
         "readHeaderTimeoutMs": {
           "type": "integer",
           "description": "读取 HTTP 请求头的超时时间（毫秒），默认 5000",
@@ -435,6 +608,10 @@
     "shell": {
       "type": "object",
       "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        },
         "homeRoute": {
           "type": "string",
           "description": "首页跳转目标，填写已声明且不含参数的插件页面路径",
@@ -446,10 +623,22 @@
     },
     "storage": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     },
     "system": {
       "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        }
+      },
       "additionalProperties": false
     }
   },

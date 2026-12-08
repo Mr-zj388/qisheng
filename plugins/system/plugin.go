@@ -43,6 +43,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Provides:    []*kernelv1.ServiceProvision{{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
 		Dependencies: []*kernelv1.ServiceDependency{
 			{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName},
+			{ServiceName: kernelv1.PluginControlService_ServiceDesc.ServiceName},
 		},
 	}
 }

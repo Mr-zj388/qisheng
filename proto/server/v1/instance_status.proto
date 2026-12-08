@@ -17,4 +17,6 @@ message InstanceStatus {
 message InstancePluginStatus {
   string id = 1;
   kernel.v1.PluginState state = 2;
+  kernel.v1.PluginMode mode = 3;
+  uint32 pid = 4;
 }

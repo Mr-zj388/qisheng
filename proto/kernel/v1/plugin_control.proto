@@ -1,0 +1,40 @@
+syntax = "proto3";
+
+package kernel.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1;kernelv1";
+
+// PluginControlService 管理当前组合中的插件，写操作要求有效的用户请求者。
+service PluginControlService {
+  rpc PreviewDisablePlugin(PreviewDisablePluginRequest) returns (PreviewDisablePluginResponse);
+  rpc DisablePlugin(DisablePluginRequest) returns (DisablePluginResponse);
+  rpc EnablePlugin(EnablePluginRequest) returns (EnablePluginResponse);
+  rpc RestartPlugin(RestartPluginRequest) returns (RestartPluginResponse);
+}
+
+message PreviewDisablePluginRequest {
+  string plugin_id = 1;
+}
+
+message PreviewDisablePluginResponse {
+  // 受影响且没有单独停用的必需下游，按卸载顺序排列。
+  repeated string affected_plugin_ids = 1;
+}
+
+message DisablePluginRequest {
+  string plugin_id = 1;
+}
+
+message DisablePluginResponse {}
+
+message EnablePluginRequest {
+  string plugin_id = 1;
+}
+
+message EnablePluginResponse {}
+
+message RestartPluginRequest {
+  string plugin_id = 1;
+}
+
+message RestartPluginResponse {}

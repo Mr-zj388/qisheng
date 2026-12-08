@@ -19,13 +19,32 @@ func (k *lifecycle) configure(byID map[string]*pluginInstance, options Options) 
 	}
 	for _, plugin := range k.plugins {
 		id := plugin.manifest.GetId()
+		profileEnabled, hasProfile := options.ProfileEnabled[id]
+		userEnabled, hasUser := options.UserEnabled[id]
+		if plugin.protected() && ((hasProfile && !profileEnabled) || (hasUser && !userEnabled)) {
+			return fmt.Errorf("配置 plugins.%s.enabled: 受保护插件不能停用", id)
+		}
+		enabled := !hasProfile || profileEnabled
+		if hasUser {
+			enabled = userEnabled
+		}
+		if saved, ok := k.enabled[id]; ok {
+			enabled = saved
+		}
+		if enabled {
+			k.transition(plugin, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, "等待必需依赖就绪")
+		} else {
+			k.transition(plugin, kernelv1.PluginState_PLUGIN_STATE_DISABLED, "启停状态配置为停用")
+		}
 		config, err := plugin.validateConfig(options.ProfileConfig[id], options.UserConfig[id])
 		if err == nil {
 			plugin.config = config
 			continue
 		}
 		err = fmt.Errorf("配置 plugins.%s: %w", id, err)
-		k.transition(plugin, kernelv1.PluginState_PLUGIN_STATE_FAILED, err.Error())
+		if enabled {
+			k.transition(plugin, kernelv1.PluginState_PLUGIN_STATE_FAILED, err.Error())
+		}
 		k.logger.Error("插件配置校验失败", "plugin_id", id, "reason", err.Error())
 		// 配置是本次运行的快照，修正文件后重启程序才会重新校验。
 		if plugin.critical {

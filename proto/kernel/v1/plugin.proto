@@ -23,6 +23,13 @@ enum PluginState {
   PLUGIN_STATE_UNLOADING = 4;
   PLUGIN_STATE_UNLOADED = 5;
   PLUGIN_STATE_FAILED = 6;
+  PLUGIN_STATE_DISABLED = 7;
+}
+
+enum PluginMode {
+  PLUGIN_MODE_UNSPECIFIED = 0;
+  PLUGIN_MODE_IN_PROCESS = 1;
+  PLUGIN_MODE_OUT_OF_PROCESS = 2;
 }
 
 message PluginDependency {
@@ -47,6 +54,13 @@ message PluginStatus {
   PluginState state = 2;
   repeated PluginDependency dependencies = 3;
   repeated PluginStateChange state_changes = 4;
+  PluginMode mode = 5;
+  bool protected = 6;
+  bool critical = 7;
+  // 进程外实例在运行中的 PID，其他状态为 0。
+  uint32 pid = 8;
+  // 本次内核运行中首启之后启动实例的次数。
+  uint32 restart_count = 9;
 }
 
 message ListPluginsRequest {}
@@ -55,6 +69,7 @@ message ListPluginsResponse {
   repeated PluginStatus plugins = 1;
   // 快照包含此序号及之前的变化。订阅时传入此值以接续快照。
   uint64 last_sequence = 2;
+  google.protobuf.Timestamp kernel_started_at = 3;
 }
 
 message GetPluginManifestRequest {

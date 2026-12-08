@@ -70,6 +70,25 @@ func TestConsoleStatusWithoutInstance(t *testing.T) {
 	}
 }
 
+func TestConsoleStatusShowsDisabledPluginAndMode(t *testing.T) {
+	dataDir := testpath.TempDir(t)
+	config := []byte("plugins:\n  projects: {enabled: false}\n")
+	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), config, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testConsoleServeInDataDir(t, *consolePath, dataDir, false, func(ctx context.Context, client *http.Client, url string) {
+		status, _, err := request(ctx, client, http.MethodGet, url+"/readyz")
+		if err != nil || status != http.StatusOK {
+			t.Fatalf("停用非关键插件后 /readyz 应仍就绪：HTTP %d，%v", status, err)
+		}
+		out, err := exec.CommandContext(ctx, *consolePath, "status", "--data-dir", dataDir).CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "projects\t已停用\t进程内") ||
+			!strings.Contains(string(out), "conversations\t等待依赖\t进程内") {
+			t.Fatalf("状态命令未展示停用、等待依赖与运行方式：%s，%v", out, err)
+		}
+	})
+}
+
 func TestConsoleServe(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -206,6 +225,8 @@ func TestConsoleRejectsInvalidUserConfig(t *testing.T) {
 	}{
 		{"关键插件字段无效", "plugins: {server: {readHeaderTimeoutMs: -1}}", []string{"关键插件 server 启动失败", "/properties/readHeaderTimeoutMs"}},
 		{"用户配置设定关键标记", "plugins: {server: {critical: false}}", []string{"关键插件 server 启动失败", "critical"}},
+		{"用户配置停用受保护插件", "plugins: {system: {enabled: false}}", []string{"plugins.system.enabled", "受保护插件不能停用"}},
+		{"插件启停配置必须是布尔值", `plugins: {projects: {enabled: "false"}}`, []string{"plugins.projects.enabled", "必须是布尔值"}},
 		{"用户配置改写插件列表", "plugins: [{id: server}]", []string{"解析用户配置"}},
 		{"用户配置包含第二份 YAML 文档", "plugins: {}\n---\nplugins: {}", []string{"解析用户配置"}},
 	} {

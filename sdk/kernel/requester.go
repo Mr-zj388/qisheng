@@ -23,6 +23,7 @@ type requesterEntry struct {
 	handle     string
 	instanceID uint64
 	pluginID   string
+	issuerID   string
 	requester  *commonv1.Requester
 	ctx        context.Context
 	parent     *requesterEntry
@@ -43,6 +44,7 @@ func (s *requesterStore) registerEntry(ctx context.Context, h *pluginHost, reque
 		handle:     handle,
 		instanceID: h.instanceID,
 		pluginID:   h.id,
+		issuerID:   h.id,
 		requester:  proto.CloneOf(requester),
 		ctx:        ctx,
 	}
@@ -73,13 +75,16 @@ func (s *requesterStore) registerEntry(ctx context.Context, h *pluginHost, reque
 func (s *requesterStore) issueHop(target *pluginHost, requester *commonv1.Requester, parent *requesterEntry) string {
 	handle := rand.Text()
 	var deadline time.Time
+	var issuerID string
 	if parent != nil {
 		deadline = parent.deadline
+		issuerID = parent.issuerID
 	}
 	entry := &requesterEntry{
 		handle:     handle,
 		instanceID: target.instanceID,
 		pluginID:   target.id,
+		issuerID:   issuerID,
 		requester:  proto.CloneOf(requester),
 		parent:     parent,
 		deadline:   deadline,
@@ -130,6 +135,7 @@ func (s *requesterStore) retain(h *pluginHost, sourceHandle string, ttl time.Dur
 		handle:     handle,
 		instanceID: h.instanceID,
 		pluginID:   h.id,
+		issuerID:   source.issuerID,
 		requester:  requester,
 		deadline:   deadline,
 		retained:   true,

@@ -18,8 +18,9 @@ var secretNamePrefixPattern = regexp.MustCompile(`^[a-z0-9/_-]+$`)
 func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options Options) (func() error, error) {
 	byID := make(map[string]*pluginInstance, len(plugins))
 	providers := map[string][]string{
-		kernelv1.KernelService_ServiceDesc.ServiceName: {kernelID},
-		kernelv1.PluginService_ServiceDesc.ServiceName: {kernelID},
+		kernelv1.KernelService_ServiceDesc.ServiceName:        {kernelID},
+		kernelv1.PluginService_ServiceDesc.ServiceName:        {kernelID},
+		kernelv1.PluginControlService_ServiceDesc.ServiceName: {kernelID},
 	}
 	for _, plugin := range plugins {
 		manifest := proto.CloneOf(plugin.Manifest())
@@ -41,6 +42,7 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 			providers[name] = append(providers[name], id)
 		}
 	}
+	k.byID = byID
 	for _, id := range options.CriticalPluginIDs {
 		p := byID[id]
 		if p == nil {
@@ -67,13 +69,15 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 				ExtensionPoint: extension, ProviderPluginIds: providers[name],
 			})
 		}
-		k.transition(p, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, "等待必需依赖就绪")
 	}
 	order, err := dependencyStopOrder(k.plugins, byID)
 	if err != nil {
 		return nil, err
 	}
 	k.stopOrder = order
+	if err := k.loadPluginState(options.DataDir); err != nil {
+		return nil, err
+	}
 	if err := k.configure(byID, options); err != nil {
 		return nil, err
 	}
@@ -101,7 +105,37 @@ func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginI
 	if err != nil {
 		return nil, err
 	}
-	return &pluginInstance{plugin: plugin, manifest: manifest, declarations: declarations, timeout: timeout}, nil
+	mode := kernelv1.PluginMode_PLUGIN_MODE_IN_PROCESS
+	if _, ok := plugin.(ProcessPlugin); ok {
+		mode = kernelv1.PluginMode_PLUGIN_MODE_OUT_OF_PROCESS
+	}
+	return &pluginInstance{plugin: plugin, manifest: manifest, declarations: declarations, timeout: timeout, mode: mode}, nil
+}
+
+func (p *pluginInstance) protected() bool {
+	return p.critical || p.manifest.GetId() == "system"
+}
+
+func (k *lifecycle) requiredDependents(root *pluginInstance) []*pluginInstance {
+	rootID := root.manifest.GetId()
+	affected := map[string]bool{rootID: true}
+	var dependents []*pluginInstance
+	for _, p := range slices.Backward(k.stopOrder) {
+		id := p.manifest.GetId()
+		if id == rootID {
+			continue
+		}
+		for _, dep := range p.dependencies {
+			providers := dep.GetProviderPluginIds()
+			if !dep.GetOptional() && len(providers) > 0 && affected[providers[0]] {
+				affected[id] = true
+				dependents = append(dependents, p)
+				break
+			}
+		}
+	}
+	slices.Reverse(dependents)
+	return dependents
 }
 
 func validateSecretNamePrefixes(prefixes []string) error {

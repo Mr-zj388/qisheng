@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,6 +34,54 @@ func TestBuiltinRequesterPermission(t *testing.T) {
 		t.Fatalf("内置插件中只有 server 可声明设定请求者，实际声明者为 %v", authorized)
 	}
 }
+
+func TestStatusShowsProcessAdapterPID(t *testing.T) {
+	dataDir := testpath.TempDir(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	finished := make(chan error, 1)
+	go func() {
+		selection := []profiles.Plugin{{ID: "server", Critical: true}, {ID: "storage"}, {ID: "auth"}, {ID: "processprobe"}}
+		finished <- serve(ctx, io.Discard, dataDir, "headless", selection, func(dir string, instance *datadir.Instance) []sdk.Plugin {
+			return append(builtinPlugins(dir, instance), statusProcessProbe{})
+		}, false)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-finished; err != nil {
+			t.Errorf("停止测试实例: %v", err)
+		}
+	})
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	var lastOutput string
+	var lastErr error
+	for ctx.Err() == nil {
+		cmd := newStatusCommand()
+		var output strings.Builder
+		cmd.SetOut(&output)
+		cmd.SetArgs([]string{"--data-dir", dataDir})
+		lastErr = cmd.ExecuteContext(ctx)
+		lastOutput = output.String()
+		if lastErr == nil && strings.Contains(lastOutput, "processprobe\t运行中\t进程外\tPID 4242") {
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
+		}
+	}
+	t.Fatalf("状态命令未显示进程外适配器的 PID：%s，%v", lastOutput, lastErr)
+}
+
+type statusProcessProbe struct{}
+
+func (statusProcessProbe) Manifest() *kernelv1.Manifest {
+	return &kernelv1.Manifest{Id: "processprobe"}
+}
+
+func (statusProcessProbe) Start(context.Context, sdk.Host) error { return nil }
+
+func (statusProcessProbe) PID() uint32 { return 4242 }
 
 // 测试子进程走真实 serve 命令和 server 插件，由测试插件发起内核 RPC。
 func TestServeExitsAfterStopKernel(t *testing.T) {

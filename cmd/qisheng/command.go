@@ -109,7 +109,7 @@ func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selec
 		registered[plugin.Manifest().GetId()] = plugin
 	}
 	plugins := make([]sdk.Plugin, 0, len(selection))
-	options := kernel.Options{ProfileConfig: make(map[string]yaml.Node)}
+	options := kernel.Options{DataDir: dataDir, ProfileConfig: make(map[string]yaml.Node), ProfileEnabled: make(map[string]bool)}
 	for _, entry := range selection {
 		plugin, ok := registered[entry.ID]
 		if !ok {
@@ -117,6 +117,9 @@ func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selec
 		}
 		plugins = append(plugins, plugin)
 		options.ProfileConfig[entry.ID] = entry.Config
+		if entry.Enabled != nil {
+			options.ProfileEnabled[entry.ID] = *entry.Enabled
+		}
 		if entry.Critical {
 			options.CriticalPluginIDs = append(options.CriticalPluginIDs, entry.ID)
 		}
@@ -124,10 +127,11 @@ func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selec
 			options.StopOnRuntimeFailurePluginIDs = append(options.StopOnRuntimeFailurePluginIDs, entry.ID)
 		}
 	}
-	userConfig, err := profiles.LoadUserConfig(dataDir)
+	userConfig, err := profiles.LoadUserConfig(dataDir, selection)
 	if err != nil {
 		return err
 	}
-	options.UserConfig = userConfig
+	options.UserConfig = userConfig.Values
+	options.UserEnabled = userConfig.Enabled
 	return kernel.Run(ctx, logger, plugins, options)
 }

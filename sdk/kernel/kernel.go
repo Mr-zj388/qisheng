@@ -30,8 +30,13 @@ type lifecycle struct {
 	broadcast eventBroker
 	logger    *slog.Logger
 	plugins   []*pluginInstance
+	byID      map[string]*pluginInstance
 	stopOrder []*pluginInstance
 	events    chan attemptEvent
+	controls  chan controlRequest
+	statePath string
+	enabled   map[string]bool
+	startedAt *timestamppb.Timestamp
 	cancel    context.CancelCauseFunc
 	started   chan error
 	closed    chan struct{}
@@ -57,12 +62,25 @@ type pluginInstance struct {
 	startReason          string
 	failures             []time.Time
 	backoff              time.Duration
+	mode                 kernelv1.PluginMode
+	pid                  uint32
+	starts               uint32
+}
+
+// ProcessPlugin 是宿主侧的进程外插件适配器。Start 成功后 PID 返回当前实例的进程号。
+type ProcessPlugin interface {
+	sdk.Plugin
+	PID() uint32
 }
 
 // Options 指定组合选中的关键插件，以及按插件 ID 索引的两层配置。
 type Options struct {
+	// DataDir 指定启停状态的存储目录。留空时不读取状态文件，也不允许持久化启停。
+	DataDir                       string
 	CriticalPluginIDs             []string
 	StopOnRuntimeFailurePluginIDs []string
+	ProfileEnabled                map[string]bool
+	UserEnabled                   map[string]bool
 	ProfileConfig                 map[string]yaml.Node
 	UserConfig                    map[string]yaml.Node
 }
@@ -101,6 +119,8 @@ func launch(ctx context.Context, logger *slog.Logger, plugins []sdk.Plugin, opti
 		broadcast: eventBroker{topics: make(map[string]map[*eventSubscription]struct{})},
 		logger:    logger,
 		events:    make(chan attemptEvent),
+		controls:  make(chan controlRequest),
+		startedAt: timestamppb.Now(),
 		started:   make(chan error, 1),
 		closed:    make(chan struct{}),
 		changed:   make(chan struct{}),
@@ -161,6 +181,8 @@ func (k *lifecycle) run(ctx context.Context) (err error) {
 			if err := k.handleEvent(ctx, event); err != nil {
 				return err
 			}
+		case request := <-k.controls:
+			request.result <- k.applyControl(ctx, request)
 		}
 	}
 	return nil
@@ -184,7 +206,11 @@ func (k *lifecycle) handleEvent(ctx context.Context, event attemptEvent) error {
 			err = a.host.publish()
 		}
 		if err == nil {
-			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, "插件已启动")
+			var pid uint32
+			if process, ok := p.plugin.(ProcessPlugin); ok {
+				pid = process.PID()
+			}
+			k.transitionWithPID(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, "插件已启动", pid)
 			a.host.logger.Info("插件已启动")
 			return nil
 		}
@@ -221,9 +247,10 @@ func (k *lifecycle) stop(reason string) error {
 	var stopErr error
 	for _, p := range k.stopOrder {
 		failed := p.state == kernelv1.PluginState_PLUGIN_STATE_FAILED
+		disabled := p.state == kernelv1.PluginState_PLUGIN_STATE_DISABLED
 		unloadReason := reason
 		if a := p.attempt; a != nil {
-			if !failed && p.state != kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES {
+			if !failed && !disabled && p.state != kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES {
 				k.transition(p, kernelv1.PluginState_PLUGIN_STATE_UNLOADING, reason)
 			}
 			a.beginStop()
@@ -235,7 +262,7 @@ func (k *lifecycle) stop(reason string) error {
 				}
 			}
 		}
-		if !failed {
+		if !failed && !disabled {
 			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_UNLOADED, unloadReason)
 		}
 	}
@@ -243,6 +270,10 @@ func (k *lifecycle) stop(reason string) error {
 }
 
 func (k *lifecycle) transition(p *pluginInstance, state kernelv1.PluginState, reason string) {
+	k.transitionWithPID(p, state, reason, 0)
+}
+
+func (k *lifecycle) transitionWithPID(p *pluginInstance, state kernelv1.PluginState, reason string, pid uint32) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	change := &kernelv1.PluginStateChange{
@@ -253,6 +284,10 @@ func (k *lifecycle) transition(p *pluginInstance, state kernelv1.PluginState, re
 		Reason:    reason,
 	}
 	p.state = state
+	p.pid = pid
+	if state == kernelv1.PluginState_PLUGIN_STATE_LOADING {
+		p.starts++
+	}
 	p.history = append(p.history, change)
 	k.changes = append(k.changes, change)
 	close(k.changed)

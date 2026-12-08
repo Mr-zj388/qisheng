@@ -39,7 +39,7 @@ func (h instanceStatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	}
 	for _, plugin := range list.GetPlugins() {
 		result.Plugins = append(result.Plugins, &serverv1.InstancePluginStatus{
-			Id: plugin.GetManifest().GetId(), State: plugin.GetState(),
+			Id: plugin.GetManifest().GetId(), State: plugin.GetState(), Mode: plugin.GetMode(), Pid: plugin.GetPid(),
 		})
 	}
 	w.Header().Set("Cache-Control", "no-store")

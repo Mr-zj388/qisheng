@@ -22,6 +22,12 @@ var statusLabels = map[kernelv1.PluginState]string{
 	kernelv1.PluginState_PLUGIN_STATE_UNLOADING:            "卸载中",
 	kernelv1.PluginState_PLUGIN_STATE_UNLOADED:             "已卸载",
 	kernelv1.PluginState_PLUGIN_STATE_FAILED:               "失败",
+	kernelv1.PluginState_PLUGIN_STATE_DISABLED:             "已停用",
+}
+
+var modeLabels = map[kernelv1.PluginMode]string{
+	kernelv1.PluginMode_PLUGIN_MODE_IN_PROCESS:     "进程内",
+	kernelv1.PluginMode_PLUGIN_MODE_OUT_OF_PROCESS: "进程外",
 }
 
 func newStatusCommand() *cobra.Command {
@@ -48,7 +54,15 @@ func newStatusCommand() *cobra.Command {
 				if !ok {
 					label = "未知"
 				}
-				fmt.Fprintf(&output, "  %s\t%s\n", plugin.GetId(), label)
+				mode := modeLabels[plugin.GetMode()]
+				if mode == "" {
+					mode = "未知"
+				}
+				fmt.Fprintf(&output, "  %s\t%s\t%s", plugin.GetId(), label, mode)
+				if pid := plugin.GetPid(); pid > 0 {
+					fmt.Fprintf(&output, "\tPID %d", pid)
+				}
+				output.WriteByte('\n')
 			}
 			_, err = fmt.Fprint(cmd.OutOrStdout(), output.String())
 			return err

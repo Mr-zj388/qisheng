@@ -109,7 +109,9 @@ qisheng/
 
 组合通过插件条目的 `critical: true` 标记关键插件。关键插件任一次启动失败都会触发整个内核关停，内核向入口返回带插件 ID 和原因的 `CriticalPluginStartError`。组合可另设 `stopOnRuntimeFailure: true`，在插件运行中失败或因必需依赖故障需要卸载时，保留故障原因并整体关停。其余运行中故障继续按退避恢复。
 
-内核以保留 ID `kernel` 提供两个服务。插件须在清单中分别声明对它们的依赖。`PluginService.ListPlugins` 返回组合中每个插件的清单、当前状态、声明的提供方和带时间、原因的状态历史。`GetPluginManifest` 按插件 ID 读取当前组合中的单份清单。`WatchPluginStates` 以列表返回的序号接续状态变化，也能从本次内核运行的第一条记录回放。`PluginService.GetReadiness` 只返回关键插件是否全部运行。`server` 通过该契约提供免登录的 `GET /readyz`，就绪返回 200，其余情况返回 503，响应体为空。`KernelService.StopKernel` 确认请求后触发关停，控制台版完成卸载后以状态码 0 退出。
+内核以保留 ID `kernel` 提供服务。插件须在清单中分别声明对它们的依赖。`PluginService.ListPlugins` 返回内核启动时间，以及组合中每个插件的清单、当前状态、运行方式、PID、关键和受保护标记、重启次数、声明的提供方和状态历史。`GetPluginManifest` 按插件 ID 读取当前组合中的单份清单。`WatchPluginStates` 以列表返回的序号接续状态变化，也能从本次内核运行的第一条记录回放。`PluginService.GetReadiness` 返回关键插件是否全部运行。`server` 通过该契约提供免登录的 `GET /readyz`，就绪返回 200，其余情况返回 503，响应体为空。`KernelService.StopKernel` 确认请求后触发关停，控制台版完成卸载后以状态码 0 退出。
+
+`PluginControlService` 提供停用预检、停用、启用和失败重试。写操作要求 `server` 发起的有效用户授权。启停状态由内核保存，停用按依赖逆序卸载必需下游，启用后符合依赖条件的下游恢复加载。关键插件和 `system` 受保护，停用请求返回业务错误。
 
 `host.Dependency` 按服务名取得普通服务连接。`host.Providers` 按插件 ID 返回扩展点的当前提供方及其专用连接。每条连接都限定服务并在每次调用时查找提供方。内核在服务端上下文写入该次调用的插件 ID，处理函数通过 `sdk.CallerID(ctx)` 读取。一元请求和响应及流中的每条消息均按 Protobuf 编码大小执行 4 MiB 上限。
 
@@ -129,7 +131,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - **事件与钩子**：M0 的 `host.Publish` 在内存中广播进度刷新等允许丢失的通知。每个订阅方有独立的有界队列，满时丢弃最旧的通知并计数。M5 实现领域事件的持久投递，经事务性发件箱保证至少送达一次，接收方按事件 ID 去重，并按实体版本号丢弃过期事件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。钩子是标为钩子的扩展点，按清单中的顺序依次调用，可以拦下或改写拥有方允许改写的字段，默认出错即放行，结果模型对齐 Codex（[ADR-0021](adr/0021-hooks-as-ordered-extension-points.md)）；审批不经过钩子，由 `tools` 判断（ADR-0011）。
 - **配置**：入口从组合文件和数据目录的 `config.yaml` 读取本次运行的配置。内核只为组合选中的插件合并配置，并按清单中的 JSON Schema 校验。插件在 `Start` 中用 `host.Config` 将已校验的快照解码到自己的结构体。配置校验失败时记录字段路径，插件停在失败状态，必需依赖它的插件继续等待。配置错误不触发退避重启，关键插件的配置错误沿用启动失败退出规则。修正文件后重启程序会重新读取并校验。
 - **加载器**：内置插件在 `cmd/qisheng` 中登记。进程外运行、外部插件静态清单发现、权限确认与安全模式按后续里程碑推进（ADR-0010）。
-- **内核服务**：内核以 gRPC 向插件提供 `kernel.v1.PluginService`（插件、清单、状态和依赖，以及状态变化的订阅）和 `kernel.v1.KernelService`（`StopKernel` 整体关闭），与插件契约走同一套传输，在清单中声明依赖后才能使用。
+- **内核服务**：内核以 gRPC 向插件提供 `kernel.v1.PluginService`（只读状态及订阅）、`kernel.v1.PluginControlService`（启停与失败重试）和 `kernel.v1.KernelService`（`StopKernel` 整体关闭），在清单中声明各自依赖后才能使用。
 - **清单与权限**：权限就是依赖，敏感能力拆成单独的服务。清单的 `permissions` 声明密钥名 `secret_names`、密钥名前缀 `secret_name_prefixes` 及是否可设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。内核加载清单时要求每个密钥名前缀非空、以 `/` 结尾、只含小写字母、数字、`-`、`_` 和 `/`，且在同一清单内不重复。权限判断看调用方，审批判断看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。
 - **身份传递与请求者保留**：进程内和未来的进程外调用共用标准 gRPC metadata（保留前缀 `qisheng-identity-`）传递调用方、请求者只读副本与绑定到当前插件实例的请求者句柄（[ADR-0025](adr/0025-plugin-identity-and-modules.md)）。内核在每一跳先清除保留前缀下的所有元数据，校验当前实例的有效句柄后重写权威身份与下游短期句柄；伪造、跨实例或过期句柄均记录警告并按系统请求者处理。插件用 `sdk.CallerID(ctx)` 和 `sdk.Requester(ctx)` 读取身份，声明 `permissions.set_requester` 后可用 `host.WithRequester` 登记入口请求者（目前只有 `server` 声明该权限），入口请求结束或取消时即回收。超出单次调用生命周期的任务（如后台会话运行和设置写入补偿）须通过 `host.RetainRequester(ctx, ttl)` 显式保留请求者，下游再次保留不能延长原任务期限，释放、到期或插件实例停止时均自动回收并记录日志。
 
@@ -301,7 +303,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | `server` | `kernel.v1.PluginService`、`auth.v1.LoginSessionService` | `server.v1.RouteProvider` 扩展点 |
 | `auth` | `storage.v1.StorageService` | |
 | `secrets`、`shell` | `kernel.v1.PluginService`、`storage.v1.StorageService` | |
-| `system` | `kernel.v1.PluginService` | |
+| `system` | `kernel.v1.PluginService`、`kernel.v1.PluginControlService` | |
 | `desktop` | `server.v1.HTTPService`、`shell.v1.ShellService`、`auth.v1.LoginTokenService`、`kernel.v1.KernelService` | |
 | `egress`、`models` | `storage.v1.StorageService`、`secrets.v1.SecretService` | `models` 另依赖 `models.v1.Provider` 扩展点 |
 | `llmapi` | `egress.v1.EgressService` | |
@@ -334,6 +336,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 跨插件读取须经所属插件声明的 gRPC 契约 |
 | 日志 `<数据目录>/logs/`（按天分文件，保留 14 天） | 内核 | 只用于排查问题 |
 | 实例锁与本机套接字 `<数据目录>/run/` | 内核 | 没有跨插件读取契约 |
+| 插件启停状态 `<数据目录>/state/plugins.json` | 内核 | 通过内核插件服务查看状态与操作 |
 | WebView2 的用户数据 `<数据目录>/webview2/` | desktop | 不直接访问 |
 | 项目目录（用户的本地目录） | 用户；`projects` 验证并登记路径 | 经 `projects.v1.ProjectService` 读取登记 |
 

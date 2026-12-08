@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file kernel/v1/plugin.proto.
  */
 export const file_kernel_v1_plugin: GenFile = /*@__PURE__*/
-  fileDesc("ChZrZXJuZWwvdjEvcGx1Z2luLnByb3RvEglrZXJuZWwudjEicAoQUGx1Z2luRGVwZW5kZW5jeRIUCgxzZXJ2aWNlX25hbWUYASABKAkSEAoIb3B0aW9uYWwYAiABKAgSFwoPZXh0ZW5zaW9uX3BvaW50GAMgASgIEhsKE3Byb3ZpZGVyX3BsdWdpbl9pZHMYBCADKAkinwEKEVBsdWdpblN0YXRlQ2hhbmdlEhAKCHNlcXVlbmNlGAEgASgEEhEKCXBsdWdpbl9pZBgCIAEoCRIlCgVzdGF0ZRgDIAEoDjIWLmtlcm5lbC52MS5QbHVnaW5TdGF0ZRIuCgpjaGFuZ2VkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YBSABKAkixAEKDFBsdWdpblN0YXR1cxIlCghtYW5pZmVzdBgBIAEoCzITLmtlcm5lbC52MS5NYW5pZmVzdBIlCgVzdGF0ZRgCIAEoDjIWLmtlcm5lbC52MS5QbHVnaW5TdGF0ZRIxCgxkZXBlbmRlbmNpZXMYAyADKAsyGy5rZXJuZWwudjEuUGx1Z2luRGVwZW5kZW5jeRIzCg1zdGF0ZV9jaGFuZ2VzGAQgAygLMhwua2VybmVsLnYxLlBsdWdpblN0YXRlQ2hhbmdlIhQKEkxpc3RQbHVnaW5zUmVxdWVzdCJWChNMaXN0UGx1Z2luc1Jlc3BvbnNlEigKB3BsdWdpbnMYASADKAsyFy5rZXJuZWwudjEuUGx1Z2luU3RhdHVzEhUKDWxhc3Rfc2VxdWVuY2UYAiABKAQiLQoYR2V0UGx1Z2luTWFuaWZlc3RSZXF1ZXN0EhEKCXBsdWdpbl9pZBgBIAEoCSJCChlHZXRQbHVnaW5NYW5pZmVzdFJlc3BvbnNlEiUKCG1hbmlmZXN0GAEgASgLMhMua2VybmVsLnYxLk1hbmlmZXN0IjIKGFdhdGNoUGx1Z2luU3RhdGVzUmVxdWVzdBIWCg5hZnRlcl9zZXF1ZW5jZRgBIAEoBCJJChlXYXRjaFBsdWdpblN0YXRlc1Jlc3BvbnNlEiwKBmNoYW5nZRgBIAEoCzIcLmtlcm5lbC52MS5QbHVnaW5TdGF0ZUNoYW5nZSIVChNHZXRSZWFkaW5lc3NSZXF1ZXN0IiUKFEdldFJlYWRpbmVzc1Jlc3BvbnNlEg0KBXJlYWR5GAEgASgIKtYBCgtQbHVnaW5TdGF0ZRIcChhQTFVHSU5fU1RBVEVfVU5TUEVDSUZJRUQQABIlCiFQTFVHSU5fU1RBVEVfV0FJVElOR19ERVBFTkRFTkNJRVMQARIYChRQTFVHSU5fU1RBVEVfTE9BRElORxACEhgKFFBMVUdJTl9TVEFURV9SVU5OSU5HEAMSGgoWUExVR0lOX1NUQVRFX1VOTE9BRElORxAEEhkKFVBMVUdJTl9TVEFURV9VTkxPQURFRBAFEhcKE1BMVUdJTl9TVEFURV9GQUlMRUQQBjLwAgoNUGx1Z2luU2VydmljZRJMCgtMaXN0UGx1Z2lucxIdLmtlcm5lbC52MS5MaXN0UGx1Z2luc1JlcXVlc3QaHi5rZXJuZWwudjEuTGlzdFBsdWdpbnNSZXNwb25zZRJeChFHZXRQbHVnaW5NYW5pZmVzdBIjLmtlcm5lbC52MS5HZXRQbHVnaW5NYW5pZmVzdFJlcXVlc3QaJC5rZXJuZWwudjEuR2V0UGx1Z2luTWFuaWZlc3RSZXNwb25zZRJgChFXYXRjaFBsdWdpblN0YXRlcxIjLmtlcm5lbC52MS5XYXRjaFBsdWdpblN0YXRlc1JlcXVlc3QaJC5rZXJuZWwudjEuV2F0Y2hQbHVnaW5TdGF0ZXNSZXNwb25zZTABEk8KDEdldFJlYWRpbmVzcxIeLmtlcm5lbC52MS5HZXRSZWFkaW5lc3NSZXF1ZXN0Gh8ua2VybmVsLnYxLkdldFJlYWRpbmVzc1Jlc3BvbnNlQjtaOWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL2tlcm5lbC92MTtrZXJuZWx2MWIGcHJvdG8z", [file_google_protobuf_timestamp, file_kernel_v1_manifest]);
+  fileDesc("ChZrZXJuZWwvdjEvcGx1Z2luLnByb3RvEglrZXJuZWwudjEicAoQUGx1Z2luRGVwZW5kZW5jeRIUCgxzZXJ2aWNlX25hbWUYASABKAkSEAoIb3B0aW9uYWwYAiABKAgSFwoPZXh0ZW5zaW9uX3BvaW50GAMgASgIEhsKE3Byb3ZpZGVyX3BsdWdpbl9pZHMYBCADKAkinwEKEVBsdWdpblN0YXRlQ2hhbmdlEhAKCHNlcXVlbmNlGAEgASgEEhEKCXBsdWdpbl9pZBgCIAEoCRIlCgVzdGF0ZRgDIAEoDjIWLmtlcm5lbC52MS5QbHVnaW5TdGF0ZRIuCgpjaGFuZ2VkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YBSABKAkisgIKDFBsdWdpblN0YXR1cxIlCghtYW5pZmVzdBgBIAEoCzITLmtlcm5lbC52MS5NYW5pZmVzdBIlCgVzdGF0ZRgCIAEoDjIWLmtlcm5lbC52MS5QbHVnaW5TdGF0ZRIxCgxkZXBlbmRlbmNpZXMYAyADKAsyGy5rZXJuZWwudjEuUGx1Z2luRGVwZW5kZW5jeRIzCg1zdGF0ZV9jaGFuZ2VzGAQgAygLMhwua2VybmVsLnYxLlBsdWdpblN0YXRlQ2hhbmdlEiMKBG1vZGUYBSABKA4yFS5rZXJuZWwudjEuUGx1Z2luTW9kZRIRCglwcm90ZWN0ZWQYBiABKAgSEAoIY3JpdGljYWwYByABKAgSCwoDcGlkGAggASgNEhUKDXJlc3RhcnRfY291bnQYCSABKA0iFAoSTGlzdFBsdWdpbnNSZXF1ZXN0Io0BChNMaXN0UGx1Z2luc1Jlc3BvbnNlEigKB3BsdWdpbnMYASADKAsyFy5rZXJuZWwudjEuUGx1Z2luU3RhdHVzEhUKDWxhc3Rfc2VxdWVuY2UYAiABKAQSNQoRa2VybmVsX3N0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIi0KGEdldFBsdWdpbk1hbmlmZXN0UmVxdWVzdBIRCglwbHVnaW5faWQYASABKAkiQgoZR2V0UGx1Z2luTWFuaWZlc3RSZXNwb25zZRIlCghtYW5pZmVzdBgBIAEoCzITLmtlcm5lbC52MS5NYW5pZmVzdCIyChhXYXRjaFBsdWdpblN0YXRlc1JlcXVlc3QSFgoOYWZ0ZXJfc2VxdWVuY2UYASABKAQiSQoZV2F0Y2hQbHVnaW5TdGF0ZXNSZXNwb25zZRIsCgZjaGFuZ2UYASABKAsyHC5rZXJuZWwudjEuUGx1Z2luU3RhdGVDaGFuZ2UiFQoTR2V0UmVhZGluZXNzUmVxdWVzdCIlChRHZXRSZWFkaW5lc3NSZXNwb25zZRINCgVyZWFkeRgBIAEoCCrxAQoLUGx1Z2luU3RhdGUSHAoYUExVR0lOX1NUQVRFX1VOU1BFQ0lGSUVEEAASJQohUExVR0lOX1NUQVRFX1dBSVRJTkdfREVQRU5ERU5DSUVTEAESGAoUUExVR0lOX1NUQVRFX0xPQURJTkcQAhIYChRQTFVHSU5fU1RBVEVfUlVOTklORxADEhoKFlBMVUdJTl9TVEFURV9VTkxPQURJTkcQBBIZChVQTFVHSU5fU1RBVEVfVU5MT0FERUQQBRIXChNQTFVHSU5fU1RBVEVfRkFJTEVEEAYSGQoVUExVR0lOX1NUQVRFX0RJU0FCTEVEEAcqZQoKUGx1Z2luTW9kZRIbChdQTFVHSU5fTU9ERV9VTlNQRUNJRklFRBAAEhoKFlBMVUdJTl9NT0RFX0lOX1BST0NFU1MQARIeChpQTFVHSU5fTU9ERV9PVVRfT0ZfUFJPQ0VTUxACMvACCg1QbHVnaW5TZXJ2aWNlEkwKC0xpc3RQbHVnaW5zEh0ua2VybmVsLnYxLkxpc3RQbHVnaW5zUmVxdWVzdBoeLmtlcm5lbC52MS5MaXN0UGx1Z2luc1Jlc3BvbnNlEl4KEUdldFBsdWdpbk1hbmlmZXN0EiMua2VybmVsLnYxLkdldFBsdWdpbk1hbmlmZXN0UmVxdWVzdBokLmtlcm5lbC52MS5HZXRQbHVnaW5NYW5pZmVzdFJlc3BvbnNlEmAKEVdhdGNoUGx1Z2luU3RhdGVzEiMua2VybmVsLnYxLldhdGNoUGx1Z2luU3RhdGVzUmVxdWVzdBokLmtlcm5lbC52MS5XYXRjaFBsdWdpblN0YXRlc1Jlc3BvbnNlMAESTwoMR2V0UmVhZGluZXNzEh4ua2VybmVsLnYxLkdldFJlYWRpbmVzc1JlcXVlc3QaHy5rZXJuZWwudjEuR2V0UmVhZGluZXNzUmVzcG9uc2VCO1o5Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28va2VybmVsL3YxO2tlcm5lbHYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_kernel_v1_manifest]);
 
 /**
  * @generated from message kernel.v1.PluginDependency
@@ -171,6 +171,35 @@ export type PluginStatus = Message<"kernel.v1.PluginStatus"> & {
    * @generated from field: repeated kernel.v1.PluginStateChange state_changes = 4;
    */
   stateChanges: PluginStateChange[];
+
+  /**
+   * @generated from field: kernel.v1.PluginMode mode = 5;
+   */
+  mode: PluginMode;
+
+  /**
+   * @generated from field: bool protected = 6;
+   */
+  protected: boolean;
+
+  /**
+   * @generated from field: bool critical = 7;
+   */
+  critical: boolean;
+
+  /**
+   * 进程外实例在运行中的 PID，其他状态为 0。
+   *
+   * @generated from field: uint32 pid = 8;
+   */
+  pid: number;
+
+  /**
+   * 本次内核运行中首启之后启动实例的次数。
+   *
+   * @generated from field: uint32 restart_count = 9;
+   */
+  restartCount: number;
 };
 
 /**
@@ -196,6 +225,35 @@ export type PluginStatusJson = {
    * @generated from field: repeated kernel.v1.PluginStateChange state_changes = 4;
    */
   stateChanges?: PluginStateChangeJson[];
+
+  /**
+   * @generated from field: kernel.v1.PluginMode mode = 5;
+   */
+  mode?: PluginModeJson;
+
+  /**
+   * @generated from field: bool protected = 6;
+   */
+  protected?: boolean;
+
+  /**
+   * @generated from field: bool critical = 7;
+   */
+  critical?: boolean;
+
+  /**
+   * 进程外实例在运行中的 PID，其他状态为 0。
+   *
+   * @generated from field: uint32 pid = 8;
+   */
+  pid?: number;
+
+  /**
+   * 本次内核运行中首启之后启动实例的次数。
+   *
+   * @generated from field: uint32 restart_count = 9;
+   */
+  restartCount?: number;
 };
 
 /**
@@ -239,6 +297,11 @@ export type ListPluginsResponse = Message<"kernel.v1.ListPluginsResponse"> & {
    * @generated from field: uint64 last_sequence = 2;
    */
   lastSequence: bigint;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp kernel_started_at = 3;
+   */
+  kernelStartedAt?: Timestamp | undefined;
 };
 
 /**
@@ -256,6 +319,11 @@ export type ListPluginsResponseJson = {
    * @generated from field: uint64 last_sequence = 2;
    */
   lastSequence?: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp kernel_started_at = 3;
+   */
+  kernelStartedAt?: TimestampJson;
 };
 
 /**
@@ -465,18 +533,54 @@ export enum PluginState {
    * @generated from enum value: PLUGIN_STATE_FAILED = 6;
    */
   FAILED = 6,
+
+  /**
+   * @generated from enum value: PLUGIN_STATE_DISABLED = 7;
+   */
+  DISABLED = 7,
 }
 
 /**
  * @generated from enum kernel.v1.PluginState
  */
-export type PluginStateJson = "PLUGIN_STATE_UNSPECIFIED" | "PLUGIN_STATE_WAITING_DEPENDENCIES" | "PLUGIN_STATE_LOADING" | "PLUGIN_STATE_RUNNING" | "PLUGIN_STATE_UNLOADING" | "PLUGIN_STATE_UNLOADED" | "PLUGIN_STATE_FAILED";
+export type PluginStateJson = "PLUGIN_STATE_UNSPECIFIED" | "PLUGIN_STATE_WAITING_DEPENDENCIES" | "PLUGIN_STATE_LOADING" | "PLUGIN_STATE_RUNNING" | "PLUGIN_STATE_UNLOADING" | "PLUGIN_STATE_UNLOADED" | "PLUGIN_STATE_FAILED" | "PLUGIN_STATE_DISABLED";
 
 /**
  * Describes the enum kernel.v1.PluginState.
  */
 export const PluginStateSchema: GenEnum<PluginState, PluginStateJson> = /*@__PURE__*/
   enumDesc(file_kernel_v1_plugin, 0);
+
+/**
+ * @generated from enum kernel.v1.PluginMode
+ */
+export enum PluginMode {
+  /**
+   * @generated from enum value: PLUGIN_MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PLUGIN_MODE_IN_PROCESS = 1;
+   */
+  IN_PROCESS = 1,
+
+  /**
+   * @generated from enum value: PLUGIN_MODE_OUT_OF_PROCESS = 2;
+   */
+  OUT_OF_PROCESS = 2,
+}
+
+/**
+ * @generated from enum kernel.v1.PluginMode
+ */
+export type PluginModeJson = "PLUGIN_MODE_UNSPECIFIED" | "PLUGIN_MODE_IN_PROCESS" | "PLUGIN_MODE_OUT_OF_PROCESS";
+
+/**
+ * Describes the enum kernel.v1.PluginMode.
+ */
+export const PluginModeSchema: GenEnum<PluginMode, PluginModeJson> = /*@__PURE__*/
+  enumDesc(file_kernel_v1_plugin, 1);
 
 /**
  * @generated from service kernel.v1.PluginService

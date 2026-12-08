@@ -9,6 +9,7 @@ const states: Record<PluginState, { label: string; color?: string }> = {
   [PluginState.UNLOADING]: { label: "卸载中", color: "processing" },
   [PluginState.UNLOADED]: { label: "已卸载" },
   [PluginState.FAILED]: { label: "失败", color: "error" },
+  [PluginState.DISABLED]: { label: "已停用" },
 };
 
 /** 统一显示内核插件的生命周期状态。 */
