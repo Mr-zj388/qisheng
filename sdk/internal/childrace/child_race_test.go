@@ -1,4 +1,4 @@
-package plugintest
+package childrace
 
 import (
 	"strings"

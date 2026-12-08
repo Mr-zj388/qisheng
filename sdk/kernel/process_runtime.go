@@ -103,7 +103,7 @@ func (r *processRuntime) start(ctx context.Context) error {
 		return fmt.Errorf("建立进程外插件通道: %w", err)
 	}
 	r.conn = value.(*grpc.ClientConn)
-	_, err = kernelv1.NewPluginRuntimeServiceClient(r.conn).Start(ctx, &kernelv1.PluginRuntimeServiceStartRequest{
+	_, err = kernelv1.NewPluginRuntimeServiceClient(r.conn).StartPlugin(ctx, &kernelv1.StartPluginRequest{
 		PluginId: r.host.id, ConfigJson: r.host.config,
 	})
 	return err
@@ -183,7 +183,7 @@ func (r *processRuntime) stop(ctx context.Context) error {
 		close(r.drained)
 	}
 	r.callsMu.Unlock()
-	_, err := kernelv1.NewPluginRuntimeServiceClient(r.conn).Stop(ctx, &kernelv1.PluginRuntimeServiceStopRequest{})
+	_, err := kernelv1.NewPluginRuntimeServiceClient(r.conn).StopPlugin(ctx, &kernelv1.StopPluginRequest{})
 	// Stop 确认只意味着插件完成了清理，仍可能有业务响应因流控滞留在网络上。
 	select {
 	case <-r.drained:

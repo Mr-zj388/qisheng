@@ -1,5 +1,5 @@
 //go:build !race
 
-package plugintest
+package childrace
 
 const raceEnabled = false

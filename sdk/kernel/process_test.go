@@ -24,8 +24,8 @@ import (
 	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	testv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/testplugin/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
+	"github.com/Mr-zj388/qisheng/sdk/internal/childrace"
 	"github.com/Mr-zj388/qisheng/sdk/kernel"
-	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
 	"go.yaml.in/yaml/v4"
 	"google.golang.org/grpc"
@@ -97,7 +97,7 @@ func TestProcessPluginUnaryAndConfig(t *testing.T) {
 
 func processCommand(t *testing.T, id string) kernel.ProcessCommand {
 	t.Helper()
-	plugintest.CheckChildRaces(t)
+	childrace.CheckChildRaces(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

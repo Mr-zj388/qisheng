@@ -20,8 +20,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	PluginRuntimeService_Start_FullMethodName = "/kernel.v1.PluginRuntimeService/Start"
-	PluginRuntimeService_Stop_FullMethodName  = "/kernel.v1.PluginRuntimeService/Stop"
+	PluginRuntimeService_StartPlugin_FullMethodName = "/kernel.v1.PluginRuntimeService/StartPlugin"
+	PluginRuntimeService_StopPlugin_FullMethodName  = "/kernel.v1.PluginRuntimeService/StopPlugin"
 )
 
 // PluginRuntimeServiceClient is the client API for PluginRuntimeService service.
@@ -30,8 +30,10 @@ const (
 //
 // 主通道上固定登记的生命周期控制。
 type PluginRuntimeServiceClient interface {
-	Start(ctx context.Context, in *PluginRuntimeServiceStartRequest, opts ...grpc.CallOption) (*PluginRuntimeServiceStartResponse, error)
-	Stop(ctx context.Context, in *PluginRuntimeServiceStopRequest, opts ...grpc.CallOption) (*PluginRuntimeServiceStopResponse, error)
+	// 下发已校验的配置并启动指定插件，成功后开放业务服务。
+	StartPlugin(ctx context.Context, in *StartPluginRequest, opts ...grpc.CallOption) (*StartPluginResponse, error)
+	// 停止接收业务调用并等待在途调用及受管资源清理。
+	StopPlugin(ctx context.Context, in *StopPluginRequest, opts ...grpc.CallOption) (*StopPluginResponse, error)
 }
 
 type pluginRuntimeServiceClient struct {
@@ -42,20 +44,20 @@ func NewPluginRuntimeServiceClient(cc grpc.ClientConnInterface) PluginRuntimeSer
 	return &pluginRuntimeServiceClient{cc}
 }
 
-func (c *pluginRuntimeServiceClient) Start(ctx context.Context, in *PluginRuntimeServiceStartRequest, opts ...grpc.CallOption) (*PluginRuntimeServiceStartResponse, error) {
+func (c *pluginRuntimeServiceClient) StartPlugin(ctx context.Context, in *StartPluginRequest, opts ...grpc.CallOption) (*StartPluginResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PluginRuntimeServiceStartResponse)
-	err := c.cc.Invoke(ctx, PluginRuntimeService_Start_FullMethodName, in, out, cOpts...)
+	out := new(StartPluginResponse)
+	err := c.cc.Invoke(ctx, PluginRuntimeService_StartPlugin_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *pluginRuntimeServiceClient) Stop(ctx context.Context, in *PluginRuntimeServiceStopRequest, opts ...grpc.CallOption) (*PluginRuntimeServiceStopResponse, error) {
+func (c *pluginRuntimeServiceClient) StopPlugin(ctx context.Context, in *StopPluginRequest, opts ...grpc.CallOption) (*StopPluginResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PluginRuntimeServiceStopResponse)
-	err := c.cc.Invoke(ctx, PluginRuntimeService_Stop_FullMethodName, in, out, cOpts...)
+	out := new(StopPluginResponse)
+	err := c.cc.Invoke(ctx, PluginRuntimeService_StopPlugin_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -68,8 +70,10 @@ func (c *pluginRuntimeServiceClient) Stop(ctx context.Context, in *PluginRuntime
 //
 // 主通道上固定登记的生命周期控制。
 type PluginRuntimeServiceServer interface {
-	Start(context.Context, *PluginRuntimeServiceStartRequest) (*PluginRuntimeServiceStartResponse, error)
-	Stop(context.Context, *PluginRuntimeServiceStopRequest) (*PluginRuntimeServiceStopResponse, error)
+	// 下发已校验的配置并启动指定插件，成功后开放业务服务。
+	StartPlugin(context.Context, *StartPluginRequest) (*StartPluginResponse, error)
+	// 停止接收业务调用并等待在途调用及受管资源清理。
+	StopPlugin(context.Context, *StopPluginRequest) (*StopPluginResponse, error)
 	mustEmbedUnimplementedPluginRuntimeServiceServer()
 }
 
@@ -80,11 +84,11 @@ type PluginRuntimeServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedPluginRuntimeServiceServer struct{}
 
-func (UnimplementedPluginRuntimeServiceServer) Start(context.Context, *PluginRuntimeServiceStartRequest) (*PluginRuntimeServiceStartResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method Start not implemented")
+func (UnimplementedPluginRuntimeServiceServer) StartPlugin(context.Context, *StartPluginRequest) (*StartPluginResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartPlugin not implemented")
 }
-func (UnimplementedPluginRuntimeServiceServer) Stop(context.Context, *PluginRuntimeServiceStopRequest) (*PluginRuntimeServiceStopResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method Stop not implemented")
+func (UnimplementedPluginRuntimeServiceServer) StopPlugin(context.Context, *StopPluginRequest) (*StopPluginResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method StopPlugin not implemented")
 }
 func (UnimplementedPluginRuntimeServiceServer) mustEmbedUnimplementedPluginRuntimeServiceServer() {}
 func (UnimplementedPluginRuntimeServiceServer) testEmbeddedByValue()                              {}
@@ -107,38 +111,38 @@ func RegisterPluginRuntimeServiceServer(s grpc.ServiceRegistrar, srv PluginRunti
 	s.RegisterService(&PluginRuntimeService_ServiceDesc, srv)
 }
 
-func _PluginRuntimeService_Start_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PluginRuntimeServiceStartRequest)
+func _PluginRuntimeService_StartPlugin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartPluginRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PluginRuntimeServiceServer).Start(ctx, in)
+		return srv.(PluginRuntimeServiceServer).StartPlugin(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PluginRuntimeService_Start_FullMethodName,
+		FullMethod: PluginRuntimeService_StartPlugin_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PluginRuntimeServiceServer).Start(ctx, req.(*PluginRuntimeServiceStartRequest))
+		return srv.(PluginRuntimeServiceServer).StartPlugin(ctx, req.(*StartPluginRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
 
-func _PluginRuntimeService_Stop_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PluginRuntimeServiceStopRequest)
+func _PluginRuntimeService_StopPlugin_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopPluginRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(PluginRuntimeServiceServer).Stop(ctx, in)
+		return srv.(PluginRuntimeServiceServer).StopPlugin(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: PluginRuntimeService_Stop_FullMethodName,
+		FullMethod: PluginRuntimeService_StopPlugin_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(PluginRuntimeServiceServer).Stop(ctx, req.(*PluginRuntimeServiceStopRequest))
+		return srv.(PluginRuntimeServiceServer).StopPlugin(ctx, req.(*StopPluginRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -151,12 +155,12 @@ var PluginRuntimeService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*PluginRuntimeServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "Start",
-			Handler:    _PluginRuntimeService_Start_Handler,
+			MethodName: "StartPlugin",
+			Handler:    _PluginRuntimeService_StartPlugin_Handler,
 		},
 		{
-			MethodName: "Stop",
-			Handler:    _PluginRuntimeService_Stop_Handler,
+			MethodName: "StopPlugin",
+			Handler:    _PluginRuntimeService_StopPlugin_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -173,6 +177,7 @@ const (
 //
 // 唯一 Broker 回调通道上固定登记的宿主能力。
 type HostBridgeServiceClient interface {
+	// 向宿主报告当前插件的受管任务失败。
 	ReportFailure(ctx context.Context, in *ReportFailureRequest, opts ...grpc.CallOption) (*ReportFailureResponse, error)
 }
 
@@ -200,6 +205,7 @@ func (c *hostBridgeServiceClient) ReportFailure(ctx context.Context, in *ReportF
 //
 // 唯一 Broker 回调通道上固定登记的宿主能力。
 type HostBridgeServiceServer interface {
+	// 向宿主报告当前插件的受管任务失败。
 	ReportFailure(context.Context, *ReportFailureRequest) (*ReportFailureResponse, error)
 	mustEmbedUnimplementedHostBridgeServiceServer()
 }

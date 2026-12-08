@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type PluginRuntimeServiceStartRequest struct {
+type StartPluginRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	PluginId string                 `protobuf:"bytes,1,opt,name=plugin_id,json=pluginId,proto3" json:"plugin_id,omitempty"`
 	// 内核按插件清单校验并合并后的 JSON 配置快照。
@@ -31,20 +31,20 @@ type PluginRuntimeServiceStartRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PluginRuntimeServiceStartRequest) Reset() {
-	*x = PluginRuntimeServiceStartRequest{}
+func (x *StartPluginRequest) Reset() {
+	*x = StartPluginRequest{}
 	mi := &file_kernel_v1_runtime_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PluginRuntimeServiceStartRequest) String() string {
+func (x *StartPluginRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PluginRuntimeServiceStartRequest) ProtoMessage() {}
+func (*StartPluginRequest) ProtoMessage() {}
 
-func (x *PluginRuntimeServiceStartRequest) ProtoReflect() protoreflect.Message {
+func (x *StartPluginRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_kernel_v1_runtime_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -56,45 +56,45 @@ func (x *PluginRuntimeServiceStartRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PluginRuntimeServiceStartRequest.ProtoReflect.Descriptor instead.
-func (*PluginRuntimeServiceStartRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use StartPluginRequest.ProtoReflect.Descriptor instead.
+func (*StartPluginRequest) Descriptor() ([]byte, []int) {
 	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *PluginRuntimeServiceStartRequest) GetPluginId() string {
+func (x *StartPluginRequest) GetPluginId() string {
 	if x != nil {
 		return x.PluginId
 	}
 	return ""
 }
 
-func (x *PluginRuntimeServiceStartRequest) GetConfigJson() []byte {
+func (x *StartPluginRequest) GetConfigJson() []byte {
 	if x != nil {
 		return x.ConfigJson
 	}
 	return nil
 }
 
-type PluginRuntimeServiceStartResponse struct {
+type StartPluginResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PluginRuntimeServiceStartResponse) Reset() {
-	*x = PluginRuntimeServiceStartResponse{}
+func (x *StartPluginResponse) Reset() {
+	*x = StartPluginResponse{}
 	mi := &file_kernel_v1_runtime_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PluginRuntimeServiceStartResponse) String() string {
+func (x *StartPluginResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PluginRuntimeServiceStartResponse) ProtoMessage() {}
+func (*StartPluginResponse) ProtoMessage() {}
 
-func (x *PluginRuntimeServiceStartResponse) ProtoReflect() protoreflect.Message {
+func (x *StartPluginResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_kernel_v1_runtime_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -106,31 +106,31 @@ func (x *PluginRuntimeServiceStartResponse) ProtoReflect() protoreflect.Message 
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PluginRuntimeServiceStartResponse.ProtoReflect.Descriptor instead.
-func (*PluginRuntimeServiceStartResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use StartPluginResponse.ProtoReflect.Descriptor instead.
+func (*StartPluginResponse) Descriptor() ([]byte, []int) {
 	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{1}
 }
 
-type PluginRuntimeServiceStopRequest struct {
+type StopPluginRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PluginRuntimeServiceStopRequest) Reset() {
-	*x = PluginRuntimeServiceStopRequest{}
+func (x *StopPluginRequest) Reset() {
+	*x = StopPluginRequest{}
 	mi := &file_kernel_v1_runtime_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PluginRuntimeServiceStopRequest) String() string {
+func (x *StopPluginRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PluginRuntimeServiceStopRequest) ProtoMessage() {}
+func (*StopPluginRequest) ProtoMessage() {}
 
-func (x *PluginRuntimeServiceStopRequest) ProtoReflect() protoreflect.Message {
+func (x *StopPluginRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_kernel_v1_runtime_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -142,31 +142,31 @@ func (x *PluginRuntimeServiceStopRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PluginRuntimeServiceStopRequest.ProtoReflect.Descriptor instead.
-func (*PluginRuntimeServiceStopRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use StopPluginRequest.ProtoReflect.Descriptor instead.
+func (*StopPluginRequest) Descriptor() ([]byte, []int) {
 	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{2}
 }
 
-type PluginRuntimeServiceStopResponse struct {
+type StopPluginResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PluginRuntimeServiceStopResponse) Reset() {
-	*x = PluginRuntimeServiceStopResponse{}
+func (x *StopPluginResponse) Reset() {
+	*x = StopPluginResponse{}
 	mi := &file_kernel_v1_runtime_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PluginRuntimeServiceStopResponse) String() string {
+func (x *StopPluginResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PluginRuntimeServiceStopResponse) ProtoMessage() {}
+func (*StopPluginResponse) ProtoMessage() {}
 
-func (x *PluginRuntimeServiceStopResponse) ProtoReflect() protoreflect.Message {
+func (x *StopPluginResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_kernel_v1_runtime_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -178,8 +178,8 @@ func (x *PluginRuntimeServiceStopResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PluginRuntimeServiceStopResponse.ProtoReflect.Descriptor instead.
-func (*PluginRuntimeServiceStopResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use StopPluginResponse.ProtoReflect.Descriptor instead.
+func (*StopPluginResponse) Descriptor() ([]byte, []int) {
 	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{3}
 }
 
@@ -267,20 +267,21 @@ var File_kernel_v1_runtime_proto protoreflect.FileDescriptor
 
 const file_kernel_v1_runtime_proto_rawDesc = "" +
 	"\n" +
-	"\x17kernel/v1/runtime.proto\x12\tkernel.v1\"`\n" +
-	" PluginRuntimeServiceStartRequest\x12\x1b\n" +
+	"\x17kernel/v1/runtime.proto\x12\tkernel.v1\"R\n" +
+	"\x12StartPluginRequest\x12\x1b\n" +
 	"\tplugin_id\x18\x01 \x01(\tR\bpluginId\x12\x1f\n" +
 	"\vconfig_json\x18\x02 \x01(\fR\n" +
-	"configJson\"#\n" +
-	"!PluginRuntimeServiceStartResponse\"!\n" +
-	"\x1fPluginRuntimeServiceStopRequest\"\"\n" +
-	" PluginRuntimeServiceStopResponse\".\n" +
+	"configJson\"\x15\n" +
+	"\x13StartPluginResponse\"\x13\n" +
+	"\x11StopPluginRequest\"\x14\n" +
+	"\x12StopPluginResponse\".\n" +
 	"\x14ReportFailureRequest\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x17\n" +
-	"\x15ReportFailureResponse2\xdb\x01\n" +
-	"\x14PluginRuntimeService\x12b\n" +
-	"\x05Start\x12+.kernel.v1.PluginRuntimeServiceStartRequest\x1a,.kernel.v1.PluginRuntimeServiceStartResponse\x12_\n" +
-	"\x04Stop\x12*.kernel.v1.PluginRuntimeServiceStopRequest\x1a+.kernel.v1.PluginRuntimeServiceStopResponse2g\n" +
+	"\x15ReportFailureResponse2\xaf\x01\n" +
+	"\x14PluginRuntimeService\x12L\n" +
+	"\vStartPlugin\x12\x1d.kernel.v1.StartPluginRequest\x1a\x1e.kernel.v1.StartPluginResponse\x12I\n" +
+	"\n" +
+	"StopPlugin\x12\x1c.kernel.v1.StopPluginRequest\x1a\x1d.kernel.v1.StopPluginResponse2g\n" +
 	"\x11HostBridgeService\x12R\n" +
 	"\rReportFailure\x12\x1f.kernel.v1.ReportFailureRequest\x1a .kernel.v1.ReportFailureResponseB;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1;kernelv1b\x06proto3"
 
@@ -298,19 +299,19 @@ func file_kernel_v1_runtime_proto_rawDescGZIP() []byte {
 
 var file_kernel_v1_runtime_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_kernel_v1_runtime_proto_goTypes = []any{
-	(*PluginRuntimeServiceStartRequest)(nil),  // 0: kernel.v1.PluginRuntimeServiceStartRequest
-	(*PluginRuntimeServiceStartResponse)(nil), // 1: kernel.v1.PluginRuntimeServiceStartResponse
-	(*PluginRuntimeServiceStopRequest)(nil),   // 2: kernel.v1.PluginRuntimeServiceStopRequest
-	(*PluginRuntimeServiceStopResponse)(nil),  // 3: kernel.v1.PluginRuntimeServiceStopResponse
-	(*ReportFailureRequest)(nil),              // 4: kernel.v1.ReportFailureRequest
-	(*ReportFailureResponse)(nil),             // 5: kernel.v1.ReportFailureResponse
+	(*StartPluginRequest)(nil),    // 0: kernel.v1.StartPluginRequest
+	(*StartPluginResponse)(nil),   // 1: kernel.v1.StartPluginResponse
+	(*StopPluginRequest)(nil),     // 2: kernel.v1.StopPluginRequest
+	(*StopPluginResponse)(nil),    // 3: kernel.v1.StopPluginResponse
+	(*ReportFailureRequest)(nil),  // 4: kernel.v1.ReportFailureRequest
+	(*ReportFailureResponse)(nil), // 5: kernel.v1.ReportFailureResponse
 }
 var file_kernel_v1_runtime_proto_depIdxs = []int32{
-	0, // 0: kernel.v1.PluginRuntimeService.Start:input_type -> kernel.v1.PluginRuntimeServiceStartRequest
-	2, // 1: kernel.v1.PluginRuntimeService.Stop:input_type -> kernel.v1.PluginRuntimeServiceStopRequest
+	0, // 0: kernel.v1.PluginRuntimeService.StartPlugin:input_type -> kernel.v1.StartPluginRequest
+	2, // 1: kernel.v1.PluginRuntimeService.StopPlugin:input_type -> kernel.v1.StopPluginRequest
 	4, // 2: kernel.v1.HostBridgeService.ReportFailure:input_type -> kernel.v1.ReportFailureRequest
-	1, // 3: kernel.v1.PluginRuntimeService.Start:output_type -> kernel.v1.PluginRuntimeServiceStartResponse
-	3, // 4: kernel.v1.PluginRuntimeService.Stop:output_type -> kernel.v1.PluginRuntimeServiceStopResponse
+	1, // 3: kernel.v1.PluginRuntimeService.StartPlugin:output_type -> kernel.v1.StartPluginResponse
+	3, // 4: kernel.v1.PluginRuntimeService.StopPlugin:output_type -> kernel.v1.StopPluginResponse
 	5, // 5: kernel.v1.HostBridgeService.ReportFailure:output_type -> kernel.v1.ReportFailureResponse
 	3, // [3:6] is the sub-list for method output_type
 	0, // [0:3] is the sub-list for method input_type

@@ -50,7 +50,7 @@ func ServePlugin(plugin sdk.Plugin, logger *slog.Logger) error {
 	// https://github.com/hashicorp/go-plugin/blob/v1.8.0/internal/grpcmux/grpc_server_muxer.go#L77-L81
 	// https://github.com/hashicorp/go-plugin/blob/v1.8.0/server.go#L492-L493
 	// https://github.com/hashicorp/yamux/blob/v0.1.2/mux.go#L71
-	// go-plugin 发布在接收协程外构造 yamux 配置的版本后，移除 plugintest 的精确豁免。
+	// go-plugin 发布在接收协程外构造 yamux 配置的版本后，移除 childrace 的精确豁免。
 	goplugin.Serve(&goplugin.ServeConfig{
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{server: runtime}},
@@ -78,7 +78,7 @@ type pluginRuntimeServer struct {
 	active   sync.WaitGroup
 }
 
-func (r *pluginRuntimeServer) Start(ctx context.Context, req *kernelv1.PluginRuntimeServiceStartRequest) (*kernelv1.PluginRuntimeServiceStartResponse, error) {
+func (r *pluginRuntimeServer) StartPlugin(ctx context.Context, req *kernelv1.StartPluginRequest) (*kernelv1.StartPluginResponse, error) {
 	if req.GetPluginId() != r.host.id {
 		return nil, status.Error(codes.FailedPrecondition, "命令启动的插件与宿主指定的插件不一致")
 	}
@@ -120,10 +120,10 @@ func (r *pluginRuntimeServer) Start(ctx context.Context, req *kernelv1.PluginRun
 		return nil, status.Error(codes.Canceled, "插件正在停止")
 	}
 	r.ready = true
-	return &kernelv1.PluginRuntimeServiceStartResponse{}, nil
+	return &kernelv1.StartPluginResponse{}, nil
 }
 
-func (r *pluginRuntimeServer) Stop(context.Context, *kernelv1.PluginRuntimeServiceStopRequest) (*kernelv1.PluginRuntimeServiceStopResponse, error) {
+func (r *pluginRuntimeServer) StopPlugin(context.Context, *kernelv1.StopPluginRequest) (*kernelv1.StopPluginResponse, error) {
 	r.mu.Lock()
 	if r.stopping {
 		r.mu.Unlock()
@@ -144,7 +144,7 @@ func (r *pluginRuntimeServer) Stop(context.Context, *kernelv1.PluginRuntimeServi
 	if err := r.host.stop(); err != nil {
 		return nil, status.Errorf(codes.Internal, "清理插件: %v", err)
 	}
-	return &kernelv1.PluginRuntimeServiceStopResponse{}, nil
+	return &kernelv1.StopPluginResponse{}, nil
 }
 
 func (r *pluginRuntimeServer) forward(_ any, stream grpc.ServerStream) error {

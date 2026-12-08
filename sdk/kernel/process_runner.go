@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 )
 
@@ -102,8 +104,24 @@ func (r *processRunner) Stdout() io.ReadCloser           { return r.stdout }
 func (r *processRunner) Stderr() io.ReadCloser           { return r.stderr }
 func (r *processRunner) Diagnose(context.Context) string { return "" }
 
-func (*processRunner) PluginToHost(network, address string) (string, string, error) {
-	return network, address, nil
+func (r *processRunner) PluginToHost(network, address string) (string, string, error) {
+	switch network {
+	case "tcp":
+		host, port, err := net.SplitHostPort(address)
+		if err == nil && net.ParseIP(host).IsLoopback() {
+			if parsed, err := strconv.ParseUint(port, 10, 16); err == nil && parsed != 0 {
+				return network, address, nil
+			}
+		}
+	case "unix":
+		// 非 Windows 的 go-plugin 在本实例目录下创建本地 Unix 套接字。
+		if r.socketDir != "" && filepath.IsAbs(address) && filepath.Clean(address) == address && filepath.Dir(address) == filepath.Clean(r.socketDir) {
+			if info, err := os.Lstat(address); err == nil && info.Mode()&os.ModeSocket != 0 {
+				return network, address, nil
+			}
+		}
+	}
+	return "", "", fmt.Errorf("插件握手地址必须是回环 TCP 端点或本实例的 Unix 套接字，实际为 %s %q", network, address)
 }
 
 func (*processRunner) HostToPlugin(network, address string) (string, string, error) {

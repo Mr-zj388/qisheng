@@ -6,6 +6,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,12 +68,17 @@ func (k *lifecycle) newPluginHost(ctx context.Context, id string, declarations p
 	return h
 }
 
+func isReservedPlatformService(name string) bool {
+	return strings.HasPrefix(name, "plugin.") || strings.HasPrefix(name, "grpc.") ||
+		name == kernelv1.PluginRuntimeService_ServiceDesc.ServiceName || name == kernelv1.HostBridgeService_ServiceDesc.ServiceName
+}
+
 func validatePluginDeclarations(manifest *kernelv1.Manifest) (pluginDeclarations, error) {
 	provides := make(map[string]serviceProvision, len(manifest.GetProvides()))
 	dependencies := make(map[string]struct{}, len(manifest.GetDependencies()))
 	for _, provision := range manifest.GetProvides() {
 		name := provision.GetServiceName()
-		if name == kernelv1.PluginRuntimeService_ServiceDesc.ServiceName || name == kernelv1.HostBridgeService_ServiceDesc.ServiceName {
+		if isReservedPlatformService(name) {
 			return pluginDeclarations{}, fmt.Errorf("服务 %q 由插件平台保留", name)
 		}
 		service := serviceDescriptor(name)
@@ -90,6 +96,9 @@ func validatePluginDeclarations(manifest *kernelv1.Manifest) (pluginDeclarations
 	}
 	for _, dependency := range manifest.GetDependencies() {
 		name := dependency.GetServiceName()
+		if isReservedPlatformService(name) {
+			return pluginDeclarations{}, fmt.Errorf("服务 %q 由插件平台保留", name)
+		}
 		if !protoreflect.FullName(name).IsValid() {
 			return pluginDeclarations{}, fmt.Errorf("依赖的服务名 %q 无效", name)
 		}

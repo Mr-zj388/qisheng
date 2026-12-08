@@ -10,12 +10,12 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file kernel/v1/runtime.proto.
  */
 export const file_kernel_v1_runtime: GenFile = /*@__PURE__*/
-  fileDesc("ChdrZXJuZWwvdjEvcnVudGltZS5wcm90bxIJa2VybmVsLnYxIkoKIFBsdWdpblJ1bnRpbWVTZXJ2aWNlU3RhcnRSZXF1ZXN0EhEKCXBsdWdpbl9pZBgBIAEoCRITCgtjb25maWdfanNvbhgCIAEoDCIjCiFQbHVnaW5SdW50aW1lU2VydmljZVN0YXJ0UmVzcG9uc2UiIQofUGx1Z2luUnVudGltZVNlcnZpY2VTdG9wUmVxdWVzdCIiCiBQbHVnaW5SdW50aW1lU2VydmljZVN0b3BSZXNwb25zZSImChRSZXBvcnRGYWlsdXJlUmVxdWVzdBIOCgZyZWFzb24YASABKAkiFwoVUmVwb3J0RmFpbHVyZVJlc3BvbnNlMtsBChRQbHVnaW5SdW50aW1lU2VydmljZRJiCgVTdGFydBIrLmtlcm5lbC52MS5QbHVnaW5SdW50aW1lU2VydmljZVN0YXJ0UmVxdWVzdBosLmtlcm5lbC52MS5QbHVnaW5SdW50aW1lU2VydmljZVN0YXJ0UmVzcG9uc2USXwoEU3RvcBIqLmtlcm5lbC52MS5QbHVnaW5SdW50aW1lU2VydmljZVN0b3BSZXF1ZXN0Gisua2VybmVsLnYxLlBsdWdpblJ1bnRpbWVTZXJ2aWNlU3RvcFJlc3BvbnNlMmcKEUhvc3RCcmlkZ2VTZXJ2aWNlElIKDVJlcG9ydEZhaWx1cmUSHy5rZXJuZWwudjEuUmVwb3J0RmFpbHVyZVJlcXVlc3QaIC5rZXJuZWwudjEuUmVwb3J0RmFpbHVyZVJlc3BvbnNlQjtaOWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL2tlcm5lbC92MTtrZXJuZWx2MWIGcHJvdG8z");
+  fileDesc("ChdrZXJuZWwvdjEvcnVudGltZS5wcm90bxIJa2VybmVsLnYxIjwKElN0YXJ0UGx1Z2luUmVxdWVzdBIRCglwbHVnaW5faWQYASABKAkSEwoLY29uZmlnX2pzb24YAiABKAwiFQoTU3RhcnRQbHVnaW5SZXNwb25zZSITChFTdG9wUGx1Z2luUmVxdWVzdCIUChJTdG9wUGx1Z2luUmVzcG9uc2UiJgoUUmVwb3J0RmFpbHVyZVJlcXVlc3QSDgoGcmVhc29uGAEgASgJIhcKFVJlcG9ydEZhaWx1cmVSZXNwb25zZTKvAQoUUGx1Z2luUnVudGltZVNlcnZpY2USTAoLU3RhcnRQbHVnaW4SHS5rZXJuZWwudjEuU3RhcnRQbHVnaW5SZXF1ZXN0Gh4ua2VybmVsLnYxLlN0YXJ0UGx1Z2luUmVzcG9uc2USSQoKU3RvcFBsdWdpbhIcLmtlcm5lbC52MS5TdG9wUGx1Z2luUmVxdWVzdBodLmtlcm5lbC52MS5TdG9wUGx1Z2luUmVzcG9uc2UyZwoRSG9zdEJyaWRnZVNlcnZpY2USUgoNUmVwb3J0RmFpbHVyZRIfLmtlcm5lbC52MS5SZXBvcnRGYWlsdXJlUmVxdWVzdBogLmtlcm5lbC52MS5SZXBvcnRGYWlsdXJlUmVzcG9uc2VCO1o5Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28va2VybmVsL3YxO2tlcm5lbHYxYgZwcm90bzM");
 
 /**
- * @generated from message kernel.v1.PluginRuntimeServiceStartRequest
+ * @generated from message kernel.v1.StartPluginRequest
  */
-export type PluginRuntimeServiceStartRequest = Message<"kernel.v1.PluginRuntimeServiceStartRequest"> & {
+export type StartPluginRequest = Message<"kernel.v1.StartPluginRequest"> & {
   /**
    * @generated from field: string plugin_id = 1;
    */
@@ -30,9 +30,9 @@ export type PluginRuntimeServiceStartRequest = Message<"kernel.v1.PluginRuntimeS
 };
 
 /**
- * @generated from message kernel.v1.PluginRuntimeServiceStartRequest
+ * @generated from message kernel.v1.StartPluginRequest
  */
-export type PluginRuntimeServiceStartRequestJson = {
+export type StartPluginRequestJson = {
   /**
    * @generated from field: string plugin_id = 1;
    */
@@ -47,67 +47,67 @@ export type PluginRuntimeServiceStartRequestJson = {
 };
 
 /**
- * Describes the message kernel.v1.PluginRuntimeServiceStartRequest.
- * Use `create(PluginRuntimeServiceStartRequestSchema)` to create a new message.
+ * Describes the message kernel.v1.StartPluginRequest.
+ * Use `create(StartPluginRequestSchema)` to create a new message.
  */
-export const PluginRuntimeServiceStartRequestSchema: GenMessage<PluginRuntimeServiceStartRequest, {jsonType: PluginRuntimeServiceStartRequestJson}> = /*@__PURE__*/
+export const StartPluginRequestSchema: GenMessage<StartPluginRequest, {jsonType: StartPluginRequestJson}> = /*@__PURE__*/
   messageDesc(file_kernel_v1_runtime, 0);
 
 /**
- * @generated from message kernel.v1.PluginRuntimeServiceStartResponse
+ * @generated from message kernel.v1.StartPluginResponse
  */
-export type PluginRuntimeServiceStartResponse = Message<"kernel.v1.PluginRuntimeServiceStartResponse"> & {
+export type StartPluginResponse = Message<"kernel.v1.StartPluginResponse"> & {
 };
 
 /**
- * @generated from message kernel.v1.PluginRuntimeServiceStartResponse
+ * @generated from message kernel.v1.StartPluginResponse
  */
-export type PluginRuntimeServiceStartResponseJson = {
+export type StartPluginResponseJson = {
 };
 
 /**
- * Describes the message kernel.v1.PluginRuntimeServiceStartResponse.
- * Use `create(PluginRuntimeServiceStartResponseSchema)` to create a new message.
+ * Describes the message kernel.v1.StartPluginResponse.
+ * Use `create(StartPluginResponseSchema)` to create a new message.
  */
-export const PluginRuntimeServiceStartResponseSchema: GenMessage<PluginRuntimeServiceStartResponse, {jsonType: PluginRuntimeServiceStartResponseJson}> = /*@__PURE__*/
+export const StartPluginResponseSchema: GenMessage<StartPluginResponse, {jsonType: StartPluginResponseJson}> = /*@__PURE__*/
   messageDesc(file_kernel_v1_runtime, 1);
 
 /**
- * @generated from message kernel.v1.PluginRuntimeServiceStopRequest
+ * @generated from message kernel.v1.StopPluginRequest
  */
-export type PluginRuntimeServiceStopRequest = Message<"kernel.v1.PluginRuntimeServiceStopRequest"> & {
+export type StopPluginRequest = Message<"kernel.v1.StopPluginRequest"> & {
 };
 
 /**
- * @generated from message kernel.v1.PluginRuntimeServiceStopRequest
+ * @generated from message kernel.v1.StopPluginRequest
  */
-export type PluginRuntimeServiceStopRequestJson = {
+export type StopPluginRequestJson = {
 };
 
 /**
- * Describes the message kernel.v1.PluginRuntimeServiceStopRequest.
- * Use `create(PluginRuntimeServiceStopRequestSchema)` to create a new message.
+ * Describes the message kernel.v1.StopPluginRequest.
+ * Use `create(StopPluginRequestSchema)` to create a new message.
  */
-export const PluginRuntimeServiceStopRequestSchema: GenMessage<PluginRuntimeServiceStopRequest, {jsonType: PluginRuntimeServiceStopRequestJson}> = /*@__PURE__*/
+export const StopPluginRequestSchema: GenMessage<StopPluginRequest, {jsonType: StopPluginRequestJson}> = /*@__PURE__*/
   messageDesc(file_kernel_v1_runtime, 2);
 
 /**
- * @generated from message kernel.v1.PluginRuntimeServiceStopResponse
+ * @generated from message kernel.v1.StopPluginResponse
  */
-export type PluginRuntimeServiceStopResponse = Message<"kernel.v1.PluginRuntimeServiceStopResponse"> & {
+export type StopPluginResponse = Message<"kernel.v1.StopPluginResponse"> & {
 };
 
 /**
- * @generated from message kernel.v1.PluginRuntimeServiceStopResponse
+ * @generated from message kernel.v1.StopPluginResponse
  */
-export type PluginRuntimeServiceStopResponseJson = {
+export type StopPluginResponseJson = {
 };
 
 /**
- * Describes the message kernel.v1.PluginRuntimeServiceStopResponse.
- * Use `create(PluginRuntimeServiceStopResponseSchema)` to create a new message.
+ * Describes the message kernel.v1.StopPluginResponse.
+ * Use `create(StopPluginResponseSchema)` to create a new message.
  */
-export const PluginRuntimeServiceStopResponseSchema: GenMessage<PluginRuntimeServiceStopResponse, {jsonType: PluginRuntimeServiceStopResponseJson}> = /*@__PURE__*/
+export const StopPluginResponseSchema: GenMessage<StopPluginResponse, {jsonType: StopPluginResponseJson}> = /*@__PURE__*/
   messageDesc(file_kernel_v1_runtime, 3);
 
 /**
@@ -163,20 +163,24 @@ export const ReportFailureResponseSchema: GenMessage<ReportFailureResponse, {jso
  */
 export const PluginRuntimeService: GenService<{
   /**
-   * @generated from rpc kernel.v1.PluginRuntimeService.Start
+   * 下发已校验的配置并启动指定插件，成功后开放业务服务。
+   *
+   * @generated from rpc kernel.v1.PluginRuntimeService.StartPlugin
    */
-  start: {
+  startPlugin: {
     methodKind: "unary";
-    input: typeof PluginRuntimeServiceStartRequestSchema;
-    output: typeof PluginRuntimeServiceStartResponseSchema;
+    input: typeof StartPluginRequestSchema;
+    output: typeof StartPluginResponseSchema;
   },
   /**
-   * @generated from rpc kernel.v1.PluginRuntimeService.Stop
+   * 停止接收业务调用并等待在途调用及受管资源清理。
+   *
+   * @generated from rpc kernel.v1.PluginRuntimeService.StopPlugin
    */
-  stop: {
+  stopPlugin: {
     methodKind: "unary";
-    input: typeof PluginRuntimeServiceStopRequestSchema;
-    output: typeof PluginRuntimeServiceStopResponseSchema;
+    input: typeof StopPluginRequestSchema;
+    output: typeof StopPluginResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_kernel_v1_runtime, 0);
@@ -188,6 +192,8 @@ export const PluginRuntimeService: GenService<{
  */
 export const HostBridgeService: GenService<{
   /**
+   * 向宿主报告当前插件的受管任务失败。
+   *
    * @generated from rpc kernel.v1.HostBridgeService.ReportFailure
    */
   reportFailure: {

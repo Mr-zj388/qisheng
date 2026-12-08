@@ -34,10 +34,16 @@ func proxyMetadata(md metadata.MD) metadata.MD {
 }
 
 func proxyRPC(ctx context.Context, downstream grpc.ServerStream, conn grpc.ClientConnInterface, method string) error {
+	service, name, ok := splitRPCMethod(method)
+	if !ok {
+		return status.Error(codes.InvalidArgument, "RPC 方法名必须包含服务全名和方法名")
+	}
+	if isReservedPlatformService(service) {
+		return status.Errorf(codes.PermissionDenied, "业务代理禁止调用平台服务 %q", service)
+	}
 	desc := &grpc.StreamDesc{ClientStreams: true, ServerStreams: true}
 	var options []grpc.CallOption
 	if _, ok := conn.(*inprocgrpc.Channel); ok {
-		service, name, _ := splitRPCMethod(method)
 		contract := serviceDescriptor(service)
 		if contract == nil {
 			return status.Error(codes.Unimplemented, "未知 RPC 服务")

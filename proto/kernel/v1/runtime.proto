@@ -6,26 +6,29 @@ option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1;kernelv1";
 
 // 主通道上固定登记的生命周期控制。
 service PluginRuntimeService {
-  rpc Start(PluginRuntimeServiceStartRequest) returns (PluginRuntimeServiceStartResponse);
-  rpc Stop(PluginRuntimeServiceStopRequest) returns (PluginRuntimeServiceStopResponse);
+  // 下发已校验的配置并启动指定插件，成功后开放业务服务。
+  rpc StartPlugin(StartPluginRequest) returns (StartPluginResponse);
+  // 停止接收业务调用并等待在途调用及受管资源清理。
+  rpc StopPlugin(StopPluginRequest) returns (StopPluginResponse);
 }
 
 // 唯一 Broker 回调通道上固定登记的宿主能力。
 service HostBridgeService {
+  // 向宿主报告当前插件的受管任务失败。
   rpc ReportFailure(ReportFailureRequest) returns (ReportFailureResponse);
 }
 
-message PluginRuntimeServiceStartRequest {
+message StartPluginRequest {
   string plugin_id = 1;
   // 内核按插件清单校验并合并后的 JSON 配置快照。
   bytes config_json = 2;
 }
 
-message PluginRuntimeServiceStartResponse {}
+message StartPluginResponse {}
 
-message PluginRuntimeServiceStopRequest {}
+message StopPluginRequest {}
 
-message PluginRuntimeServiceStopResponse {}
+message StopPluginResponse {}
 
 message ReportFailureRequest {
   string reason = 1;
