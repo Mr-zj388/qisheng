@@ -26,6 +26,7 @@ type pluginAttempt struct {
 	cleaned   chan struct{}
 	stopDone  chan struct{}
 	stopErr   error
+	retryNow  chan struct{}
 }
 
 type attemptEventKind int
@@ -49,7 +50,7 @@ func (k *lifecycle) start(ctx context.Context, p *pluginInstance) {
 	host := k.newPluginHost(instanceCtx, p.manifest.GetId(), p.declarations)
 	host.fail = fail
 	host.config = p.config
-	a := &pluginAttempt{host: host, cancel: cancel, failure: failure, startDone: make(chan struct{})}
+	a := &pluginAttempt{host: host, cancel: cancel, failure: failure, startDone: make(chan struct{}), retryNow: make(chan struct{}, 1)}
 	p.attempt = a
 	k.transition(p, kernelv1.PluginState_PLUGIN_STATE_LOADING, cmp.Or(p.startReason, "必需依赖已就绪"))
 	p.startReason = ""
@@ -135,20 +136,9 @@ func (k *lifecycle) stopDependents(ctx context.Context, root *pluginInstance, ca
 	if root.stopOnRuntimeFailure {
 		return fmt.Errorf("插件 %s 运行失败，整体关停: %w", rootID, cause)
 	}
-	affected := map[string]bool{rootID: true}
-	for _, p := range slices.Backward(k.stopOrder) {
-		for _, dep := range p.dependencies {
-			providers := dep.GetProviderPluginIds()
-			if !dep.GetOptional() && len(providers) > 0 && affected[providers[0]] {
-				affected[p.manifest.GetId()] = true
-				break
-			}
-		}
-	}
 	var stopping []*pluginInstance
-	for _, p := range k.stopOrder {
-		if p == root || !affected[p.manifest.GetId()] ||
-			(p.state != kernelv1.PluginState_PLUGIN_STATE_RUNNING && p.state != kernelv1.PluginState_PLUGIN_STATE_LOADING) {
+	for _, p := range k.requiredDependents(root) {
+		if p.state != kernelv1.PluginState_PLUGIN_STATE_RUNNING && p.state != kernelv1.PluginState_PLUGIN_STATE_LOADING {
 			continue
 		}
 		if p.stopOnRuntimeFailure {
@@ -159,15 +149,21 @@ func (k *lifecycle) stopDependents(ctx context.Context, root *pluginInstance, ca
 	}
 	reason := fmt.Sprintf("必需依赖的插件 %s 失败", rootID)
 	for _, p := range stopping {
-		a := p.attempt
-		k.transition(p, kernelv1.PluginState_PLUGIN_STATE_UNLOADING, reason)
-		a.beginStop()
-		<-a.stopDone
-		k.transition(p, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, reason)
 		p.startReason = "必需依赖已恢复，重新启动"
-		k.finishAttempt(ctx, p, time.Now())
+		k.unload(ctx, p, kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES, reason)
 	}
 	return nil
+}
+
+func (k *lifecycle) unload(ctx context.Context, p *pluginInstance, next kernelv1.PluginState, reason string) {
+	if a := p.attempt; a != nil {
+		if a.stopDone == nil {
+			k.transition(p, kernelv1.PluginState_PLUGIN_STATE_UNLOADING, reason)
+			k.finishAttempt(ctx, p, time.Now())
+		}
+		<-a.stopDone
+	}
+	k.transition(p, next, reason)
 }
 
 func (k *lifecycle) finishAttempt(ctx context.Context, p *pluginInstance, restartAt time.Time) {
@@ -185,12 +181,23 @@ func (k *lifecycle) finishAttempt(ctx context.Context, p *pluginInstance, restar
 			defer timer.Stop()
 			select {
 			case <-timer.C:
+			case <-a.retryNow:
 			case <-ctx.Done():
 				return
 			}
 		}
 		k.send(ctx, attemptEvent{plugin: p, attempt: a, kind: attemptStopped})
 	}()
+}
+
+// skipBackoff 结束退避等待，仍由原实例完成清理后通知监督循环。
+func (p *pluginInstance) skipBackoff() {
+	if a := p.attempt; a != nil {
+		select {
+		case a.retryNow <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (a *pluginAttempt) beginStop() {

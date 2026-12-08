@@ -13,18 +13,22 @@ import (
 type kernelServices struct {
 	kernelv1.UnimplementedKernelServiceServer
 	kernelv1.UnimplementedPluginServiceServer
-	lifecycle *lifecycle
+	kernelv1.UnimplementedPluginControlServiceServer
+	lifecycle  *lifecycle
+	instanceID uint64
 }
 
 func (k *lifecycle) registerKernelServices(ctx context.Context) (func() error, error) {
 	provides := map[string]serviceProvision{
-		kernelv1.PluginService_ServiceDesc.ServiceName: {},
-		kernelv1.KernelService_ServiceDesc.ServiceName: {},
+		kernelv1.PluginService_ServiceDesc.ServiceName:        {},
+		kernelv1.KernelService_ServiceDesc.ServiceName:        {},
+		kernelv1.PluginControlService_ServiceDesc.ServiceName: {},
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	host := k.newPluginHost(ctx, kernelID, pluginDeclarations{provides: provides})
-	handler := &kernelServices{lifecycle: k}
+	handler := &kernelServices{lifecycle: k, instanceID: host.instanceID}
 	kernelv1.RegisterPluginServiceServer(host, handler)
+	kernelv1.RegisterPluginControlServiceServer(host, handler)
 	kernelv1.RegisterKernelServiceServer(host, handler)
 	if err := host.publish(); err != nil {
 		cancel()
@@ -61,11 +65,16 @@ func (s *kernelServices) ListPlugins(context.Context, *kernelv1.ListPluginsReque
 	defer k.mu.Unlock()
 	response := &kernelv1.ListPluginsResponse{
 		Plugins:      make([]*kernelv1.PluginStatus, 0, len(k.plugins)),
-		LastSequence: uint64(len(k.changes)),
+		LastSequence: uint64(len(k.changes)), KernelStartedAt: k.startedAt,
 	}
 	for _, p := range k.plugins {
+		var restarts uint32
+		if p.starts > 0 {
+			restarts = p.starts - 1
+		}
 		response.Plugins = append(response.Plugins, &kernelv1.PluginStatus{
 			Manifest: p.manifest, State: p.state, Dependencies: p.dependencies, StateChanges: slices.Clone(p.history),
+			ExecutionMode: p.executionMode, Protected: p.isProtected(), Critical: p.critical, Pid: p.pid, RestartCount: restarts,
 		})
 	}
 	return response, nil
@@ -73,10 +82,8 @@ func (s *kernelServices) ListPlugins(context.Context, *kernelv1.ListPluginsReque
 
 func (s *kernelServices) GetPluginManifest(_ context.Context, req *kernelv1.GetPluginManifestRequest) (*kernelv1.GetPluginManifestResponse, error) {
 	// 插件集合及其清单在注册内核服务前已固定。
-	for _, p := range s.lifecycle.plugins {
-		if p.manifest.GetId() == req.GetPluginId() {
-			return &kernelv1.GetPluginManifestResponse{Manifest: p.manifest}, nil
-		}
+	if p := s.lifecycle.byID[req.GetPluginId()]; p != nil {
+		return &kernelv1.GetPluginManifestResponse{Manifest: p.manifest}, nil
 	}
 	return nil, status.Error(codes.NotFound, "当前组合中没有该插件")
 }

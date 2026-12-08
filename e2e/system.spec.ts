@@ -128,8 +128,15 @@ test("登录后按需加载插件包，共享 React，并展示组合中的插�
   const systemRow = table
     .getByRole("row")
     .filter({ hasText: "查看插件的状态、依赖和状态变化记录" });
-  await expect(systemRow.getByText("kernel.v1.PluginService")).toBeVisible();
-  await expect(systemRow.getByText("kernel · 必需")).toBeVisible();
+  for (const service of [
+    "kernel.v1.PluginService",
+    "kernel.v1.PluginControlService",
+  ]) {
+    const dependency = systemRow.getByRole("listitem").filter({
+      has: page.getByText(service, { exact: true }),
+    });
+    await expect(dependency.getByText("kernel · 必需")).toBeVisible();
+  }
   // 插件使用 React 的 useId，并消费外壳提供的 QueryClient。
   // 页面能渲染和取数，且导航没有请求额外的 React 运行时。
   expect(

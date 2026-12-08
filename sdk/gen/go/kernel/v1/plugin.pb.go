@@ -33,6 +33,7 @@ const (
 	PluginState_PLUGIN_STATE_UNLOADING            PluginState = 4
 	PluginState_PLUGIN_STATE_UNLOADED             PluginState = 5
 	PluginState_PLUGIN_STATE_FAILED               PluginState = 6
+	PluginState_PLUGIN_STATE_DISABLED             PluginState = 7
 )
 
 // Enum value maps for PluginState.
@@ -45,6 +46,7 @@ var (
 		4: "PLUGIN_STATE_UNLOADING",
 		5: "PLUGIN_STATE_UNLOADED",
 		6: "PLUGIN_STATE_FAILED",
+		7: "PLUGIN_STATE_DISABLED",
 	}
 	PluginState_value = map[string]int32{
 		"PLUGIN_STATE_UNSPECIFIED":          0,
@@ -54,6 +56,7 @@ var (
 		"PLUGIN_STATE_UNLOADING":            4,
 		"PLUGIN_STATE_UNLOADED":             5,
 		"PLUGIN_STATE_FAILED":               6,
+		"PLUGIN_STATE_DISABLED":             7,
 	}
 )
 
@@ -82,6 +85,55 @@ func (x PluginState) Number() protoreflect.EnumNumber {
 // Deprecated: Use PluginState.Descriptor instead.
 func (PluginState) EnumDescriptor() ([]byte, []int) {
 	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{0}
+}
+
+type ExecutionMode int32
+
+const (
+	ExecutionMode_EXECUTION_MODE_UNSPECIFIED    ExecutionMode = 0
+	ExecutionMode_EXECUTION_MODE_IN_PROCESS     ExecutionMode = 1
+	ExecutionMode_EXECUTION_MODE_OUT_OF_PROCESS ExecutionMode = 2
+)
+
+// Enum value maps for ExecutionMode.
+var (
+	ExecutionMode_name = map[int32]string{
+		0: "EXECUTION_MODE_UNSPECIFIED",
+		1: "EXECUTION_MODE_IN_PROCESS",
+		2: "EXECUTION_MODE_OUT_OF_PROCESS",
+	}
+	ExecutionMode_value = map[string]int32{
+		"EXECUTION_MODE_UNSPECIFIED":    0,
+		"EXECUTION_MODE_IN_PROCESS":     1,
+		"EXECUTION_MODE_OUT_OF_PROCESS": 2,
+	}
+)
+
+func (x ExecutionMode) Enum() *ExecutionMode {
+	p := new(ExecutionMode)
+	*p = x
+	return p
+}
+
+func (x ExecutionMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ExecutionMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_kernel_v1_plugin_proto_enumTypes[1].Descriptor()
+}
+
+func (ExecutionMode) Type() protoreflect.EnumType {
+	return &file_kernel_v1_plugin_proto_enumTypes[1]
+}
+
+func (x ExecutionMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ExecutionMode.Descriptor instead.
+func (ExecutionMode) EnumDescriptor() ([]byte, []int) {
+	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{1}
 }
 
 type PluginDependency struct {
@@ -236,6 +288,13 @@ type PluginStatus struct {
 	State         PluginState            `protobuf:"varint,2,opt,name=state,proto3,enum=kernel.v1.PluginState" json:"state,omitempty"`
 	Dependencies  []*PluginDependency    `protobuf:"bytes,3,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
 	StateChanges  []*PluginStateChange   `protobuf:"bytes,4,rep,name=state_changes,json=stateChanges,proto3" json:"state_changes,omitempty"`
+	ExecutionMode ExecutionMode          `protobuf:"varint,5,opt,name=execution_mode,json=executionMode,proto3,enum=kernel.v1.ExecutionMode" json:"execution_mode,omitempty"`
+	Protected     bool                   `protobuf:"varint,6,opt,name=protected,proto3" json:"protected,omitempty"`
+	Critical      bool                   `protobuf:"varint,7,opt,name=critical,proto3" json:"critical,omitempty"`
+	// 进程外实例在运行中的 PID，其他状态为 0。
+	Pid uint32 `protobuf:"varint,8,opt,name=pid,proto3" json:"pid,omitempty"`
+	// 本次内核运行中首启之后启动实例的次数。
+	RestartCount  uint32 `protobuf:"varint,9,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -298,6 +357,41 @@ func (x *PluginStatus) GetStateChanges() []*PluginStateChange {
 	return nil
 }
 
+func (x *PluginStatus) GetExecutionMode() ExecutionMode {
+	if x != nil {
+		return x.ExecutionMode
+	}
+	return ExecutionMode_EXECUTION_MODE_UNSPECIFIED
+}
+
+func (x *PluginStatus) GetProtected() bool {
+	if x != nil {
+		return x.Protected
+	}
+	return false
+}
+
+func (x *PluginStatus) GetCritical() bool {
+	if x != nil {
+		return x.Critical
+	}
+	return false
+}
+
+func (x *PluginStatus) GetPid() uint32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
+func (x *PluginStatus) GetRestartCount() uint32 {
+	if x != nil {
+		return x.RestartCount
+	}
+	return 0
+}
+
 type ListPluginsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -338,9 +432,10 @@ type ListPluginsResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Plugins []*PluginStatus        `protobuf:"bytes,1,rep,name=plugins,proto3" json:"plugins,omitempty"`
 	// 快照包含此序号及之前的变化。订阅时传入此值以接续快照。
-	LastSequence  uint64 `protobuf:"varint,2,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	LastSequence    uint64                 `protobuf:"varint,2,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
+	KernelStartedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=kernel_started_at,json=kernelStartedAt,proto3" json:"kernel_started_at,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ListPluginsResponse) Reset() {
@@ -385,6 +480,13 @@ func (x *ListPluginsResponse) GetLastSequence() uint64 {
 		return x.LastSequence
 	}
 	return 0
+}
+
+func (x *ListPluginsResponse) GetKernelStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.KernelStartedAt
+	}
+	return nil
 }
 
 type GetPluginManifestRequest struct {
@@ -661,16 +763,22 @@ const file_kernel_v1_plugin_proto_rawDesc = "" +
 	"\x05state\x18\x03 \x01(\x0e2\x16.kernel.v1.PluginStateR\x05state\x129\n" +
 	"\n" +
 	"changed_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tchangedAt\x12\x16\n" +
-	"\x06reason\x18\x05 \x01(\tR\x06reason\"\xf1\x01\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\"\xa3\x03\n" +
 	"\fPluginStatus\x12/\n" +
 	"\bmanifest\x18\x01 \x01(\v2\x13.kernel.v1.ManifestR\bmanifest\x12,\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x16.kernel.v1.PluginStateR\x05state\x12?\n" +
 	"\fdependencies\x18\x03 \x03(\v2\x1b.kernel.v1.PluginDependencyR\fdependencies\x12A\n" +
-	"\rstate_changes\x18\x04 \x03(\v2\x1c.kernel.v1.PluginStateChangeR\fstateChanges\"\x14\n" +
-	"\x12ListPluginsRequest\"m\n" +
+	"\rstate_changes\x18\x04 \x03(\v2\x1c.kernel.v1.PluginStateChangeR\fstateChanges\x12?\n" +
+	"\x0eexecution_mode\x18\x05 \x01(\x0e2\x18.kernel.v1.ExecutionModeR\rexecutionMode\x12\x1c\n" +
+	"\tprotected\x18\x06 \x01(\bR\tprotected\x12\x1a\n" +
+	"\bcritical\x18\a \x01(\bR\bcritical\x12\x10\n" +
+	"\x03pid\x18\b \x01(\rR\x03pid\x12#\n" +
+	"\rrestart_count\x18\t \x01(\rR\frestartCount\"\x14\n" +
+	"\x12ListPluginsRequest\"\xb5\x01\n" +
 	"\x13ListPluginsResponse\x121\n" +
 	"\aplugins\x18\x01 \x03(\v2\x17.kernel.v1.PluginStatusR\aplugins\x12#\n" +
-	"\rlast_sequence\x18\x02 \x01(\x04R\flastSequence\"7\n" +
+	"\rlast_sequence\x18\x02 \x01(\x04R\flastSequence\x12F\n" +
+	"\x11kernel_started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0fkernelStartedAt\"7\n" +
 	"\x18GetPluginManifestRequest\x12\x1b\n" +
 	"\tplugin_id\x18\x01 \x01(\tR\bpluginId\"L\n" +
 	"\x19GetPluginManifestResponse\x12/\n" +
@@ -681,7 +789,7 @@ const file_kernel_v1_plugin_proto_rawDesc = "" +
 	"\x06change\x18\x01 \x01(\v2\x1c.kernel.v1.PluginStateChangeR\x06change\"\x15\n" +
 	"\x13GetReadinessRequest\",\n" +
 	"\x14GetReadinessResponse\x12\x14\n" +
-	"\x05ready\x18\x01 \x01(\bR\x05ready*\xd6\x01\n" +
+	"\x05ready\x18\x01 \x01(\bR\x05ready*\xf1\x01\n" +
 	"\vPluginState\x12\x1c\n" +
 	"\x18PLUGIN_STATE_UNSPECIFIED\x10\x00\x12%\n" +
 	"!PLUGIN_STATE_WAITING_DEPENDENCIES\x10\x01\x12\x18\n" +
@@ -689,7 +797,12 @@ const file_kernel_v1_plugin_proto_rawDesc = "" +
 	"\x14PLUGIN_STATE_RUNNING\x10\x03\x12\x1a\n" +
 	"\x16PLUGIN_STATE_UNLOADING\x10\x04\x12\x19\n" +
 	"\x15PLUGIN_STATE_UNLOADED\x10\x05\x12\x17\n" +
-	"\x13PLUGIN_STATE_FAILED\x10\x062\xf0\x02\n" +
+	"\x13PLUGIN_STATE_FAILED\x10\x06\x12\x19\n" +
+	"\x15PLUGIN_STATE_DISABLED\x10\a*q\n" +
+	"\rExecutionMode\x12\x1e\n" +
+	"\x1aEXECUTION_MODE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19EXECUTION_MODE_IN_PROCESS\x10\x01\x12!\n" +
+	"\x1dEXECUTION_MODE_OUT_OF_PROCESS\x10\x022\xf0\x02\n" +
 	"\rPluginService\x12L\n" +
 	"\vListPlugins\x12\x1d.kernel.v1.ListPluginsRequest\x1a\x1e.kernel.v1.ListPluginsResponse\x12^\n" +
 	"\x11GetPluginManifest\x12#.kernel.v1.GetPluginManifestRequest\x1a$.kernel.v1.GetPluginManifestResponse\x12`\n" +
@@ -708,47 +821,50 @@ func file_kernel_v1_plugin_proto_rawDescGZIP() []byte {
 	return file_kernel_v1_plugin_proto_rawDescData
 }
 
-var file_kernel_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_kernel_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_kernel_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_kernel_v1_plugin_proto_goTypes = []any{
 	(PluginState)(0),                  // 0: kernel.v1.PluginState
-	(*PluginDependency)(nil),          // 1: kernel.v1.PluginDependency
-	(*PluginStateChange)(nil),         // 2: kernel.v1.PluginStateChange
-	(*PluginStatus)(nil),              // 3: kernel.v1.PluginStatus
-	(*ListPluginsRequest)(nil),        // 4: kernel.v1.ListPluginsRequest
-	(*ListPluginsResponse)(nil),       // 5: kernel.v1.ListPluginsResponse
-	(*GetPluginManifestRequest)(nil),  // 6: kernel.v1.GetPluginManifestRequest
-	(*GetPluginManifestResponse)(nil), // 7: kernel.v1.GetPluginManifestResponse
-	(*WatchPluginStatesRequest)(nil),  // 8: kernel.v1.WatchPluginStatesRequest
-	(*WatchPluginStatesResponse)(nil), // 9: kernel.v1.WatchPluginStatesResponse
-	(*GetReadinessRequest)(nil),       // 10: kernel.v1.GetReadinessRequest
-	(*GetReadinessResponse)(nil),      // 11: kernel.v1.GetReadinessResponse
-	(*timestamppb.Timestamp)(nil),     // 12: google.protobuf.Timestamp
-	(*Manifest)(nil),                  // 13: kernel.v1.Manifest
+	(ExecutionMode)(0),                // 1: kernel.v1.ExecutionMode
+	(*PluginDependency)(nil),          // 2: kernel.v1.PluginDependency
+	(*PluginStateChange)(nil),         // 3: kernel.v1.PluginStateChange
+	(*PluginStatus)(nil),              // 4: kernel.v1.PluginStatus
+	(*ListPluginsRequest)(nil),        // 5: kernel.v1.ListPluginsRequest
+	(*ListPluginsResponse)(nil),       // 6: kernel.v1.ListPluginsResponse
+	(*GetPluginManifestRequest)(nil),  // 7: kernel.v1.GetPluginManifestRequest
+	(*GetPluginManifestResponse)(nil), // 8: kernel.v1.GetPluginManifestResponse
+	(*WatchPluginStatesRequest)(nil),  // 9: kernel.v1.WatchPluginStatesRequest
+	(*WatchPluginStatesResponse)(nil), // 10: kernel.v1.WatchPluginStatesResponse
+	(*GetReadinessRequest)(nil),       // 11: kernel.v1.GetReadinessRequest
+	(*GetReadinessResponse)(nil),      // 12: kernel.v1.GetReadinessResponse
+	(*timestamppb.Timestamp)(nil),     // 13: google.protobuf.Timestamp
+	(*Manifest)(nil),                  // 14: kernel.v1.Manifest
 }
 var file_kernel_v1_plugin_proto_depIdxs = []int32{
 	0,  // 0: kernel.v1.PluginStateChange.state:type_name -> kernel.v1.PluginState
-	12, // 1: kernel.v1.PluginStateChange.changed_at:type_name -> google.protobuf.Timestamp
-	13, // 2: kernel.v1.PluginStatus.manifest:type_name -> kernel.v1.Manifest
+	13, // 1: kernel.v1.PluginStateChange.changed_at:type_name -> google.protobuf.Timestamp
+	14, // 2: kernel.v1.PluginStatus.manifest:type_name -> kernel.v1.Manifest
 	0,  // 3: kernel.v1.PluginStatus.state:type_name -> kernel.v1.PluginState
-	1,  // 4: kernel.v1.PluginStatus.dependencies:type_name -> kernel.v1.PluginDependency
-	2,  // 5: kernel.v1.PluginStatus.state_changes:type_name -> kernel.v1.PluginStateChange
-	3,  // 6: kernel.v1.ListPluginsResponse.plugins:type_name -> kernel.v1.PluginStatus
-	13, // 7: kernel.v1.GetPluginManifestResponse.manifest:type_name -> kernel.v1.Manifest
-	2,  // 8: kernel.v1.WatchPluginStatesResponse.change:type_name -> kernel.v1.PluginStateChange
-	4,  // 9: kernel.v1.PluginService.ListPlugins:input_type -> kernel.v1.ListPluginsRequest
-	6,  // 10: kernel.v1.PluginService.GetPluginManifest:input_type -> kernel.v1.GetPluginManifestRequest
-	8,  // 11: kernel.v1.PluginService.WatchPluginStates:input_type -> kernel.v1.WatchPluginStatesRequest
-	10, // 12: kernel.v1.PluginService.GetReadiness:input_type -> kernel.v1.GetReadinessRequest
-	5,  // 13: kernel.v1.PluginService.ListPlugins:output_type -> kernel.v1.ListPluginsResponse
-	7,  // 14: kernel.v1.PluginService.GetPluginManifest:output_type -> kernel.v1.GetPluginManifestResponse
-	9,  // 15: kernel.v1.PluginService.WatchPluginStates:output_type -> kernel.v1.WatchPluginStatesResponse
-	11, // 16: kernel.v1.PluginService.GetReadiness:output_type -> kernel.v1.GetReadinessResponse
-	13, // [13:17] is the sub-list for method output_type
-	9,  // [9:13] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	2,  // 4: kernel.v1.PluginStatus.dependencies:type_name -> kernel.v1.PluginDependency
+	3,  // 5: kernel.v1.PluginStatus.state_changes:type_name -> kernel.v1.PluginStateChange
+	1,  // 6: kernel.v1.PluginStatus.execution_mode:type_name -> kernel.v1.ExecutionMode
+	4,  // 7: kernel.v1.ListPluginsResponse.plugins:type_name -> kernel.v1.PluginStatus
+	13, // 8: kernel.v1.ListPluginsResponse.kernel_started_at:type_name -> google.protobuf.Timestamp
+	14, // 9: kernel.v1.GetPluginManifestResponse.manifest:type_name -> kernel.v1.Manifest
+	3,  // 10: kernel.v1.WatchPluginStatesResponse.change:type_name -> kernel.v1.PluginStateChange
+	5,  // 11: kernel.v1.PluginService.ListPlugins:input_type -> kernel.v1.ListPluginsRequest
+	7,  // 12: kernel.v1.PluginService.GetPluginManifest:input_type -> kernel.v1.GetPluginManifestRequest
+	9,  // 13: kernel.v1.PluginService.WatchPluginStates:input_type -> kernel.v1.WatchPluginStatesRequest
+	11, // 14: kernel.v1.PluginService.GetReadiness:input_type -> kernel.v1.GetReadinessRequest
+	6,  // 15: kernel.v1.PluginService.ListPlugins:output_type -> kernel.v1.ListPluginsResponse
+	8,  // 16: kernel.v1.PluginService.GetPluginManifest:output_type -> kernel.v1.GetPluginManifestResponse
+	10, // 17: kernel.v1.PluginService.WatchPluginStates:output_type -> kernel.v1.WatchPluginStatesResponse
+	12, // 18: kernel.v1.PluginService.GetReadiness:output_type -> kernel.v1.GetReadinessResponse
+	15, // [15:19] is the sub-list for method output_type
+	11, // [11:15] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_plugin_proto_init() }
@@ -762,7 +878,7 @@ func file_kernel_v1_plugin_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kernel_v1_plugin_proto_rawDesc), len(file_kernel_v1_plugin_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,

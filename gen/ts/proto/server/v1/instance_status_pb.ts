@@ -4,7 +4,7 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { PluginState, PluginStateJson } from "../../kernel/v1/plugin_pb.js";
+import type { ExecutionMode, ExecutionModeJson, PluginState, PluginStateJson } from "../../kernel/v1/plugin_pb.js";
 import { file_kernel_v1_plugin } from "../../kernel/v1/plugin_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file server/v1/instance_status.proto.
  */
 export const file_server_v1_instance_status: GenFile = /*@__PURE__*/
-  fileDesc("Ch9zZXJ2ZXIvdjEvaW5zdGFuY2Vfc3RhdHVzLnByb3RvEglzZXJ2ZXIudjEidwoOSW5zdGFuY2VTdGF0dXMSDwoHcHJvZmlsZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhEKCWh0dHBfcG9ydBgDIAEoBRIwCgdwbHVnaW5zGAQgAygLMh8uc2VydmVyLnYxLkluc3RhbmNlUGx1Z2luU3RhdHVzIkkKFEluc3RhbmNlUGx1Z2luU3RhdHVzEgoKAmlkGAEgASgJEiUKBXN0YXRlGAIgASgOMhYua2VybmVsLnYxLlBsdWdpblN0YXRlQjtaOWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL3NlcnZlci92MTtzZXJ2ZXJ2MWIGcHJvdG8z", [file_kernel_v1_plugin]);
+  fileDesc("Ch9zZXJ2ZXIvdjEvaW5zdGFuY2Vfc3RhdHVzLnByb3RvEglzZXJ2ZXIudjEidwoOSW5zdGFuY2VTdGF0dXMSDwoHcHJvZmlsZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhEKCWh0dHBfcG9ydBgDIAEoBRIwCgdwbHVnaW5zGAQgAygLMh8uc2VydmVyLnYxLkluc3RhbmNlUGx1Z2luU3RhdHVzIogBChRJbnN0YW5jZVBsdWdpblN0YXR1cxIKCgJpZBgBIAEoCRIlCgVzdGF0ZRgCIAEoDjIWLmtlcm5lbC52MS5QbHVnaW5TdGF0ZRIwCg5leGVjdXRpb25fbW9kZRgDIAEoDjIYLmtlcm5lbC52MS5FeGVjdXRpb25Nb2RlEgsKA3BpZBgEIAEoDUI7WjlnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9zZXJ2ZXIvdjE7c2VydmVydjFiBnByb3RvMw", [file_kernel_v1_plugin]);
 
 /**
  * InstanceStatus 是本机套接字 GET /api/server/status 的响应数据。
@@ -88,6 +88,16 @@ export type InstancePluginStatus = Message<"server.v1.InstancePluginStatus"> & {
    * @generated from field: kernel.v1.PluginState state = 2;
    */
   state: PluginState;
+
+  /**
+   * @generated from field: kernel.v1.ExecutionMode execution_mode = 3;
+   */
+  executionMode: ExecutionMode;
+
+  /**
+   * @generated from field: uint32 pid = 4;
+   */
+  pid: number;
 };
 
 /**
@@ -103,6 +113,16 @@ export type InstancePluginStatusJson = {
    * @generated from field: kernel.v1.PluginState state = 2;
    */
   state?: PluginStateJson;
+
+  /**
+   * @generated from field: kernel.v1.ExecutionMode execution_mode = 3;
+   */
+  executionMode?: ExecutionModeJson;
+
+  /**
+   * @generated from field: uint32 pid = 4;
+   */
+  pid?: number;
 };
 
 /**

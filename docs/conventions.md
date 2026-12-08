@@ -162,6 +162,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - **路径分配**：`/api/<插件>/…` 为插件接口；`/plugins/<插件>/…` 为插件前端包的静态文件（文件名带内容哈希，长期缓存）；`/healthz`（进程存活）和 `/readyz`（关键插件都已运行）免登录、不含细节；其余路径交给外壳的单页应用，插件页面按插件 ID 分区（如 `/system/plugins`），外壳使用 `/` 和 `/settings`。
 - `POST /login` 接收公共消息 `common.v1.LoginToken`，成功时设置登录 Cookie，响应的 `data` 为 `null`。受保护的 TCP 请求在登录会话缺失或失效时返回 `401 UNAUTHORIZED`。经本机套接字且未提供 `Authorization` 的请求，以用户本人和命令行客户端进入插件处理器。认证系统可在读取请求中刷新登录活动时间。
 - 本机套接字要求两端属于同一 Windows 用户且提权状态一致。客户端校验运行目录后先比对实例记录中的 `elevated`，连接建立后双方用对端进程令牌核验实际身份与权限。出现权限差异时，以已有实例的运行权限重新执行 `qisheng status`、`qisheng open` 或启动桌面版（ADR-0014）。
+- `GET /api/server/status?details=runtime` 返回插件的运行方式 `executionMode` 及进程外 PID，并以 `PLUGIN_STATE_DISABLED` 表示已停用。省略查询参数时沿用旧版响应字段，已停用以 `PLUGIN_STATE_UNLOADED` 表示。
 - `GET /healthz` 用 HTTP 200 表示进程存活，响应体为空。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致。无数据的成功响应返回 `data: null`，前端调用 `request(path, null, init)`。失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
 - **类型来源**：请求体、有数据的成功响应和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
@@ -218,7 +219,8 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - **日志**。只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志按本地日期以 JSON 行写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`。启动及换日后的首次写入会清理归档，保留当天及之前 13 个自然日。控制台版同时向标准错误输出文本。日志不记录密钥和会话正文。
 - 进程内 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。
 - HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。
-- **配置**：组合文件 `profiles/<组合>.yaml` 用 `plugins` 列表选择插件，每个条目可填 `id`、`critical`、`stopOnRuntimeFailure`、`config`。可选的用户文件 `<数据目录>/config.yaml` 用 `plugins` 映射按插件 ID 填写覆盖值。对象深合并，数组和标量整体替换。用户文件只能覆盖配置，组合中没有的插件 ID 会被忽略并记录警告。
+- **配置**：组合文件 `profiles/<组合>.yaml` 用 `plugins` 列表选择插件，每个条目可填 `id`、`critical`、`stopOnRuntimeFailure`、`enabled`、`config`。可选的用户文件 `<数据目录>/config.yaml` 用 `plugins` 映射按插件 ID 填写配置字段和可选的 `enabled` 覆盖。对象深合并，数组和标量整体替换。组合中没有的插件 ID 会被忽略并记录警告。
+- **启停**：`enabled` 缺省为 `true`。内核按组合、用户配置和 `<数据目录>/state/plugins.json` 的顺序应用启停状态，后者覆盖前者。状态文件按插件 ID 记录布尔值，启停操作只更新该文件。组合或用户文件将关键插件或 `system` 设为停用时，启动报错。历史状态文件中的受保护插件停用项会被忽略并记录警告。
 - `plugins.conversations.runTimeoutMs` 设置单次会话运行的最长时间，单位为毫秒，范围为 1–2147483647，默认 1800000（30 分钟）。该时限与 HTTP 订阅独立，超时时取消上游并记录失败。
 - `critical: true` 控制插件启动失败时的整体关停。`stopOnRuntimeFailure: true` 在插件运行中失败，或因直接或间接的必需依赖运行中失败而需要卸载时，立即按依赖逆序关停内核，并向入口返回原始故障。两个字段独立，缺省都是 `false`。可选依赖故障仍按原退避规则处理，正常退出仍沿用原关停流程。
 - 插件用清单的 `config_schema` 声明 JSON Schema，可用 `jsonschema.For` 从 Go 结构体生成并用 `sdk.ConfigSchema` 转换。省略配置结构时插件只接受空对象。内核校验合并后的配置，插件只在 `Start` 中用 `host.Config` 读取。配置作为本次程序运行的快照，修改文件后重启程序生效。

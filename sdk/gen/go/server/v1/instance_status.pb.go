@@ -96,6 +96,8 @@ type InstancePluginStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	State         v1.PluginState         `protobuf:"varint,2,opt,name=state,proto3,enum=kernel.v1.PluginState" json:"state,omitempty"`
+	ExecutionMode v1.ExecutionMode       `protobuf:"varint,3,opt,name=execution_mode,json=executionMode,proto3,enum=kernel.v1.ExecutionMode" json:"execution_mode,omitempty"`
+	Pid           uint32                 `protobuf:"varint,4,opt,name=pid,proto3" json:"pid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -144,6 +146,20 @@ func (x *InstancePluginStatus) GetState() v1.PluginState {
 	return v1.PluginState(0)
 }
 
+func (x *InstancePluginStatus) GetExecutionMode() v1.ExecutionMode {
+	if x != nil {
+		return x.ExecutionMode
+	}
+	return v1.ExecutionMode(0)
+}
+
+func (x *InstancePluginStatus) GetPid() uint32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
 var File_server_v1_instance_status_proto protoreflect.FileDescriptor
 
 const file_server_v1_instance_status_proto_rawDesc = "" +
@@ -153,10 +169,12 @@ const file_server_v1_instance_status_proto_rawDesc = "" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x1b\n" +
 	"\thttp_port\x18\x03 \x01(\x05R\bhttpPort\x129\n" +
-	"\aplugins\x18\x04 \x03(\v2\x1f.server.v1.InstancePluginStatusR\aplugins\"T\n" +
+	"\aplugins\x18\x04 \x03(\v2\x1f.server.v1.InstancePluginStatusR\aplugins\"\xa7\x01\n" +
 	"\x14InstancePluginStatus\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12,\n" +
-	"\x05state\x18\x02 \x01(\x0e2\x16.kernel.v1.PluginStateR\x05stateB;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1;serverv1b\x06proto3"
+	"\x05state\x18\x02 \x01(\x0e2\x16.kernel.v1.PluginStateR\x05state\x12?\n" +
+	"\x0eexecution_mode\x18\x03 \x01(\x0e2\x18.kernel.v1.ExecutionModeR\rexecutionMode\x12\x10\n" +
+	"\x03pid\x18\x04 \x01(\rR\x03pidB;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1;serverv1b\x06proto3"
 
 var (
 	file_server_v1_instance_status_proto_rawDescOnce sync.Once
@@ -175,15 +193,17 @@ var file_server_v1_instance_status_proto_goTypes = []any{
 	(*InstanceStatus)(nil),       // 0: server.v1.InstanceStatus
 	(*InstancePluginStatus)(nil), // 1: server.v1.InstancePluginStatus
 	(v1.PluginState)(0),          // 2: kernel.v1.PluginState
+	(v1.ExecutionMode)(0),        // 3: kernel.v1.ExecutionMode
 }
 var file_server_v1_instance_status_proto_depIdxs = []int32{
 	1, // 0: server.v1.InstanceStatus.plugins:type_name -> server.v1.InstancePluginStatus
 	2, // 1: server.v1.InstancePluginStatus.state:type_name -> kernel.v1.PluginState
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	3, // 2: server.v1.InstancePluginStatus.execution_mode:type_name -> kernel.v1.ExecutionMode
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_server_v1_instance_status_proto_init() }

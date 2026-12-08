@@ -164,11 +164,11 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	configure(statusCmd)
 	output, err := statusCmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "组合：desktop\n") ||
-		!strings.Contains(string(output), "\n  system\t运行中\n") ||
-		!strings.Contains(string(output), "\n  egress\t运行中\n") ||
-		!strings.Contains(string(output), "\n  llmapi\t运行中\n") ||
-		!strings.Contains(string(output), "\n  conversations\t运行中\n") ||
-		!strings.Contains(string(output), "\n  desktop\t运行中\n") {
+		!strings.Contains(string(output), "\n  system\t运行中\t进程内\n") ||
+		!strings.Contains(string(output), "\n  egress\t运行中\t进程内\n") ||
+		!strings.Contains(string(output), "\n  llmapi\t运行中\t进程内\n") ||
+		!strings.Contains(string(output), "\n  conversations\t运行中\t进程内\n") ||
+		!strings.Contains(string(output), "\n  desktop\t运行中\t进程内\n") {
 		t.Fatalf("status 应通过本机套接字报告桌面组合及已启动的插件：%v，输出 %q", err, output)
 	}
 	if elevated {

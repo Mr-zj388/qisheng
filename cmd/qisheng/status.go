@@ -22,6 +22,12 @@ var statusLabels = map[kernelv1.PluginState]string{
 	kernelv1.PluginState_PLUGIN_STATE_UNLOADING:            "卸载中",
 	kernelv1.PluginState_PLUGIN_STATE_UNLOADED:             "已卸载",
 	kernelv1.PluginState_PLUGIN_STATE_FAILED:               "失败",
+	kernelv1.PluginState_PLUGIN_STATE_DISABLED:             "已停用",
+}
+
+var executionModeLabels = map[kernelv1.ExecutionMode]string{
+	kernelv1.ExecutionMode_EXECUTION_MODE_IN_PROCESS:     "进程内",
+	kernelv1.ExecutionMode_EXECUTION_MODE_OUT_OF_PROCESS: "进程外",
 }
 
 func newStatusCommand() *cobra.Command {
@@ -48,7 +54,15 @@ func newStatusCommand() *cobra.Command {
 				if !ok {
 					label = "未知"
 				}
-				fmt.Fprintf(&output, "  %s\t%s\n", plugin.GetId(), label)
+				executionMode := executionModeLabels[plugin.GetExecutionMode()]
+				if executionMode == "" {
+					executionMode = "未知"
+				}
+				fmt.Fprintf(&output, "  %s\t%s\t%s", plugin.GetId(), label, executionMode)
+				if pid := plugin.GetPid(); pid > 0 {
+					fmt.Fprintf(&output, "\tPID %d", pid)
+				}
+				output.WriteByte('\n')
 			}
 			_, err = fmt.Fprint(cmd.OutOrStdout(), output.String())
 			return err
@@ -61,7 +75,7 @@ func newStatusCommand() *cobra.Command {
 func requestInstanceStatus(ctx context.Context, dataDir string) (*serverv1.InstanceStatus, error) {
 	client := newLocalHTTPClient(dataDir)
 	defer client.CloseIdleConnections()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://qisheng/api/server/status", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://qisheng/api/server/status?details=runtime", nil)
 	if err != nil {
 		return nil, err
 	}
