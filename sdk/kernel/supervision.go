@@ -121,6 +121,10 @@ func (k *lifecycle) fail(ctx context.Context, p *pluginInstance, err error) erro
 		p.startReason = fmt.Sprintf("上次失败后退避 %s，自动重启", p.backoff)
 	}
 	wasRunning := p.state == kernelv1.PluginState_PLUGIN_STATE_RUNNING
+	if errors.Is(err, errUnexpectedProcessExit) {
+		// 子进程已退出，先撤下服务再通知观察方并级联卸载必需下游。
+		k.services.remove(p.attempt.host)
+	}
 	k.transition(p, kernelv1.PluginState_PLUGIN_STATE_FAILED, reason)
 	p.attempt.host.logger.Error("插件失败", "reason", reason)
 	if wasRunning {

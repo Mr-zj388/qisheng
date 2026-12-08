@@ -155,6 +155,11 @@ func TestProcessPluginControlReportsExecutionModeAndPID(t *testing.T) {
 		}
 	}
 	checkRunning(1)
+	for _, change := range assertPluginState(t, supervisionList(t, reader), id, running).GetStateChanges() {
+		if change.GetState() == failed {
+			t.Fatalf("正常停用和启用不得产生失败状态: %v", change)
+		}
+	}
 }
 
 func processCommand(t *testing.T, id string) kernel.ProcessCommand {

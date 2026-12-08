@@ -22,6 +22,8 @@ import (
 const processPluginName = "qisheng"
 const hostBridgeID = 1
 
+var errUnexpectedProcessExit = errors.New("进程外插件意外退出")
+
 var processHandshake = goplugin.HandshakeConfig{
 	ProtocolVersion:  1,
 	MagicCookieKey:   "QISHENG_PLUGIN_HANDSHAKE",
@@ -68,17 +70,18 @@ func (r localRuntime) pid() uint32 {
 }
 
 type processRuntime struct {
-	host        *pluginHost
-	command     ProcessCommand
-	timeout     time.Duration
-	releaseHost func()
-	process     *processRunner
-	client      *goplugin.Client
-	terminate   context.CancelFunc
-	conn        *grpc.ClientConn
-	callsMu     sync.Mutex
-	activeCalls int
-	drained     chan struct{}
+	host         *pluginHost
+	command      ProcessCommand
+	timeout      time.Duration
+	releaseHost  func()
+	process      *processRunner
+	client       *goplugin.Client
+	terminate    context.CancelFunc
+	stopWatching func()
+	conn         *grpc.ClientConn
+	callsMu      sync.Mutex
+	activeCalls  int
+	drained      chan struct{}
 }
 
 func (r *processRuntime) start(ctx context.Context) error {
@@ -111,10 +114,40 @@ func (r *processRuntime) start(ctx context.Context) error {
 		return fmt.Errorf("建立进程外插件通道: %w", err)
 	}
 	r.conn = value.(*grpc.ClientConn)
-	_, err = kernelv1.NewPluginRuntimeServiceClient(r.conn).StartPlugin(ctx, &kernelv1.StartPluginRequest{
+	if _, err := kernelv1.NewPluginRuntimeServiceClient(r.conn).StartPlugin(ctx, &kernelv1.StartPluginRequest{
 		PluginId: r.host.id, ConfigJson: r.host.config,
-	})
-	return err
+	}); err != nil {
+		return err
+	}
+	r.watchProcessExit()
+	return nil
+}
+
+func (r *processRuntime) watchProcessExit() {
+	ctx, cancel := context.WithCancel(r.host.ctx)
+	done := make(chan struct{})
+	r.stopWatching = func() {
+		cancel()
+		<-done
+	}
+	go func() {
+		defer close(done)
+		defer cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-r.process.exited:
+			if ctx.Err() != nil {
+				return
+			}
+			// runner 写入 Wait 的结果后才关闭 exited。
+			if err := r.process.waitErr; err != nil {
+				r.host.fail(fmt.Errorf("%w: %w", errUnexpectedProcessExit, err))
+				return
+			}
+			r.host.fail(errUnexpectedProcessExit)
+		}
+	}()
 }
 
 func (r *processRuntime) connection() grpc.ClientConnInterface { return r }
@@ -157,6 +190,10 @@ func (r *processRuntime) endCall() {
 }
 
 func (r *processRuntime) stop(ctx context.Context) error {
+	// 在发送停止 RPC 或终止进程之前回收监听协程。
+	if r.stopWatching != nil {
+		r.stopWatching()
+	}
 	if r.client == nil {
 		r.releaseHost()
 		return nil
@@ -185,6 +222,11 @@ func (r *processRuntime) stop(ctx context.Context) error {
 	}()
 	if r.conn == nil {
 		return nil
+	}
+	select {
+	case <-r.process.exited:
+		return nil
+	default:
 	}
 	r.callsMu.Lock()
 	r.drained = make(chan struct{})
