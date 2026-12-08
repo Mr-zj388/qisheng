@@ -281,15 +281,34 @@ func TestProcessPluginUnloadTimeoutKeepsSiblingRunning(t *testing.T) {
 	ready := waitForProcessFile(t, release+".ready")
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	started := time.Now()
-	if _, err := pluginControlClient(t, caller).DisablePlugin(userRequest(ctx, caller), &kernelv1.DisablePluginRequest{PluginId: id}); err != nil {
+	targetConn, err := caller.Dependency(targetService)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if elapsed := time.Since(started); elapsed < 9*time.Second {
-		t.Fatalf("停用应触发 10 秒卸载超时，实际 %s", elapsed)
+	control := pluginControlClient(t, caller)
+	requestCtx := userRequest(ctx, caller)
+	done := make(chan error, 1)
+	started := time.Now()
+	go func() {
+		_, err := control.DisablePlugin(requestCtx, &kernelv1.DisablePluginRequest{PluginId: id})
+		done <- err
+	}()
+	waitForProcessFile(t, file)
+	probeCtx, stopProbe := context.WithTimeout(ctx, 2*time.Second)
+	defer stopProbe()
+	if response, err := testv1.NewTargetServiceClient(targetConn).Identify(probeCtx, &testv1.IdentifyRequest{}); err != nil || response.GetCallerId() != "server" {
+		t.Fatalf("另一插件仍在卸载时，兄弟插件应正常响应，实际 %v，错误 %v", response, err)
 	}
-	if _, err := os.Stat(file); err != nil {
-		t.Fatalf("插件应在超时前执行清理函数，实际 %v", err)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("停用进程外插件超出卸载预算")
+	}
+	if elapsed := time.Since(started); elapsed < 9*time.Second || elapsed > 12*time.Second {
+		t.Fatalf("停用应在约 10 秒卸载预算内完成，实际 %s", elapsed)
 	}
 	assertPipeHolderExited(t, ready)
 	if _, err := os.Stat(release + ".done"); !errors.Is(err, os.ErrNotExist) {
@@ -301,13 +320,6 @@ func TestProcessPluginUnloadTimeoutKeepsSiblingRunning(t *testing.T) {
 	}
 	if item := assertPluginState(t, after, sibling, running); siblingPID == 0 || item.GetPid() != siblingPID {
 		t.Fatalf("兄弟插件应保持同一实例运行，原 PID %d，实际 %v", siblingPID, item)
-	}
-	targetConn, err := caller.Dependency(targetService)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if response, err := testv1.NewTargetServiceClient(targetConn).Identify(ctx, &testv1.IdentifyRequest{}); err != nil || response.GetCallerId() != "server" {
-		t.Fatalf("兄弟插件应继续响应，实际 %v，错误 %v", response, err)
 	}
 }
 

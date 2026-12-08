@@ -21,15 +21,17 @@ status: accepted
 
 运行方式通过组合文件 `profiles/*.yaml` 提供默认值（缺省进程内），并允许在用户 `<数据目录>/config.yaml` 中按插件 ID 覆盖，修改后重启生效；M2 暂不做运行时热切换，插件管理页只读展示运行方式与进程 PID。M2 将 `storage` 改为经配置注入数据目录以支持两种运行方式，共 11 个内置插件支持两种运行方式；`server`（持单实例锁与本机套接字入口，ADR-0014）与 `desktop`（运行 Wails 桌面窗口主循环，ADR-0007）在 M2 限定仅进程内运行，配置为进程外时内核在启动前直接报错拒绝。
 
-进程外插件崩溃后复用内核现有指数退避监督状态机（1 秒起步至 1 分钟、10 分钟 5 次上限，并在管理页提供手动重试）。优雅卸载沿用内核 10 秒总预算：撤下服务、发优雅停止 RPC 排空在途调用并逆序执行 `host.Defer`、回收请求者句柄。Windows 防孤儿进程参照 Codex 的 `codex-rs/utils/pty/src/win/job.rs` 与 `codex-rs/plugin-host/src/process.rs`：通过 `go-plugin` 的 `ClientConfig.RunnerFunc` 为每个进程外插件创建独立 Windows Job Object（仅设 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`，禁止 breakaway），以 `CREATE_NO_WINDOW | CREATE_SUSPENDED` 创建进程、立即 `AssignProcessToJobObject`，再经 `NtResumeProcess` 恢复执行（并完整继承 `go-plugin` 注入的握手与 AutoMTLS 环境变量）。卸载超时、进程崩溃或主程序异常退出时，单插件 `TerminateJobObject` 或操作系统自动关闭 Job 句柄会零竞态清理已绑定的插件及其全部孙进程（修订见下方[已知限制](#已知限制)，由 [#132](https://github.com/Mr-zj388/qisheng/issues/132) 跟进），且不误伤主进程拉起的独立程序（如系统浏览器）。
+进程外插件崩溃后复用内核现有指数退避监督状态机（1 秒起步至 1 分钟、10 分钟 5 次上限，并在管理页提供手动重试）。优雅卸载沿用内核 10 秒总预算：撤下服务、发优雅停止 RPC 排空在途调用并逆序执行 `host.Defer`、回收请求者句柄。Windows 防孤儿进程参照 Codex 的 `codex-rs/utils/pty/src/win/job.rs` 与 `codex-rs/plugin-host/src/process.rs`：通过 `go-plugin` 的 `ClientConfig.RunnerFunc` 为每个进程外插件创建独立 Windows Job Object（仅设 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`，禁止 breakaway），以 `CREATE_NO_WINDOW | CREATE_SUSPENDED` 创建进程、立即 `AssignProcessToJobObject`，再经 `NtResumeProcess` 恢复执行（并完整继承 `go-plugin` 注入的握手与 AutoMTLS 环境变量）。卸载超时、进程崩溃或主程序异常退出时，单插件 `TerminateJobObject` 或操作系统自动关闭 Job 句柄会清理已绑定的插件及其全部孙进程，且不误伤主进程拉起的独立程序（如系统浏览器）。
 
 插件内 `host.Logger()` 输出结构化 JSON 日志，由宿主 `hclog`→`slog` 适配器强制补齐权威 `plugin_id` 后统一汇入主日志；宿主同时配置 `SyncStdout`/`SyncStderr` 捕获运行期标准输出/错误，并参照 Codex 保留有界 16 KiB 不可信 stderr 尾部缓冲供崩溃诊断摘要使用，不将未清洗的原始 stderr 直接混入公共结构化字段。
 
 #### 已知限制
 
-在 Windows 上，宿主恰好在 `CreateProcess` 返回之后、`AssignProcessToJobObject` 完成之前被强杀时，会留下一个从未执行过的挂起子进程。这个进程不在任何 Job 中，会占用插件的映像文件，挡住升级或卸载时替换 `qisheng.exe`。没有任何组件会回收它，只能手动结束该进程或重启电脑。
+**2026-12-08 修订。** Go 1.27.4 下，内核经 `exec.Cmd` 和 `startProcessTree`（`sdk/kernel/process_runner_windows.go`）执行 `CREATE_NO_WINDOW | CREATE_SUSPENDED` → `AssignProcessToJobObject` → `NtResumeProcess`。若宿主恰在 `CreateProcess` 返回后、`AssignProcessToJobObject` 完成前的微秒级窗口被强杀（实际时长随调度变化），可能遗留一个从未执行过的挂起子进程。[微软关于创建时绑定 Job 的说明](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812)。
 
-升级到 Go 1.28 后，由 [#132](https://github.com/Mr-zj388/qisheng/issues/132) 切换到原生 `SysProcAttr.Jobs`，在创建进程时绑定 Job 以消除该窗口，并同步撤掉这条已知限制及上文的修订标记。
+残留进程未进入本插件的 Job，会锁住 `qisheng.exe` 映像文件，导致升级或卸载时无法替换该文件，需要手动结束该进程或重启电脑。该进程不执行代码，也不阻塞下次启动。
+
+工具链升至 Go 1.28 后，由 [#132](https://github.com/Mr-zj388/qisheng/issues/132) 在 `startProcessTree` 接缝改用 `SysProcAttr.Jobs`，在创建进程时绑定 Job，消除窗口后撤掉这条限制。
 
 ### 独立内核状态文件与读写分离的控制服务
 

@@ -683,12 +683,14 @@ func processTestPlugin(id string) sdk.Plugin {
 	if id == "processhooks" {
 		plugin.dependencies = []string{hookService}
 	}
+	// ServePlugin 会重定向 os.Stderr。测试需要保留进程继承的原生管道。
+	nativeStderr := os.Stderr
 	plugin.start = func(ctx context.Context, host sdk.Host) error {
 		var config struct{ Message, File string }
 		if err := host.Config(&config); err != nil {
 			return err
 		}
-		probe := processProbe{message: config.Message, host: host, id: id}
+		probe := processProbe{message: config.Message, host: host, id: id, nativeStderr: nativeStderr}
 		if id == "processrelay" {
 			conn, err := host.Dependency(targetService)
 			if err != nil {
@@ -716,7 +718,8 @@ func processTestPlugin(id string) sdk.Plugin {
 			host.Defer(func() error {
 				_, _ = fmt.Fprint(os.Stdout, strings.Repeat("d", 32<<10)+"stdout-drain-end")
 				_, _ = fmt.Fprint(os.Stderr, "stderr-drain-end")
-				return nil
+				_, err := fmt.Fprintln(nativeStderr, strings.Repeat("n", 3<<10)+"native-stderr-stop-end")
+				return err
 			})
 		}
 		registerProcessTestRoute(ctx, host, file)
@@ -727,13 +730,20 @@ func processTestPlugin(id string) sdk.Plugin {
 
 type processProbe struct {
 	testv1.UnimplementedProbeServiceServer
-	message string
-	conn    grpc.ClientConnInterface
-	host    sdk.Host
-	id      string
+	message      string
+	conn         grpc.ClientConnInterface
+	host         sdk.Host
+	id           string
+	nativeStderr *os.File
 }
 
 func (p processProbe) Exchange(ctx context.Context, req *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
+	if p.id == "processlogs" && req.GetAction() == "crash" {
+		if _, err := fmt.Fprint(p.nativeStderr, strings.Repeat("n", 3<<10)+"native-stderr-crash-end"); err != nil {
+			return nil, err
+		}
+		os.Exit(7)
+	}
 	if p.id == "processlogs" && req.GetAction() == "log" {
 		p.host.Logger().With("plugin_id", "伪造").InfoContext(ctx, "structured-probe", "counter", 7)
 		var group sync.WaitGroup

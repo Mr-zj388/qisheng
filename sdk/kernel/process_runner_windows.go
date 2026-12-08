@@ -51,8 +51,8 @@ func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Han
 		return nil, err
 	}
 	// 子进程执行前即受 Job 约束。若宿主恰在 CreateProcess 返回到绑定之间的
-	// 微小窗口被强杀，仍可能留下未执行的挂起进程。待 Go 提供创建时入 Job 的
-	// 属性后可在这里消除该窗口。https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812
+	// 微小窗口被强杀，仍可能留下未执行的挂起进程，并锁住 qisheng.exe 的映像文件。
+	// 由 #132 在 Go 1.28 切换为创建时入 Job。https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812
 	var bindErr error
 	handleErr := cmd.Process.WithHandle(func(handle uintptr) {
 		if err := assign(job, windows.Handle(handle)); err != nil {
@@ -91,7 +91,7 @@ func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Han
 			TotalTerminatedProcesses  uint32
 		}
 		// TerminateJobObject 返回后，孙进程可能还在退出。短时等待后再允许监督重启。
-		deadline := time.Now().Add(500 * time.Millisecond)
+		deadline := time.Now().Add(100 * time.Millisecond)
 		for {
 			if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil {
 				return fmt.Errorf("查询插件 Job 活动进程数: %w", err)

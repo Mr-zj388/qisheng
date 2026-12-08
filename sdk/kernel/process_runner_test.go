@@ -22,13 +22,42 @@ func TestProcessRunnerDrainsOutputAfterExit(t *testing.T) {
 		_, _ = io.WriteString(os.Stderr, stderr)
 		os.Exit(7)
 	}
+	runner, ctx := startProcessOutputTest(t)
+	for name, stream := range map[string]struct {
+		reader io.Reader
+		want   string
+	}{"stdout": {runner.stdout, output}, "stderr": {runner.stderr, stderr}} {
+		got, err := io.ReadAll(stream.reader)
+		if err != nil || string(got) != stream.want {
+			t.Errorf("%s 应完整读至 EOF，得到 %d/%d 字节，错误 %v", name, len(got), len(stream.want), err)
+		}
+	}
+	var exitErr *exec.ExitError
+	if err := runner.Wait(ctx); !errors.As(err, &exitErr) || exitErr.ExitCode() != 7 {
+		t.Fatalf("期望插件以状态码 7 退出，实际 %v", err)
+	}
+}
+
+func TestProcessRunnerClosesUndrainedOutputAtDeadline(t *testing.T) {
+	runner, _ := startProcessOutputTest(t)
+	// 模拟 go-plugin 的读协程未排空，因此也无法调用 Runner.Wait。
+	time.Sleep(3 * nativeOutputDrainTimeout)
+	for _, stream := range []*os.File{runner.stdout, runner.stderr} {
+		if n, err := stream.Read(make([]byte, 1)); n != 0 || !errors.Is(err, os.ErrClosed) {
+			t.Errorf("等待排空超时后的 %s 应关闭，实际读到 %d 字节，错误 %v", stream.Name(), n, err)
+		}
+	}
+}
+
+func startProcessOutputTest(t *testing.T) (*processRunner, context.Context) {
+	t.Helper()
 	childrace.CheckChildRaces(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
+	t.Cleanup(cancel)
 	runner := &processRunner{
 		cmd:        exec.Command(exe, "-test.run=^TestProcessRunnerDrainsOutputAfterExit$", "--", "qisheng-test-runner-output"),
 		processCtx: ctx,
@@ -43,17 +72,5 @@ func TestProcessRunnerDrainsOutputAfterExit(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	for name, stream := range map[string]struct {
-		reader io.Reader
-		want   string
-	}{"stdout": {runner.stdout, output}, "stderr": {runner.stderr, stderr}} {
-		got, err := io.ReadAll(stream.reader)
-		if err != nil || string(got) != stream.want {
-			t.Errorf("%s 应完整读至 EOF，得到 %d/%d 字节，错误 %v", name, len(got), len(stream.want), err)
-		}
-	}
-	var exitErr *exec.ExitError
-	if err := runner.Wait(ctx); !errors.As(err, &exitErr) || exitErr.ExitCode() != 7 {
-		t.Fatalf("期望插件以状态码 7 退出，实际 %v", err)
-	}
+	return runner, ctx
 }

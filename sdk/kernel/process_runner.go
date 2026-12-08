@@ -11,17 +11,19 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"time"
 )
 
 type processRunner struct {
-	cmd            *exec.Cmd
-	processCtx     context.Context
-	socketDir      string
-	stdout, stderr *os.File
-	killTree       func() error
-	exited         chan struct{}
-	waitErr        error
-	output         *processOutput
+	cmd              *exec.Cmd
+	processCtx       context.Context
+	socketDir        string
+	stdout, stderr   *os.File
+	killTree         func() error
+	exited           chan struct{}
+	waitErr          error
+	output           *processOutput
+	outputCloseTimer *time.Timer
 }
 
 func (r *processRunner) Start(ctx context.Context) (err error) {
@@ -67,6 +69,8 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 		stopKilling()
 		// 插件退出后也可能有存活的孙进程。先清理它们，再交给监督重启。
 		r.waitErr = errors.Join(r.waitErr, r.killTree())
+		// 等 go-plugin 读到 EOF。若写端仍被占用，限时关闭读端以解除清理阻塞。
+		r.outputCloseTimer = time.AfterFunc(nativeOutputDrainTimeout, r.closeOutput)
 		close(r.exited)
 	}()
 	return nil
@@ -75,7 +79,8 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 func (r *processRunner) Wait(ctx context.Context) error {
 	select {
 	case <-r.exited:
-		// go-plugin 在读完两条管道后才调用 Wait。进程树退出会关闭写端并产生 EOF。
+		// go-plugin 在结束两条管道的读取后才调用 Wait。
+		r.outputCloseTimer.Stop()
 		r.closeOutput()
 		return r.waitErr
 	case <-ctx.Done():

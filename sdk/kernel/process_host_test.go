@@ -82,8 +82,13 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 			strings.Contains(log, "stderr-end") && strings.Contains(log, "native-stderr-probe") &&
 			strings.Contains(log, "native-long-probe") && strings.Count(log, "concurrent-probe") == 8
 	})
-	killTestPluginProcess(t, ctx, client, 0)
-	waitProcessLogs(t, &logs, func(log string) bool { return strings.Contains(log, "不可信 stderr 尾部") })
+	if _, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: "crash"}); err == nil {
+		t.Fatal("写入原生 stderr 后插件应退出，RPC 不应成功")
+	}
+	waitProcessLogs(t, &logs, func(log string) bool {
+		return strings.Contains(log, "不可信 stderr 尾部") &&
+			strings.Contains(log, `"output":"`+strings.Repeat("n", 3<<10)+`native-stderr-crash-end"`)
+	})
 	var verified int
 	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
 		var record struct {
@@ -99,7 +104,7 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 		}
 		if record.Message == "structured-probe" || record.Message == "concurrent-probe" || record.Output == "stdout-probe" ||
 			strings.Contains(record.Output, "stderr-end") || strings.Contains(record.Output, "native-stderr-probe") ||
-			strings.Contains(record.Output, "native-long-probe") {
+			strings.Contains(record.Output, "native-long-probe") || strings.HasSuffix(record.Output, "native-stderr-crash-end") {
 			verified++
 			if strings.Count(line, `"plugin_id":`) != 1 || !strings.Contains(line, `"plugin_id":"processlogs"`) {
 				t.Fatalf("日志插件 ID 未由内核唯一标记: %s", line)
@@ -127,7 +132,8 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 			reason := change.GetReason()
 			if len(reason) > (16<<10)+256 || strings.Contains(reason, "stderr-begin") ||
 				strings.ContainsAny(reason, "\x1b\r\n") || !strings.Contains(reason, "stderr-end") ||
-				!strings.Contains(reason, "不可信 stderr 尾部（已截断）") || !strings.Contains(reason, "同步输出可能未排空") {
+				!strings.Contains(reason, "不可信 stderr 尾部（已截断）") || !strings.Contains(reason, "同步输出可能未排空") ||
+				!strings.HasSuffix(reason, "native-stderr-crash-end") {
 				t.Fatalf("失败状态的 stderr 摘要不安全或不完整，长度 %d", len(reason))
 			}
 			return
@@ -213,8 +219,11 @@ func TestProcessHostWaitsForStdioDrain(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("排空同步输出后仍未完成关停")
 	}
-	if output := logs.String(); !strings.Contains(output, "stdout-drain-end") || !strings.Contains(output, "stderr-drain-end") {
-		t.Fatal("关停返回时缺少插件清理步骤写入的同步输出")
+	output := logs.String()
+	for _, marker := range []string{"stdout-drain-end", "stderr-drain-end", `native-stderr-stop-end"`, `"msg":"插件已停止","plugin_id":"processlogdrain"`} {
+		if !strings.Contains(output, marker) {
+			t.Errorf("关停返回时缺少输出尾部 %s", marker)
+		}
 	}
 }
 

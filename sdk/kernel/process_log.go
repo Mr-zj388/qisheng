@@ -19,6 +19,7 @@ import (
 )
 
 const stderrTailBytes = 16 << 10
+const nativeOutputDrainTimeout = 100 * time.Millisecond
 
 // go-plugin 按 GetLevel 判断是否解析原始 stderr。NullLogger 自身返回
 // NoLevel，须显式声明 Off，并让派生的传输日志器保持无输出。
@@ -260,7 +261,7 @@ func (o *processOutput) withCrashTail(err error) error {
 	// 同时限制孙进程仍持有管道时的等待。
 	select {
 	case <-o.nativeReadDone:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(nativeOutputDrainTimeout):
 	}
 	o.tail.mu.Lock()
 	defer o.tail.mu.Unlock()
