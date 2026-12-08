@@ -4,3 +4,8 @@ modules:
 lint:
   use:
     - STANDARD
+breaking:
+  use:
+    - FILE
+  ignore:
+    - proto/testplugin

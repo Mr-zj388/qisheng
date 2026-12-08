@@ -64,6 +64,15 @@ tasks:
       - 'cd sdk && GOOS=windows GOWORK=off ../bin/golangci-lint{{exeExt}} run -c ../.golangci.yml --build-tags=e2e ./...'
       - 'cd sdk && GOOS=windows GOWORK=off ../bin/golangci-lint{{exeExt}} run -c ../.golangci.yml --build-tags=e2e,dev ./...'
       - "{{.GO_TOOL}} buf lint"
+      - |
+        set -o pipefail
+        baseline={{.QISHENG_BUF_BREAKING_BASELINE | default "" | shellQuote}}
+        if [ -z "$baseline" ]; then
+          baseline=$(git merge-base HEAD origin/main) || exit $?
+        fi
+        printf 'Protobuf 契约基线：%s\n' "$baseline"
+        git archive --format=zip "$baseline" |
+          {{.GO_TOOL}} buf breaking --against '-#format=zip'
       - "{{.PNPM}} exec eslint ."
 
   typecheck:
@@ -82,6 +91,7 @@ tasks:
     internal: true
     cmds:
       - GOWORK=off go -C tools test ./archlint
+      - GOWORK=off go -C tools test -count=1 ./protocheck
       - GOWORK=off go -C examples/external-plugin test ./...
       - "{{.PNPM}} exec vitest run"
 
