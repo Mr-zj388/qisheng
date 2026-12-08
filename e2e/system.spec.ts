@@ -299,6 +299,11 @@ test("保护关键插件并在停用前展示必需下游，启用后恢复运�
   await secrets.getByRole("switch").click();
   const confirmation = page.getByRole("dialog", { name: /停用/ });
   await expect(
+    confirmation.getByText(
+      "重新启用后，仅未被单独停用且无自身故障的下游会自动恢复。",
+    ),
+  ).toBeVisible();
+  await expect(
     confirmation.getByRole("listitem").filter({ hasText: "conversations" }),
   ).toBeVisible();
   await confirmation.getByRole("button", { name: "取消" }).click();
@@ -423,6 +428,89 @@ test("依赖关系图高亮上下游并联动详情，时间线展开启动区�
     history.getByText("加载中", { exact: true }).first(),
   ).toBeVisible();
   await expect(history.getByText(/^持续 .*ms$/).first()).toBeVisible();
+  await assertBrowserClean();
+});
+
+test("运行一小时后仍能区分启动短阶段并查看真实等待依赖和多行诊断", async ({
+  page,
+}) => {
+  const assertBrowserClean = await watchBrowserErrors(page);
+  await loginAndWaitForSystem(page);
+  const started = Date.now() - 3_600_000;
+  const at = (ms: number) => new Date(started + ms).toISOString();
+  const diagnostic =
+    "插件进程意外退出\nstderr: <em>诊断原文</em>\nexit code: 1";
+  await page.route(`**${systemAPI}`, async (route) => {
+    const response = await route.fetch();
+    const body: { data: ListPluginsResponseJson } = await response.json();
+    const storage = body.data.plugins?.find(({ id }) => id === "storage");
+    const secrets = body.data.plugins?.find(({ id }) => id === "secrets");
+    const models = body.data.plugins?.find(({ id }) => id === "models");
+    if (!storage || !secrets || !models)
+      throw new Error("插件快照缺少测试所需插件");
+    body.data.kernelStartedAt = at(0);
+    storage.stateChanges = [
+      { sequence: "1", state: "PLUGIN_STATE_RUNNING", changedAt: at(10) },
+    ];
+    secrets.stateChanges = [
+      { sequence: "3", state: "PLUGIN_STATE_RUNNING", changedAt: at(30) },
+    ];
+    models.state = "PLUGIN_STATE_FAILED";
+    models.stateChanges = [
+      {
+        sequence: "2",
+        state: "PLUGIN_STATE_WAITING_DEPENDENCIES",
+        changedAt: at(20),
+      },
+      { sequence: "4", state: "PLUGIN_STATE_LOADING", changedAt: at(40) },
+      { sequence: "5", state: "PLUGIN_STATE_RUNNING", changedAt: at(60) },
+      {
+        sequence: "6",
+        state: "PLUGIN_STATE_FAILED",
+        changedAt: at(100),
+        reason: diagnostic,
+      },
+    ];
+    body.data.plugins = [storage, secrets, models];
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByRole("link", { name: "插件", exact: true }).click();
+
+  const chart = page.getByRole("img", { name: "models 状态区间" });
+  const waiting = chart.locator("rect").filter({ hasText: /^等待依赖 ·/ });
+  const loading = chart.locator("rect").filter({ hasText: /^加载中 ·/ });
+  await expect(waiting).toBeVisible();
+  await expect(loading).toBeVisible();
+  const waitingBox = await waiting.boundingBox();
+  const loadingBox = await loading.boundingBox();
+  if (!waitingBox || !loadingBox) throw new Error("启动阶段没有可见区间");
+  expect(waitingBox.width).toBeGreaterThanOrEqual(4);
+  expect(loadingBox.width).toBeGreaterThanOrEqual(4);
+  expect(waitingBox.x + waitingBox.width).toBeLessThanOrEqual(
+    loadingBox.x + 0.01,
+  );
+
+  const history = page.locator("details").filter({ has: chart });
+  await history.locator("summary").click();
+  await expect(
+    history.getByText("持续 20 ms", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    history.getByText("secrets.v1.SecretService", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    history.getByText("storage.v1.StorageService", { exact: true }),
+  ).toHaveCount(0);
+
+  const row = pluginRow(page, "models");
+  await row.getByText("状态记录", { exact: true }).click();
+  for (const scope of [row.locator("details"), history]) {
+    const reason = scope.getByText(diagnostic, { exact: true });
+    await expect(reason).toBeVisible();
+    expect(await reason.textContent()).toBe(diagnostic);
+    await expect(reason).toHaveCSS("white-space", "pre-wrap");
+    await expect(reason.locator("em")).toHaveCount(0);
+  }
   await assertBrowserClean();
 });
 

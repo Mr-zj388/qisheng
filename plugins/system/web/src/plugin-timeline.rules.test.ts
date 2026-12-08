@@ -117,4 +117,140 @@ describe("启动时间线", () => {
       1000, 2000, 4000, 5000,
     ]);
   });
+
+  it("按内核序号重放乱序记录，时钟回拨时保持区间连续", () => {
+    const snapshot = fromJson(ListPluginsResponseSchema, {
+      kernelStartedAt: startedAt,
+      plugins: [
+        {
+          id: "example",
+          stateChanges: [
+            {
+              sequence: "2",
+              state: "PLUGIN_STATE_LOADING",
+              changedAt: "2026-12-08T00:00:05Z",
+            },
+            {
+              sequence: "1",
+              state: "PLUGIN_STATE_WAITING_DEPENDENCIES",
+              changedAt: "2026-12-08T00:00:01Z",
+            },
+            {
+              sequence: "3",
+              state: "PLUGIN_STATE_RUNNING",
+              changedAt: "2026-12-08T00:00:04Z",
+            },
+          ],
+        },
+      ],
+    });
+    const { rows } = calculatePluginTimeline(snapshot, observedAt);
+    expect(
+      rows[0].intervals.map(({ change, startMs, endMs }) => [
+        change.sequence,
+        startMs,
+        endMs,
+      ]),
+    ).toEqual([
+      [1n, 1000, 5000],
+      [2n, 5000, 5000],
+      [3n, 5000, 10000],
+    ]);
+  });
+
+  it("运行一小时后连续的毫秒级启动区间仍具有独立宽度", () => {
+    const snapshot = fromJson(ListPluginsResponseSchema, {
+      kernelStartedAt: startedAt,
+      plugins: [
+        {
+          id: "example",
+          stateChanges: [
+            {
+              sequence: "1",
+              state: "PLUGIN_STATE_WAITING_DEPENDENCIES",
+              changedAt: "2026-12-08T00:00:00.010Z",
+            },
+            {
+              sequence: "2",
+              state: "PLUGIN_STATE_LOADING",
+              changedAt: "2026-12-08T00:00:00.020Z",
+            },
+            {
+              sequence: "3",
+              state: "PLUGIN_STATE_RUNNING",
+              changedAt: "2026-12-08T00:00:00.040Z",
+            },
+          ],
+        },
+      ],
+    });
+    const { rows } = calculatePluginTimeline(
+      snapshot,
+      Date.parse("2026-12-08T01:00:00Z"),
+    );
+    const [waiting, loading, running] = rows[0].intervals;
+    expect(waiting.endX - waiting.startX).toBeGreaterThanOrEqual(4);
+    expect(loading.endX - loading.startX).toBeGreaterThanOrEqual(4);
+    expect(waiting.endX).toBe(loading.startX);
+    expect(loading.endX).toBe(running.startX);
+    expect(loading.endMs - loading.startMs).toBe(20);
+  });
+
+  it("历史等待排除当时已运行的提供方，当前等待只列仍未就绪的依赖", () => {
+    const snapshot = fromJson(ListPluginsResponseSchema, {
+      kernelStartedAt: startedAt,
+      plugins: [
+        {
+          id: "storage",
+          state: "PLUGIN_STATE_RUNNING",
+          stateChanges: [
+            {
+              sequence: "1",
+              state: "PLUGIN_STATE_RUNNING",
+              changedAt: "2026-12-08T00:00:01Z",
+            },
+          ],
+        },
+        {
+          id: "secrets",
+          state: "PLUGIN_STATE_RUNNING",
+          stateChanges: [
+            {
+              sequence: "4",
+              state: "PLUGIN_STATE_RUNNING",
+              changedAt: "2026-12-08T00:00:04Z",
+            },
+          ],
+        },
+        {
+          id: "example",
+          dependencies: [
+            { serviceName: "storage", providerPluginIds: ["storage"] },
+            { serviceName: "kernel", providerPluginIds: ["kernel"] },
+            { serviceName: "secrets", providerPluginIds: ["secrets"] },
+            { serviceName: "missing" },
+            { serviceName: "optional", optional: true },
+          ],
+          stateChanges: [
+            {
+              sequence: "2",
+              state: "PLUGIN_STATE_WAITING_DEPENDENCIES",
+              changedAt: "2026-12-08T00:00:02Z",
+            },
+            {
+              sequence: "3",
+              state: "PLUGIN_STATE_WAITING_DEPENDENCIES",
+              changedAt: "2026-12-08T00:00:03Z",
+            },
+          ],
+        },
+      ],
+    });
+    const { rows } = calculatePluginTimeline(snapshot, observedAt);
+    expect(
+      rows[2].intervals.map(({ waitingDependencies }) =>
+        waitingDependencies.map(({ serviceName }) => serviceName),
+      ),
+    ).toEqual([["secrets", "missing"], ["missing"]]);
+  });
 });

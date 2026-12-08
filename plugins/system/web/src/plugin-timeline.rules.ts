@@ -1,15 +1,39 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { PluginState } from "@qisheng/proto/kernel/v1/plugin_pb";
-import type { PluginStateChange } from "@qisheng/proto/kernel/v1/plugin_pb";
-import type { ListPluginsResponse } from "@qisheng/proto/system/v1/plugins_pb";
+import type {
+  PluginDependency,
+  PluginStateChange,
+} from "@qisheng/proto/kernel/v1/plugin_pb";
+import type {
+  ListPluginsResponse,
+  PluginStatus,
+} from "@qisheng/proto/system/v1/plugins_pb";
 
-export interface PluginStateInterval {
+const minimumChartWidth = 640;
+const minimumPhaseWidth = 4;
+
+interface TimedChange {
   change: PluginStateChange;
   startMs: number;
-  endMs: number;
+  startX: number;
+  waitingDependencies: PluginDependency[];
 }
 
-/** 把本次内核运行的状态记录投影到共享时间轴，最后一段延至快照时刻。 */
+export interface PluginStateInterval extends TimedChange {
+  endMs: number;
+  endX: number;
+}
+
+function waitingDependencies(plugin: PluginStatus, running: Set<string>) {
+  return plugin.dependencies.filter(
+    (dependency) =>
+      !dependency.optional &&
+      !dependency.extensionPoint &&
+      !dependency.providerPluginIds.some((id) => running.has(id)),
+  );
+}
+
+/** 按内核序号回放状态，并在共享图轴上为每个阶段保留可见宽度。 */
 export function calculatePluginTimeline(
   snapshot: ListPluginsResponse,
   observedAtMs: number,
@@ -17,54 +41,95 @@ export function calculatePluginTimeline(
   const startedAtMs = snapshot.kernelStartedAt
     ? timestampMs(snapshot.kernelStartedAt)
     : observedAtMs;
-  let durationMs = Math.max(0, observedAtMs - startedAtMs);
-  const criticalChanges: {
-    id: string;
-    change: PluginStateChange;
-    startMs: number;
-  }[] = [];
-  let criticalCount = 0;
-
-  const rows = snapshot.plugins.map((plugin) => {
-    if (plugin.critical) criticalCount++;
-    const changes = plugin.stateChanges.flatMap((change) => {
-      if (!change.changedAt) return [];
-      const startMs = Math.max(0, timestampMs(change.changedAt) - startedAtMs);
-      const timedChange = { change, startMs };
-      durationMs = Math.max(durationMs, startMs);
-      if (plugin.critical)
-        criticalChanges.push({ id: plugin.id, ...timedChange });
-      return [timedChange];
-    });
-    return { plugin, changes };
-  });
-
-  const running = new Set<string>();
-  let criticalReadyMs: number | undefined;
-  criticalChanges.sort((left, right) =>
-    left.change.sequence < right.change.sequence ? -1 : 1,
+  const rows: { plugin: PluginStatus; changes: TimedChange[] }[] =
+    snapshot.plugins.map((plugin) => ({ plugin, changes: [] }));
+  const events = rows.flatMap((row) =>
+    row.plugin.stateChanges.flatMap((change) =>
+      change.changedAt
+        ? [
+            {
+              row,
+              change,
+              offsetMs: timestampMs(change.changedAt) - startedAtMs,
+            },
+          ]
+        : [],
+    ),
   );
-  for (const { id, change, startMs } of criticalChanges) {
-    if (change.state === PluginState.RUNNING) running.add(id);
-    else running.delete(id);
-    if (running.size === criticalCount) {
-      criticalReadyMs = startMs;
-      break;
+  events.sort((a, b) =>
+    a.change.sequence < b.change.sequence
+      ? -1
+      : a.change.sequence > b.change.sequence
+        ? 1
+        : 0,
+  );
+
+  const durationMs = events.reduce(
+    (latest, { offsetMs }) => Math.max(latest, offsetMs),
+    Math.max(0, observedAtMs - startedAtMs),
+  );
+  const reservedWidth = events.length * minimumPhaseWidth;
+  const chartWidth = Math.max(minimumChartWidth, reservedWidth * 2 + 2);
+  const timeWidth = chartWidth - reservedWidth - 2;
+  const running = new Set(["kernel"]);
+  const runningCritical = new Set<string>();
+  const criticalCount = rows.filter(({ plugin }) => plugin.critical).length;
+  let criticalReady: TimedChange | undefined;
+  let startMs = 0;
+
+  for (const [index, { row, change, offsetMs }] of events.entries()) {
+    const { plugin } = row;
+    // 序号代表真实的变更先后。系统时钟回拨时沿用上一个事件的时间。
+    startMs = Math.max(startMs, offsetMs);
+    const startX =
+      1 +
+      index * minimumPhaseWidth +
+      Math.floor((startMs / Math.max(durationMs, 1)) * timeWidth);
+    if (change.state === PluginState.RUNNING) running.add(plugin.id);
+    else running.delete(plugin.id);
+    const timedChange = {
+      change,
+      startMs,
+      startX,
+      waitingDependencies:
+        change.state === PluginState.WAITING_DEPENDENCIES
+          ? waitingDependencies(plugin, running)
+          : [],
+    };
+    row.changes.push(timedChange);
+    if (plugin.critical && !criticalReady) {
+      if (running.has(plugin.id)) runningCritical.add(plugin.id);
+      else runningCritical.delete(plugin.id);
+      if (runningCritical.size === criticalCount) criticalReady = timedChange;
     }
   }
 
+  const currentlyRunning = new Set([
+    "kernel",
+    ...snapshot.plugins
+      .filter(({ state }) => state === PluginState.RUNNING)
+      .map(({ id }) => id),
+  ]);
   return {
     rows: rows.map(({ plugin, changes }) => ({
       plugin,
-      intervals: changes.map(
-        ({ change, startMs }, index): PluginStateInterval => ({
-          change,
-          startMs,
-          endMs: Math.max(startMs, changes[index + 1]?.startMs ?? durationMs),
-        }),
-      ),
+      intervals: changes.map((timedChange, index): PluginStateInterval => {
+        const next = changes[index + 1];
+        return {
+          ...timedChange,
+          endMs: next?.startMs ?? durationMs,
+          endX: next?.startX ?? chartWidth - 1,
+          waitingDependencies:
+            !next &&
+            timedChange.change.state === PluginState.WAITING_DEPENDENCIES
+              ? waitingDependencies(plugin, currentlyRunning)
+              : timedChange.waitingDependencies,
+        };
+      }),
     })),
+    chartWidth,
     durationMs,
-    criticalReadyMs,
+    criticalReadyMs: criticalReady?.startMs,
+    criticalReadyX: criticalReady?.startX,
   };
 }

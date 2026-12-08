@@ -54,30 +54,40 @@ export function PluginStateHistory({
 }) {
   if (!stateChanges.length)
     return <Typography.Text type="secondary">无状态记录</Typography.Text>;
-  const durations = new Map(
-    intervals?.map(({ change, startMs, endMs }) => [
-      change.sequence,
-      endMs - startMs,
-    ]),
+  const intervalBySequence = new Map(
+    intervals?.map((interval) => [interval.change.sequence, interval]),
   );
+  const currentSequence = intervals?.at(-1)?.change.sequence;
 
   return (
     <ol className="plugins-page__list plugins-page__history">
       {[...stateChanges].reverse().map((change) => {
-        const duration = durations.get(change.sequence);
+        const interval = intervalBySequence.get(change.sequence);
         return (
           <li key={change.sequence.toString()}>
             <Space wrap>
               <AppPluginState state={change.state} />
               <PluginStateTime changedAt={change.changedAt} />
-              {duration !== undefined && (
+              {interval && (
                 <Typography.Text type="secondary">
-                  持续 {formatDuration(duration)}
+                  持续 {formatDuration(interval.endMs - interval.startMs)}
                 </Typography.Text>
               )}
             </Space>
             {change.reason && (
               <div className="plugins-page__reason">{change.reason}</div>
+            )}
+            {interval && interval.waitingDependencies.length > 0 && (
+              <>
+                <Typography.Text strong>
+                  {change.sequence === currentSequence
+                    ? "当前尚未就绪的依赖"
+                    : "进入等待时尚未就绪的依赖"}
+                </Typography.Text>
+                <PluginDependencies
+                  dependencies={interval.waitingDependencies}
+                />
+              </>
             )}
           </li>
         );

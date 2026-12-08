@@ -310,7 +310,10 @@ export function PluginListPage() {
           >
             <Flex vertical gap="middle">
               <Typography.Text>
-                以下插件会进入「等待依赖」。重新启用后，它们会自动恢复。
+                以下插件可能因缺少必需依赖而进入「等待依赖」。
+              </Typography.Text>
+              <Typography.Text>
+                重新启用后，仅未被单独停用且无自身故障的下游会自动恢复。
               </Typography.Text>
               <ul className="plugins-page__list">
                 {confirmation.affected.map((id) => {

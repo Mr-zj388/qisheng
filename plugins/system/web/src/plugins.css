@@ -103,10 +103,20 @@
 
 .plugins-timeline__row {
   display: grid;
-  grid-template-columns: 11rem minmax(30rem, 1fr);
+  grid-template-columns: 11rem minmax(max-content, 1fr);
   gap: 0.75rem;
   align-items: center;
   padding: 0.25rem;
+}
+
+.plugins-timeline__canvas {
+  inline-size: max-content;
+  min-inline-size: 100%;
+}
+
+.plugins-timeline__chart {
+  display: block;
+  min-inline-size: 100%;
 }
 
 .plugins-timeline__name {
@@ -131,11 +141,10 @@
 }
 
 .plugins-timeline__ticks {
-  display: flex;
-  justify-content: space-between;
   font-size: 0.85em;
 }
 
 .plugins-timeline__history {
+  contain: inline-size;
   padding: 0.5rem 1.5rem;
 }
