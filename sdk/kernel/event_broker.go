@@ -18,6 +18,12 @@ import (
 
 const eventQueueCapacity = 64
 
+// 桥接在 4 MiB 载荷之外预留 4 KiB。最多 32 字节用于 Protobuf 标签及长度，
+// 其余用于主题和 Any 类型 URL，两种运行方式均校验同一个边界。
+const eventEnvelopeBytes = 4 << 10
+const eventBridgeMessageBytes = maxMessageBytes + eventEnvelopeBytes
+const eventTypeURLPrefix = "type.googleapis.com/"
+
 var eventTopicPattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,31}\.[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`)
 
 type eventDeclarations struct {
@@ -90,10 +96,21 @@ func (h *pluginHost) publishEvent(topic string, payload eventPayload) error {
 		if err != nil {
 			return err
 		}
+		if err := checkEventEnvelope(topic, eventTypeURLPrefix+string(message.ProtoReflect().Descriptor().FullName())); err != nil {
+			return err
+		}
 		// 队列共享只读快照，Recv 交付独立副本。
 		payload.message = proto.Clone(message)
-	} else if payload.wire.MessageName() == "" {
-		return status.Error(codes.InvalidArgument, "事件需要有效的 Protobuf 类型名")
+	} else {
+		if !payload.wire.MessageName().IsValid() {
+			return status.Error(codes.InvalidArgument, "事件需要有效的 Protobuf 类型名")
+		}
+		if len(payload.wire.GetValue()) > maxMessageBytes {
+			return status.Error(codes.ResourceExhausted, "事件载荷超过 4 MiB 上限")
+		}
+		if err := checkEventEnvelope(topic, payload.wire.GetTypeUrl()); err != nil {
+			return err
+		}
 	}
 	b := h.eventBroker
 	b.mu.Lock()
@@ -112,6 +129,13 @@ func (h *pluginHost) publishEvent(topic string, payload eventPayload) error {
 			close(sub.ready)
 		}
 		sub.length++
+	}
+	return nil
+}
+
+func checkEventEnvelope(topic, typeURL string) error {
+	if len(topic)+len(typeURL) > eventEnvelopeBytes-32 {
+		return status.Error(codes.ResourceExhausted, "事件主题和类型名超过封套上限")
 	}
 	return nil
 }

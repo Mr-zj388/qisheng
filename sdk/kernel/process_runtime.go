@@ -22,6 +22,7 @@ import (
 
 const processPluginName = "qisheng"
 const hostBridgeID = 1
+const stdioMarkerWrittenKey = "qisheng-stdio-marker-written"
 
 var errUnexpectedProcessExit = errors.New("进程外插件意外退出")
 
@@ -121,7 +122,8 @@ func (r *processRuntime) start(ctx context.Context) (startErr error) {
 			return r.process, nil
 		},
 		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
-		AutoMTLS:         true, GRPCBrokerMultiplex: true, StartTimeout: r.timeout, Logger: r.output.logger,
+		// 传输日志器可能直接记录原始 stderr 片段；插件日志只经过独立的清洗路径。
+		AutoMTLS: true, GRPCBrokerMultiplex: true, StartTimeout: r.timeout, Logger: silentProcessLogger{hclog.NewNullLogger()},
 		SyncStdout: r.output.stdout, SyncStderr: r.output.stderr, Stderr: r.output.nativeStderr,
 		GRPCDialOptions: []grpc.DialOption{grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(maxMessageBytes), grpc.MaxCallSendMsgSize(maxMessageBytes))},
@@ -262,7 +264,19 @@ func (r *processRuntime) stop(ctx context.Context) error {
 		close(r.drained)
 	}
 	r.callsMu.Unlock()
-	_, err := kernelv1.NewPluginRuntimeServiceClient(r.conn).StopPlugin(ctx, &kernelv1.StopPluginRequest{})
+	var trailer metadata.MD
+	_, err := kernelv1.NewPluginRuntimeServiceClient(r.conn).StopPlugin(ctx,
+		&kernelv1.StopPluginRequest{StdioMarker: r.output.marker}, grpc.Trailer(&trailer))
+	// 旧版插件没有输出确认尾字段。新版插件即使报告清理错误，也先排空已写入的输出。
+	if len(trailer.Get(stdioMarkerWrittenKey)) != 0 {
+		for _, drained := range []<-chan struct{}{r.output.stdout.drained, r.output.stderr.drained} {
+			select {
+			case <-drained:
+			case <-ctx.Done():
+				return errors.Join(err, ctx.Err())
+			}
+		}
+	}
 	// Stop 确认只意味着插件完成了清理，仍可能有业务响应因流控滞留在网络上。
 	select {
 	case <-r.drained:
@@ -290,7 +304,7 @@ func (p *processTransport) GRPCClient(_ context.Context, broker *goplugin.GRPCBr
 	bridge := &hostBridge{host: p.host}
 	go broker.AcceptAndServe(hostBridgeID, func(options []grpc.ServerOption) *grpc.Server {
 		options = append(options, grpc.StatsHandler(bridgeConnectionStats{disconnect: p.disconnectHost}))
-		server := proxyServer(options, bridge.forward)
+		server := proxyServer(options, bridge.forward, eventBridgeMessageBytes)
 		kernelv1.RegisterHostBridgeServiceServer(server, bridge)
 		return server
 	})

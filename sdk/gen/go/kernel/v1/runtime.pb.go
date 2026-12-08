@@ -919,7 +919,10 @@ func (*StartPluginResponse) Descriptor() ([]byte, []int) {
 }
 
 type StopPluginRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 可选。清理后分别向 stdout 和 stderr 写入此独立标记行，并在
+	// qisheng-stdio-marker-written 响应尾确认已写入，供宿主等待两路输出排空。
+	StdioMarker   string `protobuf:"bytes,1,opt,name=stdio_marker,json=stdioMarker,proto3" json:"stdio_marker,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -952,6 +955,13 @@ func (x *StopPluginRequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use StopPluginRequest.ProtoReflect.Descriptor instead.
 func (*StopPluginRequest) Descriptor() ([]byte, []int) {
 	return file_kernel_v1_runtime_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *StopPluginRequest) GetStdioMarker() string {
+	if x != nil {
+		return x.StdioMarker
+	}
+	return ""
 }
 
 type StopPluginResponse struct {
@@ -1121,8 +1131,9 @@ const file_kernel_v1_runtime_proto_rawDesc = "" +
 	"\tplugin_id\x18\x01 \x01(\tR\bpluginId\x12\x1f\n" +
 	"\vconfig_json\x18\x02 \x01(\fR\n" +
 	"configJson\"\x15\n" +
-	"\x13StartPluginResponse\"\x13\n" +
-	"\x11StopPluginRequest\"\x14\n" +
+	"\x13StartPluginResponse\"6\n" +
+	"\x11StopPluginRequest\x12!\n" +
+	"\fstdio_marker\x18\x01 \x01(\tR\vstdioMarker\"\x14\n" +
 	"\x12StopPluginResponse\".\n" +
 	"\x14ReportFailureRequest\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x17\n" +

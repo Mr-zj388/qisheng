@@ -25,7 +25,10 @@ func (b *hostBridge) RegisterRequester(req *kernelv1.RegisterRequesterRequest, s
 	if handle == "" {
 		return stream.Send(&kernelv1.RegisterRequesterResponse{Requester: systemRequester()})
 	}
-	defer store.revoke(handle)
+	defer func() {
+		store.revoke(handle)
+		b.host.logger.DebugContext(ctx, "已回收入口请求者登记")
+	}()
 	if err := stream.Send(&kernelv1.RegisterRequesterResponse{Handle: handle, Requester: requester}); err != nil {
 		return err
 	}
@@ -73,14 +76,33 @@ func (h *processHost) WithRequester(ctx context.Context, requester *commonv1.Req
 	if reply.GetRequester() == nil {
 		return ctx
 	}
-	return withIncomingIdentity(ctx, sdk.CallerID(ctx), reply.GetRequester(), reply.GetHandle())
+	handle := reply.GetHandle()
+	derived := withIncomingIdentity(ctx, sdk.CallerID(ctx), reply.GetRequester(), handle)
+	if handle == "" {
+		return derived
+	}
+	return context.WithValue(derived, processRegistrationKey{}, processRegistration{entry: ctx, handle: handle})
+}
+
+type processRegistrationKey struct{}
+
+type processRegistration struct {
+	entry  context.Context
+	handle string
+}
+
+// WithoutCancel 保留上下文值。SDK 通过原入口同步判断有效性，无须等待
+// gRPC 把登记流的取消传给内核。显式保留后签发的新句柄独立于原入口。
+func endedProcessRegistration(ctx context.Context, handle string) bool {
+	registration, ok := ctx.Value(processRegistrationKey{}).(processRegistration)
+	return ok && handle == registration.handle && registration.entry.Err() != nil
 }
 
 func (h *processHost) RetainRequester(ctx context.Context, ttl time.Duration) (context.Context, func()) {
 	base := context.WithoutCancel(ctx)
 	callerID := sdk.CallerID(ctx)
 	source := incomingHandle(ctx)
-	if source == "" {
+	if source == "" || endedProcessRegistration(ctx, source) {
 		return withIncomingIdentity(base, callerID, systemRequester(), ""), func() {}
 	}
 	client := kernelv1.NewHostBridgeServiceClient(h.bridge)

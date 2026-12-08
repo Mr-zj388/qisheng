@@ -100,7 +100,8 @@ func (h *processHost) Publish(topic string, message proto.Message) error {
 	if err != nil {
 		return status.Errorf(codes.InvalidArgument, "编码事件: %v", err)
 	}
-	_, err = kernelv1.NewHostBridgeServiceClient(h.bridge).PublishEvent(h.ctx, &kernelv1.PublishEventRequest{Topic: topic, Event: event})
+	_, err = kernelv1.NewHostBridgeServiceClient(h.bridge).PublishEvent(h.ctx,
+		&kernelv1.PublishEventRequest{Topic: topic, Event: event}, grpc.MaxCallSendMsgSize(eventBridgeMessageBytes))
 	return err
 }
 
@@ -152,18 +153,19 @@ func (s *processEventSubscription) Recv(ctx context.Context) (proto.Message, err
 	stop := context.AfterFunc(s.hostCtx, cancel)
 	defer stop()
 	defer cancel()
-	reply, err := s.client.RecvEvent(callCtx, &kernelv1.RecvEventRequest{SubscriptionId: s.id})
+	reply, err := s.client.RecvEvent(callCtx, &kernelv1.RecvEventRequest{SubscriptionId: s.id},
+		grpc.MaxCallRecvMsgSize(eventBridgeMessageBytes))
 	switch {
+	case err == nil && reply.GetEvent() != nil:
+		return reply.GetEvent().UnmarshalNew()
+	case err == nil:
+		return nil, io.EOF
 	case s.ctx.Err() != nil || s.hostCtx.Err() != nil || status.Code(err) == codes.Unavailable:
 		return nil, io.EOF
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
-	case err != nil:
-		return nil, err
-	case reply.GetEvent() == nil:
-		return nil, io.EOF
 	default:
-		return reply.GetEvent().UnmarshalNew()
+		return nil, err
 	}
 }
 

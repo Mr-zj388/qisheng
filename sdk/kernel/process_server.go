@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -53,7 +54,7 @@ func ServePlugin(plugin sdk.Plugin, logger *slog.Logger) error {
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{server: runtime}},
 		GRPCServer: func(options []grpc.ServerOption) *grpc.Server {
-			return proxyServer(options, runtime.forward)
+			return proxyServer(options, runtime.forward, maxMessageBytes)
 		},
 		Logger: hclog.NewNullLogger(),
 	})
@@ -119,7 +120,7 @@ func (r *pluginRuntimeServer) StartPlugin(ctx context.Context, req *kernelv1.Sta
 	return &kernelv1.StartPluginResponse{}, nil
 }
 
-func (r *pluginRuntimeServer) StopPlugin(context.Context, *kernelv1.StopPluginRequest) (*kernelv1.StopPluginResponse, error) {
+func (r *pluginRuntimeServer) StopPlugin(ctx context.Context, req *kernelv1.StopPluginRequest) (*kernelv1.StopPluginResponse, error) {
 	r.mu.Lock()
 	if r.stopping {
 		r.mu.Unlock()
@@ -134,9 +135,20 @@ func (r *pluginRuntimeServer) StopPlugin(context.Context, *kernelv1.StopPluginRe
 		<-r.startDone
 	}
 	r.active.Wait()
-	// 宿主在确认在途响应已排空后关闭两条通道。
-	if err := r.host.stop(); err != nil {
-		return nil, status.Errorf(codes.Internal, "清理插件: %v", err)
+	cleanupErr := r.host.stop()
+	if marker := req.GetStdioMarker(); marker != "" {
+		// 先换行以结束插件未写完的最后一行，再分别确认两个输出管道。
+		_, stdoutErr := fmt.Fprintf(os.Stdout, "\n%s\n", marker)
+		_, stderrErr := fmt.Fprintf(os.Stderr, "\n%s\n", marker)
+		if err := errors.Join(stdoutErr, stderrErr); err != nil {
+			return nil, status.Errorf(codes.Internal, "写入同步输出标记: %v", errors.Join(cleanupErr, err))
+		}
+		if err := grpc.SetTrailer(ctx, metadata.Pairs(stdioMarkerWrittenKey, "1")); err != nil {
+			return nil, err
+		}
+	}
+	if cleanupErr != nil {
+		return nil, status.Errorf(codes.Internal, "清理插件: %v", cleanupErr)
 	}
 	return &kernelv1.StopPluginResponse{}, nil
 }
@@ -196,6 +208,12 @@ func (d processDependency) outgoing(ctx context.Context) context.Context {
 	md, _ := metadata.FromOutgoingContext(ctx)
 	if md == nil {
 		md = metadata.MD{}
+	}
+	if handles := md.Get(sdk.IdentityRequesterHandleKey); len(handles) == 1 && endedProcessRegistration(ctx, handles[0]) {
+		md.Delete(sdk.IdentityRequesterHandleKey)
+		if current := incomingHandle(ctx); current != "" && !endedProcessRegistration(ctx, current) {
+			md.Set(sdk.IdentityRequesterHandleKey, current)
+		}
 	}
 	md.Set(targetServiceKey, d.serviceName)
 	md.Delete(targetProviderKey)

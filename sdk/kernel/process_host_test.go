@@ -20,6 +20,8 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	testv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/testplugin/v1"
 	"github.com/Mr-zj388/qisheng/sdk/kernel"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
@@ -63,7 +65,7 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 		client = testv1.NewProbeServiceClient(conn)
 		return err
 	}}
-	stop, err := kernel.Start(t.Context(), slog.New(slog.NewJSONHandler(&logs, nil)), []sdk.Plugin{
+	stop, err := kernel.Start(t.Context(), slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), []sdk.Plugin{
 		processTestPlugin(id), caller, pluginObserver(&observer),
 	}, kernel.Options{CriticalPluginIDs: []string{id, caller.id}, OutOfProcess: map[string]kernel.ProcessCommand{id: processCommand(t, id)}})
 	if err != nil {
@@ -77,7 +79,8 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 	}
 	waitProcessLogs(t, &logs, func(log string) bool {
 		return strings.Contains(log, "structured-probe") && strings.Contains(log, "stdout-probe") &&
-			strings.Contains(log, "stderr-end") && strings.Contains(log, "native-stderr-probe")
+			strings.Contains(log, "stderr-end") && strings.Contains(log, "native-stderr-probe") &&
+			strings.Contains(log, "native-long-probe") && strings.Count(log, "concurrent-probe") == 8
 	})
 	killTestPluginProcess(t, ctx, client, 0)
 	waitProcessLogs(t, &logs, func(log string) bool { return strings.Contains(log, "不可信 stderr 尾部") })
@@ -91,14 +94,21 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &record); err != nil {
 			t.Fatal(err)
 		}
-		if record.Message == "structured-probe" || record.Output == "stdout-probe" ||
-			strings.Contains(record.Output, "stderr-end") || strings.Contains(record.Output, "native-stderr-probe") {
+		if strings.Contains(record.Message, "native-long-probe") || strings.Contains(record.Output, "\x1b") {
+			t.Fatal("原生 stderr 长行进入了未清洗的日志字段")
+		}
+		if record.Message == "structured-probe" || record.Message == "concurrent-probe" || record.Output == "stdout-probe" ||
+			strings.Contains(record.Output, "stderr-end") || strings.Contains(record.Output, "native-stderr-probe") ||
+			strings.Contains(record.Output, "native-long-probe") {
 			verified++
 			if strings.Count(line, `"plugin_id":`) != 1 || !strings.Contains(line, `"plugin_id":"processlogs"`) {
 				t.Fatalf("日志插件 ID 未由内核唯一标记: %s", line)
 			}
 			if record.Message == "structured-probe" && !strings.Contains(line, `"counter":7`) {
 				t.Fatalf("结构化属性丢失: %s", line)
+			}
+			if record.Message == "concurrent-probe" && !strings.Contains(line, `"note":"before?after"`) {
+				t.Fatalf("嵌套属性未清洗: %s", line)
 			}
 		}
 	}
@@ -117,13 +127,95 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 			reason := change.GetReason()
 			if len(reason) > (16<<10)+256 || strings.Contains(reason, "stderr-begin") ||
 				strings.ContainsAny(reason, "\x1b\r\n") || !strings.Contains(reason, "stderr-end") ||
-				!strings.Contains(reason, "不可信 stderr 尾部（已截断）") {
+				!strings.Contains(reason, "不可信 stderr 尾部（已截断）") || !strings.Contains(reason, "同步输出可能未排空") {
 				t.Fatalf("失败状态的 stderr 摘要不安全或不完整，长度 %d", len(reason))
 			}
 			return
 		}
 	}
 	t.Fatal("缺少带 stderr 诊断的 FAILED 状态变更")
+}
+
+type blockingProcessLogHandler struct {
+	slog.Handler
+	entered chan struct{}
+	resume  chan struct{}
+}
+
+func (h blockingProcessLogHandler) Handle(ctx context.Context, record slog.Record) error {
+	record.Attrs(func(attr slog.Attr) bool {
+		if attr.Key == "output" && attr.Value.String() == "stdout-hold" {
+			close(h.entered)
+			<-h.resume
+			return false
+		}
+		return true
+	})
+	return h.Handler.Handle(ctx, record)
+}
+
+func (h blockingProcessLogHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	h.Handler = h.Handler.WithAttrs(attrs)
+	return h
+}
+
+func (h blockingProcessLogHandler) WithGroup(name string) slog.Handler {
+	h.Handler = h.Handler.WithGroup(name)
+	return h
+}
+
+func TestProcessHostWaitsForStdioDrain(t *testing.T) {
+	const id = "processlogdrain"
+	var logs processLogCapture
+	handler := blockingProcessLogHandler{
+		Handler: slog.NewJSONHandler(&logs, nil), entered: make(chan struct{}), resume: make(chan struct{}),
+	}
+	resume := sync.OnceFunc(func() { close(handler.resume) })
+	var client testv1.ProbeServiceClient
+	caller := testPlugin{id: "logcaller", dependencies: []string{probeService}, start: func(_ context.Context, host sdk.Host) error {
+		conn, err := host.Dependency(probeService)
+		client = testv1.NewProbeServiceClient(conn)
+		return err
+	}}
+	stop, err := kernel.Start(t.Context(), slog.New(handler), []sdk.Plugin{
+		processTestPlugin(id), caller,
+	}, kernel.Options{CriticalPluginIDs: []string{id, caller.id}, OutOfProcess: map[string]kernel.ProcessCommand{id: processCommand(t, id)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		resume()
+		stopForTest(t, stop)
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: "hold-log"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-handler.entered:
+	case <-ctx.Done():
+		t.Fatal("同步输出读端没有进入测试阻塞")
+	}
+	done := make(chan error, 1)
+	go func() { done <- stop() }()
+	select {
+	case err := <-done:
+		t.Fatalf("同步输出尚未排空即结束关停: %v", err)
+	case <-time.After(200 * time.Millisecond):
+		resume()
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("排空同步输出后仍未完成关停")
+	}
+	if output := logs.String(); !strings.Contains(output, "stdout-drain-end") || !strings.Contains(output, "stderr-drain-end") {
+		t.Fatal("关停返回时缺少插件清理步骤写入的同步输出")
+	}
 }
 
 func TestProcessHostRequesterLifecycle(t *testing.T) {
@@ -138,7 +230,7 @@ func TestProcessHostRequesterLifecycle(t *testing.T) {
 					return err
 				}}
 			var logs processLogCapture
-			stop, err := kernel.Start(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), []sdk.Plugin{
+			stop, err := kernel.Start(t.Context(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})), []sdk.Plugin{
 				processTestPlugin(id), processTestPlugin("processtarget"), caller,
 			}, kernel.Options{CriticalPluginIDs: []string{id, caller.id}, OutOfProcess: map[string]kernel.ProcessCommand{id: processCommand(t, id)}})
 			if err != nil {
@@ -153,7 +245,8 @@ func TestProcessHostRequesterLifecycle(t *testing.T) {
 				action string
 				want   *commonv1.Requester
 			}{
-				{"register", user}, {"registered-ended", system}, {"retained", user}, {"release", system}, {"register", user},
+				{"end-immediately", system}, {"register", user}, {"registered-ended", system},
+				{"retained", user}, {"release", system}, {"register", user},
 			} {
 				reply, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: tc.action})
 				if err != nil || !proto.Equal(reply.GetRequester(), tc.want) {
@@ -166,7 +259,8 @@ func TestProcessHostRequesterLifecycle(t *testing.T) {
 				stopForTest(t, stop)
 			}
 			waitProcessLogs(t, &logs, func(log string) bool {
-				return strings.Contains(log, "已释放保留的请求者 plugin_id="+id) &&
+				return strings.Contains(log, "已回收入口请求者登记 plugin_id="+id) &&
+					strings.Contains(log, "已释放保留的请求者 plugin_id="+id) &&
 					strings.Contains(log, "插件实例停止，回收已保留的请求者 plugin_id="+id) &&
 					(!crash || strings.Contains(log, "插件失败 plugin_id="+id))
 			})
@@ -202,6 +296,25 @@ func (p *processRequesters) Exchange(ctx context.Context, req *testv1.ExchangeRe
 	switch req.GetAction() {
 	case "pid":
 		return &testv1.ExchangeResponse{Payload: []byte(strconv.Itoa(os.Getpid()))}, nil
+	case "end-immediately":
+		entry, cancel := context.WithCancel(ctx)
+		registered := p.host.WithRequester(entry, &commonv1.Requester{
+			Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: commonv1.ClientKind_CLIENT_KIND_BROWSER,
+		})
+		ctx = sdk.OutgoingIdentityContext(context.WithoutCancel(registered))
+		cancel()
+		reply, err := p.target.Identify(ctx, &testv1.IdentifyRequest{})
+		if err != nil {
+			return nil, err
+		}
+		if reply.GetRequester().GetKind() != commonv1.RequesterKind_REQUESTER_KIND_SYSTEM {
+			return nil, fmt.Errorf("入口取消后仍使用了登记句柄: %v", reply.GetRequester())
+		}
+		retained, release := p.host.RetainRequester(context.WithoutCancel(registered), time.Minute)
+		defer release()
+		if requester := sdk.Requester(retained); requester.GetKind() != commonv1.RequesterKind_REQUESTER_KIND_SYSTEM {
+			return nil, fmt.Errorf("入口取消后仍保留了登记句柄: %v", requester)
+		}
 	case "register":
 		entry, cancel := context.WithCancel(ctx)
 		defer cancel()
@@ -227,17 +340,23 @@ func (p *processRequesters) Exchange(ctx context.Context, req *testv1.ExchangeRe
 }
 
 const processEventTopic = "processevents.probe.updated"
+const localEventTopic = "eventwatcher.probe.updated"
+const maxTestEventValueBytes = (4 << 20) - 5
 
 func processEventPlugin() sdk.Plugin {
 	return testPlugin{
 		id: "processevents", provides: []string{probeService},
-		publishes: []string{processEventTopic}, subscribes: []string{processEventTopic},
+		publishes: []string{processEventTopic}, subscribes: []string{processEventTopic, localEventTopic},
 		start: func(_ context.Context, host sdk.Host) error {
 			sub, err := host.Subscribe(processEventTopic)
 			if err != nil {
 				return err
 			}
 			untilUnload, err := host.Subscribe(processEventTopic)
+			if err != nil {
+				return err
+			}
+			inproc, err := host.Subscribe(localEventTopic)
 			if err != nil {
 				return err
 			}
@@ -248,7 +367,7 @@ func processEventPlugin() sdk.Plugin {
 				}
 				return nil
 			})
-			testv1.RegisterProbeServiceServer(host, processEvents{host: host, sub: sub})
+			testv1.RegisterProbeServiceServer(host, processEvents{host: host, sub: sub, inproc: inproc})
 			return nil
 		},
 	}
@@ -256,12 +375,38 @@ func processEventPlugin() sdk.Plugin {
 
 type processEvents struct {
 	testv1.UnimplementedProbeServiceServer
-	host sdk.Host
-	sub  sdk.EventSubscription
+	host   sdk.Host
+	sub    sdk.EventSubscription
+	inproc sdk.EventSubscription
 }
 
 func (p processEvents) Exchange(ctx context.Context, req *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
 	switch req.GetAction() {
+	case "publish-event-limit":
+		event := wrapperspb.Bytes(make([]byte, maxTestEventValueBytes))
+		if size := proto.Size(event); size != 4<<20 {
+			return nil, fmt.Errorf("测试事件大小为 %d 字节", size)
+		}
+		if err := p.host.Publish(processEventTopic, event); err != nil {
+			return nil, err
+		}
+	case "publish-event-over-limit":
+		if err := p.host.Publish(processEventTopic, wrapperspb.Bytes(make([]byte, maxTestEventValueBytes+1))); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("接受了超过 4 MiB 的事件")
+	case "recv-event-limit", "recv-local-event-limit":
+		sub := p.sub
+		if req.GetAction() == "recv-local-event-limit" {
+			sub = p.inproc
+		}
+		event, err := sub.Recv(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if data, ok := event.(*wrapperspb.BytesValue); !ok || len(data.GetValue()) != maxTestEventValueBytes {
+			return nil, fmt.Errorf("事件类型或大小错误: %T，%d 字节", event, proto.Size(event))
+		}
 	case "cancel-recv":
 		canceled, cancel := context.WithCancel(ctx)
 		cancel()
@@ -289,6 +434,43 @@ func (p processEvents) Exchange(ctx context.Context, req *testv1.ExchangeRequest
 		return &testv1.ExchangeResponse{Payload: []byte(strconv.Itoa(int(event.(*wrapperspb.Int32Value).GetValue())))}, nil
 	}
 	return &testv1.ExchangeResponse{Payload: []byte(strconv.FormatUint(p.sub.Dropped(), 10))}, nil
+}
+
+func TestProcessHostEventAtPayloadLimit(t *testing.T) {
+	var local sdk.EventSubscription
+	var localPublisher sdk.Host
+	watcher := testPlugin{id: "eventwatcher", subscribes: []string{processEventTopic}, publishes: []string{localEventTopic},
+		start: func(_ context.Context, h sdk.Host) error {
+			localPublisher = h
+			var err error
+			local, err = h.Subscribe(processEventTopic)
+			return err
+		}}
+	conn, _ := startProcessTest(t, "processevents", kernel.Options{}, watcher)
+	client := testv1.NewProbeServiceClient(conn)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for _, action := range []string{"publish-event-limit", "recv-event-limit"} {
+		if _, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: action}); err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+	}
+	event, err := local.Recv(ctx)
+	if err != nil || !proto.Equal(event, wrapperspb.Bytes(make([]byte, maxTestEventValueBytes))) {
+		t.Fatalf("本地订阅应收到 4 MiB 事件，实际 %T，错误 %v", event, err)
+	}
+	if err := localPublisher.Publish(localEventTopic, event); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: "recv-local-event-limit"}); err != nil {
+		t.Fatalf("接收本地发布的 4 MiB 事件: %v", err)
+	}
+	if err := localPublisher.Publish(localEventTopic, wrapperspb.Bytes(make([]byte, maxTestEventValueBytes+1))); status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("本地发布超过上限应失败: %v", err)
+	}
+	if _, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: "publish-event-over-limit"}); status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("跨进程发布超过上限应失败: %v", err)
+	}
 }
 
 func TestProcessHostBroadcastAndEventOverflow(t *testing.T) {

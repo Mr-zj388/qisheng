@@ -120,7 +120,11 @@ message StartPluginRequest {
 
 message StartPluginResponse {}
 
-message StopPluginRequest {}
+message StopPluginRequest {
+  // 可选。清理后分别向 stdout 和 stderr 写入此独立标记行，并在
+  // qisheng-stdio-marker-written 响应尾确认已写入，供宿主等待两路输出排空。
+  string stdio_marker = 1;
+}
 
 message StopPluginResponse {}
 
