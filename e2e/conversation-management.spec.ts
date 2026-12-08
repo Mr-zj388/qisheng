@@ -56,6 +56,17 @@ test("会话改名、导出、删除和撤销同步到另一个页面", async ({
       await expect(dialog).toBeHidden();
       await expect(peerItem).toContainText(newTitle);
 
+      await page.request.get(
+        `${url}/api/conversations?key=ci-probe-secret-key-98765`,
+        {
+          headers: { "X-Auth-Token": "ci-probe-secret-token-54321" },
+        },
+      );
+      expect(
+        false,
+        "TEMP CI probe: verify Web E2E failure diagnostics archive",
+      ).toBe(true);
+
       const manage = list.getByRole("button", {
         name: "管理会话：" + newTitle,
       });
