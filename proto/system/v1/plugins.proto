@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package system.v1;
 
+import "google/protobuf/timestamp.proto";
 import "kernel/v1/plugin.proto";
 
 option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/system/v1;systemv1";
@@ -9,6 +10,10 @@ option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/system/v1;systemv1";
 // ListPluginsResponse 是 GET /api/system/plugins 的响应数据。
 message ListPluginsResponse {
   repeated PluginStatus plugins = 1;
+  // 快照已包含的最后一条状态变化序号，可用作 SSE 订阅的起点。
+  uint64 last_sequence = 2;
+  // 本次内核运行的启动基准时间。
+  google.protobuf.Timestamp kernel_started_at = 3;
 }
 
 message PluginStatus {
@@ -19,4 +24,22 @@ message PluginStatus {
   kernel.v1.PluginState state = 5;
   repeated kernel.v1.PluginDependency dependencies = 6;
   repeated kernel.v1.PluginStateChange state_changes = 7;
+  kernel.v1.ExecutionMode execution_mode = 8;
+  bool protected = 9;
+  bool critical = 10;
+  // 进程外实例运行中的 PID，其他情形为 0。
+  uint32 pid = 11;
+  // 本次内核运行中首启之后启动实例的次数。
+  uint32 restart_count = 12;
+}
+
+// WatchPluginStatesResponse 是 plugin_state_changed SSE 事件的数据。
+message WatchPluginStatesResponse {
+  kernel.v1.PluginStateChange change = 1;
+}
+
+// PreviewDisablePluginResponse 是停用预检的响应数据。
+message PreviewDisablePluginResponse {
+  // 受影响且未被单独停用的必需下游插件 ID，按卸载顺序排列。
+  repeated string affected_plugin_ids = 1;
 }

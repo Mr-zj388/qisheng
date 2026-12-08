@@ -4,7 +4,9 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { PluginDependency, PluginDependencyJson, PluginState, PluginStateChange, PluginStateChangeJson, PluginStateJson } from "../../kernel/v1/plugin_pb.js";
+import type { Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { ExecutionMode, ExecutionModeJson, PluginDependency, PluginDependencyJson, PluginState, PluginStateChange, PluginStateChangeJson, PluginStateJson } from "../../kernel/v1/plugin_pb.js";
 import { file_kernel_v1_plugin } from "../../kernel/v1/plugin_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file system/v1/plugins.proto.
  */
 export const file_system_v1_plugins: GenFile = /*@__PURE__*/
-  fileDesc("ChdzeXN0ZW0vdjEvcGx1Z2lucy5wcm90bxIJc3lzdGVtLnYxIj8KE0xpc3RQbHVnaW5zUmVzcG9uc2USKAoHcGx1Z2lucxgBIAMoCzIXLnN5c3RlbS52MS5QbHVnaW5TdGF0dXMi5QEKDFBsdWdpblN0YXR1cxIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDwoHdmVyc2lvbhgEIAEoCRIlCgVzdGF0ZRgFIAEoDjIWLmtlcm5lbC52MS5QbHVnaW5TdGF0ZRIxCgxkZXBlbmRlbmNpZXMYBiADKAsyGy5rZXJuZWwudjEuUGx1Z2luRGVwZW5kZW5jeRIzCg1zdGF0ZV9jaGFuZ2VzGAcgAygLMhwua2VybmVsLnYxLlBsdWdpblN0YXRlQ2hhbmdlQjtaOWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL3N5c3RlbS92MTtzeXN0ZW12MWIGcHJvdG8z", [file_kernel_v1_plugin]);
+  fileDesc("ChdzeXN0ZW0vdjEvcGx1Z2lucy5wcm90bxIJc3lzdGVtLnYxIo0BChNMaXN0UGx1Z2luc1Jlc3BvbnNlEigKB3BsdWdpbnMYASADKAsyFy5zeXN0ZW0udjEuUGx1Z2luU3RhdHVzEhUKDWxhc3Rfc2VxdWVuY2UYAiABKAQSNQoRa2VybmVsX3N0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIuACCgxQbHVnaW5TdGF0dXMSCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEg8KB3ZlcnNpb24YBCABKAkSJQoFc3RhdGUYBSABKA4yFi5rZXJuZWwudjEuUGx1Z2luU3RhdGUSMQoMZGVwZW5kZW5jaWVzGAYgAygLMhsua2VybmVsLnYxLlBsdWdpbkRlcGVuZGVuY3kSMwoNc3RhdGVfY2hhbmdlcxgHIAMoCzIcLmtlcm5lbC52MS5QbHVnaW5TdGF0ZUNoYW5nZRIwCg5leGVjdXRpb25fbW9kZRgIIAEoDjIYLmtlcm5lbC52MS5FeGVjdXRpb25Nb2RlEhEKCXByb3RlY3RlZBgJIAEoCBIQCghjcml0aWNhbBgKIAEoCBILCgNwaWQYCyABKA0SFQoNcmVzdGFydF9jb3VudBgMIAEoDSJJChlXYXRjaFBsdWdpblN0YXRlc1Jlc3BvbnNlEiwKBmNoYW5nZRgBIAEoCzIcLmtlcm5lbC52MS5QbHVnaW5TdGF0ZUNoYW5nZSI7ChxQcmV2aWV3RGlzYWJsZVBsdWdpblJlc3BvbnNlEhsKE2FmZmVjdGVkX3BsdWdpbl9pZHMYASADKAlCO1o5Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28vc3lzdGVtL3YxO3N5c3RlbXYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_kernel_v1_plugin]);
 
 /**
  * ListPluginsResponse 是 GET /api/system/plugins 的响应数据。
@@ -24,6 +26,20 @@ export type ListPluginsResponse = Message<"system.v1.ListPluginsResponse"> & {
    * @generated from field: repeated system.v1.PluginStatus plugins = 1;
    */
   plugins: PluginStatus[];
+
+  /**
+   * 快照已包含的最后一条状态变化序号，可用作 SSE 订阅的起点。
+   *
+   * @generated from field: uint64 last_sequence = 2;
+   */
+  lastSequence: bigint;
+
+  /**
+   * 本次内核运行的启动基准时间。
+   *
+   * @generated from field: google.protobuf.Timestamp kernel_started_at = 3;
+   */
+  kernelStartedAt?: Timestamp | undefined;
 };
 
 /**
@@ -36,6 +52,20 @@ export type ListPluginsResponseJson = {
    * @generated from field: repeated system.v1.PluginStatus plugins = 1;
    */
   plugins?: PluginStatusJson[];
+
+  /**
+   * 快照已包含的最后一条状态变化序号，可用作 SSE 订阅的起点。
+   *
+   * @generated from field: uint64 last_sequence = 2;
+   */
+  lastSequence?: string;
+
+  /**
+   * 本次内核运行的启动基准时间。
+   *
+   * @generated from field: google.protobuf.Timestamp kernel_started_at = 3;
+   */
+  kernelStartedAt?: TimestampJson;
 };
 
 /**
@@ -83,6 +113,35 @@ export type PluginStatus = Message<"system.v1.PluginStatus"> & {
    * @generated from field: repeated kernel.v1.PluginStateChange state_changes = 7;
    */
   stateChanges: PluginStateChange[];
+
+  /**
+   * @generated from field: kernel.v1.ExecutionMode execution_mode = 8;
+   */
+  executionMode: ExecutionMode;
+
+  /**
+   * @generated from field: bool protected = 9;
+   */
+  protected: boolean;
+
+  /**
+   * @generated from field: bool critical = 10;
+   */
+  critical: boolean;
+
+  /**
+   * 进程外实例运行中的 PID，其他情形为 0。
+   *
+   * @generated from field: uint32 pid = 11;
+   */
+  pid: number;
+
+  /**
+   * 本次内核运行中首启之后启动实例的次数。
+   *
+   * @generated from field: uint32 restart_count = 12;
+   */
+  restartCount: number;
 };
 
 /**
@@ -123,6 +182,35 @@ export type PluginStatusJson = {
    * @generated from field: repeated kernel.v1.PluginStateChange state_changes = 7;
    */
   stateChanges?: PluginStateChangeJson[];
+
+  /**
+   * @generated from field: kernel.v1.ExecutionMode execution_mode = 8;
+   */
+  executionMode?: ExecutionModeJson;
+
+  /**
+   * @generated from field: bool protected = 9;
+   */
+  protected?: boolean;
+
+  /**
+   * @generated from field: bool critical = 10;
+   */
+  critical?: boolean;
+
+  /**
+   * 进程外实例运行中的 PID，其他情形为 0。
+   *
+   * @generated from field: uint32 pid = 11;
+   */
+  pid?: number;
+
+  /**
+   * 本次内核运行中首启之后启动实例的次数。
+   *
+   * @generated from field: uint32 restart_count = 12;
+   */
+  restartCount?: number;
 };
 
 /**
@@ -131,4 +219,70 @@ export type PluginStatusJson = {
  */
 export const PluginStatusSchema: GenMessage<PluginStatus, {jsonType: PluginStatusJson}> = /*@__PURE__*/
   messageDesc(file_system_v1_plugins, 1);
+
+/**
+ * WatchPluginStatesResponse 是 plugin_state_changed SSE 事件的数据。
+ *
+ * @generated from message system.v1.WatchPluginStatesResponse
+ */
+export type WatchPluginStatesResponse = Message<"system.v1.WatchPluginStatesResponse"> & {
+  /**
+   * @generated from field: kernel.v1.PluginStateChange change = 1;
+   */
+  change?: PluginStateChange | undefined;
+};
+
+/**
+ * WatchPluginStatesResponse 是 plugin_state_changed SSE 事件的数据。
+ *
+ * @generated from message system.v1.WatchPluginStatesResponse
+ */
+export type WatchPluginStatesResponseJson = {
+  /**
+   * @generated from field: kernel.v1.PluginStateChange change = 1;
+   */
+  change?: PluginStateChangeJson;
+};
+
+/**
+ * Describes the message system.v1.WatchPluginStatesResponse.
+ * Use `create(WatchPluginStatesResponseSchema)` to create a new message.
+ */
+export const WatchPluginStatesResponseSchema: GenMessage<WatchPluginStatesResponse, {jsonType: WatchPluginStatesResponseJson}> = /*@__PURE__*/
+  messageDesc(file_system_v1_plugins, 2);
+
+/**
+ * PreviewDisablePluginResponse 是停用预检的响应数据。
+ *
+ * @generated from message system.v1.PreviewDisablePluginResponse
+ */
+export type PreviewDisablePluginResponse = Message<"system.v1.PreviewDisablePluginResponse"> & {
+  /**
+   * 受影响且未被单独停用的必需下游插件 ID，按卸载顺序排列。
+   *
+   * @generated from field: repeated string affected_plugin_ids = 1;
+   */
+  affectedPluginIds: string[];
+};
+
+/**
+ * PreviewDisablePluginResponse 是停用预检的响应数据。
+ *
+ * @generated from message system.v1.PreviewDisablePluginResponse
+ */
+export type PreviewDisablePluginResponseJson = {
+  /**
+   * 受影响且未被单独停用的必需下游插件 ID，按卸载顺序排列。
+   *
+   * @generated from field: repeated string affected_plugin_ids = 1;
+   */
+  affectedPluginIds?: string[];
+};
+
+/**
+ * Describes the message system.v1.PreviewDisablePluginResponse.
+ * Use `create(PreviewDisablePluginResponseSchema)` to create a new message.
+ */
+export const PreviewDisablePluginResponseSchema: GenMessage<PreviewDisablePluginResponse, {jsonType: PreviewDisablePluginResponseJson}> = /*@__PURE__*/
+  messageDesc(file_system_v1_plugins, 3);
 

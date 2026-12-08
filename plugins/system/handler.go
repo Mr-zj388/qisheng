@@ -13,26 +13,35 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	systemv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/system/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
-	"google.golang.org/grpc/codes"
-)
-
-var (
-	routeNotFound    = errs.New("NOT_FOUND", http.StatusNotFound, codes.NotFound, "找不到请求的系统接口或前端资源")
-	methodNotAllowed = errs.New("METHOD_NOT_ALLOWED", http.StatusMethodNotAllowed, codes.Unimplemented, "系统接口和前端资源只支持读取")
 )
 
 type handler struct {
 	plugins kernelv1.PluginServiceClient
+	control kernelv1.PluginControlServiceClient
 	logger  *slog.Logger
 }
 
+const pluginsPath = "/api/system/plugins"
+
 func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
-	case r.URL.Path == "/api/system/plugins":
+	case r.URL.Path == pluginsPath:
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			h.listPlugins(w, r)
 			return
 		}
+	case r.URL.Path == pluginsPath+"/events":
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if err := h.watchPluginStates(w, r); err != nil {
+				h.writeError(w, r, err)
+			}
+			return
+		}
+	case strings.HasPrefix(r.URL.Path, pluginsPath+"/"):
+		if err := h.controlPlugin(w, r); err != nil {
+			h.writeError(w, r, err)
+		}
+		return
 	case strings.HasPrefix(r.URL.Path, assetPrefix):
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			h.serveAsset(w, r)
@@ -52,14 +61,20 @@ func (h handler) listPlugins(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	result := &systemv1.ListPluginsResponse{Plugins: make([]*systemv1.PluginStatus, 0, len(list.GetPlugins()))}
+	result := &systemv1.ListPluginsResponse{
+		Plugins:         make([]*systemv1.PluginStatus, 0, len(list.GetPlugins())),
+		LastSequence:    list.GetLastSequence(),
+		KernelStartedAt: list.GetKernelStartedAt(),
+	}
 	for _, plugin := range list.GetPlugins() {
 		manifest := plugin.GetManifest()
 		result.Plugins = append(result.Plugins, &systemv1.PluginStatus{
 			Id: manifest.GetId(), DisplayName: manifest.GetDisplayName(),
 			Description: manifest.GetDescription(), Version: manifest.GetVersion(),
 			State: plugin.GetState(), Dependencies: plugin.GetDependencies(),
-			StateChanges: plugin.GetStateChanges(),
+			StateChanges:  plugin.GetStateChanges(),
+			ExecutionMode: plugin.GetExecutionMode(), Pid: plugin.GetPid(),
+			Protected: plugin.GetProtected(), Critical: plugin.GetCritical(), RestartCount: plugin.GetRestartCount(),
 		})
 	}
 	w.Header().Set("Cache-Control", "no-store")
