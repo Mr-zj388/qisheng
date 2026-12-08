@@ -36,6 +36,10 @@ func accessLog(logger *slog.Logger, expectedHost string, next http.Handler) http
 				"path", r.URL.EscapedPath(), "http_status", code, "duration", time.Since(started))
 		}()
 		for name := range r.Header {
+			// 控制令牌由登录鉴权消费，其余内部请求头不接受客户端提供的值。
+			if strings.EqualFold(name, controlTokenHeader) {
+				continue
+			}
 			if strings.HasPrefix(strings.ToLower(name), strings.ToLower(httpx.InternalHeaderPrefix)) || strings.EqualFold(name, httpx.RequestIDHeader) {
 				delete(r.Header, name)
 			}

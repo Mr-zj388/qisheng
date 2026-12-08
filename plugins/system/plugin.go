@@ -39,7 +39,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Version:     p.version,
 		DisplayName: "系统",
 		Description: "查看插件的状态、依赖和状态变化记录",
-		Http:        &kernelv1.HTTPManifest{Enabled: true},
+		Http:        &kernelv1.HTTPManifest{Enabled: true, ControlTokenPathPrefixes: []string{pluginsPath + "/"}},
 		Web:         web,
 		Provides:    []*kernelv1.ServiceProvision{{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
 		Dependencies: []*kernelv1.ServiceDependency{

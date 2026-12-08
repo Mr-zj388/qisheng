@@ -2,6 +2,11 @@ package auth_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -9,6 +14,7 @@ import (
 
 	"github.com/Mr-zj388/qisheng/plugins/auth"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/errs"
 	authv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/auth/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
@@ -43,13 +49,13 @@ func (p *loginClient) Start(_ context.Context, host sdk.Host) error {
 	return nil
 }
 
-func startLoginClient(t *testing.T) (*loginClient, func(time.Duration)) {
+func startLoginClient(t *testing.T, dataDir string) (*loginClient, func(time.Duration)) {
 	t.Helper()
 	var clock atomic.Int64
 	clock.Store(time.Now().UnixMilli())
 	client := &loginClient{}
 	now := func() time.Time { return time.UnixMilli(clock.Load()) }
-	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"loginprobe"}}, plugintest.NewStorage(t.TempDir()), auth.New("test", now), client); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"loginprobe"}}, plugintest.NewStorage(dataDir), auth.New("test", now), client); err != nil {
 		t.Fatal(err)
 	}
 	return client, func(d time.Duration) { clock.Add(d.Milliseconds()) }
@@ -65,7 +71,7 @@ func issueToken(t *testing.T, client *loginClient, kind commonv1.ClientKind) str
 }
 
 func TestLoginTokenClientAndExpiry(t *testing.T) {
-	client, advance := startLoginClient(t)
+	client, advance := startLoginClient(t, t.TempDir())
 	for _, kind := range []commonv1.ClientKind{
 		commonv1.ClientKind_CLIENT_KIND_DESKTOP, commonv1.ClientKind_CLIENT_KIND_BROWSER, commonv1.ClientKind_CLIENT_KIND_CLI,
 	} {
@@ -93,7 +99,7 @@ func TestLoginTokenClientAndExpiry(t *testing.T) {
 }
 
 func TestLoginTokenConcurrentExchange(t *testing.T) {
-	client, _ := startLoginClient(t)
+	client, _ := startLoginClient(t, t.TempDir())
 	token := issueToken(t, client, commonv1.ClientKind_CLIENT_KIND_BROWSER)
 	const attempts = 8
 	results := make(chan error, attempts)
@@ -126,7 +132,7 @@ func TestLoginTokenConcurrentExchange(t *testing.T) {
 }
 
 func TestBrowserSessionExpiresAfterThirtyIdleDays(t *testing.T) {
-	client, advance := startLoginClient(t)
+	client, advance := startLoginClient(t, t.TempDir())
 	token := issueToken(t, client, commonv1.ClientKind_CLIENT_KIND_BROWSER)
 	session, err := client.ExchangeLoginToken(t.Context(), &authv1.ExchangeLoginTokenRequest{LoginToken: &commonv1.LoginToken{Token: token}})
 	if err != nil {
@@ -144,5 +150,79 @@ func TestBrowserSessionExpiresAfterThirtyIdleDays(t *testing.T) {
 	advance(30 * 24 * time.Hour)
 	if _, err := client.ValidateLoginSession(t.Context(), request); status.Code(err) != codes.Unauthenticated {
 		t.Fatalf("闲置满 30 天后应失效：%v", err)
+	}
+}
+
+func TestControlTokenIsBoundToLoginSession(t *testing.T) {
+	client, advance := startLoginClient(t, t.TempDir())
+	login := func() *authv1.ExchangeLoginTokenResponse {
+		t.Helper()
+		token := issueToken(t, client, commonv1.ClientKind_CLIENT_KIND_BROWSER)
+		session, err := client.ExchangeLoginToken(t.Context(), &authv1.ExchangeLoginTokenRequest{
+			LoginToken: &commonv1.LoginToken{Token: token},
+		})
+		if err != nil || session.GetControlToken() == "" || session.GetControlToken() == session.GetSessionToken() || session.GetControlToken() == token {
+			t.Fatalf("兑换应返回独立控制令牌，错误 %v", err)
+		}
+		return session
+	}
+	session, other := login(), login()
+	request := &authv1.ValidateLoginSessionRequest{
+		SessionToken: session.GetSessionToken(), RequireControlToken: true, ControlToken: session.GetControlToken(),
+	}
+	if _, err := client.ValidateLoginSession(t.Context(), request); err != nil {
+		t.Fatalf("控制令牌应通过所属会话的校验：%v", err)
+	}
+	advance(29 * 24 * time.Hour)
+	for _, token := range []string{"", other.GetControlToken(), session.GetSessionToken()} {
+		request.ControlToken = token
+		_, err := client.ValidateLoginSession(t.Context(), request)
+		if business, ok := errs.FromGRPC(err); !ok || business.Code != "CONTROL_TOKEN_REQUIRED" {
+			t.Fatalf("缺失或错误的令牌应被拒绝：%v", err)
+		}
+	}
+	advance(24 * time.Hour)
+	request.ControlToken = session.GetControlToken()
+	if _, err := client.ValidateLoginSession(t.Context(), request); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("被拒绝的请求不应续期，控制令牌应随会话失效：%v", err)
+	}
+}
+
+func TestMigratedLoginSessionStillAuthenticatesReads(t *testing.T) {
+	dir := t.TempDir()
+	schema, err := os.ReadFile("migrations/0001_create_login_sessions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	authDir := filepath.Join(dir, "plugins", "auth")
+	if err := os.MkdirAll(authDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", filepath.Join(authDir, "auth.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), string(schema)+"\nPRAGMA user_version = 1"); err != nil {
+		t.Fatal(errors.Join(err, db.Close()))
+	}
+	const legacySession = "legacy-session"
+	hash := sha256.Sum256([]byte(legacySession))
+	clientKind := commonv1.ClientKind_CLIENT_KIND_BROWSER
+	_, err = db.ExecContext(t.Context(), "INSERT INTO login_sessions (token_hash, client, last_active_at) VALUES (?, ?, ?)",
+		hash[:], clientKind, time.Now().UTC().Format("2006-01-02T15:04:05.000Z"))
+	if err := errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	client, _ := startLoginClient(t, dir)
+	request := &authv1.ValidateLoginSessionRequest{SessionToken: legacySession}
+	if response, err := client.ValidateLoginSession(t.Context(), request); err != nil || response.GetClient() != clientKind {
+		t.Fatalf("迁移后的会话应能继续认证读取请求：%v", err)
+	}
+	request.RequireControlToken = true
+	request.ControlToken = "provided-but-not-bound"
+	_, err = client.ValidateLoginSession(t.Context(), request)
+	if business, ok := errs.FromGRPC(err); !ok || business.Code != "CONTROL_TOKEN_REQUIRED" {
+		t.Fatalf("迁移后的会话须重新登录才能执行受保护写操作：%v", err)
 	}
 }

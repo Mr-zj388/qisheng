@@ -105,7 +105,7 @@ func (f developmentFrontend) wrap(login loginHandler, plugins kernelv1.PluginSer
 			writeError(logger, w, r, loginRequired)
 			return
 		}
-		r, err := login.authenticate(w, r, !protected, false, false)
+		r, err := login.authenticate(w, r, routeAuthPolicy{public: !protected})
 		if err != nil {
 			writeError(logger, w, r, err)
 			return

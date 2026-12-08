@@ -13,6 +13,7 @@ describe("插件前端依赖边界", () => {
     'export * from "../../../system/web/src/index";',
     'import("@qisheng/ui-sdk/src/http-client");',
     'import "@qisheng/proto/kernel/v1/plugin_pb";',
+    'import "@qisheng/proto/auth/v1/login_pb";',
     'export type Probe = import("@qisheng/proto/storage/v1/storage_pb").GetStorageRequest;',
     'import "@qisheng/proto/common/v1/../../kernel/v1/plugin_pb";',
     "import(String(1));",
@@ -60,6 +61,14 @@ describe("插件前端依赖边界", () => {
     expect(result.messages).toMatchObject([
       { ruleId: "module-boundaries/imports", severity: 2 },
     ]);
+  });
+
+  test("允许外壳登录入口导入登录响应契约", async () => {
+    const [result] = await eslint.lintText(
+      'import "@qisheng/proto/auth/v1/login_pb";',
+      { filePath: "plugins/shell/web/src/login.api.ts" },
+    );
+    expect(result.messages).toEqual([]);
   });
 
   test("测试文件可导入 Vitest，仍受插件依赖边界约束", async () => {

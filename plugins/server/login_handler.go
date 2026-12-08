@@ -20,6 +20,7 @@ import (
 const (
 	loginCookiePrefix    = "qisheng_session_"
 	loginTokenPath       = "/api/auth/login-token"
+	controlTokenHeader   = "X-Qisheng-Control-Token"
 	maxLoginRequestBytes = 1024
 )
 
@@ -30,21 +31,28 @@ type loginHandler struct {
 	origin     string
 }
 
+type routeAuthPolicy struct {
+	public, localOnly, unavailable, requireControlToken bool
+}
+
 func loginCookieName(dataDir string) string {
 	digest := sha256.Sum256([]byte(dataDir))
 	return loginCookiePrefix + hex.EncodeToString(digest[:8])
 }
 
-func (h loginHandler) authenticate(w http.ResponseWriter, r *http.Request, public, localOnly, unavailable bool) (*http.Request, error) {
+func (h loginHandler) authenticate(w http.ResponseWriter, r *http.Request, policy routeAuthPolicy) (*http.Request, error) {
 	ctx := r.Context()
 	fromSocket := ctx.Value(localSocketKey{}) == true
 	isLocalUser := fromSocket && len(r.Header.Values("Authorization")) == 0
 	issue := r.URL.EscapedPath() == loginTokenPath
-	if localOnly && !isLocalUser {
+	public := policy.public && !policy.requireControlToken
+	controlToken := r.Header.Get(controlTokenHeader)
+	r.Header.Del(controlTokenHeader)
+	if policy.localOnly && !isLocalUser {
 		return r, loginRequired
 	}
 	cookie, _ := r.Cookie(h.cookieName)
-	if unavailable {
+	if policy.unavailable {
 		if !public && !isLocalUser && (fromSocket || cookie == nil) {
 			return r, loginRequired
 		}
@@ -58,7 +66,12 @@ func (h loginHandler) authenticate(w http.ResponseWriter, r *http.Request, publi
 			w.Header().Set(datadir.HTTPOriginHeader, h.origin)
 		}
 	} else if !fromSocket && cookie != nil {
-		session, err := h.sessions.ValidateLoginSession(ctx, &authv1.ValidateLoginSessionRequest{SessionToken: cookie.Value})
+		request := &authv1.ValidateLoginSessionRequest{SessionToken: cookie.Value}
+		if policy.requireControlToken {
+			request.RequireControlToken = true
+			request.ControlToken = controlToken
+		}
+		session, err := h.sessions.ValidateLoginSession(ctx, request)
 		if err == nil {
 			client = session.GetClient()
 			if !public && client == commonv1.ClientKind_CLIENT_KIND_BROWSER {
@@ -106,7 +119,7 @@ func (h loginHandler) exchangeLoginToken(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	h.setLoginCookie(w, session.GetSessionToken(), session.GetClient(), session.GetIdleTimeoutSeconds())
-	if err := httpx.WriteJSON(w, http.StatusOK, nil); err != nil {
+	if err := httpx.WriteJSON(w, http.StatusOK, &authv1.LoginResponse{ControlToken: session.GetControlToken()}); err != nil {
 		logger.DebugContext(r.Context(), "写入登录响应失败", "error", err)
 	}
 }

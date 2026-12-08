@@ -106,11 +106,16 @@ func (testLoginSessions) ValidateLoginSession(_ context.Context, req *authv1.Val
 	if req.GetSessionToken() != "test" {
 		return nil, status.Error(codes.Unauthenticated, "测试登录会话无效")
 	}
+	if req.GetRequireControlToken() && req.GetControlToken() != "test-control" {
+		return nil, errs.New("CONTROL_TOKEN_REQUIRED", http.StatusForbidden, codes.PermissionDenied, "需要控制令牌")
+	}
 	return &authv1.ValidateLoginSessionResponse{Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP}, nil
 }
 
 func (testLoginSessions) ExchangeLoginToken(context.Context, *authv1.ExchangeLoginTokenRequest) (*authv1.ExchangeLoginTokenResponse, error) {
-	return &authv1.ExchangeLoginTokenResponse{SessionToken: "test", Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP}, nil
+	return &authv1.ExchangeLoginTokenResponse{
+		SessionToken: "test", Client: commonv1.ClientKind_CLIENT_KIND_DESKTOP, ControlToken: "test-control",
+	}, nil
 }
 
 type gatedLoginSessions struct {
@@ -186,6 +191,7 @@ func TestHTTPRouteForwardsRequestAndReplacesInternalHeaders(t *testing.T) {
 			"header": strings.Join(r.Header.Values("X-Probe"), ","), "forged": r.Header.Get("X-Qisheng-Requester"),
 			"internalId": r.Header.Get("X-Qisheng-Request-Id"), "id": httpx.RequestID(r.Context()),
 			"externalId": r.Header.Get("X-Request-Id"), "caller": sdk.CallerID(r.Context()),
+			"controlToken": r.Header.Get("X-Qisheng-Control-Token"),
 		})
 		if err != nil {
 			t.Error(err)
@@ -210,6 +216,7 @@ func TestHTTPRouteForwardsRequestAndReplacesInternalHeaders(t *testing.T) {
 	req.Header.Set("x-qisheng-requester", "client-supplied")
 	req.Header.Set("x-qisheng-request-id", "client-supplied")
 	req.Header.Set("x-request-id", "client-supplied")
+	req.Header.Set("X-Qisheng-Control-Token", "client-supplied")
 	req.Header.Set("Connection", "x-qisheng-request-id")
 	res, err := testClient(t).Do(req)
 	body := readHTTP(t, res, err)
@@ -228,6 +235,7 @@ func TestHTTPRouteForwardsRequestAndReplacesInternalHeaders(t *testing.T) {
 	for key, want := range map[string]string{
 		"method": "PATCH", "path": probeAPI + "/a/b", "target": target, "query": "query+secret", "input": "probe",
 		"header": "first,second", "forged": "", "internalId": id, "id": id, "externalId": "", "caller": "server",
+		"controlToken": "",
 	} {
 		if result.Data[key] != want {
 			t.Errorf("%s = %q，期望 %q", key, result.Data[key], want)
@@ -237,6 +245,67 @@ func TestHTTPRouteForwardsRequestAndReplacesInternalHeaders(t *testing.T) {
 	if log["request_id"] != id || log["path"] != probeAPI+"/a%2Fb" || log["http_status"] != float64(http.StatusCreated) ||
 		strings.Contains(fmt.Sprint(log), "query") || strings.Contains(fmt.Sprint(log), "client-supplied") {
 		t.Errorf("访问日志不符：%v", log)
+	}
+}
+
+func TestHTTPRouteRequiresControlTokenForDeclaredWrites(t *testing.T) {
+	logs := newServerLog()
+	probe := routeProbe(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("X-Qisheng-Control-Token")) != 0 {
+			t.Error("路由提供方收到了控制令牌请求头")
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	probe.manifest.Http.ControlTokenPathPrefixes = []string{probeAPI + "/control/"}
+	startServer(t, logs, probe)
+	base := await(t, logs.address)
+	client := testClient(t)
+	res, err := client.Post(base+"/login", "application/json", strings.NewReader(`{"token":"test"}`))
+	body := readHTTP(t, res, err)
+	if res.StatusCode != http.StatusOK || res.Header.Get("Cache-Control") != "no-store" || len(res.Cookies()) != 1 {
+		t.Fatalf("登录兑换响应不符：HTTP %d", res.StatusCode)
+	}
+	session := res.Cookies()[0]
+	for _, tc := range []struct {
+		method, path, token string
+		want                int
+	}{
+		{http.MethodPost, "/control/action", "", http.StatusForbidden},
+		{http.MethodPut, "/control/action", "", http.StatusForbidden},
+		{http.MethodPatch, "/control/action", "", http.StatusForbidden},
+		{http.MethodDelete, "/control/action", "", http.StatusForbidden},
+		{http.MethodPost, "/control/action", "wrong", http.StatusForbidden},
+		{http.MethodPost, "/%63ontrol/action", "", http.StatusForbidden},
+		{http.MethodPost, "/control/action", "test-control", http.StatusNoContent},
+		{http.MethodGet, "/control/action", "", http.StatusNoContent},
+		{http.MethodPost, "/ordinary", "", http.StatusNoContent},
+	} {
+		t.Run(tc.method+tc.path+"/"+tc.token, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), tc.method, base+probeAPI+tc.path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.AddCookie(session)
+			if tc.token != "" {
+				req.Header.Set("X-Qisheng-Control-Token", tc.token)
+			}
+			res, err := client.Do(req)
+			if tc.want == http.StatusForbidden {
+				assertHTTPError(t, res, err, tc.want, "CONTROL_TOKEN_REQUIRED", "")
+				return
+			}
+			if body := readHTTP(t, res, err); res.StatusCode != tc.want {
+				t.Fatalf("预期 HTTP %d，实际 HTTP %d，响应 %s", tc.want, res.StatusCode, body)
+			}
+		})
+	}
+	var login struct {
+		Data struct {
+			ControlToken string `json:"controlToken"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(body), &login); err != nil || login.Data.ControlToken != "test-control" {
+		t.Fatalf("登录响应必须返回控制令牌，解码错误 %v", err)
 	}
 }
 

@@ -522,8 +522,11 @@ type HTTPManifest struct {
 	PublicPaths []string `protobuf:"bytes,2,rep,name=public_paths,json=publicPaths,proto3" json:"public_paths,omitempty"`
 	// 只接受已认证的本机套接字请求，按转义后的完整 URL 路径精确匹配。
 	LocalSocketPaths []string `protobuf:"bytes,3,rep,name=local_socket_paths,json=localSocketPaths,proto3" json:"local_socket_paths,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// TCP 上的 POST、PUT、PATCH、DELETE 命中这些解码后路径前缀时，须同时提供登录 Cookie 和控制令牌。
+	// 每项位于 /api/<插件>/ 下，以 / 结尾，且不得重复。
+	ControlTokenPathPrefixes []string `protobuf:"bytes,4,rep,name=control_token_path_prefixes,json=controlTokenPathPrefixes,proto3" json:"control_token_path_prefixes,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *HTTPManifest) Reset() {
@@ -573,6 +576,13 @@ func (x *HTTPManifest) GetPublicPaths() []string {
 func (x *HTTPManifest) GetLocalSocketPaths() []string {
 	if x != nil {
 		return x.LocalSocketPaths
+	}
+	return nil
+}
+
+func (x *HTTPManifest) GetControlTokenPathPrefixes() []string {
+	if x != nil {
+		return x.ControlTokenPathPrefixes
 	}
 	return nil
 }
@@ -743,11 +753,12 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\vPermissions\x12#\n" +
 	"\rset_requester\x18\x01 \x01(\bR\fsetRequester\x12!\n" +
 	"\fsecret_names\x18\x02 \x03(\tR\vsecretNames\x120\n" +
-	"\x14secret_name_prefixes\x18\x03 \x03(\tR\x12secretNamePrefixes\"y\n" +
+	"\x14secret_name_prefixes\x18\x03 \x03(\tR\x12secretNamePrefixes\"\xb8\x01\n" +
 	"\fHTTPManifest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fpublic_paths\x18\x02 \x03(\tR\vpublicPaths\x12,\n" +
-	"\x12local_socket_paths\x18\x03 \x03(\tR\x10localSocketPaths\"\xc3\x01\n" +
+	"\x12local_socket_paths\x18\x03 \x03(\tR\x10localSocketPaths\x12=\n" +
+	"\x1bcontrol_token_path_prefixes\x18\x04 \x03(\tR\x18controlTokenPathPrefixes\"\xc3\x01\n" +
 	"\x10ServiceProvision\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x14\n" +
 	"\x05order\x18\x02 \x01(\x05R\x05order\x12C\n" +
