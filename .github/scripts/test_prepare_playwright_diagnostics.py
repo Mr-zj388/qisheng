@@ -193,7 +193,15 @@ const { iso: { TraceLoader }, tools: { DirTraceLoaderBackend } } = require(
                 "url": "http://localhost/model?" + "&".join(f"{item['name']}={item['value']}" for item in query),
                 "queryString": query,
                 "headers": [{"name": "X-aUtH-ToKeN", "value": "opaque-header-value"}],
-                "postData": {"mimeType": "application/x-www-form-urlencoded", "_file": "resources/form.dat"},
+                "postData": {
+                    "mimeType": "application/x-www-form-urlencoded; charset=UTF-8",
+                    "_file": "resources/form.dat",
+                    "params": [
+                        {"name": "api_key", "value": "opaque-form-key"},
+                        {"name": "key", "value": "opaque-form-token"},
+                        {"name": "view", "value": "detail"},
+                    ],
+                },
             },
             "response": {"status": 200, "content": {
                 "mimeType": "application/vnd.qisheng+json; charset=utf-8", "_file": "resources/response.dat",
@@ -213,6 +221,11 @@ const { iso: { TraceLoader }, tools: { DirTraceLoaderBackend } } = require(
             self.assertEqual(request["queryString"],
                              [{**item, "value": "[REDACTED]"} for item in query[:-1]] + query[-1:])
             self.assertEqual(request["headers"], [{"name": "X-aUtH-ToKeN", "value": "[REDACTED]"}])
+            self.assertEqual(request["postData"]["params"], [
+                {"name": "api_key", "value": "[REDACTED]"},
+                {"name": "key", "value": "[REDACTED]"},
+                {"name": "view", "value": "detail"},
+            ])
             self.assertEqual(archive.read("resources/form.dat"), b"api_key=[REDACTED]&key=[REDACTED]&view=detail")
             self.assertEqual(json.loads(archive.read("resources/response.dat")),
                              {"secret": "[REDACTED]", "status": "ok"})

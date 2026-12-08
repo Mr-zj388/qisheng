@@ -94,7 +94,7 @@ def redact_input(action, params):
     return redacted
 
 
-def redact_value(value, *, query_parameter=False):
+def redact_value(value, *, request_parameter=False, form_parameters=False):
     if isinstance(value, str):
         return redact_text(value)
     if isinstance(value, list):
@@ -104,7 +104,7 @@ def redact_value(value, *, query_parameter=False):
 
     name = value.get("name")
     named_credential = isinstance(name, str) and (
-        is_credential_parameter(name) if query_parameter else CREDENTIAL_NAME.fullmatch(name)
+        is_credential_parameter(name) if request_parameter else CREDENTIAL_NAME.fullmatch(name)
     )
     params = value.get("params")
     if isinstance(params, dict):
@@ -114,8 +114,11 @@ def redact_value(value, *, query_parameter=False):
     for key, item in value.items():
         if CREDENTIAL_NAME.fullmatch(key) or (key == "value" and named_credential):
             clean[key] = MASK if item else item
-        elif key == "queryString" and isinstance(item, list):
-            clean[key] = [redact_value(parameter, query_parameter=True) for parameter in item]
+        elif isinstance(item, list) and (key == "queryString" or (key == "params" and form_parameters)):
+            clean[key] = [redact_value(parameter, request_parameter=True) for parameter in item]
+        elif key == "postData" and isinstance(item, dict):
+            mime = item.get("mimeType")
+            clean[key] = redact_value(item, form_parameters=isinstance(mime, str) and media_type(mime) == FORM_MIME)
         elif key == "cookies" and isinstance(item, list):
             clean[key] = [redact_value({**cookie, "value": MASK}) for cookie in item]
         else:
