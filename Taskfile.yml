@@ -86,6 +86,7 @@ tasks:
     internal: true
     cmds:
       - GOWORK=off go -C tools test ./archlint
+      - GOWORK=off go -C tools test -count=1 ./protocheck
       - GOWORK=off go -C examples/external-plugin test ./...
       - "{{.PNPM}} exec vitest run"
 

@@ -59,8 +59,29 @@ jobs:
         shell: bash
         env:
           GOLANGCI_LINT_CACHE: ${{ runner.temp }}/golangci-lint
-          BUF_BREAKING_BASELINE: ${{ vars.BUF_BREAKING_BASELINE }}
-        run: GOWORK=off go tool -modfile=tools/go.mod task verify:linux
+          CONFIGURED_BUF_BREAKING_BASELINE: ${{ vars.BUF_BREAKING_BASELINE }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          BUF_BREAKING_BASELINE=${BUF_BREAKING_BASELINE:-${CONFIGURED_BUF_BREAKING_BASELINE:-}}
+          if [[ -z "$BUF_BREAKING_BASELINE" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+              # 默认检出 PR 合并提交，第一父提交是该快照实际使用的目标分支。
+              BUF_BREAKING_BASELINE=$(git rev-parse --verify HEAD^1)
+            elif [[ "$PUSH_BEFORE" == 0000000000000000000000000000000000000000 ]]; then
+              if ! BUF_BREAKING_BASELINE=$(git rev-parse --verify --quiet HEAD^1); then
+                if [[ "$(git rev-parse --is-shallow-repository)" != false ]]; then
+                  echo '无法从浅检出确定契约基线' >&2
+                  exit 1
+                fi
+                echo '首次提交没有历史契约可比较'
+                BUF_BREAKING_BASELINE=HEAD
+              fi
+            else
+              BUF_BREAKING_BASELINE=${PUSH_BEFORE:?缺少推送前的提交 SHA}
+            fi
+          fi
+          export BUF_BREAKING_BASELINE
+          GOWORK=off go tool -modfile=tools/go.mod task verify:linux
 
   race:
     name: race

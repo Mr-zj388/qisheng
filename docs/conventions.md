@@ -16,7 +16,7 @@
 | `task fmt` | 用 goimports、buf format 和 Prettier 格式化 Go、Protobuf 与前端文件 |
 | `task lint` | archlint 和 golangci-lint 分别检查应用模块与独立平台模块（`sdk/`）的 `e2e`、`e2e,dev` 构建；同时运行 buf lint、buf breaking 和 ESLint（含 boundaries 规则） |
 | `task typecheck` | 分别对应用模块、独立平台模块（`sdk/`）和示例外部插件运行 `go build` / `go vet`，再运行 `tsc --noEmit` |
-| `task test` | 运行应用模块、`sdk/`（`GOWORK=off`）、`examples/external-plugin`（`GOWORK=off`）、`tools/archlint` 的 Go 测试和 Vitest |
+| `task test` | 运行应用模块、`sdk/`（`GOWORK=off`）、`examples/external-plugin`（`GOWORK=off`）、`tools/archlint`、`tools/protocheck` 的 Go 测试和 Vitest |
 | `task test:race` | 用 `go test -race` 检查独立平台模块（`sdk/`）、示例外部插件和可在 Linux 运行的内置插件，需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task verify` | 依次运行 `fmt:check`、`lint`、`typecheck` 和 `test` |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
@@ -40,7 +40,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task check; Remove-Item Env:G
 ```
 
 - `task gen` 用 buf 生成 `sdk/gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
-- `task lint` 和 `task check` 用 `buf breaking` 检查公开 Protobuf 契约，默认对比 `origin/main`，忽略测试专用目录 `proto/testplugin`。本地运行 `git fetch origin` 可更新基线，也可设置环境变量 `BUF_BREAKING_BASELINE` 指定发布标签或其他 Git 引用。CI 可设置同名 GitHub Actions 变量。
+- `task lint` 和 `task check` 用 `buf breaking` 检查公开 Protobuf 契约，忽略测试专用目录 `proto/testplugin`。本地默认对比 `origin/main`，运行 `git fetch origin` 可更新基线。CI 的拉取请求默认对比检出合并提交的第一父提交，推送默认对比事件的 `before`。创建分支时用第一父提交，首个提交没有历史契约可比较。环境变量 `BUF_BREAKING_BASELINE` 可指定发布标签或其他 Git 引用，GitHub Actions 也支持同名仓库变量。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
 - `task build VERSION=v0.1.0` 按目录构建 `plugins/*/web` 的全部前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
 - `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。
