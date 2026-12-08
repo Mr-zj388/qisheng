@@ -95,11 +95,12 @@ func (h *pluginHost) stop() error {
 			cleanupErr = errors.Join(cleanupErr, err)
 		}
 	}
-	if cleanupErr != nil {
+	if h.services != nil {
 		h.services.requesters.revokeInstance(h.instanceID, h.logger)
+	}
+	if cleanupErr != nil {
 		return cleanupErr
 	}
-	h.services.requesters.revokeInstance(h.instanceID, h.logger)
 	h.logger.Info("插件已停止")
 	return nil
 }

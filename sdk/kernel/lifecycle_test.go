@@ -153,6 +153,15 @@ func TestRejectsInvalidLifecycleManifests(t *testing.T) {
 		{"内核服务冲突", []testPlugin{
 			{id: "alpha", provides: []string{kernelService}},
 		}, []string{"重复提供", "alpha", "kernel", kernelService}},
+		{"保留插件控制服务", []testPlugin{
+			{id: "alpha", provides: []string{"plugin.GRPCController"}},
+		}, []string{"由插件平台保留", "plugin.GRPCController"}},
+		{"保留 gRPC 健康服务", []testPlugin{
+			{id: "alpha", provides: []string{"grpc.health.v1.Health"}},
+		}, []string{"由插件平台保留", "grpc.health.v1.Health"}},
+		{"保留插件控制服务依赖", []testPlugin{
+			{id: "alpha", dependencies: []string{"plugin.GRPCController"}},
+		}, []string{"由插件平台保留", "plugin.GRPCController"}},
 		{"依赖成环", []testPlugin{
 			{id: "entry", dependencies: []string{probeService}},
 			{id: "alpha", provides: []string{probeService}, dependencies: []string{targetService}},

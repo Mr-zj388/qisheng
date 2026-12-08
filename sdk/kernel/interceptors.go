@@ -9,14 +9,14 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/tracecontext"
 	"github.com/fullstorydev/grpchan/inprocgrpc"
-	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
 func (h *pluginHost) newChannel() *inprocgrpc.Channel {
-	channel := &inprocgrpc.Channel{}
+	channel := new(inprocgrpc.Channel).WithCloner(frameCloner{})
 	channel.WithServerUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (response any, err error) {
 		err = h.handleRPC(ctx, info.FullMethod, func(ctx context.Context) error {
 			response, err = handler(ctx, req)
@@ -29,7 +29,14 @@ func (h *pluginHost) newChannel() *inprocgrpc.Channel {
 		return response, err
 	})
 	channel.WithServerStreamInterceptor(func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-		return h.handleRPC(stream.Context(), info.FullMethod, func(ctx context.Context) error {
+		ctx := stream.Context()
+		if len(metadata.ValueFromIncomingContext(ctx, proxyHeaderKey)) != 0 {
+			md, _ := metadata.FromIncomingContext(ctx)
+			md.Delete(proxyHeaderKey)
+			ctx = metadata.NewIncomingContext(ctx, md)
+			ctx = grpc.NewContextWithServerTransportStream(ctx, proxyHeaderTransport{grpc.ServerTransportStreamFromContext(ctx)})
+		}
+		return h.handleRPC(ctx, info.FullMethod, func(ctx context.Context) error {
 			return handler(srv, &serverStream{ServerStream: stream, ctx: ctx})
 		})
 	})
@@ -46,17 +53,12 @@ func (h *pluginHost) handleRPC(ctx context.Context, method string, handle func(c
 	h.rpcMu.Unlock()
 	defer h.activeRPCs.Done()
 
-	clientCtx := inprocgrpc.ClientContext(ctx)
 	caller := sdk.CallerID(ctx)
 	logger := h.logger.With("method", method, "caller_id", caller)
-	requestID := tracecontext.RequestID(clientCtx)
-	if requestID == "" {
-		id, err := uuid.NewV7()
-		if err != nil {
-			logger.ErrorContext(ctx, "生成 RPC 请求 ID 失败", "error", err)
-			return internalError.GRPCStatus().Err()
-		}
-		requestID = id.String()
+	requestID, idErr := requestIDFromMetadata(metadata.ValueFromIncomingContext(ctx, tracecontext.MetadataKey))
+	if idErr != nil {
+		logger.ErrorContext(ctx, "生成 RPC 请求 ID 失败", "error", idErr)
+		return internalError.GRPCStatus().Err()
 	}
 	ctx = tracecontext.WithRequestID(ctx, requestID)
 	logger = logger.With("request_id", requestID)
@@ -97,6 +99,13 @@ type serverStream struct {
 
 func (s *serverStream) Context() context.Context {
 	return s.ctx
+}
+
+func (s *serverStream) SendHeader(md metadata.MD) error {
+	if transport, proxied := grpc.ServerTransportStreamFromContext(s.ctx).(proxyHeaderTransport); proxied {
+		return transport.SendHeader(md)
+	}
+	return s.ServerStream.SendHeader(md)
 }
 
 func (s *serverStream) SendMsg(message any) error {

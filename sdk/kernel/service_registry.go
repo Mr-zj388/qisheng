@@ -6,13 +6,13 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
-	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -30,7 +30,7 @@ type serviceRegistry struct {
 
 type serviceProvider struct {
 	host    *pluginHost
-	channel *inprocgrpc.Channel
+	channel grpc.ClientConnInterface
 	hook    sdk.HookPolicy
 }
 
@@ -68,11 +68,19 @@ func (k *lifecycle) newPluginHost(ctx context.Context, id string, declarations p
 	return h
 }
 
+func isReservedPlatformService(name string) bool {
+	return strings.HasPrefix(name, "plugin.") || strings.HasPrefix(name, "grpc.") ||
+		name == kernelv1.PluginRuntimeService_ServiceDesc.ServiceName || name == kernelv1.HostBridgeService_ServiceDesc.ServiceName
+}
+
 func validatePluginDeclarations(manifest *kernelv1.Manifest) (pluginDeclarations, error) {
 	provides := make(map[string]serviceProvision, len(manifest.GetProvides()))
 	dependencies := make(map[string]struct{}, len(manifest.GetDependencies()))
 	for _, provision := range manifest.GetProvides() {
 		name := provision.GetServiceName()
+		if isReservedPlatformService(name) {
+			return pluginDeclarations{}, fmt.Errorf("服务 %q 由插件平台保留", name)
+		}
 		service := serviceDescriptor(name)
 		if service == nil {
 			return pluginDeclarations{}, fmt.Errorf("提供的服务 %q 没有对应的 Protobuf 服务契约", name)
@@ -88,6 +96,9 @@ func validatePluginDeclarations(manifest *kernelv1.Manifest) (pluginDeclarations
 	}
 	for _, dependency := range manifest.GetDependencies() {
 		name := dependency.GetServiceName()
+		if isReservedPlatformService(name) {
+			return pluginDeclarations{}, fmt.Errorf("服务 %q 由插件平台保留", name)
+		}
 		if !protoreflect.FullName(name).IsValid() {
 			return pluginDeclarations{}, fmt.Errorf("依赖的服务名 %q 无效", name)
 		}
@@ -181,7 +192,7 @@ func (h *pluginHost) RegisterService(desc *grpc.ServiceDesc, implementation any)
 	h.provides[name] = provision
 }
 
-func (h *pluginHost) publish() error {
+func (h *pluginHost) sealRegistration() error {
 	h.registerMu.Lock()
 	defer h.registerMu.Unlock()
 	h.sealed = true
@@ -193,13 +204,22 @@ func (h *pluginHost) publish() error {
 			return fmt.Errorf("清单声明了服务 %q，但启动时未注册", name)
 		}
 	}
+	return nil
+}
+
+func (h *pluginHost) publish(channel grpc.ClientConnInterface) error {
+	if channel == h.channel {
+		if err := h.sealRegistration(); err != nil {
+			return err
+		}
+	}
 	h.services.mu.Lock()
 	defer h.services.mu.Unlock()
 	for name, provision := range h.provides {
 		if h.services.providers[name] == nil {
 			h.services.providers[name] = make(map[string]serviceProvider)
 		}
-		h.services.providers[name][h.id] = serviceProvider{host: h, channel: h.channel, hook: provision.hook}
+		h.services.providers[name][h.id] = serviceProvider{host: h, channel: channel, hook: provision.hook}
 	}
 	return nil
 }
@@ -219,15 +239,22 @@ func (r *serviceRegistry) remove(h *pluginHost) {
 }
 
 func (h *pluginHost) Dependency(serviceName string) (grpc.ClientConnInterface, error) {
-	if _, ok := h.dependencies[serviceName]; !ok {
-		return nil, undeclaredDependency(serviceName)
-	}
-	if isExtensionPoint(serviceName) {
-		return nil, wrongServiceKind(serviceName, "扩展点", "Providers")
+	if err := h.checkDependency(serviceName); err != nil {
+		return nil, err
 	}
 	return &serviceConn{
 		services: h.services, caller: h, serviceName: serviceName,
 	}, nil
+}
+
+func (h *pluginHost) checkDependency(serviceName string) error {
+	if _, ok := h.dependencies[serviceName]; !ok {
+		return undeclaredDependency(serviceName)
+	}
+	if isExtensionPoint(serviceName) {
+		return wrongServiceKind(serviceName, "扩展点", "Providers")
+	}
+	return nil
 }
 
 func (h *pluginHost) Providers(serviceName string) ([]sdk.Provider, error) {

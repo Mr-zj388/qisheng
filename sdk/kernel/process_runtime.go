@@ -1,0 +1,307 @@
+package kernel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"sync"
+	"time"
+
+	"github.com/Mr-zj388/qisheng/sdk"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	"github.com/hashicorp/go-hclog"
+	goplugin "github.com/hashicorp/go-plugin"
+	"github.com/hashicorp/go-plugin/runner"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+)
+
+const processPluginName = "qisheng"
+const hostBridgeID = 1
+
+var errUnexpectedProcessExit = errors.New("进程外插件意外退出")
+
+var processHandshake = goplugin.HandshakeConfig{
+	ProtocolVersion:  1,
+	MagicCookieKey:   "QISHENG_PLUGIN_HANDSHAKE",
+	MagicCookieValue: "qisheng",
+}
+
+// ProcessCommand 指定进程外插件命令。每次启动都会重新创建该命令。
+type ProcessCommand struct {
+	Path string
+	Args []string
+}
+
+type pluginRuntime interface {
+	start(context.Context) error
+	connection() grpc.ClientConnInterface
+	pid() uint32
+	stop(context.Context) error
+}
+
+func newPluginRuntime(p *pluginInstance, host *pluginHost, cancel context.CancelFunc) pluginRuntime {
+	if p.process.Path != "" {
+		return &processRuntime{host: host, command: p.process, timeout: p.timeout, releaseHost: sync.OnceFunc(func() {
+			cancel()
+			host.services.requesters.revokeInstance(host.instanceID, host.logger)
+		})}
+	}
+	return localRuntime{plugin: p.plugin, host: host}
+}
+
+type localRuntime struct {
+	plugin sdk.Plugin
+	host   *pluginHost
+}
+
+func (r localRuntime) start(context.Context) error          { return r.plugin.Start(r.host.ctx, r.host) }
+func (r localRuntime) connection() grpc.ClientConnInterface { return r.host.channel }
+func (r localRuntime) stop(context.Context) error           { return r.host.stop() }
+
+func (r localRuntime) pid() uint32 {
+	if plugin, ok := r.plugin.(processPlugin); ok {
+		return plugin.PID()
+	}
+	return 0
+}
+
+type processRuntime struct {
+	host         *pluginHost
+	command      ProcessCommand
+	timeout      time.Duration
+	releaseHost  func()
+	process      *processRunner
+	client       *goplugin.Client
+	terminate    context.CancelFunc
+	stopWatching func()
+	conn         *grpc.ClientConn
+	callsMu      sync.Mutex
+	activeCalls  int
+	drained      chan struct{}
+}
+
+func (r *processRuntime) start(ctx context.Context) error {
+	processCtx, terminate := context.WithCancel(context.Background())
+	r.terminate = terminate
+	r.client = goplugin.NewClient(&goplugin.ClientConfig{
+		HandshakeConfig: processHandshake,
+		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{host: r.host}},
+		RunnerFunc: func(_ hclog.Logger, spec *exec.Cmd, socketDir string) (runner.Runner, error) {
+			cmd := exec.CommandContext(processCtx, r.command.Path, r.command.Args...)
+			// 保留 go-plugin 注入的握手、AutoMTLS 和套接字配置。
+			cmd.Env, cmd.Stdin = spec.Env, spec.Stdin
+			r.process = &processRunner{cmd: cmd, processCtx: processCtx, socketDir: socketDir}
+			return r.process, nil
+		},
+		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
+		AutoMTLS:         true, GRPCBrokerMultiplex: true, StartTimeout: r.timeout, Logger: hclog.NewNullLogger(),
+		GRPCDialOptions: []grpc.DialOption{grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(maxMessageBytes), grpc.MaxCallSendMsgSize(maxMessageBytes))},
+	})
+	// 只在握手期间把启动取消绑定到命令和 runner 的管道读端。
+	stopTerminating := context.AfterFunc(ctx, terminate)
+	protocol, err := r.client.Client()
+	stopTerminating()
+	if err != nil {
+		return fmt.Errorf("连接进程外插件: %w", err)
+	}
+	value, err := protocol.Dispense(processPluginName)
+	if err != nil {
+		return fmt.Errorf("建立进程外插件通道: %w", err)
+	}
+	r.conn = value.(*grpc.ClientConn)
+	if _, err := kernelv1.NewPluginRuntimeServiceClient(r.conn).StartPlugin(ctx, &kernelv1.StartPluginRequest{
+		PluginId: r.host.id, ConfigJson: r.host.config,
+	}); err != nil {
+		return err
+	}
+	r.watchProcessExit()
+	return nil
+}
+
+func (r *processRuntime) watchProcessExit() {
+	ctx, cancel := context.WithCancel(r.host.ctx)
+	done := make(chan struct{})
+	r.stopWatching = func() {
+		cancel()
+		<-done
+	}
+	go func() {
+		defer close(done)
+		defer cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-r.process.exited:
+			if ctx.Err() != nil {
+				return
+			}
+			// runner 写入 Wait 的结果后才关闭 exited。
+			if err := r.process.waitErr; err != nil {
+				r.host.fail(fmt.Errorf("%w: %w", errUnexpectedProcessExit, err))
+				return
+			}
+			r.host.fail(errUnexpectedProcessExit)
+		}
+	}()
+}
+
+func (r *processRuntime) connection() grpc.ClientConnInterface { return r }
+func (r *processRuntime) pid() uint32                          { return uint32(r.process.cmd.Process.Pid) }
+
+func (r *processRuntime) Invoke(ctx context.Context, method string, req, resp any, opts ...grpc.CallOption) error {
+	if !r.beginCall() {
+		return status.Error(codes.Unavailable, "进程外插件正在卸载")
+	}
+	defer r.endCall()
+	return r.conn.Invoke(ctx, method, req, resp, opts...)
+}
+
+func (r *processRuntime) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	if !r.beginCall() {
+		return nil, status.Error(codes.Unavailable, "进程外插件正在卸载")
+	}
+	// 由宿主的 gRPC 客户端报告最终状态已读取，或该调用已取消。
+	opts = append([]grpc.CallOption{grpc.OnFinish(func(error) { r.endCall() })}, opts...)
+	return r.conn.NewStream(ctx, desc, method, opts...)
+}
+
+func (r *processRuntime) beginCall() bool {
+	r.callsMu.Lock()
+	defer r.callsMu.Unlock()
+	if r.drained != nil {
+		return false
+	}
+	r.activeCalls++
+	return true
+}
+
+func (r *processRuntime) endCall() {
+	r.callsMu.Lock()
+	defer r.callsMu.Unlock()
+	r.activeCalls--
+	if r.activeCalls == 0 && r.drained != nil {
+		close(r.drained)
+	}
+}
+
+func (r *processRuntime) stop(ctx context.Context) error {
+	// 在发送停止 RPC 或终止进程之前回收监听协程。
+	if r.stopWatching != nil {
+		r.stopWatching()
+	}
+	if r.client == nil {
+		r.releaseHost()
+		return nil
+	}
+	forceStop := sync.OnceFunc(func() {
+		r.releaseHost()
+		if r.process != nil && r.process.exited != nil {
+			if err := r.process.Kill(context.Background()); err != nil {
+				r.host.logger.Error("强制停止进程外插件", "error", err)
+			} else {
+				<-r.process.exited
+			}
+		}
+		r.terminate()
+	})
+	stopTerminating := context.AfterFunc(ctx, forceStop)
+	defer stopTerminating()
+	defer r.terminate()
+	defer func() {
+		r.releaseHost()
+		if ctx.Err() != nil {
+			forceStop()
+		}
+		// 超时时已回收直系进程、关闭输出读端，go-plugin 可完成连接清理。
+		r.client.Kill()
+	}()
+	if r.conn == nil {
+		return nil
+	}
+	select {
+	case <-r.process.exited:
+		return nil
+	default:
+	}
+	r.callsMu.Lock()
+	r.drained = make(chan struct{})
+	if r.activeCalls == 0 {
+		close(r.drained)
+	}
+	r.callsMu.Unlock()
+	_, err := kernelv1.NewPluginRuntimeServiceClient(r.conn).StopPlugin(ctx, &kernelv1.StopPluginRequest{})
+	// Stop 确认只意味着插件完成了清理，仍可能有业务响应因流控滞留在网络上。
+	select {
+	case <-r.drained:
+		return err
+	case <-ctx.Done():
+		return errors.Join(err, ctx.Err())
+	}
+}
+
+type processTransport struct {
+	goplugin.NetRPCUnsupportedPlugin
+	host   *pluginHost
+	server *pluginRuntimeServer
+}
+
+func (p *processTransport) GRPCServer(broker *goplugin.GRPCBroker, server *grpc.Server) error {
+	p.server.broker = broker
+	kernelv1.RegisterPluginRuntimeServiceServer(server, p.server)
+	return nil
+}
+
+func (p *processTransport) GRPCClient(_ context.Context, broker *goplugin.GRPCBroker, conn *grpc.ClientConn) (any, error) {
+	// 先建立主通道，再只启动一次 AcceptAndServe。插件在 Start 中 Dial。
+	bridge := &hostBridge{host: p.host}
+	go broker.AcceptAndServe(hostBridgeID, func(options []grpc.ServerOption) *grpc.Server {
+		server := proxyServer(options, bridge.forward)
+		kernelv1.RegisterHostBridgeServiceServer(server, bridge)
+		return server
+	})
+	return conn, nil
+}
+
+type hostBridge struct {
+	kernelv1.UnimplementedHostBridgeServiceServer
+	host *pluginHost
+}
+
+func (b *hostBridge) ReportFailure(_ context.Context, req *kernelv1.ReportFailureRequest) (*kernelv1.ReportFailureResponse, error) {
+	b.host.fail(errors.New(req.GetReason()))
+	return &kernelv1.ReportFailureResponse{}, nil
+}
+
+func (b *hostBridge) forward(_ any, stream grpc.ServerStream) error {
+	ctx := stream.Context()
+	md, _ := metadata.FromIncomingContext(ctx)
+	targets := md.Get(targetServiceKey)
+	if len(targets) != 1 || targets[0] == "" {
+		return status.Error(codes.InvalidArgument, "回调必须指定一个目标服务")
+	}
+	service := targets[0]
+	if err := b.host.checkDependency(service); err != nil {
+		return err
+	}
+	method, _ := grpc.MethodFromServerStream(stream)
+	conn := serviceConn{services: b.host.services, caller: b.host, serviceName: service}
+	provider, err := conn.resolve(ctx, method)
+	if err != nil {
+		return err
+	}
+	md.Delete(targetServiceKey)
+	ctx = metadata.NewOutgoingContext(ctx, proxyMetadata(md))
+	ctx, finish := conn.bindCall(ctx, provider)
+	defer finish()
+	ctx, revoke, err := conn.prepareOutboundIdentity(ctx, provider)
+	if err != nil {
+		return err
+	}
+	defer revoke()
+	return proxyRPC(ctx, stream, provider.channel, method)
+}
