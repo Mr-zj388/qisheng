@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -29,9 +30,15 @@ func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Han
 	if err != nil {
 		return nil, fmt.Errorf("创建插件 Job: %w", err)
 	}
+	closeJob := func() error {
+		if err := windows.CloseHandle(job); err != nil {
+			return fmt.Errorf("关闭插件 Job 句柄: %w", err)
+		}
+		return nil
+	}
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, windows.CloseHandle(job))
+			err = errors.Join(err, closeJob())
 		}
 	}()
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
@@ -56,14 +63,46 @@ func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Han
 			bindErr = fmt.Errorf("恢复插件进程: %w", err)
 		}
 	})
+	if handleErr != nil {
+		handleErr = fmt.Errorf("访问插件进程句柄: %w", handleErr)
+	}
 	if err := errors.Join(handleErr, bindErr); err != nil {
 		if killErr := cmd.Process.Kill(); killErr != nil {
-			return nil, errors.Join(err, killErr, cmd.Process.Release())
+			cleanupErr := errors.Join(killErr, cmd.Process.Release())
+			return nil, errors.Join(err, fmt.Errorf("回收启动失败的插件进程: %w", cleanupErr))
 		}
 		_ = cmd.Wait()
 		return nil, err
 	}
-	return func() error {
-		return errors.Join(windows.TerminateJobObject(job, 1), windows.CloseHandle(job))
+	return func() (err error) {
+		defer func() { err = errors.Join(err, closeJob()) }()
+		if err := windows.TerminateJobObject(job, 1); err != nil {
+			return fmt.Errorf("终止插件 Job: %w", err)
+		}
+		// JOBOBJECT_BASIC_ACCOUNTING_INFORMATION 的 Windows 布局。
+		var accounting struct {
+			TotalUserTime             int64
+			TotalKernelTime           int64
+			ThisPeriodTotalUserTime   int64
+			ThisPeriodTotalKernelTime int64
+			TotalPageFaultCount       uint32
+			TotalProcesses            uint32
+			ActiveProcesses           uint32
+			TotalTerminatedProcesses  uint32
+		}
+		// TerminateJobObject 返回后，孙进程可能还在退出。短时等待后再允许监督重启。
+		deadline := time.Now().Add(500 * time.Millisecond)
+		for {
+			if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil {
+				return fmt.Errorf("查询插件 Job 活动进程数: %w", err)
+			}
+			if accounting.ActiveProcesses == 0 {
+				return nil
+			}
+			if !time.Now().Before(deadline) {
+				return fmt.Errorf("等待插件 Job 清空超时，仍有 %d 个活动进程", accounting.ActiveProcesses)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
 	}, nil
 }

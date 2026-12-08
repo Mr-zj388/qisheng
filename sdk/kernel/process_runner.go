@@ -57,10 +57,7 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 		r.closeOutput()
 		return err
 	}
-	r.killTree = sync.OnceValue(func() error {
-		defer r.closeOutput()
-		return killTree()
-	})
+	r.killTree = sync.OnceValue(killTree)
 	// 握手仍在等待时也能清理进程树，解除孙进程持有的套接字及输出管道。
 	stopKilling := context.AfterFunc(r.processCtx, func() { _ = r.killTree() })
 	// 直接交给命令的是文件描述符。Wait 只等直系进程，并不读取输出管道。
@@ -78,6 +75,8 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 func (r *processRunner) Wait(ctx context.Context) error {
 	select {
 	case <-r.exited:
+		// go-plugin 在读完两条管道后才调用 Wait。进程树退出会关闭写端并产生 EOF。
+		r.closeOutput()
 		return r.waitErr
 	case <-ctx.Done():
 		return ctx.Err()

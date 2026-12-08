@@ -2,6 +2,7 @@ package kernel_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	testv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/testplugin/v1"
 	"github.com/Mr-zj388/qisheng/sdk/kernel"
+	"go.yaml.in/yaml/v4"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -239,6 +241,72 @@ func TestProcessPluginCrashKillsOnlyItsTree(t *testing.T) {
 	killTestPluginProcess(t, ctx, testv1.NewProbeServiceClient(conn), 0)
 	assertPipeHolderExited(t, ready)
 	if response, err := target.Identify(ctx, &testv1.IdentifyRequest{}); err != nil || response.GetCallerId() != "observer" {
+		t.Fatalf("兄弟插件应继续响应，实际 %v，错误 %v", response, err)
+	}
+}
+
+func TestProcessPluginUnloadTimeoutKeepsSiblingRunning(t *testing.T) {
+	const id, sibling = "processbudget", "processtarget"
+	dir := t.TempDir()
+	file := filepath.Join(dir, "cleanup-started")
+	release := filepath.Join(dir, "release-pipe-holder")
+	t.Cleanup(func() { releaseProcessPipeHolder(t, release) })
+	var config yaml.Node
+	if err := config.Encode(map[string]string{"file": file}); err != nil {
+		t.Fatal(err)
+	}
+	command := processCommand(t, id)
+	command.Args = append(command.Args, release)
+	var caller sdk.Host
+	server := controlCaller("server", &caller)
+	server.dependencies = append(server.dependencies, pluginService, targetService)
+	stop, err := kernel.Start(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), []sdk.Plugin{
+		processTestPlugin(id), processTestPlugin(sibling), server,
+	}, kernel.Options{
+		DataDir: dir, CriticalPluginIDs: []string{"server", sibling}, UserConfig: map[string]yaml.Node{id: config},
+		OutOfProcess: map[string]kernel.ProcessCommand{id: command, sibling: processCommand(t, sibling)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopForTest(t, stop) })
+	stateConn, err := caller.Dependency(pluginService)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := kernelv1.NewPluginServiceClient(stateConn)
+	before := supervisionList(t, reader)
+	assertPluginState(t, before, id, running)
+	siblingPID := assertPluginState(t, before, sibling, running).GetPid()
+	ready := waitForProcessFile(t, release+".ready")
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	started := time.Now()
+	if _, err := pluginControlClient(t, caller).DisablePlugin(userRequest(ctx, caller), &kernelv1.DisablePluginRequest{PluginId: id}); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed < 9*time.Second {
+		t.Fatalf("停用应触发 10 秒卸载超时，实际 %s", elapsed)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Fatalf("插件应在超时前执行清理函数，实际 %v", err)
+	}
+	assertPipeHolderExited(t, ready)
+	if _, err := os.Stat(release + ".done"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("持有管道的孙进程应被强杀，实际 %v", err)
+	}
+	after := supervisionList(t, reader)
+	if item := assertPluginState(t, after, id, disabled); item.GetPid() != 0 {
+		t.Fatalf("超时停用后仍保留插件 PID: %d", item.GetPid())
+	}
+	if item := assertPluginState(t, after, sibling, running); siblingPID == 0 || item.GetPid() != siblingPID {
+		t.Fatalf("兄弟插件应保持同一实例运行，原 PID %d，实际 %v", siblingPID, item)
+	}
+	targetConn, err := caller.Dependency(targetService)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response, err := testv1.NewTargetServiceClient(targetConn).Identify(ctx, &testv1.IdentifyRequest{}); err != nil || response.GetCallerId() != "server" {
 		t.Fatalf("兄弟插件应继续响应，实际 %v，错误 %v", response, err)
 	}
 }

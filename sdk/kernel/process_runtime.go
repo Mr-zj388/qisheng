@@ -283,7 +283,7 @@ func (r *processRuntime) stop(ctx context.Context) error {
 		if ctx.Err() != nil {
 			forceStop()
 		}
-		// 超时时已回收直系进程、关闭输出读端，go-plugin 可完成连接清理。
+		// 超时时已终止进程树，go-plugin 可读完管道并完成连接清理。
 		r.client.Kill()
 		r.output.stdout.finish()
 		r.output.stderr.finish()
