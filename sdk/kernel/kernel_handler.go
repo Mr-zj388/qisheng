@@ -74,7 +74,7 @@ func (s *kernelServices) ListPlugins(context.Context, *kernelv1.ListPluginsReque
 		}
 		response.Plugins = append(response.Plugins, &kernelv1.PluginStatus{
 			Manifest: p.manifest, State: p.state, Dependencies: p.dependencies, StateChanges: slices.Clone(p.history),
-			Mode: p.mode, Protected: p.protected(), Critical: p.critical, Pid: p.pid, RestartCount: restarts,
+			ExecutionMode: p.executionMode, Protected: p.isProtected(), Critical: p.critical, Pid: p.pid, RestartCount: restarts,
 		})
 	}
 	return response, nil

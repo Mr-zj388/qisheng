@@ -70,7 +70,7 @@ func TestConsoleStatusWithoutInstance(t *testing.T) {
 	}
 }
 
-func TestConsoleStatusShowsDisabledPluginAndMode(t *testing.T) {
+func TestConsoleStatusShowsDisabledPluginAndExecutionMode(t *testing.T) {
 	dataDir := testpath.TempDir(t)
 	config := []byte("plugins:\n  projects: {enabled: false}\n")
 	if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), config, 0o600); err != nil {

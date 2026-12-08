@@ -105,14 +105,14 @@ func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginI
 	if err != nil {
 		return nil, err
 	}
-	mode := kernelv1.PluginMode_PLUGIN_MODE_IN_PROCESS
-	if _, ok := plugin.(ProcessPlugin); ok {
-		mode = kernelv1.PluginMode_PLUGIN_MODE_OUT_OF_PROCESS
+	executionMode := kernelv1.ExecutionMode_EXECUTION_MODE_IN_PROCESS
+	if _, ok := plugin.(processPlugin); ok {
+		executionMode = kernelv1.ExecutionMode_EXECUTION_MODE_OUT_OF_PROCESS
 	}
-	return &pluginInstance{plugin: plugin, manifest: manifest, declarations: declarations, timeout: timeout, mode: mode}, nil
+	return &pluginInstance{plugin: plugin, manifest: manifest, declarations: declarations, timeout: timeout, executionMode: executionMode}, nil
 }
 
-func (p *pluginInstance) protected() bool {
+func (p *pluginInstance) isProtected() bool {
 	return p.critical || p.manifest.GetId() == "system"
 }
 

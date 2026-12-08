@@ -41,7 +41,7 @@ func (h instanceStatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request)
 	for _, plugin := range list.GetPlugins() {
 		item := &serverv1.InstancePluginStatus{Id: plugin.GetManifest().GetId(), State: plugin.GetState()}
 		if includeRuntime {
-			item.Mode, item.Pid = plugin.GetMode(), plugin.GetPid()
+			item.ExecutionMode, item.Pid = plugin.GetExecutionMode(), plugin.GetPid()
 		} else if item.State == kernelv1.PluginState_PLUGIN_STATE_DISABLED {
 			// 旧命令行严格解码枚举名，只能识别已有状态。
 			item.State = kernelv1.PluginState_PLUGIN_STATE_UNLOADED

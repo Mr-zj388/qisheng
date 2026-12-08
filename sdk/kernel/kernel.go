@@ -62,27 +62,33 @@ type pluginInstance struct {
 	startReason          string
 	failures             []time.Time
 	backoff              time.Duration
-	mode                 kernelv1.PluginMode
+	executionMode        kernelv1.ExecutionMode
 	pid                  uint32
 	starts               uint32
 }
 
-// ProcessPlugin 是宿主侧的进程外插件适配器。Start 成功后 PID 返回当前实例的进程号。
-type ProcessPlugin interface {
+// processPlugin 是宿主侧的进程外插件适配器。Start 成功后 PID 返回当前实例的进程号。
+type processPlugin interface {
 	sdk.Plugin
 	PID() uint32
 }
 
-// Options 指定组合选中的关键插件，以及按插件 ID 索引的两层配置。
+// Options 指定内核的启停状态存储、组合故障策略和按插件 ID 索引的配置。
 type Options struct {
 	// DataDir 指定启停状态的存储目录。留空时不读取状态文件，也不允许持久化启停。
-	DataDir                       string
-	CriticalPluginIDs             []string
+	DataDir string
+	// CriticalPluginIDs 指定影响就绪状态的关键插件，其启动失败会使内核退出。
+	CriticalPluginIDs []string
+	// StopOnRuntimeFailurePluginIDs 指定运行中故障或受必需依赖故障影响时触发整体关停的插件。
 	StopOnRuntimeFailurePluginIDs []string
-	ProfileEnabled                map[string]bool
-	UserEnabled                   map[string]bool
-	ProfileConfig                 map[string]yaml.Node
-	UserConfig                    map[string]yaml.Node
+	// ProfileEnabled 指定组合的启停默认值，缺省启用。
+	ProfileEnabled map[string]bool
+	// UserEnabled 覆盖组合的启停默认值，内核状态文件的设置优先。
+	UserEnabled map[string]bool
+	// ProfileConfig 指定组合提供的插件配置。
+	ProfileConfig map[string]yaml.Node
+	// UserConfig 指定用户对插件配置的覆盖。
+	UserConfig map[string]yaml.Node
 }
 
 // Run 运行选定的插件，直到收到关停请求、上下文取消或故障策略要求关停。
@@ -207,7 +213,7 @@ func (k *lifecycle) handleEvent(ctx context.Context, event attemptEvent) error {
 		}
 		if err == nil {
 			var pid uint32
-			if process, ok := p.plugin.(ProcessPlugin); ok {
+			if process, ok := p.plugin.(processPlugin); ok {
 				pid = process.PID()
 			}
 			k.transitionWithPID(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, "插件已启动", pid)

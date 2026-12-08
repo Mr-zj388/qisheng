@@ -17,6 +17,7 @@ func replacePluginState(source, destination string) error {
 	if err != nil {
 		return err
 	}
+	// Go 的 os.Rename 只传 MOVEFILE_REPLACE_EXISTING。状态文件替换还要求写穿落盘后再返回。
 	flags := uint32(windows.MOVEFILE_REPLACE_EXISTING | windows.MOVEFILE_WRITE_THROUGH)
 	if err := windows.MoveFileEx(from, to, flags); err != nil {
 		return &os.LinkError{Op: "MoveFileEx", Old: source, New: destination, Err: err}

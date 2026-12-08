@@ -21,7 +21,7 @@ func (k *lifecycle) configure(byID map[string]*pluginInstance, options Options) 
 		id := plugin.manifest.GetId()
 		profileEnabled, hasProfile := options.ProfileEnabled[id]
 		userEnabled, hasUser := options.UserEnabled[id]
-		if plugin.protected() && ((hasProfile && !profileEnabled) || (hasUser && !userEnabled)) {
+		if plugin.isProtected() && ((hasProfile && !profileEnabled) || (hasUser && !userEnabled)) {
 			return fmt.Errorf("配置 plugins.%s.enabled: 受保护插件不能停用", id)
 		}
 		enabled := !hasProfile || profileEnabled

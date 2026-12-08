@@ -121,7 +121,7 @@ func (k *lifecycle) applyControl(ctx context.Context, request controlRequest) co
 
 func (k *lifecycle) disable(ctx context.Context, p *pluginInstance, preview bool) controlResult {
 	id := p.manifest.GetId()
-	if p.protected() {
+	if p.isProtected() {
 		return controlResult{err: errs.New("PLUGIN_PROTECTED", http.StatusConflict, codes.FailedPrecondition,
 			fmt.Sprintf("插件 %q 受保护，不能停用", id))}
 	}
@@ -129,6 +129,12 @@ func (k *lifecycle) disable(ctx context.Context, p *pluginInstance, preview bool
 		return controlResult{}
 	}
 	dependents := k.requiredDependents(p)
+	for _, downstream := range dependents {
+		if downstream.isProtected() {
+			return controlResult{err: errs.New("PLUGIN_PROTECTED", http.StatusConflict, codes.FailedPrecondition,
+				fmt.Sprintf("停用插件 %q 会使受保护插件 %q 缺少必需依赖", id, downstream.manifest.GetId()))}
+		}
+	}
 	if preview {
 		var affected []string
 		for _, downstream := range dependents {

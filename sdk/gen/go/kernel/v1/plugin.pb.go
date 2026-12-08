@@ -87,52 +87,52 @@ func (PluginState) EnumDescriptor() ([]byte, []int) {
 	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{0}
 }
 
-type PluginMode int32
+type ExecutionMode int32
 
 const (
-	PluginMode_PLUGIN_MODE_UNSPECIFIED    PluginMode = 0
-	PluginMode_PLUGIN_MODE_IN_PROCESS     PluginMode = 1
-	PluginMode_PLUGIN_MODE_OUT_OF_PROCESS PluginMode = 2
+	ExecutionMode_EXECUTION_MODE_UNSPECIFIED    ExecutionMode = 0
+	ExecutionMode_EXECUTION_MODE_IN_PROCESS     ExecutionMode = 1
+	ExecutionMode_EXECUTION_MODE_OUT_OF_PROCESS ExecutionMode = 2
 )
 
-// Enum value maps for PluginMode.
+// Enum value maps for ExecutionMode.
 var (
-	PluginMode_name = map[int32]string{
-		0: "PLUGIN_MODE_UNSPECIFIED",
-		1: "PLUGIN_MODE_IN_PROCESS",
-		2: "PLUGIN_MODE_OUT_OF_PROCESS",
+	ExecutionMode_name = map[int32]string{
+		0: "EXECUTION_MODE_UNSPECIFIED",
+		1: "EXECUTION_MODE_IN_PROCESS",
+		2: "EXECUTION_MODE_OUT_OF_PROCESS",
 	}
-	PluginMode_value = map[string]int32{
-		"PLUGIN_MODE_UNSPECIFIED":    0,
-		"PLUGIN_MODE_IN_PROCESS":     1,
-		"PLUGIN_MODE_OUT_OF_PROCESS": 2,
+	ExecutionMode_value = map[string]int32{
+		"EXECUTION_MODE_UNSPECIFIED":    0,
+		"EXECUTION_MODE_IN_PROCESS":     1,
+		"EXECUTION_MODE_OUT_OF_PROCESS": 2,
 	}
 )
 
-func (x PluginMode) Enum() *PluginMode {
-	p := new(PluginMode)
+func (x ExecutionMode) Enum() *ExecutionMode {
+	p := new(ExecutionMode)
 	*p = x
 	return p
 }
 
-func (x PluginMode) String() string {
+func (x ExecutionMode) String() string {
 	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
 }
 
-func (PluginMode) Descriptor() protoreflect.EnumDescriptor {
+func (ExecutionMode) Descriptor() protoreflect.EnumDescriptor {
 	return file_kernel_v1_plugin_proto_enumTypes[1].Descriptor()
 }
 
-func (PluginMode) Type() protoreflect.EnumType {
+func (ExecutionMode) Type() protoreflect.EnumType {
 	return &file_kernel_v1_plugin_proto_enumTypes[1]
 }
 
-func (x PluginMode) Number() protoreflect.EnumNumber {
+func (x ExecutionMode) Number() protoreflect.EnumNumber {
 	return protoreflect.EnumNumber(x)
 }
 
-// Deprecated: Use PluginMode.Descriptor instead.
-func (PluginMode) EnumDescriptor() ([]byte, []int) {
+// Deprecated: Use ExecutionMode.Descriptor instead.
+func (ExecutionMode) EnumDescriptor() ([]byte, []int) {
 	return file_kernel_v1_plugin_proto_rawDescGZIP(), []int{1}
 }
 
@@ -283,14 +283,14 @@ func (x *PluginStateChange) GetReason() string {
 }
 
 type PluginStatus struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	Manifest     *Manifest              `protobuf:"bytes,1,opt,name=manifest,proto3" json:"manifest,omitempty"`
-	State        PluginState            `protobuf:"varint,2,opt,name=state,proto3,enum=kernel.v1.PluginState" json:"state,omitempty"`
-	Dependencies []*PluginDependency    `protobuf:"bytes,3,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
-	StateChanges []*PluginStateChange   `protobuf:"bytes,4,rep,name=state_changes,json=stateChanges,proto3" json:"state_changes,omitempty"`
-	Mode         PluginMode             `protobuf:"varint,5,opt,name=mode,proto3,enum=kernel.v1.PluginMode" json:"mode,omitempty"`
-	Protected    bool                   `protobuf:"varint,6,opt,name=protected,proto3" json:"protected,omitempty"`
-	Critical     bool                   `protobuf:"varint,7,opt,name=critical,proto3" json:"critical,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Manifest      *Manifest              `protobuf:"bytes,1,opt,name=manifest,proto3" json:"manifest,omitempty"`
+	State         PluginState            `protobuf:"varint,2,opt,name=state,proto3,enum=kernel.v1.PluginState" json:"state,omitempty"`
+	Dependencies  []*PluginDependency    `protobuf:"bytes,3,rep,name=dependencies,proto3" json:"dependencies,omitempty"`
+	StateChanges  []*PluginStateChange   `protobuf:"bytes,4,rep,name=state_changes,json=stateChanges,proto3" json:"state_changes,omitempty"`
+	ExecutionMode ExecutionMode          `protobuf:"varint,5,opt,name=execution_mode,json=executionMode,proto3,enum=kernel.v1.ExecutionMode" json:"execution_mode,omitempty"`
+	Protected     bool                   `protobuf:"varint,6,opt,name=protected,proto3" json:"protected,omitempty"`
+	Critical      bool                   `protobuf:"varint,7,opt,name=critical,proto3" json:"critical,omitempty"`
 	// 进程外实例在运行中的 PID，其他状态为 0。
 	Pid uint32 `protobuf:"varint,8,opt,name=pid,proto3" json:"pid,omitempty"`
 	// 本次内核运行中首启之后启动实例的次数。
@@ -357,11 +357,11 @@ func (x *PluginStatus) GetStateChanges() []*PluginStateChange {
 	return nil
 }
 
-func (x *PluginStatus) GetMode() PluginMode {
+func (x *PluginStatus) GetExecutionMode() ExecutionMode {
 	if x != nil {
-		return x.Mode
+		return x.ExecutionMode
 	}
-	return PluginMode_PLUGIN_MODE_UNSPECIFIED
+	return ExecutionMode_EXECUTION_MODE_UNSPECIFIED
 }
 
 func (x *PluginStatus) GetProtected() bool {
@@ -763,13 +763,13 @@ const file_kernel_v1_plugin_proto_rawDesc = "" +
 	"\x05state\x18\x03 \x01(\x0e2\x16.kernel.v1.PluginStateR\x05state\x129\n" +
 	"\n" +
 	"changed_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tchangedAt\x12\x16\n" +
-	"\x06reason\x18\x05 \x01(\tR\x06reason\"\x8d\x03\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\"\xa3\x03\n" +
 	"\fPluginStatus\x12/\n" +
 	"\bmanifest\x18\x01 \x01(\v2\x13.kernel.v1.ManifestR\bmanifest\x12,\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x16.kernel.v1.PluginStateR\x05state\x12?\n" +
 	"\fdependencies\x18\x03 \x03(\v2\x1b.kernel.v1.PluginDependencyR\fdependencies\x12A\n" +
-	"\rstate_changes\x18\x04 \x03(\v2\x1c.kernel.v1.PluginStateChangeR\fstateChanges\x12)\n" +
-	"\x04mode\x18\x05 \x01(\x0e2\x15.kernel.v1.PluginModeR\x04mode\x12\x1c\n" +
+	"\rstate_changes\x18\x04 \x03(\v2\x1c.kernel.v1.PluginStateChangeR\fstateChanges\x12?\n" +
+	"\x0eexecution_mode\x18\x05 \x01(\x0e2\x18.kernel.v1.ExecutionModeR\rexecutionMode\x12\x1c\n" +
 	"\tprotected\x18\x06 \x01(\bR\tprotected\x12\x1a\n" +
 	"\bcritical\x18\a \x01(\bR\bcritical\x12\x10\n" +
 	"\x03pid\x18\b \x01(\rR\x03pid\x12#\n" +
@@ -798,12 +798,11 @@ const file_kernel_v1_plugin_proto_rawDesc = "" +
 	"\x16PLUGIN_STATE_UNLOADING\x10\x04\x12\x19\n" +
 	"\x15PLUGIN_STATE_UNLOADED\x10\x05\x12\x17\n" +
 	"\x13PLUGIN_STATE_FAILED\x10\x06\x12\x19\n" +
-	"\x15PLUGIN_STATE_DISABLED\x10\a*e\n" +
-	"\n" +
-	"PluginMode\x12\x1b\n" +
-	"\x17PLUGIN_MODE_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16PLUGIN_MODE_IN_PROCESS\x10\x01\x12\x1e\n" +
-	"\x1aPLUGIN_MODE_OUT_OF_PROCESS\x10\x022\xf0\x02\n" +
+	"\x15PLUGIN_STATE_DISABLED\x10\a*q\n" +
+	"\rExecutionMode\x12\x1e\n" +
+	"\x1aEXECUTION_MODE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19EXECUTION_MODE_IN_PROCESS\x10\x01\x12!\n" +
+	"\x1dEXECUTION_MODE_OUT_OF_PROCESS\x10\x022\xf0\x02\n" +
 	"\rPluginService\x12L\n" +
 	"\vListPlugins\x12\x1d.kernel.v1.ListPluginsRequest\x1a\x1e.kernel.v1.ListPluginsResponse\x12^\n" +
 	"\x11GetPluginManifest\x12#.kernel.v1.GetPluginManifestRequest\x1a$.kernel.v1.GetPluginManifestResponse\x12`\n" +
@@ -826,7 +825,7 @@ var file_kernel_v1_plugin_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_kernel_v1_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_kernel_v1_plugin_proto_goTypes = []any{
 	(PluginState)(0),                  // 0: kernel.v1.PluginState
-	(PluginMode)(0),                   // 1: kernel.v1.PluginMode
+	(ExecutionMode)(0),                // 1: kernel.v1.ExecutionMode
 	(*PluginDependency)(nil),          // 2: kernel.v1.PluginDependency
 	(*PluginStateChange)(nil),         // 3: kernel.v1.PluginStateChange
 	(*PluginStatus)(nil),              // 4: kernel.v1.PluginStatus
@@ -848,7 +847,7 @@ var file_kernel_v1_plugin_proto_depIdxs = []int32{
 	0,  // 3: kernel.v1.PluginStatus.state:type_name -> kernel.v1.PluginState
 	2,  // 4: kernel.v1.PluginStatus.dependencies:type_name -> kernel.v1.PluginDependency
 	3,  // 5: kernel.v1.PluginStatus.state_changes:type_name -> kernel.v1.PluginStateChange
-	1,  // 6: kernel.v1.PluginStatus.mode:type_name -> kernel.v1.PluginMode
+	1,  // 6: kernel.v1.PluginStatus.execution_mode:type_name -> kernel.v1.ExecutionMode
 	4,  // 7: kernel.v1.ListPluginsResponse.plugins:type_name -> kernel.v1.PluginStatus
 	13, // 8: kernel.v1.ListPluginsResponse.kernel_started_at:type_name -> google.protobuf.Timestamp
 	14, // 9: kernel.v1.GetPluginManifestResponse.manifest:type_name -> kernel.v1.Manifest

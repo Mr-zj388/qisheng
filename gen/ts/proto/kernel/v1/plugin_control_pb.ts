@@ -209,12 +209,15 @@ export const RestartPluginResponseSchema: GenMessage<RestartPluginResponse, {jso
   messageDesc(file_kernel_v1_plugin_control, 7);
 
 /**
- * PluginControlService 管理当前组合中的插件，写操作要求有效的用户请求者。
+ * PluginControlService 管理当前组合中已声明的插件。插件不在组合中时返回 NOT_FOUND。
+ * 写操作要求经 server 认证的有效用户请求者，否则返回 PLUGIN_CONTROL_USER_REQUIRED。
  *
  * @generated from service kernel.v1.PluginControlService
  */
 export const PluginControlService: GenService<{
   /**
+   * 预检停用影响，返回必需下游的卸载顺序。目标或必需下游受保护时返回 PLUGIN_PROTECTED。
+   *
    * @generated from rpc kernel.v1.PluginControlService.PreviewDisablePlugin
    */
   previewDisablePlugin: {
@@ -223,6 +226,9 @@ export const PluginControlService: GenService<{
     output: typeof PreviewDisablePluginResponseSchema;
   },
   /**
+   * 写入启停状态文件，按依赖逆序卸载必需下游并停用目标。已停用时幂等返回成功。
+   * 目标或必需下游受保护时返回 PLUGIN_PROTECTED。
+   *
    * @generated from rpc kernel.v1.PluginControlService.DisablePlugin
    */
   disablePlugin: {
@@ -231,6 +237,9 @@ export const PluginControlService: GenService<{
     output: typeof DisablePluginResponseSchema;
   },
   /**
+   * 写入启停状态文件，启用目标并等待必需依赖就绪后加载。已启用时幂等返回成功。
+   * 插件配置无效时返回 PLUGIN_CONFIG_INVALID。
+   *
    * @generated from rpc kernel.v1.PluginControlService.EnablePlugin
    */
   enablePlugin: {
@@ -239,6 +248,9 @@ export const PluginControlService: GenService<{
     output: typeof EnablePluginResponseSchema;
   },
   /**
+   * 清零失败计数和退避时间，等待必需依赖就绪后重新启动失败插件。
+   * 插件未处于失败状态时返回 PLUGIN_NOT_FAILED，配置无效时返回 PLUGIN_CONFIG_INVALID。
+   *
    * @generated from rpc kernel.v1.PluginControlService.RestartPlugin
    */
   restartPlugin: {

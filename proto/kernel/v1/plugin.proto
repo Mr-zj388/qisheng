@@ -26,10 +26,10 @@ enum PluginState {
   PLUGIN_STATE_DISABLED = 7;
 }
 
-enum PluginMode {
-  PLUGIN_MODE_UNSPECIFIED = 0;
-  PLUGIN_MODE_IN_PROCESS = 1;
-  PLUGIN_MODE_OUT_OF_PROCESS = 2;
+enum ExecutionMode {
+  EXECUTION_MODE_UNSPECIFIED = 0;
+  EXECUTION_MODE_IN_PROCESS = 1;
+  EXECUTION_MODE_OUT_OF_PROCESS = 2;
 }
 
 message PluginDependency {
@@ -54,7 +54,7 @@ message PluginStatus {
   PluginState state = 2;
   repeated PluginDependency dependencies = 3;
   repeated PluginStateChange state_changes = 4;
-  PluginMode mode = 5;
+  ExecutionMode execution_mode = 5;
   bool protected = 6;
   bool critical = 7;
   // 进程外实例在运行中的 PID，其他状态为 0。

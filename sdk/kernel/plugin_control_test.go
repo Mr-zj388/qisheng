@@ -58,6 +58,49 @@ func TestPluginControlProtectsCriticalAndSystemPlugins(t *testing.T) {
 	}
 }
 
+func TestPluginControlRejectsDisablingRequiredUpstreamOfProtectedPlugin(t *testing.T) {
+	for _, tc := range []struct {
+		id          string
+		criticalIDs []string
+	}{
+		{id: "criticalchild", criticalIDs: []string{"criticalchild"}},
+		{id: "system"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			var reader kernelv1.PluginServiceClient
+			var caller sdk.Host
+			provider := probeProvider()
+			middle := testPlugin{id: "middle", dependencies: []string{probeService}, provides: []string{targetService}, start: func(_ context.Context, host sdk.Host) error {
+				testv1.RegisterTargetServiceServer(host, target{})
+				return nil
+			}}
+			protected := testPlugin{id: tc.id, dependencies: []string{targetService}, start: func(context.Context, sdk.Host) error { return nil }}
+			dataDir := t.TempDir()
+			options := plugintest.Options{DataDir: dataDir, CriticalPluginIDs: tc.criticalIDs}
+			if err := plugintest.Start(t, options, provider, middle, protected, controlCaller("server", &caller), pluginObserver(&reader)); err != nil {
+				t.Fatal(err)
+			}
+			rootID := provider.id
+			client := pluginControlClient(t, caller)
+			_, err := client.PreviewDisablePlugin(t.Context(), &kernelv1.PreviewDisablePluginRequest{PluginId: rootID})
+			assertControlError(t, err, "PLUGIN_PROTECTED")
+			ctx := userRequest(t.Context(), caller)
+			_, err = client.DisablePlugin(ctx, &kernelv1.DisablePluginRequest{PluginId: rootID})
+			assertControlError(t, err, "PLUGIN_PROTECTED")
+			if !strings.Contains(err.Error(), tc.id) {
+				t.Fatalf("停用错误应指出受保护的下游插件：%v", err)
+			}
+			list := supervisionList(t, reader)
+			for _, id := range []string{rootID, middle.id, tc.id} {
+				assertPluginState(t, list, id, running)
+			}
+			if _, err := os.Stat(filepath.Join(dataDir, "state", "plugins.json")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("拒绝停用后不应写入启停状态：%v", err)
+			}
+		})
+	}
+}
+
 func TestPluginControlRestoresRequiredDependentsAfterKernelRestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := t.TempDir()

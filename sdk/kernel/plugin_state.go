@@ -33,7 +33,7 @@ func (k *lifecycle) loadPluginState(dataDir string) error {
 		if enabled == nil {
 			return fmt.Errorf("插件启停状态 %q 中插件 %q 的状态必须是布尔值", k.statePath, id)
 		}
-		if p := k.byID[id]; p != nil && p.protected() && !*enabled {
+		if p := k.byID[id]; p != nil && p.isProtected() && !*enabled {
 			k.logger.Warn("忽略受保护插件的历史停用状态", "plugin_id", id)
 			continue
 		}
