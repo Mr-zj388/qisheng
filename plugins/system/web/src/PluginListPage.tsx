@@ -1,5 +1,4 @@
-import { PluginState } from "@qisheng/proto/kernel/v1/plugin_pb";
-import { AppPluginState } from "@qisheng/ui-sdk";
+import { AppPluginState, PluginState } from "@qisheng/ui-sdk";
 import { useMutation } from "@tanstack/react-query";
 import {
   Alert,

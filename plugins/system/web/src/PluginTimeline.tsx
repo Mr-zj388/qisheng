@@ -1,6 +1,9 @@
-import { PluginState } from "@qisheng/proto/kernel/v1/plugin_pb";
 import type { ListPluginsResponse } from "@qisheng/proto/system/v1/plugins_pb";
-import { AppPluginState, getPluginStatePresentation } from "@qisheng/ui-sdk";
+import {
+  AppPluginState,
+  getPluginStatePresentation,
+  PluginState,
+} from "@qisheng/ui-sdk";
 import { Card, Flex, Tag, Typography, theme } from "antd";
 import { useId, useMemo } from "react";
 import { PluginStateHistory, PluginStateTime } from "./PluginDetails";

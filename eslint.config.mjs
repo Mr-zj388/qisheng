@@ -52,8 +52,6 @@ const boundaries = {
         specifier === "@qisheng/ui-sdk" ||
         specifier === "@qisheng/ui-sdk/motion.css" ||
         frameworkPackages.has(packageName) ||
-        (plugin === "system" &&
-          specifier === "@qisheng/proto/kernel/v1/plugin_pb") ||
         (plugin === "shell" && specifier === "react-is") ||
         (plugin === "conversations" &&
           (specifier === "@ant-design/x" ||

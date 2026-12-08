@@ -1,6 +1,9 @@
-import { ExecutionMode, PluginState } from "@qisheng/proto/kernel/v1/plugin_pb";
 import type { PluginStatus } from "@qisheng/proto/system/v1/plugins_pb";
-import { getPluginStatePresentation } from "@qisheng/ui-sdk";
+import {
+  ExecutionMode,
+  getPluginStatePresentation,
+  type PluginState,
+} from "@qisheng/ui-sdk";
 import type { GlobalToken } from "antd";
 
 export function getExecutionModeLabel({

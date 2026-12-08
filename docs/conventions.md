@@ -146,8 +146,6 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 
 管理层 Hook 基于 TanStack Query（外壳提供唯一的 `QueryClient`），页面路由用 React Router v7。
 
-`system` 插件的管理页直接使用其状态接口引用的内核插件状态与运行方式枚举。
-
 同一个业务操作从前端到后端用同一个函数名，如前端 `createNote` → 后端 `CreateNote` → 数据访问层 `insertNote`。
 
 ### 数据库与其他

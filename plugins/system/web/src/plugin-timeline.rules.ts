@@ -1,13 +1,13 @@
 import { timestampMs } from "@bufbuild/protobuf/wkt";
-import { PluginState } from "@qisheng/proto/kernel/v1/plugin_pb";
-import type {
-  PluginDependency,
-  PluginStateChange,
-} from "@qisheng/proto/kernel/v1/plugin_pb";
 import type {
   ListPluginsResponse,
   PluginStatus,
 } from "@qisheng/proto/system/v1/plugins_pb";
+import {
+  PluginState,
+  type PluginDependency,
+  type PluginStateChange,
+} from "@qisheng/ui-sdk";
 
 const minimumChartWidth = 640;
 const minimumPhaseWidth = 4;

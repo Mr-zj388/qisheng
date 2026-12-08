@@ -52,6 +52,16 @@ describe("插件前端依赖边界", () => {
     expect(result.messages[0]?.ruleId).toBe("module-boundaries/imports");
   });
 
+  test("插件管理前端受同一内核契约导入限制", async () => {
+    const [result] = await eslint.lintText(
+      'import "@qisheng/proto/kernel/v1/plugin_pb";',
+      { filePath: "plugins/system/web/src/BoundaryProbe.ts" },
+    );
+    expect(result.messages).toMatchObject([
+      { ruleId: "module-boundaries/imports", severity: 2 },
+    ]);
+  });
+
   test("测试文件可导入 Vitest，仍受插件依赖边界约束", async () => {
     const [result] = await eslint.lintText(
       'import "vitest";\nimport "@qisheng/plugin-system";',

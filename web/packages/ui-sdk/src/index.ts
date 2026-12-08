@@ -1,3 +1,9 @@
+export {
+  ExecutionMode,
+  PluginState,
+  type PluginDependency,
+  type PluginStateChange,
+} from "@qisheng/proto/kernel/v1/plugin_pb";
 export { ApiError, request } from "./http-client";
 export { ExternalLinkClientContext, openExternalLink } from "./external-links";
 export { AppPluginState, getPluginStatePresentation } from "./AppPluginState";
