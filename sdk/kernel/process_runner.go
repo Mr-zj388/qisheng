@@ -14,14 +14,14 @@ import (
 )
 
 type processRunner struct {
-	cmd               *exec.Cmd
-	processCtx        context.Context
-	socketDir         string
-	stdout, stderr    *os.File
-	stopClosingOutput func() bool
-	exited            chan struct{}
-	waitErr           error
-	output            *processOutput
+	cmd            *exec.Cmd
+	processCtx     context.Context
+	socketDir      string
+	stdout, stderr *os.File
+	killTree       func() error
+	exited         chan struct{}
+	waitErr        error
+	output         *processOutput
 }
 
 func (r *processRunner) Start(ctx context.Context) (err error) {
@@ -34,6 +34,9 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 		}
 	}()
 	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := r.processCtx.Err(); err != nil {
 		return err
 	}
 	stdout, out, err := os.Pipe()
@@ -49,16 +52,24 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 	defer func() { _ = errOut.Close() }()
 	r.stdout, r.stderr = stdout, stderr
 	r.cmd.Stdout, r.cmd.Stderr = out, errOut
-	if err := r.cmd.Start(); err != nil {
+	killTree, err := startProcessTree(r.cmd)
+	if err != nil {
 		r.closeOutput()
 		return err
 	}
-	// 取消命令时也关闭宿主读端，避免握手等待继承到孙进程的写端。
-	r.stopClosingOutput = context.AfterFunc(r.processCtx, r.closeOutput)
+	r.killTree = sync.OnceValue(func() error {
+		defer r.closeOutput()
+		return killTree()
+	})
+	// 握手仍在等待时也能清理进程树，解除孙进程持有的套接字及输出管道。
+	stopKilling := context.AfterFunc(r.processCtx, func() { _ = r.killTree() })
 	// 直接交给命令的是文件描述符。Wait 只等直系进程，并不读取输出管道。
 	r.exited = make(chan struct{})
 	go func() {
 		r.waitErr = r.cmd.Wait()
+		stopKilling()
+		// 插件退出后也可能有存活的孙进程。先清理它们，再交给监督重启。
+		r.waitErr = errors.Join(r.waitErr, r.killTree())
 		close(r.exited)
 	}()
 	return nil
@@ -67,25 +78,13 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 func (r *processRunner) Wait(ctx context.Context) error {
 	select {
 	case <-r.exited:
-		r.stopClosingOutput()
-		r.closeOutput()
 		return r.waitErr
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
 
-func (r *processRunner) Kill(context.Context) error {
-	// go-plugin 在 Wait 前等待输出读取结束。关掉宿主的读端，解除孙进程
-	// 持有写端时对 go-plugin 清理的阻塞。
-	defer r.closeOutput()
-	if r.cmd.Process != nil {
-		if err := r.cmd.Process.Kill(); !errors.Is(err, os.ErrProcessDone) {
-			return err
-		}
-	}
-	return nil
-}
+func (r *processRunner) Kill(context.Context) error { return r.killTree() }
 
 func (r *processRunner) closeOutput() {
 	if r.stdout != nil {
@@ -95,7 +94,7 @@ func (r *processRunner) closeOutput() {
 }
 
 func (r *processRunner) ID() string {
-	if r.cmd.Process == nil {
+	if r.exited == nil {
 		return ""
 	}
 	return strconv.Itoa(r.cmd.Process.Pid)

@@ -125,7 +125,7 @@ func (r *processRuntime) start(ctx context.Context) (startErr error) {
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{host: r.host, bridgeClosed: bridgeClosed}},
 		RunnerFunc: func(_ hclog.Logger, spec *exec.Cmd, socketDir string) (runner.Runner, error) {
-			cmd := exec.CommandContext(processCtx, r.command.Path, r.command.Args...)
+			cmd := exec.Command(r.command.Path, r.command.Args...)
 			// 保留 go-plugin 注入的握手、AutoMTLS 和套接字配置。
 			cmd.Env, cmd.Stdin = spec.Env, spec.Stdin
 			r.process = &processRunner{cmd: cmd, processCtx: processCtx, socketDir: socketDir, output: r.output}
@@ -138,10 +138,14 @@ func (r *processRuntime) start(ctx context.Context) (startErr error) {
 		GRPCDialOptions: []grpc.DialOption{grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(maxMessageBytes), grpc.MaxCallSendMsgSize(maxMessageBytes))},
 	})
-	// 只在握手期间把启动取消绑定到命令和 runner 的管道读端。
+	// 在 go-plugin 握手和建流期间，把启动取消绑定到进程树。
 	stopTerminating := context.AfterFunc(ctx, terminate)
 	protocol, err := r.client.Client()
 	stopTerminating()
+	if ctx.Err() != nil {
+		terminate()
+		return ctx.Err()
+	}
 	if err != nil {
 		return fmt.Errorf("连接进程外插件: %w", err)
 	}
@@ -286,6 +290,7 @@ func (r *processRuntime) stop(ctx context.Context) error {
 		r.output.nativeStderr.finish()
 	}()
 	if r.conn == nil {
+		forceStop()
 		return nil
 	}
 	select {
