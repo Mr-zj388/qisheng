@@ -51,6 +51,11 @@ func TestProcessPluginHelper(t *testing.T) {
 			}
 			go func() { _ = holder.Wait() }()
 		}
+		if args[1] == "processhandshake" {
+			// 模拟启动了孙进程、但还没发出 go-plugin 握手的插件。
+			time.Sleep(time.Minute)
+			return
+		}
 		if err := kernel.ServePlugin(processTestPlugin(args[1]), slog.Default()); err != nil {
 			t.Fatal(err)
 		}
@@ -421,6 +426,46 @@ func TestProcessPluginShutdownBudget(t *testing.T) {
 	}
 	if _, err := os.Stat(release + ".done"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("内核应在持有管道的孙进程结束前返回，实际 %v", err)
+	}
+}
+
+func TestProcessPluginCancelHandshakeWithInheritedPipes(t *testing.T) {
+	const id = "processhandshake"
+	release := filepath.Join(t.TempDir(), "release-pipe-holder")
+	command := processCommand(t, id)
+	command.Args = append(command.Args, release)
+	t.Cleanup(func() { releaseProcessPipeHolder(t, release) })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- kernel.Run(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), []sdk.Plugin{processTestPlugin(id)}, kernel.Options{
+			CriticalPluginIDs: []string{id}, OutOfProcess: map[string]kernel.ProcessCommand{id: command},
+		})
+	}()
+	readyDeadline := time.After(5 * time.Second)
+	for {
+		if _, err := os.Stat(release + ".ready"); err == nil {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("内核在等待握手时提前退出: %v", err)
+		case <-readyDeadline:
+			t.Fatal("持有管道的孙进程未就绪")
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	started := time.Now()
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("取消握手时关停失败: %v", err)
+	}
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Errorf("取消握手仍在等待继承的管道关闭，实际 %s", elapsed)
+	}
+	if _, err := os.Stat(release + ".done"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("内核应在持有管道的孙进程结束前返回，实际 %v", err)
 	}
 }
 

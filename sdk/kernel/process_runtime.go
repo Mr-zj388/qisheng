@@ -79,11 +79,11 @@ func (r *processRuntime) start(ctx context.Context) error {
 	r.client = goplugin.NewClient(&goplugin.ClientConfig{
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{host: r.host}},
-		RunnerFunc: func(_ hclog.Logger, spec *exec.Cmd, _ string) (runner.Runner, error) {
+		RunnerFunc: func(_ hclog.Logger, spec *exec.Cmd, socketDir string) (runner.Runner, error) {
 			cmd := exec.CommandContext(processCtx, r.command.Path, r.command.Args...)
 			// 保留 go-plugin 注入的握手、AutoMTLS 和套接字配置。
 			cmd.Env, cmd.Stdin = spec.Env, spec.Stdin
-			r.process = &processRunner{cmd: cmd}
+			r.process = &processRunner{cmd: cmd, processCtx: processCtx, socketDir: socketDir}
 			return r.process, nil
 		},
 		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},
@@ -91,7 +91,7 @@ func (r *processRuntime) start(ctx context.Context) error {
 		GRPCDialOptions: []grpc.DialOption{grpc.WithDefaultCallOptions(
 			grpc.MaxCallRecvMsgSize(maxMessageBytes), grpc.MaxCallSendMsgSize(maxMessageBytes))},
 	})
-	// 启动握手没有 Context 参数。只在握手期间把启动取消绑定到命令。
+	// 只在握手期间把启动取消绑定到命令和 runner 的管道读端。
 	stopTerminating := context.AfterFunc(ctx, terminate)
 	protocol, err := r.client.Client()
 	stopTerminating()

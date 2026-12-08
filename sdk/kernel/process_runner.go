@@ -11,13 +11,24 @@ import (
 )
 
 type processRunner struct {
-	cmd            *exec.Cmd
-	stdout, stderr *os.File
-	exited         chan struct{}
-	waitErr        error
+	cmd               *exec.Cmd
+	processCtx        context.Context
+	socketDir         string
+	stdout, stderr    *os.File
+	stopClosingOutput func() bool
+	exited            chan struct{}
+	waitErr           error
 }
 
-func (r *processRunner) Start(ctx context.Context) error {
+func (r *processRunner) Start(ctx context.Context) (err error) {
+	defer func() {
+		if err != nil && r.socketDir != "" {
+			// 命令未启动时 go-plugin 无法按 PID 清理。此时套接字目录应为空。
+			if removeErr := os.Remove(r.socketDir); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+				err = errors.Join(err, fmt.Errorf("清理插件套接字目录: %w", removeErr))
+			}
+		}
+	}()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -38,6 +49,8 @@ func (r *processRunner) Start(ctx context.Context) error {
 		r.closeOutput()
 		return err
 	}
+	// 取消命令时也关闭宿主读端，避免握手等待继承到孙进程的写端。
+	r.stopClosingOutput = context.AfterFunc(r.processCtx, r.closeOutput)
 	// 直接交给命令的是文件描述符。Wait 只等直系进程，并不读取输出管道。
 	r.exited = make(chan struct{})
 	go func() {
@@ -50,6 +63,7 @@ func (r *processRunner) Start(ctx context.Context) error {
 func (r *processRunner) Wait(ctx context.Context) error {
 	select {
 	case <-r.exited:
+		r.stopClosingOutput()
 		r.closeOutput()
 		return r.waitErr
 	case <-ctx.Done():
