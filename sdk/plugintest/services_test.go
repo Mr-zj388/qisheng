@@ -20,6 +20,10 @@ import (
 	"google.golang.org/grpc/metadata"
 )
 
+func TestMain(m *testing.M) {
+	RunHelperMain(m, nil)
+}
+
 type serviceCaller struct {
 	id, service string
 	permissions *kernelv1.Permissions
@@ -51,7 +55,8 @@ func TestStorageDoublePathsFollowCaller(t *testing.T) {
 	dir := t.TempDir()
 	service := storagev1.StorageService_ServiceDesc.ServiceName
 	a, b := &serviceCaller{id: "notes", service: service}, &serviceCaller{id: "todos", service: service}
-	if err := Start(t, Options{CriticalPluginIDs: []string{a.id, b.id}}, NewStorage(dir), a, b); err != nil {
+	if err := Start(t, Options{CriticalPluginIDs: []string{"storage", a.id, b.id}},
+		WithHelper("plugintest/storage", dir), a, b); err != nil {
 		t.Fatal(err)
 	}
 	for caller, other := range map[*serviceCaller]*serviceCaller{a: b, b: a} {
@@ -88,13 +93,21 @@ func TestServiceDoublesRequireCallerIdentity(t *testing.T) {
 	assertServiceError(t, err, codes.PermissionDenied, http.StatusForbidden, "SECRET_CALLER_REQUIRED")
 }
 
+func TestSecretsDoubleRejectsInvalidUTF8(t *testing.T) {
+	// Protobuf 编码拒绝非法 UTF-8，直接调用服务入口才能验证替身自己的校验。
+	var secrets secretsv1.SecretServiceServer = &secretsServer{}
+	_, err := secrets.GetSecret(t.Context(), &secretsv1.GetSecretRequest{Name: "\xff"})
+	assertServiceError(t, err, codes.InvalidArgument, http.StatusUnprocessableEntity, "SECRET_INVALID_NAME")
+}
+
 func TestSecretsDoubleContract(t *testing.T) {
 	service := secretsv1.SecretService_ServiceDesc.ServiceName
 	permissions := &kernelv1.Permissions{SecretNames: []string{"shared"}, SecretNamePrefixes: []string{"providers/"}}
 	a := &serviceCaller{id: "notes", service: service, permissions: permissions}
 	b := &serviceCaller{id: "todos", service: service, permissions: permissions}
 	c := &serviceCaller{id: "search", service: service}
-	if err := Start(t, Options{CriticalPluginIDs: []string{a.id, b.id, c.id}}, NewSecrets(), a, b, c); err != nil {
+	if err := Start(t, Options{CriticalPluginIDs: []string{"secrets", a.id, b.id, c.id}},
+		WithHelper("plugintest/secrets", nil), a, b, c); err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
@@ -164,7 +177,7 @@ func TestSecretsDoubleContract(t *testing.T) {
 		_, err = clientA.DeleteSecret(ctx, &secretsv1.DeleteSecretRequest{Name: name})
 		assertServiceError(t, err, codes.PermissionDenied, http.StatusForbidden, "SECRET_NAME_NOT_DECLARED")
 	}
-	for _, name := range []string{"", "shared\x00", "\xff"} {
+	for _, name := range []string{"", "shared\x00"} {
 		_, err := clientA.GetSecret(ctx, &secretsv1.GetSecretRequest{Name: name})
 		assertServiceError(t, err, codes.InvalidArgument, http.StatusUnprocessableEntity, "SECRET_INVALID_NAME")
 	}
@@ -177,7 +190,8 @@ func TestSecretsDoubleContract(t *testing.T) {
 func TestSecretsDoubleConcurrentCreate(t *testing.T) {
 	caller := &serviceCaller{id: "notes", service: secretsv1.SecretService_ServiceDesc.ServiceName,
 		permissions: &kernelv1.Permissions{SecretNames: []string{"shared"}}}
-	if err := Start(t, Options{CriticalPluginIDs: []string{caller.id}}, NewSecrets(), caller); err != nil {
+	if err := Start(t, Options{CriticalPluginIDs: []string{"secrets", caller.id}},
+		WithHelper("plugintest/secrets", nil), caller); err != nil {
 		t.Fatal(err)
 	}
 	client := secretsv1.NewSecretServiceClient(caller.connection(t))
@@ -209,7 +223,8 @@ func TestEgressDoubleAlwaysDirect(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://secure-proxy.test:8080")
 	t.Setenv("NO_PROXY", "")
 	caller := &serviceCaller{id: "notes", service: egressv1.EgressService_ServiceDesc.ServiceName}
-	if err := Start(t, Options{CriticalPluginIDs: []string{caller.id}}, NewEgress(), caller); err != nil {
+	if err := Start(t, Options{CriticalPluginIDs: []string{"egress", caller.id}},
+		WithHelper("plugintest/egress", nil), caller); err != nil {
 		t.Fatal(err)
 	}
 	client := egressv1.NewEgressServiceClient(caller.connection(t))

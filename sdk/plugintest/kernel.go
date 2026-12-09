@@ -4,6 +4,7 @@ package plugintest
 import (
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -44,6 +45,11 @@ func Start(t testing.TB, options Options, plugins ...sdk.Plugin) error {
 // Launch 等待测试插件启动，返回关停函数，供测试读取内核的退出原因。
 func Launch(t testing.TB, options Options, plugins ...sdk.Plugin) (func() error, error) {
 	t.Helper()
+	plugins = slices.Clone(plugins)
+	commands, err := helperCommands(t, plugins)
+	if err != nil {
+		return nil, err
+	}
 	logger := options.Logger
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -54,5 +60,6 @@ func Launch(t testing.TB, options Options, plugins ...sdk.Plugin) (func() error,
 		StopOnRuntimeFailurePluginIDs: options.StopOnRuntimeFailurePluginIDs,
 		ProfileConfig:                 options.ProfileConfig,
 		UserConfig:                    options.UserConfig,
+		OutOfProcess:                  commands,
 	})
 }

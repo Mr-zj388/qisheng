@@ -2,6 +2,7 @@ package externalplugin_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +17,19 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-type sampleProvider struct{}
+func TestMain(m *testing.M) {
+	plugintest.RunHelperMain(m, map[string]plugintest.HelperFactory{
+		"sampleext": func(raw json.RawMessage) (sdk.Plugin, error) {
+			var p sampleProvider
+			err := json.Unmarshal(raw, &p)
+			return p, err
+		},
+	})
+}
+
+type sampleProvider struct {
+	Message string
+}
 
 func (sampleProvider) Manifest() *kernelv1.Manifest {
 	return &kernelv1.Manifest{
@@ -28,20 +41,22 @@ func (sampleProvider) Manifest() *kernelv1.Manifest {
 	}
 }
 
-func (sampleProvider) Start(_ context.Context, host sdk.Host) error {
-	testv1.RegisterProbeServiceServer(host, sampleHandler{host: host})
+func (p sampleProvider) Start(_ context.Context, host sdk.Host) error {
+	testv1.RegisterProbeServiceServer(host, sampleHandler{host: host, message: p.Message})
 	return nil
 }
 
 type sampleHandler struct {
 	testv1.UnimplementedProbeServiceServer
-	host sdk.Host
+	host    sdk.Host
+	message string
 }
 
 func (h sampleHandler) Exchange(ctx context.Context, _ *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
 	retained, release := h.host.RetainRequester(ctx, time.Second)
 	defer release()
 	return &testv1.ExchangeResponse{
+		Payload:   []byte(h.message),
 		CallerId:  sdk.CallerID(ctx),
 		Requester: sdk.Requester(retained),
 	}, nil
@@ -76,7 +91,9 @@ func (c sampleCaller) Start(_ context.Context, host sdk.Host) error {
 func TestExternalPluginRunsWithPlatformModuleOnly(t *testing.T) {
 	var host sdk.Host
 	var client testv1.ProbeServiceClient
-	if err := plugintest.Start(t, plugintest.Options{}, sampleProvider{}, sampleCaller{host: &host, client: &client}); err != nil {
+	provider := sampleProvider{Message: "示例夹具的配置"}
+	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"sampleext", "samplecaller"}},
+		plugintest.WithHelper("sampleext", provider), sampleCaller{host: &host, client: &client}); err != nil {
 		t.Fatal(err)
 	}
 	want := &commonv1.Requester{
@@ -92,6 +109,9 @@ func TestExternalPluginRunsWithPlatformModuleOnly(t *testing.T) {
 	}
 	if !proto.Equal(resp.GetRequester(), want) {
 		t.Fatalf("请求者应为 %v，实际为 %v", want, resp.GetRequester())
+	}
+	if got := string(resp.GetPayload()); got != provider.Message {
+		t.Fatalf("插件应读取夹具配置 %q，实际为 %q", provider.Message, got)
 	}
 }
 

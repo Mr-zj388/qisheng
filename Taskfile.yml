@@ -102,6 +102,22 @@ tasks:
       - GOWORK=off go -C sdk test ./...
       - task: test:portable
 
+  test:plugin-modes:
+    desc: 分别以进程内和进程外方式测试插件测试工具与示例外部插件
+    cmds:
+      - task: test:plugin-mode
+        vars: { MODE: in_process }
+      - task: test:plugin-mode
+        vars: { MODE: out_of_process }
+
+  test:plugin-mode:
+    internal: true
+    env:
+      QISHENG_PLUGIN_MODE: "{{.MODE}}"
+    cmds:
+      - GOWORK=off go -C sdk test -count=1 ./plugintest
+      - GOWORK=off go -C examples/external-plugin test -count=1 ./...
+
   test:race:
     desc: 对平台模块、示例插件和可在 Linux 运行的插件进行 Go 竞态检测
     cmds:
