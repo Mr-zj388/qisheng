@@ -4,8 +4,10 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -28,12 +30,12 @@ func SupportsOutOfProcess(id string) bool {
 
 // Plugin 指定组合中的插件、运行方式及其故障关停策略。
 type Plugin struct {
-	ID                   string    `yaml:"id"`
-	Mode                 Mode      `yaml:"-"`
-	Enabled              *bool     `yaml:"enabled"`
-	Critical             bool      `yaml:"critical"`
-	StopOnRuntimeFailure bool      `yaml:"stopOnRuntimeFailure"`
-	Config               yaml.Node `yaml:"config"`
+	ID                   string
+	Mode                 Mode
+	Enabled              *bool
+	Critical             bool
+	StopOnRuntimeFailure bool
+	Config               yaml.Node
 }
 
 // Load 读取内置组合，按文件中的顺序返回插件。
@@ -42,41 +44,95 @@ func Load(name string) ([]Plugin, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取组合 %q: %w", name, err)
 	}
+	return Parse("profiles/"+name+".yaml", data)
+}
+
+// Parse 解析组合 YAML，并在错误中标明配置来源。
+func Parse(path string, data []byte) ([]Plugin, error) {
 	var profile struct {
-		Plugins []struct {
-			Plugin `yaml:",inline"`
-			Mode   yaml.Node `yaml:"mode"`
-		} `yaml:"plugins"`
+		Plugins []yaml.Node `yaml:"plugins"`
 	}
 	if err := yaml.Load(data, &profile, yaml.WithKnownFields()); err != nil {
-		return nil, fmt.Errorf("解析组合 %q: %w", name, err)
+		return nil, fmt.Errorf("解析组合文件 %q: %w", path, err)
 	}
 	if len(profile.Plugins) == 0 {
-		return nil, fmt.Errorf("组合 %q 必须列出要加载的插件", name)
+		return nil, fmt.Errorf("组合文件 %q 必须列出要加载的插件", path)
 	}
 	seen := make(map[string]bool, len(profile.Plugins))
 	selection := make([]Plugin, 0, len(profile.Plugins))
-	for _, entry := range profile.Plugins {
-		plugin := entry.Plugin
+	for i, entry := range profile.Plugins {
+		plugin, err := parseProfilePlugin(entry)
+		if err != nil {
+			return nil, fmt.Errorf("解析组合文件 %q 的第 %d 个插件: %w", path, i+1, err)
+		}
 		if seen[plugin.ID] {
-			return nil, fmt.Errorf("组合 %q 重复列出插件 %q", name, plugin.ID)
+			return nil, fmt.Errorf("组合文件 %q 重复列出插件 %q", path, plugin.ID)
 		}
 		seen[plugin.ID] = true
-		plugin.Mode = InProcess
-		if entry.Mode.Kind != 0 {
-			var raw any
-			if err := entry.Mode.Decode(&raw); err != nil {
-				return nil, fmt.Errorf("解析组合 %q 的 plugins.%s.mode: %w", name, plugin.ID, err)
-			}
-			mode, err := parseMode(plugin.ID, raw)
-			if err != nil {
-				return nil, fmt.Errorf("解析组合 %q: %w", name, err)
-			}
-			plugin.Mode = mode
-		}
 		selection = append(selection, plugin)
 	}
 	return selection, nil
+}
+
+func parseProfilePlugin(entry yaml.Node) (Plugin, error) {
+	var fields map[string]any
+	if err := entry.Decode(&fields); err != nil {
+		// 解码失败时从原始条目取得 ID，便于定位重复键等结构错误。
+		if entry.Kind == yaml.AliasNode {
+			entry = *entry.Alias
+		}
+		if entry.Kind == yaml.MappingNode {
+			for i := 0; i < len(entry.Content); i += 2 {
+				if entry.Content[i].Value == "id" {
+					return Plugin{}, fmt.Errorf("插件 %q: %w", entry.Content[i+1].Value, err)
+				}
+			}
+		}
+		return Plugin{}, err
+	}
+	if fields == nil {
+		return Plugin{}, fmt.Errorf("插件条目必须是对象")
+	}
+	id, _ := fields["id"].(string)
+	if id == "" {
+		return Plugin{}, fmt.Errorf("插件条目的 id 必须是非空字符串")
+	}
+	plugin := Plugin{ID: id, Mode: InProcess}
+	for _, key := range slices.Sorted(maps.Keys(fields)) {
+		value := fields[key]
+		switch key {
+		case "id":
+		case "mode":
+			mode, err := parseMode(id, value)
+			if err != nil {
+				return Plugin{}, err
+			}
+			plugin.Mode = mode
+		case "enabled", "critical", "stopOnRuntimeFailure":
+			flag, ok := value.(bool)
+			if !ok {
+				return Plugin{}, fmt.Errorf("配置 plugins.%s.%s 必须是布尔值", id, key)
+			}
+			switch key {
+			case "enabled":
+				plugin.Enabled = &flag
+			case "critical":
+				plugin.Critical = flag
+			case "stopOnRuntimeFailure":
+				plugin.StopOnRuntimeFailure = flag
+			}
+		case "config":
+			if _, ok := value.(map[string]any); !ok {
+				return Plugin{}, fmt.Errorf("配置 plugins.%s.config 必须是对象", id)
+			}
+			if err := plugin.Config.Encode(value); err != nil {
+				return Plugin{}, fmt.Errorf("解析插件 %q 的配置: %w", id, err)
+			}
+		default:
+			return Plugin{}, fmt.Errorf("插件 %q 包含未知字段 %q", id, key)
+		}
+	}
+	return plugin, nil
 }
 
 // UserConfig 保存按插件 ID 索引的配置、启停和运行方式覆盖。
@@ -97,23 +153,38 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 		return UserConfig{}, fmt.Errorf("读取用户配置 %q: %w", path, err)
 	}
 	var config struct {
-		Plugins map[string]yaml.Node `yaml:"plugins"`
+		Plugins yaml.Node `yaml:"plugins"`
 	}
 	if err := yaml.Load(data, &config, yaml.WithKnownFields()); err != nil {
 		return UserConfig{}, fmt.Errorf("解析用户配置 %q: %w", path, err)
 	}
-	result := UserConfig{
-		Values: config.Plugins, Enabled: make(map[string]bool), Modes: make(map[string]Mode),
+	if config.Plugins.Kind == 0 {
+		return UserConfig{}, nil
 	}
+	var plugins map[string]yaml.Node
+	if err := config.Plugins.Decode(&plugins); err != nil {
+		return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins: %w", path, err)
+	}
+	if plugins == nil {
+		return UserConfig{}, fmt.Errorf("解析用户配置 %q: plugins 必须是对象", path)
+	}
+	result := UserConfig{
+		Values: plugins, Enabled: make(map[string]bool), Modes: make(map[string]Mode),
+	}
+	selected := make(map[string]bool, len(selection))
 	for _, plugin := range selection {
-		id := plugin.ID
-		node := config.Plugins[id]
-		if node.Kind == 0 {
-			continue
-		}
+		selected[plugin.ID] = true
+	}
+	for _, id := range slices.Sorted(maps.Keys(plugins)) {
+		node := plugins[id]
 		var fields map[string]any
 		if err := node.Decode(&fields); err != nil {
-			// 保留原始配置，由内核按现有插件配置失败策略报告。
+			return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins.%s: %w", path, id, err)
+		}
+		if fields == nil {
+			return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins.%s: 插件条目必须是对象", path, id)
+		}
+		if !selected[id] {
 			continue
 		}
 		rawEnabled, hasEnabled := fields["enabled"]
@@ -124,7 +195,7 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 		if hasEnabled {
 			enabled, ok := rawEnabled.(bool)
 			if !ok {
-				return UserConfig{}, fmt.Errorf("配置 plugins.%s.enabled 必须是布尔值", id)
+				return UserConfig{}, fmt.Errorf("解析用户配置 %q: 配置 plugins.%s.enabled 必须是布尔值", path, id)
 			}
 			result.Enabled[id] = enabled
 			delete(fields, "enabled")
@@ -132,13 +203,13 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 		if hasMode {
 			mode, err := parseMode(id, rawMode)
 			if err != nil {
-				return UserConfig{}, err
+				return UserConfig{}, fmt.Errorf("解析用户配置 %q: %w", path, err)
 			}
 			result.Modes[id] = mode
 			delete(fields, "mode")
 		}
 		if err := node.Encode(fields); err != nil {
-			return UserConfig{}, fmt.Errorf("读取插件 %q 的用户配置: %w", id, err)
+			return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins.%s: %w", path, id, err)
 		}
 		result.Values[id] = node
 	}

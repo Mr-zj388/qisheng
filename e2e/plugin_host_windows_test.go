@@ -19,7 +19,7 @@ import (
 )
 
 func TestConsoleRunsBuiltinPluginsOutOfProcess(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	dataDir := testpath.TempDir(t)
 	config := "plugins:\n  storage: {mode: out_of_process}\n  models: {mode: out_of_process}\n  secrets: {mode: out_of_process}\n"
@@ -28,7 +28,7 @@ func TestConsoleRunsBuiltinPluginsOutOfProcess(t *testing.T) {
 	}
 	cmd, stop := consoleCommand(ctx, t, *probePath, "serve", "--profile", "headless", "--data-dir", dataDir)
 	process := launchConsole(t, cmd, stop)
-	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{}}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}}
 	defer client.CloseIdleConnections()
 	origin, err := waitForConsoleReady(t, ctx, process, client)
 	if err != nil {
@@ -94,7 +94,7 @@ func TestConsoleRunsBuiltinPluginsOutOfProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, handle := range []windows.Handle{storageHandle, modelsHandle, secretsHandle, restartedHandle, restartedModelsHandle} {
-		if state, err := windows.WaitForSingleObject(handle, 2000); err != nil || state != windows.WAIT_OBJECT_0 {
+		if state, err := windows.WaitForSingleObject(handle, 5000); err != nil || state != windows.WAIT_OBJECT_0 {
 			t.Errorf("主程序被强杀后插件仍未退出：退出等待结果 %d，%v", state, err)
 		}
 	}

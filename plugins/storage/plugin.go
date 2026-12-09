@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
@@ -18,7 +19,7 @@ type plugin struct {
 }
 
 type config struct {
-	DataDir string `json:"dataDir,omitempty" jsonschema:"存储根目录，由应用入口传入"`
+	DataDir string `json:"dataDir" jsonschema:"存储根目录，由应用入口传入"`
 }
 
 var configSchema = func() *structpb.Struct {
@@ -26,7 +27,8 @@ var configSchema = func() *structpb.Struct {
 	if err != nil {
 		panic(err)
 	}
-	schema.Properties["dataDir"].MinLength = new(1)
+	// 字符集合与 strings.TrimSpace 的空白字符一致。
+	schema.Properties["dataDir"].Pattern = "[^\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]"
 	result, err := sdk.ConfigSchema(schema)
 	if err != nil {
 		panic(err)
@@ -55,9 +57,12 @@ func (p *plugin) Start(_ context.Context, host sdk.Host) error {
 	if err := host.Config(&cfg); err != nil {
 		return err
 	}
+	if strings.TrimSpace(cfg.DataDir) == "" {
+		return fmt.Errorf("storage.dataDir 必须填写且不能全为空白")
+	}
 	root, err := filepath.Abs(cfg.DataDir)
 	if err != nil {
-		return fmt.Errorf("解析存储的数据目录: %w", err)
+		return fmt.Errorf("解析 storage.dataDir: %w", err)
 	}
 	storagev1.RegisterStorageServiceServer(host, &handler{pluginsDir: filepath.Join(root, "plugins")})
 	return nil
