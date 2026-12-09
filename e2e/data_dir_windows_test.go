@@ -285,6 +285,20 @@ func assertLocalSocketHTTP(t *testing.T, ctx context.Context, dataDir, url strin
 
 	assertLocalSocketLogin(t, ctx, dataDir, url, local, tcp)
 	assertConsoleStatus(t, ctx, dataDir, url)
+	for _, action := range []struct {
+		name   string
+		status int
+	}{
+		{"preview-disable", http.StatusOK},
+		{"disable", http.StatusOK},
+		{"enable", http.StatusOK},
+		{"retry", http.StatusConflict},
+	} {
+		code, body, err := request(ctx, local, http.MethodPost, "http://qisheng/api/system/plugins/conversations/"+action.name)
+		if err != nil || code != action.status || (action.name == "retry" && !strings.Contains(string(body), "PLUGIN_NOT_FAILED")) {
+			t.Fatalf("套接字上的 %s 应可调用，实际 HTTP %d，响应 %s，错误 %v", action.name, code, body, err)
+		}
+	}
 }
 
 func assertConsoleStatus(t *testing.T, ctx context.Context, dataDir, origin string) {

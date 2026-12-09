@@ -18,7 +18,7 @@ type instanceStatusHandler struct {
 
 func (h instanceStatusHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	logger := h.login.host.Logger()
-	authenticated, err := h.login.authenticate(w, r, false, true, false)
+	authenticated, err := h.login.authenticate(w, r, routeAuthPolicy{localOnly: true})
 	if err != nil {
 		writeError(logger, w, r, err)
 		return

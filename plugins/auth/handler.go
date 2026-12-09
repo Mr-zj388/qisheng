@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"log/slog"
 	"net/http"
 	"time"
@@ -48,12 +49,14 @@ func (h *handler) ExchangeLoginToken(ctx context.Context, req *authv1.ExchangeLo
 		return nil, invalidToken
 	}
 	session := rand.Text()
-	client, err := h.repo.exchangeLoginToken(ctx, sha256.Sum256([]byte(token)), sha256.Sum256([]byte(session)), h.now)
+	controlToken := rand.Text()
+	client, err := h.repo.exchangeLoginToken(ctx, sha256.Sum256([]byte(token)), sha256.Sum256([]byte(session)),
+		sha256.Sum256([]byte(controlToken)), h.now)
 	if err != nil {
 		return nil, err
 	}
 	return &authv1.ExchangeLoginTokenResponse{
-		SessionToken: session, Client: client, IdleTimeoutSeconds: int32(sessionIdleTTL / time.Second),
+		SessionToken: session, Client: client, IdleTimeoutSeconds: int32(sessionIdleTTL / time.Second), ControlToken: controlToken,
 	}, nil
 }
 
@@ -61,7 +64,19 @@ func (h *handler) ValidateLoginSession(ctx context.Context, req *authv1.Validate
 	if req.GetSessionToken() == "" {
 		return nil, invalidSession
 	}
-	client, err := h.repo.updateLoginSessionActivity(ctx, sha256.Sum256([]byte(req.GetSessionToken())), h.now())
+	now := h.now()
+	sessionHash := sha256.Sum256([]byte(req.GetSessionToken()))
+	if req.GetRequireControlToken() {
+		storedHash, err := h.repo.loginSessionControlTokenHash(ctx, sessionHash, now)
+		if err != nil {
+			return nil, err
+		}
+		controlHash := sha256.Sum256([]byte(req.GetControlToken()))
+		if subtle.ConstantTimeCompare(controlHash[:], storedHash) != 1 {
+			return nil, controlTokenRequired
+		}
+	}
+	client, err := h.repo.updateLoginSessionActivity(ctx, sessionHash, now)
 	if err != nil {
 		return nil, err
 	}

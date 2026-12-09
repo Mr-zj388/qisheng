@@ -160,8 +160,10 @@ type ExchangeLoginTokenResponse struct {
 	SessionToken       string                 `protobuf:"bytes,1,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
 	Client             v1.ClientKind          `protobuf:"varint,2,opt,name=client,proto3,enum=common.v1.ClientKind" json:"client,omitempty"`
 	IdleTimeoutSeconds int32                  `protobuf:"varint,3,opt,name=idle_timeout_seconds,json=idleTimeoutSeconds,proto3" json:"idle_timeout_seconds,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// 仅在兑换时返回，随登录会话失效。
+	ControlToken  string `protobuf:"bytes,4,opt,name=control_token,json=controlToken,proto3" json:"control_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ExchangeLoginTokenResponse) Reset() {
@@ -215,9 +217,20 @@ func (x *ExchangeLoginTokenResponse) GetIdleTimeoutSeconds() int32 {
 	return 0
 }
 
+func (x *ExchangeLoginTokenResponse) GetControlToken() string {
+	if x != nil {
+		return x.ControlToken
+	}
+	return ""
+}
+
 type ValidateLoginSessionRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SessionToken  string                 `protobuf:"bytes,1,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	SessionToken string                 `protobuf:"bytes,1,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
+	// 为 true 时，要求同时验证本次请求提供的会话绑定控制令牌。
+	RequireControlToken bool `protobuf:"varint,2,opt,name=require_control_token,json=requireControlToken,proto3" json:"require_control_token,omitempty"`
+	// 仅在 require_control_token 为 true 时使用。
+	ControlToken  string `protobuf:"bytes,3,opt,name=control_token,json=controlToken,proto3" json:"control_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -255,6 +268,20 @@ func (*ValidateLoginSessionRequest) Descriptor() ([]byte, []int) {
 func (x *ValidateLoginSessionRequest) GetSessionToken() string {
 	if x != nil {
 		return x.SessionToken
+	}
+	return ""
+}
+
+func (x *ValidateLoginSessionRequest) GetRequireControlToken() bool {
+	if x != nil {
+		return x.RequireControlToken
+	}
+	return false
+}
+
+func (x *ValidateLoginSessionRequest) GetControlToken() string {
+	if x != nil {
+		return x.ControlToken
 	}
 	return ""
 }
@@ -322,13 +349,16 @@ const file_auth_v1_login_proto_rawDesc = "" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"S\n" +
 	"\x19ExchangeLoginTokenRequest\x126\n" +
 	"\vlogin_token\x18\x01 \x01(\v2\x15.common.v1.LoginTokenR\n" +
-	"loginToken\"\xa2\x01\n" +
+	"loginToken\"\xc7\x01\n" +
 	"\x1aExchangeLoginTokenResponse\x12#\n" +
 	"\rsession_token\x18\x01 \x01(\tR\fsessionToken\x12-\n" +
 	"\x06client\x18\x02 \x01(\x0e2\x15.common.v1.ClientKindR\x06client\x120\n" +
-	"\x14idle_timeout_seconds\x18\x03 \x01(\x05R\x12idleTimeoutSeconds\"B\n" +
+	"\x14idle_timeout_seconds\x18\x03 \x01(\x05R\x12idleTimeoutSeconds\x12#\n" +
+	"\rcontrol_token\x18\x04 \x01(\tR\fcontrolToken\"\x9b\x01\n" +
 	"\x1bValidateLoginSessionRequest\x12#\n" +
-	"\rsession_token\x18\x01 \x01(\tR\fsessionToken\"\x7f\n" +
+	"\rsession_token\x18\x01 \x01(\tR\fsessionToken\x122\n" +
+	"\x15require_control_token\x18\x02 \x01(\bR\x13requireControlToken\x12#\n" +
+	"\rcontrol_token\x18\x03 \x01(\tR\fcontrolToken\"\x7f\n" +
 	"\x1cValidateLoginSessionResponse\x12-\n" +
 	"\x06client\x18\x01 \x01(\x0e2\x15.common.v1.ClientKindR\x06client\x120\n" +
 	"\x14idle_timeout_seconds\x18\x02 \x01(\x05R\x12idleTimeoutSeconds2i\n" +

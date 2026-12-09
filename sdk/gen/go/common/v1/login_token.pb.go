@@ -67,6 +67,51 @@ func (x *LoginToken) GetToken() string {
 	return ""
 }
 
+// LoginResponse 是 POST /login 的响应数据。登录会话凭据通过 Cookie 设置。
+type LoginResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ControlToken  string                 `protobuf:"bytes,1,opt,name=control_token,json=controlToken,proto3" json:"control_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LoginResponse) Reset() {
+	*x = LoginResponse{}
+	mi := &file_common_v1_login_token_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LoginResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LoginResponse) ProtoMessage() {}
+
+func (x *LoginResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_common_v1_login_token_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LoginResponse.ProtoReflect.Descriptor instead.
+func (*LoginResponse) Descriptor() ([]byte, []int) {
+	return file_common_v1_login_token_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *LoginResponse) GetControlToken() string {
+	if x != nil {
+		return x.ControlToken
+	}
+	return ""
+}
+
 var File_common_v1_login_token_proto protoreflect.FileDescriptor
 
 const file_common_v1_login_token_proto_rawDesc = "" +
@@ -74,7 +119,9 @@ const file_common_v1_login_token_proto_rawDesc = "" +
 	"\x1bcommon/v1/login_token.proto\x12\tcommon.v1\"\"\n" +
 	"\n" +
 	"LoginToken\x12\x14\n" +
-	"\x05token\x18\x01 \x01(\tR\x05tokenB;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1;commonv1b\x06proto3"
+	"\x05token\x18\x01 \x01(\tR\x05token\"4\n" +
+	"\rLoginResponse\x12#\n" +
+	"\rcontrol_token\x18\x01 \x01(\tR\fcontrolTokenB;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1;commonv1b\x06proto3"
 
 var (
 	file_common_v1_login_token_proto_rawDescOnce sync.Once
@@ -88,9 +135,10 @@ func file_common_v1_login_token_proto_rawDescGZIP() []byte {
 	return file_common_v1_login_token_proto_rawDescData
 }
 
-var file_common_v1_login_token_proto_msgTypes = make([]protoimpl.MessageInfo, 1)
+var file_common_v1_login_token_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_common_v1_login_token_proto_goTypes = []any{
-	(*LoginToken)(nil), // 0: common.v1.LoginToken
+	(*LoginToken)(nil),    // 0: common.v1.LoginToken
+	(*LoginResponse)(nil), // 1: common.v1.LoginResponse
 }
 var file_common_v1_login_token_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -111,7 +159,7 @@ func file_common_v1_login_token_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_v1_login_token_proto_rawDesc), len(file_common_v1_login_token_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   1,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

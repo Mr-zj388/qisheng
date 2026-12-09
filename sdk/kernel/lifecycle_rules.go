@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -107,6 +108,9 @@ func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginI
 	if err := validateSecretNamePrefixes(manifest.GetPermissions().GetSecretNamePrefixes()); err != nil {
 		return nil, err
 	}
+	if err := validateControlTokenPathPrefixes(manifest.GetId(), manifest.GetHttp().GetControlTokenPathPrefixes()); err != nil {
+		return nil, err
+	}
 	timeout := time.Duration(manifest.GetStartupTimeoutMs()) * time.Millisecond
 	if timeout != 0 && (timeout < defaultStartupTimeout || timeout > maximumStartupTimeout) {
 		return nil, fmt.Errorf("启动超时必须在 %s 到 %s 之间，0 使用默认值", defaultStartupTimeout, maximumStartupTimeout)
@@ -169,6 +173,31 @@ func validateSecretNamePrefixes(prefixes []string) error {
 			continue
 		}
 		return fmt.Errorf("密钥名前缀 secret_name_prefixes[%d] %q %s", i, prefix, reason)
+	}
+	return nil
+}
+
+func validateControlTokenPathPrefixes(pluginID string, prefixes []string) error {
+	namespace := "/api/" + pluginID + "/"
+	seen := make(map[string]bool, len(prefixes))
+	for i, prefix := range prefixes {
+		var reason string
+		switch {
+		case prefix == "":
+			reason = "不能为空"
+		case !strings.HasSuffix(prefix, "/"):
+			reason = "必须以 / 结尾"
+		case path.Clean(prefix)+"/" != prefix:
+			reason = "必须是规范路径"
+		case !strings.HasPrefix(prefix, namespace):
+			reason = "必须位于 " + namespace + " 下"
+		case seen[prefix]:
+			reason = "在同一清单内重复"
+		default:
+			seen[prefix] = true
+			continue
+		}
+		return fmt.Errorf("控制令牌路径前缀 control_token_path_prefixes[%d] %q %s", i, prefix, reason)
 	}
 	return nil
 }

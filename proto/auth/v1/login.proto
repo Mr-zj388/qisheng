@@ -15,7 +15,7 @@ service LoginTokenService {
 service LoginSessionService {
   // 消费一次性令牌，创建登录会话。
   rpc ExchangeLoginToken(ExchangeLoginTokenRequest) returns (ExchangeLoginTokenResponse);
-  // 校验登录会话并更新最后活动时间。
+  // 校验登录会话及按需提供的控制令牌，成功后更新最后活动时间。
   rpc ValidateLoginSession(ValidateLoginSessionRequest) returns (ValidateLoginSessionResponse);
 }
 
@@ -35,10 +35,16 @@ message ExchangeLoginTokenResponse {
   string session_token = 1;
   common.v1.ClientKind client = 2;
   int32 idle_timeout_seconds = 3;
+  // 仅在兑换时返回，随登录会话失效。
+  string control_token = 4;
 }
 
 message ValidateLoginSessionRequest {
   string session_token = 1;
+  // 为 true 时，要求同时验证本次请求提供的会话绑定控制令牌。
+  bool require_control_token = 2;
+  // 仅在 require_control_token 为 true 时使用。
+  string control_token = 3;
 }
 
 message ValidateLoginSessionResponse {

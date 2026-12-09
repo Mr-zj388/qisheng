@@ -219,6 +219,35 @@ func TestKernelRejectsInvalidSecretNamePrefixes(t *testing.T) {
 	}
 }
 
+func TestKernelRejectsInvalidControlTokenPathPrefixes(t *testing.T) {
+	const valid = "/api/alpha/plugins/"
+	for _, tc := range []struct {
+		prefix, want string
+	}{
+		{"", "不能为空"},
+		{"/api/alpha/plugins", "以 / 结尾"},
+		{"/api/beta/plugins/", "必须位于 /api/alpha/"},
+		{"/api/alphabet/plugins/", "必须位于 /api/alpha/"},
+		{"/api/alpha/../beta/plugins/", "必须是规范路径"},
+		{"/api/alpha/plugins//", "必须是规范路径"},
+		{"/api/alpha/./plugins/", "必须是规范路径"},
+		{"/api/alpha/plugins/../settings/", "必须是规范路径"},
+		{valid, "重复"},
+	} {
+		t.Run(tc.prefix, func(t *testing.T) {
+			err := plugintest.Start(t, plugintest.Options{}, testPlugin{
+				id: "alpha", start: unexpectedStart,
+				http: &kernelv1.HTTPManifest{Enabled: true, ControlTokenPathPrefixes: []string{valid, tc.prefix}},
+			})
+			for _, want := range []string{`插件 "alpha"`, "control_token_path_prefixes[1]", tc.want} {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("应在启动插件前拒绝清单并提示 %q，实际错误 %v", want, err)
+				}
+			}
+		})
+	}
+}
+
 func TestKernelRejectsInvalidWebContributions(t *testing.T) {
 	page := &kernelv1.WebPage{Route: "/alpha/plugins", ExportName: "PluginsPage"}
 	item := &kernelv1.WebPage{Route: "/alpha/items/:itemId", ExportName: "ItemPage"}

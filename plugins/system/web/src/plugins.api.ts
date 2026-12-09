@@ -21,7 +21,7 @@ export function previewDisablePlugin(id: string) {
   return request(
     `${path}/${encodeURIComponent(id)}/preview-disable`,
     PreviewDisablePluginResponseSchema,
-    { method: "POST" },
+    { method: "POST", requireControlToken: true },
   );
 }
 
@@ -30,5 +30,6 @@ export type PluginControlAction = "enable" | "disable" | "retry";
 export function controlPlugin(id: string, action: PluginControlAction) {
   return request(`${path}/${encodeURIComponent(id)}/${action}`, null, {
     method: "POST",
+    requireControlToken: true,
   });
 }

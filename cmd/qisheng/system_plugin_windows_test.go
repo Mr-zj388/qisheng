@@ -87,7 +87,7 @@ func TestSystemPluginEventsFollowRuntimeFailure(t *testing.T) {
 
 func TestSystemPluginControlRetriesExhaustedPlugin(t *testing.T) {
 	target := &systemProcessProbe{failures: make(chan error, 1)}
-	client, origin, _ := startSystemHTTP(t, target)
+	client, origin, probe := startSystemHTTP(t, target)
 	sequence := systemSnapshot(t, client, origin).GetLastSequence()
 	events := origin + systemPluginsPath + "/events?after=" + strconv.FormatUint(sequence, 10)
 	// 四轮自动重启共等待 15 秒。单独放宽测试订阅的期限，控制请求沿用原超时。
@@ -103,7 +103,7 @@ func TestSystemPluginControlRetriesExhaustedPlugin(t *testing.T) {
 		}
 		waitForSystemState(t, reader, "processprobe", kernelv1.PluginState_PLUGIN_STATE_RUNNING)
 	}
-	retry := systemHTTPRequest(t, client, http.MethodPost, origin+systemPluginsPath+"/processprobe/retry")
+	retry := systemHTTPRequest(t, client, http.MethodPost, origin+systemPluginsPath+"/processprobe/retry", probe.controlToken)
 	assertSystemResponse(t, retry, http.StatusOK, "")
 	waiting := waitForSystemState(t, reader, "processprobe", kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES)
 	if !strings.Contains(waiting.GetReason(), "手动重启") {
@@ -114,9 +114,9 @@ func TestSystemPluginControlRetriesExhaustedPlugin(t *testing.T) {
 
 func TestSystemPluginControlThroughServer(t *testing.T) {
 	target := &systemProcessProbe{}
-	client, origin, _ := startSystemHTTP(t, target, systemDownstreamProbe{})
+	client, origin, probe := startSystemHTTP(t, target, systemDownstreamProbe{})
 	path := origin + systemPluginsPath
-	preview := systemHTTPRequest(t, client, http.MethodPost, path+"/processprobe/preview-disable")
+	preview := systemHTTPRequest(t, client, http.MethodPost, path+"/processprobe/preview-disable", probe.controlToken)
 	assertSystemResponse(t, preview, http.StatusOK, "")
 	var result struct{ AffectedPluginIds []string }
 	if err := json.Unmarshal(preview.Data, &result); err != nil || !slices.Equal(result.AffectedPluginIds, []string{"downstreamprobe"}) {
@@ -126,14 +126,14 @@ func TestSystemPluginControlThroughServer(t *testing.T) {
 	sequence := systemSnapshot(t, client, origin).GetLastSequence()
 	reader, disconnect := openSystemEvents(t, client, path+"/events?after="+strconv.FormatUint(sequence, 10), 0)
 	defer disconnect()
-	assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodPost, path+"/processprobe/disable"), http.StatusOK, "")
+	assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodPost, path+"/processprobe/disable", probe.controlToken), http.StatusOK, "")
 	waitForSystemState(t, reader, "downstreamprobe", kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES)
 	waitForSystemState(t, reader, "processprobe", kernelv1.PluginState_PLUGIN_STATE_DISABLED)
 	disabled := snapshotPlugin(t, systemSnapshot(t, client, origin), "processprobe")
 	if disabled.GetPid() != 0 || disabled.GetState() != kernelv1.PluginState_PLUGIN_STATE_DISABLED {
 		t.Fatalf("停用后的状态和 PID 不符：%v", disabled)
 	}
-	assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodPost, path+"/processprobe/enable"), http.StatusOK, "")
+	assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodPost, path+"/processprobe/enable", probe.controlToken), http.StatusOK, "")
 	waitForSystemState(t, reader, "processprobe", kernelv1.PluginState_PLUGIN_STATE_RUNNING)
 	waitForSystemState(t, reader, "downstreamprobe", kernelv1.PluginState_PLUGIN_STATE_RUNNING)
 
@@ -147,7 +147,7 @@ func TestSystemPluginControlThroughServer(t *testing.T) {
 		{"/processprobe/retry", http.StatusConflict, "PLUGIN_NOT_FAILED"},
 		{"/missing/enable", http.StatusNotFound, "PLUGIN_NOT_FOUND"},
 	} {
-		assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodPost, path+tc.action), tc.status, tc.code)
+		assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodPost, path+tc.action, probe.controlToken), tc.status, tc.code)
 	}
 }
 
@@ -155,13 +155,13 @@ func TestSystemPluginRoutesRejectUnauthorizedRequests(t *testing.T) {
 	client, origin, probe := startSystemHTTP(t, &systemProcessProbe{})
 	anonymous := &http.Client{Transport: client.Transport, Timeout: client.Timeout}
 	path := origin + systemPluginsPath
-	assertSystemResponse(t, systemHTTPRequest(t, anonymous, http.MethodGet, path), http.StatusUnauthorized, "UNAUTHORIZED")
-	assertSystemResponse(t, systemHTTPRequest(t, anonymous, http.MethodGet, path+"/events"), http.StatusUnauthorized, "UNAUTHORIZED")
+	assertSystemResponse(t, systemHTTPRequest(t, anonymous, http.MethodGet, path, ""), http.StatusUnauthorized, "UNAUTHORIZED")
+	assertSystemResponse(t, systemHTTPRequest(t, anonymous, http.MethodGet, path+"/events", ""), http.StatusUnauthorized, "UNAUTHORIZED")
 	for _, action := range []string{"preview-disable", "disable", "enable", "retry"} {
-		assertSystemResponse(t, systemHTTPRequest(t, anonymous, http.MethodPost, path+"/processprobe/"+action), http.StatusUnauthorized, "UNAUTHORIZED")
+		assertSystemResponse(t, systemHTTPRequest(t, anonymous, http.MethodPost, path+"/processprobe/"+action, ""), http.StatusUnauthorized, "UNAUTHORIZED")
 	}
 	for _, cursor := range []string{"invalid", "%zz", "18446744073709551615"} {
-		assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodGet, path+"/events?after="+cursor),
+		assertSystemResponse(t, systemHTTPRequest(t, client, http.MethodGet, path+"/events?after="+cursor, ""),
 			http.StatusUnprocessableEntity, "PLUGIN_EVENT_CURSOR_INVALID")
 	}
 	head, err := http.NewRequestWithContext(t.Context(), http.MethodHead, path+"/events", nil)
@@ -206,15 +206,15 @@ func TestSystemPluginRoutesRejectUnauthorizedRequests(t *testing.T) {
 }
 
 func TestSystemPluginMethodNotAllowedPreservesAllow(t *testing.T) {
-	client, origin, _ := startSystemHTTP(t, &systemProcessProbe{})
+	client, origin, probe := startSystemHTTP(t, &systemProcessProbe{})
 	for _, tc := range []struct {
-		method, path, allow string
+		method, path, allow, controlToken string
 	}{
-		{http.MethodPost, "", "GET, HEAD"},
-		{http.MethodPost, "/events", "GET, HEAD"},
-		{http.MethodGet, "/processprobe/disable", "POST"},
+		{http.MethodPost, "", "GET, HEAD", ""},
+		{http.MethodPost, "/events", "GET, HEAD", probe.controlToken},
+		{http.MethodGet, "/processprobe/disable", "POST", ""},
 	} {
-		response := systemHTTPRequest(t, client, tc.method, origin+systemPluginsPath+tc.path)
+		response := systemHTTPRequest(t, client, tc.method, origin+systemPluginsPath+tc.path, tc.controlToken)
 		assertSystemResponse(t, response, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED")
 		if response.Allow != tc.allow {
 			t.Errorf("%s %s 的 Allow 为 %q，期望 %q", tc.method, systemPluginsPath+tc.path, response.Allow, tc.allow)
@@ -241,7 +241,7 @@ func waitForSystemState(t *testing.T, reader *bufio.Reader, pluginID string, sta
 
 func systemSnapshot(t *testing.T, client *http.Client, origin string) *systemv1.ListPluginsResponse {
 	t.Helper()
-	response := systemHTTPRequest(t, client, http.MethodGet, origin+systemPluginsPath)
+	response := systemHTTPRequest(t, client, http.MethodGet, origin+systemPluginsPath, "")
 	result := &systemv1.ListPluginsResponse{}
 	if err := protojson.Unmarshal(response.Data, result); response.Code != http.StatusOK || err != nil {
 		t.Fatalf("读取插件快照失败：%+v，%v", response, err)
@@ -355,7 +355,8 @@ func (systemDownstreamProbe) Start(context.Context, sdk.Host) error { return nil
 type systemHTTPProbe struct {
 	serverv1.HTTPServiceClient
 	authv1.LoginTokenServiceClient
-	host sdk.Host
+	host         sdk.Host
+	controlToken string
 }
 
 func (*systemHTTPProbe) Manifest() *kernelv1.Manifest {
@@ -411,9 +412,12 @@ func startSystemHTTP(t *testing.T, plugins ...sdk.Plugin) (*http.Client, string,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res := readSystemHTTP(t, client, req); res.Code != http.StatusOK {
-		t.Fatalf("登录失败：%+v", res)
+	res := readSystemHTTP(t, client, req)
+	var login commonv1.LoginResponse
+	if err := protojson.Unmarshal(res.Data, &login); res.Code != http.StatusOK || err != nil || login.GetControlToken() == "" {
+		t.Fatalf("登录兑换未返回控制令牌：HTTP %d，解码错误 %v", res.Code, err)
 	}
+	probe.controlToken = login.GetControlToken()
 	return client, origin, probe
 }
 
@@ -425,11 +429,14 @@ type systemHTTPResponse struct {
 	Allow     string          `json:"-"`
 }
 
-func systemHTTPRequest(t *testing.T, client *http.Client, method, url string) systemHTTPResponse {
+func systemHTTPRequest(t *testing.T, client *http.Client, method, url, controlToken string) systemHTTPResponse {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, url, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if controlToken != "" {
+		req.Header.Set("X-Qisheng-Control-Token", controlToken)
 	}
 	return readSystemHTTP(t, client, req)
 }

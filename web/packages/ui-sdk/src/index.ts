@@ -4,7 +4,14 @@ export {
   type PluginDependency,
   type PluginStateChange,
 } from "@qisheng/proto/kernel/v1/plugin_pb";
-export { ApiError, request } from "./http-client";
+export {
+  ApiError,
+  clearControlToken,
+  readControlToken,
+  request,
+  writeControlToken,
+  type RequestOptions,
+} from "./http-client";
 export { ExternalLinkClientContext, openExternalLink } from "./external-links";
 export { AppPluginState, getPluginStatePresentation } from "./AppPluginState";
 export {

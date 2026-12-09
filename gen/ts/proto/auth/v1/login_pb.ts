@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file auth/v1/login.proto.
  */
 export const file_auth_v1_login: GenFile = /*@__PURE__*/
-  fileDesc("ChNhdXRoL3YxL2xvZ2luLnByb3RvEgdhdXRoLnYxIj8KFklzc3VlTG9naW5Ub2tlblJlcXVlc3QSJQoGY2xpZW50GAEgASgOMhUuY29tbW9uLnYxLkNsaWVudEtpbmQiKAoXSXNzdWVMb2dpblRva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkiRwoZRXhjaGFuZ2VMb2dpblRva2VuUmVxdWVzdBIqCgtsb2dpbl90b2tlbhgBIAEoCzIVLmNvbW1vbi52MS5Mb2dpblRva2VuIngKGkV4Y2hhbmdlTG9naW5Ub2tlblJlc3BvbnNlEhUKDXNlc3Npb25fdG9rZW4YASABKAkSJQoGY2xpZW50GAIgASgOMhUuY29tbW9uLnYxLkNsaWVudEtpbmQSHAoUaWRsZV90aW1lb3V0X3NlY29uZHMYAyABKAUiNAobVmFsaWRhdGVMb2dpblNlc3Npb25SZXF1ZXN0EhUKDXNlc3Npb25fdG9rZW4YASABKAkiYwocVmFsaWRhdGVMb2dpblNlc3Npb25SZXNwb25zZRIlCgZjbGllbnQYASABKA4yFS5jb21tb24udjEuQ2xpZW50S2luZBIcChRpZGxlX3RpbWVvdXRfc2Vjb25kcxgCIAEoBTJpChFMb2dpblRva2VuU2VydmljZRJUCg9Jc3N1ZUxvZ2luVG9rZW4SHy5hdXRoLnYxLklzc3VlTG9naW5Ub2tlblJlcXVlc3QaIC5hdXRoLnYxLklzc3VlTG9naW5Ub2tlblJlc3BvbnNlMtkBChNMb2dpblNlc3Npb25TZXJ2aWNlEl0KEkV4Y2hhbmdlTG9naW5Ub2tlbhIiLmF1dGgudjEuRXhjaGFuZ2VMb2dpblRva2VuUmVxdWVzdBojLmF1dGgudjEuRXhjaGFuZ2VMb2dpblRva2VuUmVzcG9uc2USYwoUVmFsaWRhdGVMb2dpblNlc3Npb24SJC5hdXRoLnYxLlZhbGlkYXRlTG9naW5TZXNzaW9uUmVxdWVzdBolLmF1dGgudjEuVmFsaWRhdGVMb2dpblNlc3Npb25SZXNwb25zZUI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9hdXRoL3YxO2F1dGh2MWIGcHJvdG8z", [file_common_v1_login_token, file_common_v1_requester]);
+  fileDesc("ChNhdXRoL3YxL2xvZ2luLnByb3RvEgdhdXRoLnYxIj8KFklzc3VlTG9naW5Ub2tlblJlcXVlc3QSJQoGY2xpZW50GAEgASgOMhUuY29tbW9uLnYxLkNsaWVudEtpbmQiKAoXSXNzdWVMb2dpblRva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkiRwoZRXhjaGFuZ2VMb2dpblRva2VuUmVxdWVzdBIqCgtsb2dpbl90b2tlbhgBIAEoCzIVLmNvbW1vbi52MS5Mb2dpblRva2VuIo8BChpFeGNoYW5nZUxvZ2luVG9rZW5SZXNwb25zZRIVCg1zZXNzaW9uX3Rva2VuGAEgASgJEiUKBmNsaWVudBgCIAEoDjIVLmNvbW1vbi52MS5DbGllbnRLaW5kEhwKFGlkbGVfdGltZW91dF9zZWNvbmRzGAMgASgFEhUKDWNvbnRyb2xfdG9rZW4YBCABKAkiagobVmFsaWRhdGVMb2dpblNlc3Npb25SZXF1ZXN0EhUKDXNlc3Npb25fdG9rZW4YASABKAkSHQoVcmVxdWlyZV9jb250cm9sX3Rva2VuGAIgASgIEhUKDWNvbnRyb2xfdG9rZW4YAyABKAkiYwocVmFsaWRhdGVMb2dpblNlc3Npb25SZXNwb25zZRIlCgZjbGllbnQYASABKA4yFS5jb21tb24udjEuQ2xpZW50S2luZBIcChRpZGxlX3RpbWVvdXRfc2Vjb25kcxgCIAEoBTJpChFMb2dpblRva2VuU2VydmljZRJUCg9Jc3N1ZUxvZ2luVG9rZW4SHy5hdXRoLnYxLklzc3VlTG9naW5Ub2tlblJlcXVlc3QaIC5hdXRoLnYxLklzc3VlTG9naW5Ub2tlblJlc3BvbnNlMtkBChNMb2dpblNlc3Npb25TZXJ2aWNlEl0KEkV4Y2hhbmdlTG9naW5Ub2tlbhIiLmF1dGgudjEuRXhjaGFuZ2VMb2dpblRva2VuUmVxdWVzdBojLmF1dGgudjEuRXhjaGFuZ2VMb2dpblRva2VuUmVzcG9uc2USYwoUVmFsaWRhdGVMb2dpblNlc3Npb24SJC5hdXRoLnYxLlZhbGlkYXRlTG9naW5TZXNzaW9uUmVxdWVzdBolLmF1dGgudjEuVmFsaWRhdGVMb2dpblNlc3Npb25SZXNwb25zZUI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9hdXRoL3YxO2F1dGh2MWIGcHJvdG8z", [file_common_v1_login_token, file_common_v1_requester]);
 
 /**
  * @generated from message auth.v1.IssueLoginTokenRequest
@@ -115,6 +115,13 @@ export type ExchangeLoginTokenResponse = Message<"auth.v1.ExchangeLoginTokenResp
    * @generated from field: int32 idle_timeout_seconds = 3;
    */
   idleTimeoutSeconds: number;
+
+  /**
+   * 仅在兑换时返回，随登录会话失效。
+   *
+   * @generated from field: string control_token = 4;
+   */
+  controlToken: string;
 };
 
 /**
@@ -135,6 +142,13 @@ export type ExchangeLoginTokenResponseJson = {
    * @generated from field: int32 idle_timeout_seconds = 3;
    */
   idleTimeoutSeconds?: number;
+
+  /**
+   * 仅在兑换时返回，随登录会话失效。
+   *
+   * @generated from field: string control_token = 4;
+   */
+  controlToken?: string;
 };
 
 /**
@@ -152,6 +166,20 @@ export type ValidateLoginSessionRequest = Message<"auth.v1.ValidateLoginSessionR
    * @generated from field: string session_token = 1;
    */
   sessionToken: string;
+
+  /**
+   * 为 true 时，要求同时验证本次请求提供的会话绑定控制令牌。
+   *
+   * @generated from field: bool require_control_token = 2;
+   */
+  requireControlToken: boolean;
+
+  /**
+   * 仅在 require_control_token 为 true 时使用。
+   *
+   * @generated from field: string control_token = 3;
+   */
+  controlToken: string;
 };
 
 /**
@@ -162,6 +190,20 @@ export type ValidateLoginSessionRequestJson = {
    * @generated from field: string session_token = 1;
    */
   sessionToken?: string;
+
+  /**
+   * 为 true 时，要求同时验证本次请求提供的会话绑定控制令牌。
+   *
+   * @generated from field: bool require_control_token = 2;
+   */
+  requireControlToken?: boolean;
+
+  /**
+   * 仅在 require_control_token 为 true 时使用。
+   *
+   * @generated from field: string control_token = 3;
+   */
+  controlToken?: string;
 };
 
 /**
@@ -240,7 +282,7 @@ export const LoginSessionService: GenService<{
     output: typeof ExchangeLoginTokenResponseSchema;
   },
   /**
-   * 校验登录会话并更新最后活动时间。
+   * 校验登录会话及按需提供的控制令牌，成功后更新最后活动时间。
    *
    * @generated from rpc auth.v1.LoginSessionService.ValidateLoginSession
    */

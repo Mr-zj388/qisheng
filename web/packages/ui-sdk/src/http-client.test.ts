@@ -1,10 +1,111 @@
 import { ListPluginsResponseSchema } from "@qisheng/proto/kernel/v1/plugin_pb";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { ApiError, request } from "./index";
+import {
+  ApiError,
+  readControlToken,
+  request,
+  writeControlToken,
+} from "./index";
 
 afterEach(() => vi.unstubAllGlobals());
 
+function stubLocalStorage() {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  });
+}
+
 describe("接口请求", () => {
+  test("只在声明需要令牌的请求上附加同源控制令牌", async () => {
+    stubLocalStorage();
+    writeControlToken("control");
+    const fetch = vi
+      .fn()
+      .mockImplementation(() =>
+        Response.json({ code: 200, message: "OK", data: null }),
+      );
+    vi.stubGlobal("fetch", fetch);
+    await request("/api/system/plugins/demo/enable", null, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      requireControlToken: true,
+    });
+    const init = fetch.mock.calls[0]?.[1] as RequestInit;
+    expect(init.mode).toBe("same-origin");
+    expect(new Headers(init.headers).get("X-Qisheng-Control-Token")).toBe(
+      "control",
+    );
+    expect(new Headers(init.headers).get("Content-Type")).toBe(
+      "application/json",
+    );
+    await request("/api/system/plugins", null);
+    expect(fetch).toHaveBeenLastCalledWith("/api/system/plugins", undefined);
+  });
+
+  test("控制令牌缺失时保留服务端错误码并提示重新打开", async () => {
+    stubLocalStorage();
+    const fetch = vi.fn().mockResolvedValue(
+      Response.json(
+        {
+          code: 403,
+          message: "需要控制令牌",
+          errorCode: "CONTROL_TOKEN_REQUIRED",
+          data: null,
+        },
+        { status: 403 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      request("/api/system/plugins/demo/retry", null, {
+        method: "POST",
+        requireControlToken: true,
+      }),
+    ).rejects.toMatchObject({
+      errorCode: "CONTROL_TOKEN_REQUIRED",
+      status: 403,
+      message: expect.stringContaining("qisheng open"),
+    });
+    const init = fetch.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).has("X-Qisheng-Control-Token")).toBe(
+      false,
+    );
+  });
+
+  test("登录会话失效后清除控制令牌", async () => {
+    stubLocalStorage();
+    writeControlToken("control");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() =>
+        Response.json(
+          {
+            code: 401,
+            message: "请先登录奇胜",
+            errorCode: "UNAUTHORIZED",
+            data: null,
+          },
+          { status: 401 },
+        ),
+      ),
+    );
+    await expect(
+      request("/login", null, { method: "POST" }),
+    ).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(readControlToken()).toBe("control");
+    await expect(
+      request("/api/shell/theme-preference", null),
+    ).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(readControlToken()).toBeNull();
+  });
+
   test("读取统一响应并用生成的消息描述符补全默认值", async () => {
     const fetch = vi
       .fn()

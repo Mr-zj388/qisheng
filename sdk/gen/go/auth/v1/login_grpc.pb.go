@@ -134,7 +134,7 @@ const (
 type LoginSessionServiceClient interface {
 	// 消费一次性令牌，创建登录会话。
 	ExchangeLoginToken(ctx context.Context, in *ExchangeLoginTokenRequest, opts ...grpc.CallOption) (*ExchangeLoginTokenResponse, error)
-	// 校验登录会话并更新最后活动时间。
+	// 校验登录会话及按需提供的控制令牌，成功后更新最后活动时间。
 	ValidateLoginSession(ctx context.Context, in *ValidateLoginSessionRequest, opts ...grpc.CallOption) (*ValidateLoginSessionResponse, error)
 }
 
@@ -172,7 +172,7 @@ func (c *loginSessionServiceClient) ValidateLoginSession(ctx context.Context, in
 type LoginSessionServiceServer interface {
 	// 消费一次性令牌，创建登录会话。
 	ExchangeLoginToken(context.Context, *ExchangeLoginTokenRequest) (*ExchangeLoginTokenResponse, error)
-	// 校验登录会话并更新最后活动时间。
+	// 校验登录会话及按需提供的控制令牌，成功后更新最后活动时间。
 	ValidateLoginSession(context.Context, *ValidateLoginSessionRequest) (*ValidateLoginSessionResponse, error)
 	mustEmbedUnimplementedLoginSessionServiceServer()
 }

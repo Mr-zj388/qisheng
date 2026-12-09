@@ -1,8 +1,11 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import { expect, type Page } from "@playwright/test";
-import { test, withConsole } from "./console.fixture";
+import type { LoginResponseJson } from "../gen/ts/proto/common/v1/login_token_pb";
+import { test, waitForPluginReady, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
 const themePath = "/api/shell/theme-preference";
@@ -22,6 +25,119 @@ async function visitWithToken(page: Page, origin: string, token: string) {
   );
   return response;
 }
+
+test("浏览器使用 qisheng open 登录后，插件控制写接口要求会话绑定的控制令牌", async ({
+  page,
+  instance,
+  request,
+}) => {
+  const { stdout } = await promisify(execFile)(
+    resolve("bin/qisheng-e2e.exe"),
+    ["open", "--data-dir", instance.dataDir],
+    {
+      env: { ...process.env, QISHENG_E2E_CAPTURE_BROWSER_URL: "1" },
+      windowsHide: true,
+      timeout: 8_000,
+    },
+  );
+  const loginURL = new URL(stdout.trim());
+  const loginToken = new URLSearchParams(loginURL.hash.slice(1)).get("login");
+  if (loginURL.origin !== instance.url || !loginToken) {
+    throw new Error("qisheng open 未返回当前实例的登录地址");
+  }
+  const response = await visitWithToken(page, instance.url, loginToken);
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toBe("no-store");
+  const { data }: { data: LoginResponseJson } = await response.json();
+  if (!data.controlToken) throw new Error("登录响应未返回控制令牌");
+
+  const pluginsPath = "/api/system/plugins";
+  const controlPath = pluginsPath + "/conversations/";
+  await waitForPluginReady(page.request, pluginsPath);
+  for (const action of ["preview-disable", "disable", "enable", "retry"]) {
+    for (const headers of [undefined, { "X-Qisheng-Control-Token": "wrong" }]) {
+      const rejected = await page.request.post(controlPath + action, {
+        headers,
+      });
+      expect(rejected.status()).toBe(403);
+      expect(await rejected.json()).toMatchObject({
+        errorCode: "CONTROL_TOKEN_REQUIRED",
+      });
+    }
+  }
+  const tokenHeader = { "X-Qisheng-Control-Token": data.controlToken };
+  const previewPath = controlPath + "preview-disable";
+  expect(
+    (await request.post(previewPath, { headers: tokenHeader })).status(),
+  ).toBe(401);
+  expect(
+    (await page.request.post(previewPath, { headers: tokenHeader })).status(),
+  ).toBe(200);
+  const replay = await page.request.post("/login", {
+    data: { token: loginToken },
+  });
+  expect(replay.status()).toBe(401);
+  expect(await replay.json()).toMatchObject({ data: null });
+  expect((await page.request.post(issuePath)).status()).toBe(401);
+
+  await page.reload();
+  const exerciseControl = (actions: string[], clearToken = false) =>
+    page.evaluate(
+      async ({ moduleName, controlPath, actions, clearToken }) => {
+        const sdk: typeof import("../web/packages/ui-sdk/src/index") =
+          await import(moduleName);
+        if (clearToken) sdk.clearControlToken();
+        const results = [];
+        for (const action of actions) {
+          try {
+            await sdk.request(controlPath + action, null, {
+              method: "POST",
+              requireControlToken: true,
+            });
+            results.push({ status: 200 });
+          } catch (error) {
+            if (!(error instanceof sdk.ApiError)) throw error;
+            results.push({
+              status: error.status,
+              message: error.message,
+              errorCode: error.errorCode,
+            });
+          }
+        }
+        return results;
+      },
+      { moduleName: "@qisheng/ui-sdk", controlPath, actions, clearToken },
+    );
+  expect(await exerciseControl(["disable", "enable", "retry"])).toMatchObject([
+    { status: 200 },
+    { status: 200 },
+    { status: 409, errorCode: "PLUGIN_NOT_FAILED" },
+  ]);
+  expect(await exerciseControl(["retry"], true)).toMatchObject([
+    {
+      status: 403,
+      errorCode: "CONTROL_TOKEN_REQUIRED",
+      message: expect.stringContaining("qisheng open"),
+    },
+  ]);
+  expect((await page.request.get(pluginsPath)).status()).toBe(200);
+  const event = await page.evaluate(
+    (path) =>
+      new Promise<string>((resolve, reject) => {
+        const stream = new EventSource(path + "/events");
+        stream.addEventListener("plugin_state_changed", (event) => {
+          stream.close();
+          resolve(event.type);
+        });
+        stream.onerror = () => {
+          stream.close();
+          reject(new Error("仅凭 Cookie 无法建立插件事件流"));
+        };
+      }),
+    pluginsPath,
+  );
+  expect(event).toBe("plugin_state_changed");
+});
 
 test("未登录时保护 API，健康检查、外壳和声明的静态资源可用", async ({
   page,

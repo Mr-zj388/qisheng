@@ -48,8 +48,20 @@ func (h routeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	r, err = h.login.authenticate(w, r, isPublicPath(manifest, path),
-		slices.Contains(manifest.GetHttp().GetLocalSocketPaths(), path), manifest != nil && route == nil)
+	httpManifest := manifest.GetHttp()
+	policy := routeAuthPolicy{
+		public:      isPublicPath(manifest, path),
+		localOnly:   slices.Contains(httpManifest.GetLocalSocketPaths(), path),
+		unavailable: manifest != nil && route == nil,
+	}
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		// 路由提供方可按解码后的路径派发请求，鉴权须匹配同一形式。
+		policy.requireControlToken = slices.ContainsFunc(httpManifest.GetControlTokenPathPrefixes(), func(prefix string) bool {
+			return strings.HasPrefix(r.URL.Path, prefix)
+		})
+	}
+	r, err = h.login.authenticate(w, r, policy)
 	if err != nil {
 		// 认证失败时 authenticate 不替换原请求。
 		writeError(logger, w, r, err)

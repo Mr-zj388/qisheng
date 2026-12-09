@@ -67,6 +67,9 @@ message HTTPManifest {
   repeated string public_paths = 2;
   // 只接受已认证的本机套接字请求，按转义后的完整 URL 路径精确匹配。
   repeated string local_socket_paths = 3;
+  // TCP 上的 POST、PUT、PATCH、DELETE 命中这些解码后路径前缀时，须同时提供登录 Cookie 和控制令牌。
+  // 每项必须是位于 /api/<插件>/ 下、以 / 结尾的规范路径，且不得重复。
+  repeated string control_token_path_prefixes = 4;
 }
 
 message ServiceProvision {
