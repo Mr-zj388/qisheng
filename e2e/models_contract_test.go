@@ -71,7 +71,7 @@ func (p *providerProbe) Chat(request *modelsv1.ProviderChatRequest, stream model
 func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
 	caller := &settingsProbe{}
 	adapter := &providerProbe{calls: make(chan *modelsv1.ProviderChatRequest, 2)}
-	if err := plugintest.Start(t, plugintest.Options{}, storage.New("test", t.TempDir()), secrets.New("test"), adapter, models.New("test"), caller); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{ProfileConfig: storageConfig(t, t.TempDir())}, storage.New("test"), secrets.New("test"), adapter, models.New("test"), caller); err != nil {
 		t.Fatal(err)
 	}
 	routes, err := caller.host.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)

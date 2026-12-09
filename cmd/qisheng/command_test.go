@@ -20,9 +20,106 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	"go.yaml.in/yaml/v4"
 )
 
 const stopKernelTestDataDir = "QISHENG_TEST_STOP_KERNEL_DATA_DIR"
+
+func TestServeRejectsInvalidProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name, config, field, reason string
+	}{
+		{"HTTP 服务仅支持进程内", "plugins: [{id: server, mode: out_of_process}]", "plugins.server.mode", "仅支持进程内"},
+		{"桌面插件仅支持进程内", "plugins: [{id: desktop, mode: out_of_process}]", "plugins.desktop.mode", "仅支持进程内"},
+		{"启停不能为 null", "plugins: [{id: system, enabled: null}]", "plugins.system.enabled", "必须是布尔值"},
+		{"运行方式不能为 null", "plugins: [{id: secrets, mode: null}]", "plugins.secrets.mode", "out_of_process"},
+		{"重复键不能掩盖停用受保护插件", "plugins: [{id: system, enabled: false, config: {example: 1, example: 2}}]", "第 1 行", `重复键 "example"`},
+		{"组合顶层别名重复键", "&k plugins: [{id: system, enabled: false}]\n*k : [{id: system, enabled: true}]", "第 2 行", `重复键 "plugins"`},
+		{"别名重复键不能覆盖受保护插件启停", "plugins: [{id: system, &k enabled: false, *k : true}]", "第 1 行", `重复键 "enabled"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			load := func(name string) ([]profiles.Plugin, error) {
+				return profiles.Parse("profiles/"+name+".yaml", []byte(tc.config))
+			}
+			cmd := newRootCommand(load, func(string, *datadir.Instance) []sdk.Plugin {
+				t.Fatal("组合无效时不应装配插件")
+				return nil
+			})
+			cmd.SetArgs([]string{"serve", "--profile", "headless"})
+			err := cmd.ExecuteContext(t.Context())
+			if err == nil || !strings.Contains(err.Error(), "profiles/headless.yaml") ||
+				!strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), tc.reason) {
+				t.Fatalf("应在启动前指出组合文件、插件和错误原因：%v", err)
+			}
+		})
+	}
+}
+
+func TestServeAppliesUserPluginOverrides(t *testing.T) {
+	const profile = `plugins:
+  - {id: server, critical: true}
+  - {id: storage, critical: true}
+  - {id: auth, critical: true}
+  - {id: projects, mode: out_of_process, enabled: false}
+`
+	for _, tc := range []struct {
+		name, userConfig, want string
+	}{
+		{"采用组合值", "", "projects\t已停用\t进程外"},
+		{"采用用户覆盖", "plugins: {projects: {mode: in_process, enabled: true}}", "projects\t运行中\t进程内"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dataDir := testpath.TempDir(t)
+			if tc.userConfig != "" {
+				if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), []byte(tc.userConfig), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			load := func(name string) ([]profiles.Plugin, error) {
+				return profiles.Parse("profiles/"+name+".yaml", []byte(profile))
+			}
+			cmd := newRootCommand(load, builtinPlugins)
+			cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", dataDir})
+			cmd.SetErr(io.Discard)
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			finished := make(chan error, 1)
+			go func() { finished <- cmd.ExecuteContext(ctx) }()
+			t.Cleanup(func() {
+				cancel()
+				if err := <-finished; err != nil {
+					t.Errorf("运行测试实例: %v", err)
+				}
+			})
+			waitForConsoleProbe(t, func() bool {
+				status := newStatusCommand()
+				status.SetArgs([]string{"--data-dir", dataDir})
+				var output strings.Builder
+				status.SetOut(&output)
+				return status.ExecuteContext(ctx) == nil && strings.Contains(output.String(), tc.want)
+			})
+		})
+	}
+}
+
+func TestServeRejectsStorageDataDirInProfile(t *testing.T) {
+	var config yaml.Node
+	if err := config.Encode(map[string]string{"dataDir": t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	load := func(string) ([]profiles.Plugin, error) {
+		return []profiles.Plugin{{ID: "storage", Config: config}}, nil
+	}
+	cmd := newRootCommand(load, builtinPlugins)
+	cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", testpath.TempDir(t)})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	err := cmd.ExecuteContext(ctx)
+	if err == nil || !strings.Contains(err.Error(), "profiles/headless.yaml") ||
+		!strings.Contains(err.Error(), "plugins.storage.config.dataDir") ||
+		!strings.Contains(err.Error(), "由应用入口传入") {
+		t.Fatalf("启动失败应指出组合文件和由应用入口注入的字段：%v", err)
+	}
+}
 
 func TestBuiltinRequesterPermission(t *testing.T) {
 	var authorized []string

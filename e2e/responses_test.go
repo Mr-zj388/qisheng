@@ -55,7 +55,7 @@ func TestModelsResponsesReplayAndCompatibility(t *testing.T) {
 	upstream := httptest.NewServer(fake)
 	defer upstream.Close()
 	caller := &settingsProbe{}
-	if err := plugintest.Start(t, plugintest.Options{}, storage.New("test", t.TempDir()), secrets.New("test"),
+	if err := plugintest.Start(t, plugintest.Options{ProfileConfig: storageConfig(t, t.TempDir())}, storage.New("test"), secrets.New("test"),
 		egress.New("test"), llmapi.New("test"), models.New("test"), caller); err != nil {
 		t.Fatal(err)
 	}

@@ -26,7 +26,7 @@
 
 ## 运行形态
 
-所选组合的内置插件在同一个主进程中运行。桌面窗口加载本机 HTTP 来源。
+所选组合的内置插件默认在主进程中运行，支持双运行方式的插件可配置为独立子进程。桌面窗口加载本机 HTTP 来源。
 
 ```mermaid
 flowchart LR
@@ -35,18 +35,21 @@ flowchart LR
         FW["框架层插件<br/>storage · server · auth · secrets<br/>shell · system · egress · desktop"]
         Biz["业务层插件<br/>conversations · agents · models · llmapi · projects"]
     end
+    Host["进程外插件宿主"]
     Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
     Upstream["模型服务"]
     Window -- "HTTP / SSE" --> FW
     Kernel -- "加载" --> FW
     Kernel -- "加载" --> Biz
+    Kernel <-->|双向 TLS 与宿主回调| Host
     FW -- "HTTP 隧道" --> Biz
     Biz -- "llmapi 经出网 SDK 发出 HTTP 请求" --> Upstream
 ```
 
 - `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的十二个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
 - 同一份代码构建两个可执行文件。控制台版 `qisheng.exe` 提供 `serve`、`status`、`open`、`version` 和帮助，`serve` 默认加载 `headless`。GUI 子系统的 `qishengw.exe` 加载 `desktop`（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
-- 后续运行方式中，llama-server 将由 `llamacpp` 插件按需启动、空闲退出，MinerU 由 `mineru` 插件按需启动，进程外插件则由内核经 go-plugin 启动。
+- 组合和用户配置可通过 `mode: out_of_process` 选择进程外运行。内核经 go-plugin 启动隐藏的 `plugin-host` 命令。发布版桌面程序从自身目录启动 `qisheng.exe`，控制台版及开发、端到端测试构建启动自身。`server` 和 `desktop` 仅支持进程内运行。应用入口为 `storage` 注入本次实例的数据目录，两种运行方式都从宿主配置读取。
+- 后续由 `llamacpp` 按需启动 llama-server，并在空闲后退出。MinerU 由 `mineru` 按需启动。
 - 每个数据目录只运行一个内核，启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例。`qisheng open` 在没有实例时提示如何启动并退出。后续的 `qisheng mcp` 可在后台启动默认组合（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
 - `internal/datadir` 为程序入口提供统一的数据目录解析、实例锁和实例记录读取。入口在启动内核前持锁，`server` 持续运行 TCP 与通过对端校验的 AF_UNIX 监听，两者共用 HTTP 路由和中间件。命令行客户端通过 `internal/datadir.DialContext` 建立本机连接。连接前客户端在已校验的目录中读取实例提权状态，连接后双方通过对端令牌核对用户和提权状态是否相同。相同权限的桌面进程可经套接字激活已有窗口，`qisheng status` 可查询运行中的组合、版本、端口和插件状态。入口用 `internal/applog` 组装文件与控制台日志，再将同一个日志器传给内核。
 
@@ -133,7 +136,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - **进程内传输**由 grpchan 的 `inprocgrpc` 提供，每个提供方插件拥有一个内存通道。**进程外传输**由 go-plugin 提供，经自动双向 TLS 和 Broker 复用建立主通道及唯一的回调通道。主通道承载生命周期控制和插件注册的业务服务，回调通道承载宿主桥接和依赖调用。内核按清单校验依赖并解析提供方，逐跳重写身份 metadata，传递 `qisheng-request-id` 并执行 4 MiB 的消息上限（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)、[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
 - **事件与钩子**：M0 的 `host.Publish` 在内存中广播进度刷新等允许丢失的通知。每个订阅方有独立的有界队列，满时丢弃最旧的通知并计数。M5 实现领域事件的持久投递，经事务性发件箱保证至少送达一次，接收方按事件 ID 去重，并按实体版本号丢弃过期事件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。钩子是标为钩子的扩展点，按清单中的顺序依次调用，可以拦下或改写拥有方允许改写的字段，默认出错即放行，结果模型对齐 Codex（[ADR-0021](adr/0021-hooks-as-ordered-extension-points.md)）；审批不经过钩子，由 `tools` 判断（ADR-0011）。
 - **配置**：入口从组合文件和数据目录的 `config.yaml` 读取本次运行的配置。内核只为组合选中的插件合并配置，并按清单中的 JSON Schema 校验。插件在 `Start` 中用 `host.Config` 将已校验的快照解码到自己的结构体。配置校验失败时记录字段路径，插件停在失败状态，必需依赖它的插件继续等待。配置错误不触发退避重启，关键插件的配置错误沿用启动失败退出规则。修正文件后重启程序会重新读取并校验。
-- **加载器**接收 `cmd/qisheng` 登记的内置插件。平台调用方可在 `kernel.Options.OutOfProcess` 中按插件 ID 指定启动命令，清单随原插件列表传入。子进程入口用 `kernel.ServePlugin` 托管插件，提供启动配置、依赖调用及上文的宿主桥接能力。应用的运行方式配置和外部插件发现由后续工单接入（[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
+- **加载器**接收 `cmd/qisheng` 登记的内置插件。应用入口合并组合和用户配置中的运行方式，通过 `kernel.Options.OutOfProcess` 按插件 ID 指定启动命令，清单随原插件列表传入。子进程入口用 `kernel.ServePlugin` 托管插件，提供启动配置、依赖调用及上文的宿主桥接能力。外部插件发现由后续工单接入（[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
 - **内核服务**和插件契约共用 gRPC 传输。插件在清单中声明对应依赖后，可使用 `kernel.v1.PluginService` 读取插件清单、状态和依赖或订阅状态变化，经 `kernel.v1.PluginControlService` 管理启停和失败重试，以及调用 `kernel.v1.KernelService` 的 `StopKernel` 关停整个内核。
 - **清单与权限**：权限就是依赖，敏感能力拆成单独的服务。清单的 `permissions` 声明密钥名 `secret_names`、密钥名前缀 `secret_name_prefixes` 及是否可设定请求者（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）。内核加载清单时要求每个密钥名前缀非空、以 `/` 结尾、只含小写字母、数字、`-`、`_` 和 `/`，且在同一清单内不重复。权限判断看调用方，审批判断看请求者（[ADR-0019](adr/0019-caller-and-requester.md)）。
 - **身份传递与请求者保留**：进程内和进程外调用共用标准 gRPC metadata（保留前缀 `qisheng-identity-`）传递调用方、请求者只读副本与绑定到当前插件实例的请求者句柄（[ADR-0025](adr/0025-plugin-identity-and-modules.md)）。内核在每一跳先清除保留前缀下的所有元数据，校验当前实例的有效句柄后重写权威身份与下游短期句柄；伪造、跨实例或过期句柄均记录警告并按系统请求者处理。插件用 `sdk.CallerID(ctx)` 和 `sdk.Requester(ctx)` 读取身份，声明 `permissions.set_requester` 后可用 `host.WithRequester` 登记入口请求者（目前只有 `server` 声明该权限），入口请求结束或取消时即回收。超出单次调用生命周期的任务（如后台会话运行和设置写入补偿）须通过 `host.RetainRequester(ctx, ttl)` 显式保留请求者，下游再次保留不能延长原任务期限，释放、到期或插件实例停止时均自动回收并记录日志。

@@ -33,7 +33,8 @@ var newSecrets = secrets.New
 var loadProfile = profiles.Load
 
 func main() {
-	if guiBuild == "1" {
+	isPluginHost := selfHostGUIBuild && len(os.Args) > 1 && os.Args[1] == pluginHostCommand
+	if guiBuild == "1" && !isPluginHost {
 		if code := runDesktop(newServeCommand(loadProfile, builtinPlugins, true)); code != 0 {
 			os.Exit(code)
 		}
@@ -52,7 +53,7 @@ func runConsole(root *cobra.Command) int {
 
 var builtinPlugins = func(dataDir string, instance *datadir.Instance) []sdk.Plugin {
 	return []sdk.Plugin{
-		newServer(version, dataDir, instance), storage.New(version, dataDir),
+		newServer(version, dataDir, instance), storage.New(version),
 		newSecrets(version), newAuth(version, time.Now), shell.New(version), system.New(version),
 		egress.New(version), models.New(version), llmapi.New(version), agents.New(version), projects.New(version), conversations.New(version),
 		desktop.New(version, dataDir),

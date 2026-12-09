@@ -458,12 +458,13 @@ func launchReliabilityPlugins(t *testing.T, upstream sdk.Plugin, dataDir string,
 	}
 	// 扩展点不决定卸载顺序。将提供方放在使用方之前，检查点测试关停时先结束会话。
 	plugins := []sdk.Plugin{
-		storage.New("test", dataDir), secrets.New("test"), upstream, options.modelPlugin,
+		storage.New("test"), secrets.New("test"), upstream, options.modelPlugin,
 		agents.New("test"), projects.New("test"), conversations.New("test"), api,
 	}
 	kernelOptions := plugintest.Options{
 		Logger:            options.logger,
 		CriticalPluginIDs: []string{"storage", "secrets", "models", "agents", "projects", "conversations", upstream.Manifest().GetId(), "server"},
+		ProfileConfig:     storageConfig(t, dataDir),
 	}
 	stop, err := plugintest.Launch(t, kernelOptions, plugins...)
 	if err != nil {

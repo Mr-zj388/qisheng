@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"time"
 
 	"github.com/Mr-zj388/qisheng/internal/applog"
@@ -30,7 +31,7 @@ func newRootCommand(loadProfile func(string) ([]profiles.Plugin, error), builtin
 	schemaCommand := newConfigSchemaCommand(func(dataDir string) []sdk.Plugin {
 		return builtins(dataDir, nil)
 	})
-	root.AddCommand(newServeCommand(loadProfile, builtins, false), newOpenCommand(), newStatusCommand(), schemaCommand, &cobra.Command{
+	root.AddCommand(newServeCommand(loadProfile, builtins, false), newOpenCommand(), newStatusCommand(), schemaCommand, newPluginHostCommand(builtins), &cobra.Command{
 		Use:   "version",
 		Short: "显示版本号",
 		Args:  cobra.NoArgs,
@@ -108,8 +109,17 @@ func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selec
 	for _, plugin := range available {
 		registered[plugin.Manifest().GetId()] = plugin
 	}
+	userConfig, err := profiles.LoadUserConfig(dataDir, selection)
+	if err != nil {
+		return err
+	}
 	plugins := make([]sdk.Plugin, 0, len(selection))
-	options := kernel.Options{DataDir: dataDir, ProfileConfig: make(map[string]yaml.Node), ProfileEnabled: make(map[string]bool)}
+	options := kernel.Options{
+		DataDir: dataDir, ProfileConfig: make(map[string]yaml.Node), ProfileEnabled: make(map[string]bool),
+		UserConfig: userConfig.Values, UserEnabled: userConfig.Enabled,
+		OutOfProcess: make(map[string]kernel.ProcessCommand),
+	}
+	var hostPath string
 	for _, entry := range selection {
 		plugin, ok := registered[entry.ID]
 		if !ok {
@@ -126,12 +136,53 @@ func serve(ctx context.Context, stderr io.Writer, dataDir, profile string, selec
 		if entry.StopOnRuntimeFailure {
 			options.StopOnRuntimeFailurePluginIDs = append(options.StopOnRuntimeFailurePluginIDs, entry.ID)
 		}
+		if mode := cmp.Or(userConfig.Modes[entry.ID], entry.Mode); mode == profiles.OutOfProcess {
+			if hostPath == "" {
+				hostPath, err = pluginHostExecutable(gui)
+				if err != nil {
+					return err
+				}
+			}
+			options.OutOfProcess[entry.ID] = kernel.ProcessCommand{
+				Path: hostPath,
+				Args: []string{pluginHostCommand, "--plugin", entry.ID},
+			}
+		}
 	}
-	userConfig, err := profiles.LoadUserConfig(dataDir, selection)
-	if err != nil {
-		return err
+	if _, selected := options.ProfileConfig["storage"]; selected {
+		if err := injectStorageDataDir(profile, &options); err != nil {
+			return err
+		}
 	}
-	options.UserConfig = userConfig.Values
-	options.UserEnabled = userConfig.Enabled
 	return kernel.Run(ctx, logger, plugins, options)
+}
+
+func injectStorageDataDir(profileName string, options *kernel.Options) error {
+	profile := options.ProfileConfig["storage"]
+	user := options.UserConfig["storage"]
+	// 存储根目录必须和实例锁使用同一个数据目录。
+	var override map[string]yaml.Node
+	if user.Decode(&override) == nil {
+		if _, exists := override["dataDir"]; exists {
+			return fmt.Errorf("配置文件 %q 的 plugins.storage.dataDir 由应用入口传入，必须使用当前实例的数据目录", filepath.Join(options.DataDir, "config.yaml"))
+		}
+	}
+	fields := make(map[string]any)
+	if profile.Kind != 0 {
+		if err := profile.Decode(&fields); err != nil {
+			return fmt.Errorf("解析组合的 storage 配置: %w", err)
+		}
+		if fields == nil {
+			return fmt.Errorf("组合配置 plugins.storage.config 必须是对象")
+		}
+		if _, exists := fields["dataDir"]; exists {
+			return fmt.Errorf("组合文件 %q 的 plugins.storage.config.dataDir 由应用入口传入，必须使用当前实例的数据目录", "profiles/"+profileName+".yaml")
+		}
+	}
+	fields["dataDir"] = options.DataDir
+	if err := profile.Encode(fields); err != nil {
+		return fmt.Errorf("注入 storage 的数据目录: %w", err)
+	}
+	options.ProfileConfig["storage"] = profile
+	return nil
 }
