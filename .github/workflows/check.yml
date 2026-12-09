@@ -55,7 +55,7 @@ jobs:
       - uses: ./.github/actions/setup-linux
         with:
           with-golangci-lint-cache: 'true'
-      - name: 运行静态检查与可移植测试
+      - name: 运行静态检查与可移植双模式测试
         shell: bash
         env:
           GOLANGCI_LINT_CACHE: ${{ runner.temp }}/golangci-lint
@@ -120,14 +120,9 @@ jobs:
             echo 'config.schema.json 有变更，请运行 task gen 并提交产物'
             exit 1
           fi
-      - name: 运行 Windows Go 单元测试
+      - name: 运行 Windows Go 测试与插件双模式集成测试
         shell: bash
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          go test ./...
-          GOWORK=off go -C sdk test ./...
-          GOWORK=off go -C examples/external-plugin test ./...
+        run: GOWORK=off go tool -modfile=tools/go.mod task test:plugin-modes
       - name: 运行 Go 端到端测试
         shell: bash
         env:

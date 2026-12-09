@@ -16,14 +16,14 @@
 | `task fmt` | 用 goimports、buf format 和 Prettier 格式化 Go、Protobuf 与前端文件 |
 | `task lint` | archlint 和 golangci-lint 分别检查应用模块与独立平台模块（`sdk/`）的 `e2e`、`e2e,dev` 构建；同时运行 buf lint、buf breaking 和 ESLint（含 boundaries 规则） |
 | `task typecheck` | 分别对应用模块、独立平台模块（`sdk/`）和示例外部插件运行 `go build` / `go vet`，再运行 `tsc --noEmit` |
-| `task test` | 运行应用模块、`sdk/`（`GOWORK=off`）、`examples/external-plugin`（`GOWORK=off`）、`tools/archlint`、`tools/protocheck` 的 Go 测试和 Vitest |
-| `task test:plugin-modes` | 用 `QISHENG_PLUGIN_MODE` 切换运行方式，分别运行 `sdk/plugintest` 和示例外部插件的同一套测试 |
-| `task test:race` | 用 `go test -race` 检查独立平台模块（`sdk/`）、示例外部插件和可在 Linux 运行的内置插件，需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
+| `task test` | 运行 `test:plugin-modes`、`tools/archlint`、`tools/protocheck` 的 Go 测试和 Vitest |
+| `task test:plugin-modes` | 分别设置 `QISHENG_PLUGIN_MODE=in_process` 和 `out_of_process`，运行独立平台模块（`sdk/`）、示例外部插件、内置插件和业务插件组合的测试。Windows 首遍运行整个应用模块，第二遍运行 `./plugins/...` 和业务插件组合。Linux 两遍均运行可移植的内置插件和业务插件组合 |
+| `task test:race` | 在进程内模式运行一次 `go test -race`，检查独立平台模块（`sdk/`）、示例外部插件、可在 Linux 运行的内置插件和业务插件组合。需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task verify` | 依次运行 `fmt:check`、`lint`、`typecheck` 和 `test` |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
 | `task e2e` | 构建测试程序，依次运行 `e2e:go`（Go 控制台版与桌面版端到端测试）和 `e2e:web`（Playwright Chromium 测试，可用 `PLAYWRIGHT_ARGS` 传参） |
 | `task dev` | 开发：同时启动 Go 程序（数据目录为仓库下的 `data/`）和 Vite 开发服务器；页面仍经 Go 的地址访问，前端文件和热更新由 Go 转给 Vite，接口的安全检查与线上一致 |
-| `task check` | 依次运行 `fmt:check`（只检查格式）、`lint`、`typecheck`、`test`、`build` 和 `e2e`，提交前须全部通过 |
+| `task check` | 在 Windows 依次运行 `fmt:check`（只检查格式）、`lint`、`typecheck`、`test`（含插件双模式）、构建和端到端测试，提交前须全部通过 |
 | `scripts/models/install.ps1` | 下载并校验本地模型与 llama.cpp（已可用） |
 | `scripts/models/smoke-test.ps1` | 本地模型冒烟测试，同时实测显存和速度（已可用） |
 
@@ -212,7 +212,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 
 - **分支**：`main` 加短期分支：`feat/<插件>-<简述>`、`fix/<插件>-<简述>`、`hotfix/<简述>`；文档和杂项用 `docs/<简述>`、`chore/<简述>`。`<简述>` 用小写英文和短横线，一个分支只做一件事。
 - **提交信息**：Conventional Commits，格式为 `<类型>(<范围>): <说明>`。范围写插件名，说明用中文、以动词开头，正文说明为什么改。
-- **合并**：`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。M0 起，合并前 CI（GitHub Actions）的 `check` 必须通过：Linux 并行执行 `build`（契约代码核对、前端构建与 Windows 交叉编译）、`verify`（面向 Windows 目标的静态检查与可移植测试）和 `race`，随后 Windows 并行执行 `e2e-go`（配置结构核对、Windows 单元测试与 Go 端到端测试）及 `e2e-web`（3 分片 Playwright Chromium 测试），最后由 `check` 汇总门禁，不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
+- **合并**。`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。Linux 并行执行 `build`（契约代码核对、前端构建与 Windows 交叉编译）、`verify`（面向 Windows 目标的静态检查和 `task test`，含可移植双模式测试）和 `race`（进程内竞态检测）。`build` 完成后，Windows 并行执行 `e2e-go`（配置结构核对、`task test:plugin-modes` 与 Go 端到端测试）及 `e2e-web`（3 分片 Playwright Chromium 测试）。合并前必须通过汇总全部作业的 `check` 门禁，检查不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
 - **合并请求**：标题沿用提交信息的格式；描述写明改了什么、为什么改、如何验证、影响范围和未验证项；发起前 `task check` 全部通过。
 
 ## 错误、日志与配置

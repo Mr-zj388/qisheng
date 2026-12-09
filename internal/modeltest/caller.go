@@ -44,31 +44,42 @@ func (c *Caller) Start(_ context.Context, host sdk.Host) error {
 
 func (c *Caller) Register(t *testing.T, baseURL string) *commonv1.ModelRef {
 	t.Helper()
+	route := c.Route(t, "models")
+	ctx := c.UserContext(t.Context())
+	payload := fmt.Sprintf(`{"name":"契约假模型","baseUrl":%q,"modelId":"demo","apiKey":"test-only-key","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS"}`, baseURL)
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/models/providers", strings.NewReader(payload))
+	w := httptest.NewRecorder()
+	route.ServeHTTP(w, req)
+	if w.Code != http.StatusCreated || strings.Contains(w.Body.String(), "test-only-key") {
+		t.Fatalf("登记测试模型失败：HTTP %d %s", w.Code, w.Body)
+	}
+	ref, err := c.client.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ref.GetModel().GetRef()
+}
+
+// UserContext 模拟来自 CLI 的用户入口授权。
+func (c *Caller) UserContext(ctx context.Context) context.Context {
+	return c.host.WithRequester(ctx, &commonv1.Requester{
+		Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: commonv1.ClientKind_CLIENT_KIND_CLI,
+	})
+}
+
+// Route 经真实内核提供指定插件的 HTTP 隧道入口。
+func (c *Caller) Route(t *testing.T, pluginID string) http.Handler {
+	t.Helper()
 	providers, err := c.host.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, provider := range providers {
-		if provider.PluginID != "models" {
-			continue
+		if provider.PluginID == pluginID {
+			return httpx.RouteHandler(serverv1.NewRouteProviderClient(provider.Conn), c.host.Logger())
 		}
-		ctx := c.host.WithRequester(t.Context(), &commonv1.Requester{
-			Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: commonv1.ClientKind_CLIENT_KIND_CLI,
-		})
-		payload := fmt.Sprintf(`{"name":"契约假模型","baseUrl":%q,"modelId":"demo","apiKey":"test-only-key","protocol":"MODEL_PROTOCOL_CHAT_COMPLETIONS"}`, baseURL)
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/models/providers", strings.NewReader(payload))
-		w := httptest.NewRecorder()
-		httpx.RouteHandler(serverv1.NewRouteProviderClient(provider.Conn), c.host.Logger()).ServeHTTP(w, req)
-		if w.Code != http.StatusCreated || strings.Contains(w.Body.String(), "test-only-key") {
-			t.Fatalf("登记测试模型失败：HTTP %d %s", w.Code, w.Body)
-		}
-		ref, err := c.client.GetDefaultModel(ctx, &modelsv1.GetDefaultModelRequest{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ref.GetModel().GetRef()
 	}
-	t.Fatal("模型插件未登记 HTTP 接口")
+	t.Fatalf("插件 %s 未登记 HTTP 接口", pluginID)
 	return nil
 }
 

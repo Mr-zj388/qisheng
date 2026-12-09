@@ -5,6 +5,12 @@ vars:
   PLAYWRIGHT_ARGS: ""
   GO_TOOL: GOWORK=off go tool -modfile=tools/go.mod
   PNPM: corepack pnpm
+  PORTABLE_PLUGINS: >-
+    ./plugins/agents/... ./plugins/auth/... ./plugins/conversations/...
+    ./plugins/egress/... ./plugins/llmapi/... ./plugins/models/...
+    ./plugins/projects/... ./plugins/secrets/... ./plugins/shell/...
+    ./plugins/storage/... ./plugins/system/...
+  PLUGIN_INTEGRATION: ./cmd/qisheng/integration
   PRETTIER: >-
     {{.PNPM}} exec prettier --no-error-on-unmatched-pattern
     "*.json" "*.mjs" "*.ts" "pnpm-workspace.yaml" "scripts/**/*.mjs"
@@ -92,44 +98,43 @@ tasks:
     cmds:
       - GOWORK=off go -C tools test ./archlint
       - GOWORK=off go -C tools test -count=1 ./protocheck
-      - GOWORK=off go -C examples/external-plugin test ./...
       - "{{.PNPM}} exec vitest run"
 
   test:
     desc: 运行 Go 和 Vitest 测试
     cmds:
-      - go test ./...
-      - GOWORK=off go -C sdk test ./...
+      - task: test:plugin-modes
       - task: test:portable
 
   test:plugin-modes:
-    desc: 分别以进程内和进程外方式测试插件测试工具与示例外部插件
+    desc: 分别以进程内和进程外方式测试平台、示例外部插件和内置插件
+    vars:
+      # server 和 desktop 仅支持 Windows，其他插件和业务组合测试可在 Linux 运行。
+      PLUGIN_PACKAGES: '{{if eq OS "windows"}}./plugins/...{{else}}{{.PORTABLE_PLUGINS}}{{end}} {{.PLUGIN_INTEGRATION}}'
     cmds:
       - task: test:plugin-mode
-        vars: { MODE: in_process }
+        vars:
+          MODE: in_process
+          # Windows 首遍也覆盖应用模块的其他测试，避免重复执行插件测试。
+          PACKAGES: '{{if eq OS "windows"}}./...{{else}}{{.PLUGIN_PACKAGES}}{{end}}'
       - task: test:plugin-mode
-        vars: { MODE: out_of_process }
+        vars:
+          MODE: out_of_process
+          PACKAGES: "{{.PLUGIN_PACKAGES}}"
 
   test:plugin-mode:
     internal: true
-    env:
-      QISHENG_PLUGIN_MODE: "{{.MODE}}"
     cmds:
-      - GOWORK=off go -C sdk test -count=1 ./plugintest
-      - GOWORK=off go -C examples/external-plugin test -count=1 ./...
+      - QISHENG_PLUGIN_MODE={{.MODE}} GOWORK=off go -C sdk test -count=1 ./...
+      - QISHENG_PLUGIN_MODE={{.MODE}} GOWORK=off go -C examples/external-plugin test -count=1 ./...
+      - QISHENG_PLUGIN_MODE={{.MODE}} go test -count=1 {{.PACKAGES}}
 
   test:race:
     desc: 对平台模块、示例插件和可在 Linux 运行的插件进行 Go 竞态检测
     cmds:
-      # server 依赖 Windows 的本机套接字实现，desktop 依赖 WebView2。
-      - CGO_ENABLED=1 GOWORK=off go -C sdk test -race -count=1 ./...
-      - CGO_ENABLED=1 GOWORK=off go -C examples/external-plugin test -race -count=1 ./...
-      - >-
-        CGO_ENABLED=1 go test -race -count=1
-        ./plugins/agents/... ./plugins/auth/... ./plugins/conversations/...
-        ./plugins/egress/... ./plugins/llmapi/... ./plugins/models/...
-        ./plugins/projects/... ./plugins/secrets/... ./plugins/shell/...
-        ./plugins/storage/... ./plugins/system/...
+      - CGO_ENABLED=1 QISHENG_PLUGIN_MODE=in_process GOWORK=off go -C sdk test -race -count=1 ./...
+      - CGO_ENABLED=1 QISHENG_PLUGIN_MODE=in_process GOWORK=off go -C examples/external-plugin test -race -count=1 ./...
+      - CGO_ENABLED=1 QISHENG_PLUGIN_MODE=in_process go test -race -count=1 {{.PORTABLE_PLUGINS}} {{.PLUGIN_INTEGRATION}}
 
   build:
     desc: 构建前端及嵌入前端的控制台版和桌面版
@@ -161,7 +166,7 @@ tasks:
       - task: fmt:check
       - task: lint
       - task: typecheck
-      - task: test:portable
+      - task: test
 
   verify:
     desc: 运行格式检查、lint、类型检查与单元测试
