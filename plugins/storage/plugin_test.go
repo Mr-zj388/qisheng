@@ -11,6 +11,7 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"go.yaml.in/yaml/v4"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -34,7 +35,7 @@ func TestStoragePathsFollowCaller(t *testing.T) {
 	dataDir := t.TempDir()
 	ids := []string{"notes", "todos"}
 	paths := make([]*storagev1.GetPathsResponse, len(ids))
-	plugins := []sdk.Plugin{storage.New("test", dataDir)}
+	plugins := []sdk.Plugin{storage.New("test")}
 	for i, id := range ids {
 		plugins = append(plugins, consumer{id: id, start: func(ctx context.Context, host sdk.Host) error {
 			conn, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
@@ -48,7 +49,11 @@ func TestStoragePathsFollowCaller(t *testing.T) {
 			return err
 		}})
 	}
-	if err := plugintest.Start(t, plugintest.Options{}, plugins...); err != nil {
+	var config yaml.Node
+	if err := config.Encode(map[string]string{"dataDir": dataDir}); err != nil {
+		t.Fatal(err)
+	}
+	if err := plugintest.Start(t, plugintest.Options{ProfileConfig: map[string]yaml.Node{"storage": config}}, plugins...); err != nil {
 		t.Fatal(err)
 	}
 	for i, id := range ids {

@@ -342,7 +342,7 @@ func newChatContract(t *testing.T, responses []fakemodel.Response) chatContract 
 	upstream := httptest.NewServer(fake)
 	t.Cleanup(upstream.Close)
 	caller := &settingsProbe{}
-	if err := plugintest.Start(t, plugintest.Options{}, storage.New("test", t.TempDir()), secrets.New("test"),
+	if err := plugintest.Start(t, plugintest.Options{ProfileConfig: storageConfig(t, t.TempDir())}, storage.New("test"), secrets.New("test"),
 		egress.New("test"), llmapi.New("test"), models.New("test"), caller); err != nil {
 		t.Fatal(err)
 	}

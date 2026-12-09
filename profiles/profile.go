@@ -13,9 +13,23 @@ import (
 //go:embed *.yaml
 var files embed.FS
 
-// Plugin 指定组合中启用的插件及其故障关停策略。
+// Mode 指定插件的运行方式。
+type Mode string
+
+const (
+	InProcess    Mode = "in_process"
+	OutOfProcess Mode = "out_of_process"
+)
+
+// SupportsOutOfProcess 报告内置插件能否由独立宿主启动。
+func SupportsOutOfProcess(id string) bool {
+	return id != "server" && id != "desktop"
+}
+
+// Plugin 指定组合中的插件、运行方式及其故障关停策略。
 type Plugin struct {
 	ID                   string    `yaml:"id"`
+	Mode                 Mode      `yaml:"-"`
 	Enabled              *bool     `yaml:"enabled"`
 	Critical             bool      `yaml:"critical"`
 	StopOnRuntimeFailure bool      `yaml:"stopOnRuntimeFailure"`
@@ -29,7 +43,10 @@ func Load(name string) ([]Plugin, error) {
 		return nil, fmt.Errorf("读取组合 %q: %w", name, err)
 	}
 	var profile struct {
-		Plugins []Plugin `yaml:"plugins"`
+		Plugins []struct {
+			Plugin `yaml:",inline"`
+			Mode   yaml.Node `yaml:"mode"`
+		} `yaml:"plugins"`
 	}
 	if err := yaml.Load(data, &profile, yaml.WithKnownFields()); err != nil {
 		return nil, fmt.Errorf("解析组合 %q: %w", name, err)
@@ -38,19 +55,35 @@ func Load(name string) ([]Plugin, error) {
 		return nil, fmt.Errorf("组合 %q 必须列出要加载的插件", name)
 	}
 	seen := make(map[string]bool, len(profile.Plugins))
-	for _, plugin := range profile.Plugins {
+	selection := make([]Plugin, 0, len(profile.Plugins))
+	for _, entry := range profile.Plugins {
+		plugin := entry.Plugin
 		if seen[plugin.ID] {
 			return nil, fmt.Errorf("组合 %q 重复列出插件 %q", name, plugin.ID)
 		}
 		seen[plugin.ID] = true
+		plugin.Mode = InProcess
+		if entry.Mode.Kind != 0 {
+			var raw any
+			if err := entry.Mode.Decode(&raw); err != nil {
+				return nil, fmt.Errorf("解析组合 %q 的 plugins.%s.mode: %w", name, plugin.ID, err)
+			}
+			mode, err := parseMode(plugin.ID, raw)
+			if err != nil {
+				return nil, fmt.Errorf("解析组合 %q: %w", name, err)
+			}
+			plugin.Mode = mode
+		}
+		selection = append(selection, plugin)
 	}
-	return profile.Plugins, nil
+	return selection, nil
 }
 
-// UserConfig 保存选定插件的启停覆盖和按插件 ID 索引的配置。
+// UserConfig 保存按插件 ID 索引的配置、启停和运行方式覆盖。
 type UserConfig struct {
 	Values  map[string]yaml.Node
 	Enabled map[string]bool
+	Modes   map[string]Mode
 }
 
 // LoadUserConfig 读取数据目录中可选的插件配置覆盖。
@@ -69,7 +102,9 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 	if err := yaml.Load(data, &config, yaml.WithKnownFields()); err != nil {
 		return UserConfig{}, fmt.Errorf("解析用户配置 %q: %w", path, err)
 	}
-	result := UserConfig{Values: config.Plugins, Enabled: make(map[string]bool)}
+	result := UserConfig{
+		Values: config.Plugins, Enabled: make(map[string]bool), Modes: make(map[string]Mode),
+	}
 	for _, plugin := range selection {
 		id := plugin.ID
 		node := config.Plugins[id]
@@ -81,18 +116,46 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 			// 保留原始配置，由内核按现有插件配置失败策略报告。
 			continue
 		}
-		if raw, exists := fields["enabled"]; exists {
-			enabled, ok := raw.(bool)
+		rawEnabled, hasEnabled := fields["enabled"]
+		rawMode, hasMode := fields["mode"]
+		if !hasEnabled && !hasMode {
+			continue
+		}
+		if hasEnabled {
+			enabled, ok := rawEnabled.(bool)
 			if !ok {
 				return UserConfig{}, fmt.Errorf("配置 plugins.%s.enabled 必须是布尔值", id)
 			}
 			result.Enabled[id] = enabled
 			delete(fields, "enabled")
-			if err := node.Encode(fields); err != nil {
-				return UserConfig{}, fmt.Errorf("读取插件 %q 的用户配置: %w", id, err)
-			}
-			result.Values[id] = node
 		}
+		if hasMode {
+			mode, err := parseMode(id, rawMode)
+			if err != nil {
+				return UserConfig{}, err
+			}
+			result.Modes[id] = mode
+			delete(fields, "mode")
+		}
+		if err := node.Encode(fields); err != nil {
+			return UserConfig{}, fmt.Errorf("读取插件 %q 的用户配置: %w", id, err)
+		}
+		result.Values[id] = node
 	}
 	return result, nil
+}
+
+func parseMode(id string, raw any) (Mode, error) {
+	value, _ := raw.(string)
+	mode := Mode(value)
+	switch mode {
+	case InProcess:
+	case OutOfProcess:
+		if !SupportsOutOfProcess(id) {
+			return "", fmt.Errorf("配置 plugins.%s.mode: 插件仅支持进程内运行", id)
+		}
+	default:
+		return "", fmt.Errorf("配置 plugins.%s.mode 必须是 %q 或 %q", id, InProcess, OutOfProcess)
+	}
+	return mode, nil
 }

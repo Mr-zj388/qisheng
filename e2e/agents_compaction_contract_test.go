@@ -75,7 +75,7 @@ func (p *compactionModelProbe) Chat(request *modelsv1.ChatRequest, stream models
 func TestAgentCompactionAtEightyPercent(t *testing.T) {
 	runner := &compactionAgentCaller{}
 	models := &compactionModelProbe{calls: make(chan *modelsv1.ChatRequest, 3)}
-	if err := plugintest.Start(t, plugintest.Options{}, storage.New("test", t.TempDir()), models, agents.New("test"), runner); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{ProfileConfig: storageConfig(t, t.TempDir())}, storage.New("test"), models, agents.New("test"), runner); err != nil {
 		t.Fatal(err)
 	}
 	conn, err := runner.host.Dependency(agentsv1.AgentService_ServiceDesc.ServiceName)

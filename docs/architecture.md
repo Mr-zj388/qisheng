@@ -26,7 +26,7 @@
 
 ## 运行形态
 
-所选组合的内置插件在同一个主进程中运行。桌面窗口加载本机 HTTP 来源。
+所选组合的内置插件默认在主进程中运行，支持双运行方式的插件可配置为独立子进程。桌面窗口加载本机 HTTP 来源。
 
 ```mermaid
 flowchart LR
@@ -35,18 +35,21 @@ flowchart LR
         FW["框架层插件<br/>storage · server · auth · secrets<br/>shell · system · egress · desktop"]
         Biz["业务层插件<br/>conversations · agents · models · llmapi · projects"]
     end
+    Host["进程外插件宿主"]
     Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
     Upstream["模型服务"]
     Window -- "HTTP / SSE" --> FW
     Kernel -- "加载" --> FW
     Kernel -- "加载" --> Biz
+    Kernel <-->|双向 TLS 与宿主回调| Host
     FW -- "HTTP 隧道" --> Biz
     Biz -- "llmapi 经出网 SDK 发出 HTTP 请求" --> Upstream
 ```
 
 - `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的十二个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
 - 同一份代码构建两个可执行文件。控制台版 `qisheng.exe` 提供 `serve`、`status`、`open`、`version` 和帮助，`serve` 默认加载 `headless`。GUI 子系统的 `qishengw.exe` 加载 `desktop`（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
-- 后续运行方式中，llama-server 将由 `llamacpp` 插件按需启动、空闲退出，MinerU 由 `mineru` 插件按需启动，进程外插件则由内核经 go-plugin 启动。
+- 组合和用户配置可通过 `mode: out_of_process` 选择进程外运行。内核经 go-plugin 启动隐藏的 `plugin-host` 命令。发布版桌面程序从自身目录启动 `qisheng.exe`，控制台版及开发、端到端测试构建启动自身。`server` 和 `desktop` 仅支持进程内运行。应用入口为 `storage` 注入本次实例的数据目录，两种运行方式都从宿主配置读取。
+- 后续由 `llamacpp` 按需启动 llama-server，并在空闲后退出。MinerU 由 `mineru` 按需启动。
 - 每个数据目录只运行一个内核，启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例。`qisheng open` 在没有实例时提示如何启动并退出。后续的 `qisheng mcp` 可在后台启动默认组合（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
 - `internal/datadir` 为程序入口提供统一的数据目录解析、实例锁和实例记录读取。入口在启动内核前持锁，`server` 持续运行 TCP 与通过对端校验的 AF_UNIX 监听，两者共用 HTTP 路由和中间件。命令行客户端通过 `internal/datadir.DialContext` 建立本机连接。连接前客户端在已校验的目录中读取实例提权状态，连接后双方通过对端令牌核对用户和提权状态是否相同。相同权限的桌面进程可经套接字激活已有窗口，`qisheng status` 可查询运行中的组合、版本、端口和插件状态。入口用 `internal/applog` 组装文件与控制台日志，再将同一个日志器传给内核。
 

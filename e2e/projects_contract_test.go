@@ -41,8 +41,11 @@ func (p *projectClient) Start(_ context.Context, host sdk.Host) error {
 
 func TestProjectService(t *testing.T) {
 	client := &projectClient{}
-	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"storage", "projects", "projectprobe"}},
-		storage.New("test", t.TempDir()), projects.New("test"), client); err != nil {
+	options := plugintest.Options{
+		CriticalPluginIDs: []string{"storage", "projects", "projectprobe"},
+		ProfileConfig:     storageConfig(t, t.TempDir()),
+	}
+	if err := plugintest.Start(t, options, storage.New("test"), projects.New("test"), client); err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()

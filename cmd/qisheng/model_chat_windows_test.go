@@ -17,6 +17,7 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestModelChatReasons(t *testing.T) {
@@ -49,7 +50,12 @@ func TestModelChatReasons(t *testing.T) {
 	upstream := httptest.NewServer(fake)
 	defer upstream.Close()
 	caller := &modeltest.Caller{}
-	if err := plugintest.Start(t, plugintest.Options{}, storage.New("0.0.0", t.TempDir()),
+	var storageConfig yaml.Node
+	if err := storageConfig.Encode(map[string]string{"dataDir": t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	options := plugintest.Options{ProfileConfig: map[string]yaml.Node{"storage": storageConfig}}
+	if err := plugintest.Start(t, options, storage.New("0.0.0"),
 		secrets.New("0.0.0"), egress.New("0.0.0"), models.New("0.0.0"), llmapi.New("0.0.0"), caller); err != nil {
 		t.Fatal(err)
 	}

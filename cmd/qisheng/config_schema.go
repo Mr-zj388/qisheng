@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/spf13/cobra"
@@ -65,6 +66,15 @@ func writeConfigSchema(out io.Writer, builtins []sdk.Plugin) error {
 		if schema.Properties == nil {
 			schema.Properties = make(map[string]*jsonschema.Schema)
 		}
+		if id == "storage" {
+			// dataDir 属于内核实例，由应用入口注入，配置文件不能覆盖。
+			delete(schema.Properties, "dataDir")
+		}
+		mode := &jsonschema.Schema{Type: "string", Description: "插件运行方式，缺省进程内", Enum: []any{profiles.InProcess}}
+		if profiles.SupportsOutOfProcess(id) {
+			mode.Enum = append(mode.Enum, profiles.OutOfProcess)
+		}
+		schema.Properties["mode"] = mode
 		schema.Properties["enabled"] = &jsonschema.Schema{Type: "boolean", Description: "插件启停默认值，缺省启用"}
 		root.Defs[id] = schema
 		ref := &jsonschema.Schema{Ref: "#/$defs/" + id}
@@ -74,9 +84,12 @@ func writeConfigSchema(out io.Writer, builtins []sdk.Plugin) error {
 			Properties: map[string]*jsonschema.Schema{
 				"id":                   {Type: "string", Const: new(any(id)), Description: manifest.GetDisplayName()},
 				"enabled":              {Type: "boolean", Description: "插件启停默认值，缺省启用"},
+				"mode":                 mode,
 				"critical":             {Type: "boolean"},
 				"stopOnRuntimeFailure": {Type: "boolean", Description: "运行中故障或因必需依赖故障需要卸载时，关停整个内核"},
-				"config":               {Ref: ref.Ref, Not: &jsonschema.Schema{Required: []string{"enabled"}}},
+				"config": {Ref: ref.Ref, Not: &jsonschema.Schema{AnyOf: []*jsonschema.Schema{
+					{Required: []string{"enabled"}}, {Required: []string{"mode"}},
+				}}},
 			},
 			Required:             []string{"id"},
 			AdditionalProperties: deny,

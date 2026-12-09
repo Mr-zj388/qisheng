@@ -76,6 +76,15 @@ func TestConsoleConfigSchema(t *testing.T) {
 		{"plugins: [{id: desktop, stopOnRuntimeFailure: wrong}]", false},
 		{"plugins: {desktop: {stopOnRuntimeFailure: true}}", false},
 		{"plugins: [{id: server, config: {readHeaderTimeoutMs: wrong}}]", false},
+		{"plugins: [{id: models, mode: out_of_process, enabled: false}]", true},
+		{"plugins: [{id: models, mode: null}]", false},
+		{"plugins: [{id: models, config: {mode: in_process}}]", false},
+		{"plugins: [{id: storage, config: {dataDir: /another-data-dir}}]", false},
+		{"plugins: [{id: desktop, mode: out_of_process}]", false},
+		{"plugins: {storage: {mode: out_of_process}, server: {mode: in_process}}", true},
+		{"plugins: {storage: {dataDir: /another-data-dir}}", false},
+		{"plugins: {models: {mode: subprocess}}", false},
+		{"plugins: {server: {mode: out_of_process}}", false},
 		{"plugins: [{id: unknown}]", false},
 	} {
 		var value any

@@ -20,9 +20,30 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	"go.yaml.in/yaml/v4"
 )
 
 const stopKernelTestDataDir = "QISHENG_TEST_STOP_KERNEL_DATA_DIR"
+
+func TestServeRejectsStorageDataDirInProfile(t *testing.T) {
+	var config yaml.Node
+	if err := config.Encode(map[string]string{"dataDir": t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	load := func(string) ([]profiles.Plugin, error) {
+		return []profiles.Plugin{{ID: "storage", Config: config}}, nil
+	}
+	cmd := newRootCommand(load, builtinPlugins)
+	cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", testpath.TempDir(t)})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	err := cmd.ExecuteContext(ctx)
+	if err == nil || !strings.Contains(err.Error(), "profiles/headless.yaml") ||
+		!strings.Contains(err.Error(), "plugins.storage.config.dataDir") ||
+		!strings.Contains(err.Error(), "由应用入口传入") {
+		t.Fatalf("启动失败应指出组合文件和由应用入口注入的字段：%v", err)
+	}
+}
 
 func TestBuiltinRequesterPermission(t *testing.T) {
 	var authorized []string

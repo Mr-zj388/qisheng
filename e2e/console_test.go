@@ -49,12 +49,28 @@ func TestConsoleCommands(t *testing.T) {
 			if tc.name == "版本" && strings.TrimSpace(string(output)) != *consoleVersion {
 				t.Fatalf("版本输出为 %q，期望 %s", output, *consoleVersion)
 			}
+			if tc.name == "帮助" && strings.Contains(string(output), "plugin-host") {
+				t.Errorf("内部宿主命令不应出现在帮助中：%s", output)
+			}
 			for _, fragment := range tc.want {
 				if !strings.Contains(string(output), fragment) {
 					t.Errorf("命令输出缺少 %q：%s", fragment, output)
 				}
 			}
 		})
+	}
+}
+
+func TestConsolePluginHostRequiresHandshake(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, *consolePath, "plugin-host", "--plugin", "storage")
+	cmd.Env = append(cmd.Environ(), "PLUGIN_CLIENT_CERT=", "PLUGIN_MULTIPLEX_GRPC=")
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || len(out) != 0 ||
+		!strings.Contains(string(exit.Stderr), "必须由启用自动双向 TLS 和 Broker 复用的宿主启动") {
+		t.Fatalf("直接调用宿主命令应拒绝启动：标准输出 %q，错误 %v", out, err)
 	}
 }
 
@@ -221,14 +237,21 @@ func assertReadHeaderTimeout(t *testing.T, ctx context.Context, addr string) {
 func TestConsoleRejectsInvalidUserConfig(t *testing.T) {
 	for _, tc := range []struct {
 		name, config string
+		profile      string
 		want         []string
 	}{
-		{"关键插件字段无效", "plugins: {server: {readHeaderTimeoutMs: -1}}", []string{"关键插件 server 启动失败", "/properties/readHeaderTimeoutMs"}},
-		{"用户配置设定关键标记", "plugins: {server: {critical: false}}", []string{"关键插件 server 启动失败", "critical"}},
-		{"用户配置停用受保护插件", "plugins: {system: {enabled: false}}", []string{"plugins.system.enabled", "受保护插件不能停用"}},
-		{"插件启停配置必须是布尔值", `plugins: {projects: {enabled: "false"}}`, []string{"plugins.projects.enabled", "必须是布尔值"}},
-		{"用户配置改写插件列表", "plugins: [{id: server}]", []string{"解析用户配置"}},
-		{"用户配置包含第二份 YAML 文档", "plugins: {}\n---\nplugins: {}", []string{"解析用户配置"}},
+		{"关键插件字段无效", "plugins: {server: {readHeaderTimeoutMs: -1}}", "headless", []string{"关键插件 server 启动失败", "/properties/readHeaderTimeoutMs"}},
+		{"用户配置设定关键标记", "plugins: {server: {critical: false}}", "headless", []string{"关键插件 server 启动失败", "critical"}},
+		{"用户配置停用受保护插件", "plugins: {system: {enabled: false}}", "headless", []string{"plugins.system.enabled", "受保护插件不能停用"}},
+		{"用户配置停用关键插件", "plugins: {storage: {enabled: false}}", "headless", []string{"plugins.storage.enabled", "受保护插件不能停用"}},
+		{"插件启停配置必须是布尔值", `plugins: {projects: {enabled: "false"}}`, "headless", []string{"plugins.projects.enabled", "必须是布尔值"}},
+		{"运行方式必须使用约定值", "plugins: {secrets: {mode: external}}", "headless", []string{"plugins.secrets.mode", "in_process", "out_of_process"}},
+		{"运行方式不能为 null", "plugins: {secrets: {mode: null}}", "headless", []string{"plugins.secrets.mode", "in_process", "out_of_process"}},
+		{"HTTP 服务仅支持进程内", "plugins: {server: {mode: out_of_process}}", "headless", []string{"plugins.server.mode", "仅支持进程内"}},
+		{"桌面插件仅支持进程内", "plugins: {desktop: {mode: out_of_process}}", "desktop", []string{"plugins.desktop.mode", "仅支持进程内"}},
+		{"数据目录由应用入口传入", "plugins: {storage: {dataDir: /another-data-dir}}", "headless", []string{"config.yaml", "plugins.storage.dataDir", "由应用入口传入"}},
+		{"用户配置改写插件列表", "plugins: [{id: server}]", "headless", []string{"解析用户配置"}},
+		{"用户配置包含第二份 YAML 文档", "plugins: {}\n---\nplugins: {}", "headless", []string{"解析用户配置"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -237,7 +260,7 @@ func TestConsoleRejectsInvalidUserConfig(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(tc.config), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.CommandContext(ctx, *consolePath, "serve", "--profile", "headless", "--data-dir", dir)
+			cmd := exec.CommandContext(ctx, *consolePath, "serve", "--profile", tc.profile, "--data-dir", dir)
 			output, err := cmd.CombinedOutput()
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 1 {

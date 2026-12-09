@@ -13,8 +13,17 @@
                   "config": {
                     "$ref": "#/$defs/server",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -29,6 +38,13 @@
                     "type": "string",
                     "description": "HTTP 服务",
                     "const": "server"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -46,8 +62,17 @@
                   "config": {
                     "$ref": "#/$defs/storage",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -62,6 +87,14 @@
                     "type": "string",
                     "description": "存储",
                     "const": "storage"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -79,8 +112,17 @@
                   "config": {
                     "$ref": "#/$defs/secrets",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -95,6 +137,14 @@
                     "type": "string",
                     "description": "密钥",
                     "const": "secrets"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -112,8 +162,17 @@
                   "config": {
                     "$ref": "#/$defs/auth",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -128,6 +187,14 @@
                     "type": "string",
                     "description": "登录",
                     "const": "auth"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -145,8 +212,17 @@
                   "config": {
                     "$ref": "#/$defs/shell",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -161,6 +237,14 @@
                     "type": "string",
                     "description": "前端外壳",
                     "const": "shell"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -178,8 +262,17 @@
                   "config": {
                     "$ref": "#/$defs/system",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -194,6 +287,14 @@
                     "type": "string",
                     "description": "系统",
                     "const": "system"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -211,8 +312,17 @@
                   "config": {
                     "$ref": "#/$defs/egress",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -227,6 +337,14 @@
                     "type": "string",
                     "description": "出网",
                     "const": "egress"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -244,8 +362,17 @@
                   "config": {
                     "$ref": "#/$defs/models",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -260,6 +387,14 @@
                     "type": "string",
                     "description": "模型服务",
                     "const": "models"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -277,8 +412,17 @@
                   "config": {
                     "$ref": "#/$defs/llmapi",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -293,6 +437,14 @@
                     "type": "string",
                     "description": "模型协议",
                     "const": "llmapi"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -310,8 +462,17 @@
                   "config": {
                     "$ref": "#/$defs/agents",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -326,6 +487,14 @@
                     "type": "string",
                     "description": "智能体",
                     "const": "agents"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -343,8 +512,17 @@
                   "config": {
                     "$ref": "#/$defs/projects",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -359,6 +537,14 @@
                     "type": "string",
                     "description": "项目",
                     "const": "projects"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -376,8 +562,17 @@
                   "config": {
                     "$ref": "#/$defs/conversations",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -392,6 +587,14 @@
                     "type": "string",
                     "description": "会话",
                     "const": "conversations"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -409,8 +612,17 @@
                   "config": {
                     "$ref": "#/$defs/desktop",
                     "not": {
-                      "required": [
-                        "enabled"
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
                       ]
                     }
                   },
@@ -425,6 +637,13 @@
                     "type": "string",
                     "description": "桌面窗口",
                     "const": "desktop"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process"
+                    ]
                   },
                   "stopOnRuntimeFailure": {
                     "type": "boolean",
@@ -497,6 +716,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "additionalProperties": false
@@ -507,6 +734,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "additionalProperties": false
@@ -517,6 +752,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         },
         "runTimeoutMs": {
           "type": "integer",
@@ -534,6 +777,13 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process"
+          ]
         }
       },
       "additionalProperties": false
@@ -544,6 +794,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "additionalProperties": false
@@ -554,6 +812,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "additionalProperties": false
@@ -564,6 +830,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "additionalProperties": false
@@ -574,6 +848,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "additionalProperties": false
@@ -584,6 +866,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "additionalProperties": false
@@ -594,6 +884,13 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process"
+          ]
         },
         "readHeaderTimeoutMs": {
           "type": "integer",
@@ -616,6 +913,14 @@
           "type": "string",
           "description": "首页跳转目标，填写已声明且不含参数的插件页面路径",
           "minLength": 1
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "$id": "urn:qisheng:config:shell",
@@ -627,8 +932,17 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
+      "$id": "urn:qisheng:config:storage",
       "additionalProperties": false
     },
     "system": {
@@ -637,6 +951,14 @@
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
         }
       },
       "additionalProperties": false
