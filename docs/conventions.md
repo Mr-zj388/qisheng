@@ -17,6 +17,7 @@
 | `task lint` | archlint 和 golangci-lint 分别检查应用模块与独立平台模块（`sdk/`）的 `e2e`、`e2e,dev` 构建；同时运行 buf lint、buf breaking 和 ESLint（含 boundaries 规则） |
 | `task typecheck` | 分别对应用模块、独立平台模块（`sdk/`）和示例外部插件运行 `go build` / `go vet`，再运行 `tsc --noEmit` |
 | `task test` | 运行应用模块、`sdk/`（`GOWORK=off`）、`examples/external-plugin`（`GOWORK=off`）、`tools/archlint`、`tools/protocheck` 的 Go 测试和 Vitest |
+| `task test:plugin-modes` | 用 `QISHENG_PLUGIN_MODE` 切换运行方式，分别运行 `sdk/plugintest` 和示例外部插件的同一套测试 |
 | `task test:race` | 用 `go test -race` 检查独立平台模块（`sdk/`）、示例外部插件和可在 Linux 运行的内置插件，需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task verify` | 依次运行 `fmt:check`、`lint`、`typecheck` 和 `test` |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |

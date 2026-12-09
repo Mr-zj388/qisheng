@@ -113,7 +113,13 @@ func TestProcessPluginUnaryAndConfig(t *testing.T) {
 	if err := yaml.Unmarshal([]byte("message: 跨进程配置"), &config); err != nil {
 		t.Fatal(err)
 	}
-	conn, _ := startProcessTest(t, "processprobe", kernel.Options{UserConfig: map[string]yaml.Node{"processprobe": config}})
+	const id = "processprobe"
+	command := processCommand(t, id)
+	// 普通环境覆盖项不能替换内核的握手和证书配置。
+	command.Env = append(command.Env, "QISHENG_PLUGIN_HANDSHAKE=incorrect", "PLUGIN_CLIENT_CERT=incorrect")
+	conn, _ := startProcessTest(t, id, kernel.Options{
+		UserConfig: map[string]yaml.Node{id: config}, OutOfProcess: map[string]kernel.ProcessCommand{id: command},
+	})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	resp, err := testv1.NewProbeServiceClient(conn).Exchange(ctx, &testv1.ExchangeRequest{})
@@ -190,12 +196,14 @@ func TestProcessPluginControlReportsExecutionModeAndPID(t *testing.T) {
 
 func processCommand(t *testing.T, id string) kernel.ProcessCommand {
 	t.Helper()
-	childrace.CheckChildRaces(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return kernel.ProcessCommand{Path: exe, Args: []string{"-test.run=^TestProcessPluginHelper$", "--", "qisheng-test-plugin", id}}
+	return kernel.ProcessCommand{
+		Path: exe, Args: []string{"-test.run=^TestProcessPluginHelper$", "--", "qisheng-test-plugin", id},
+		Env: childrace.Env(t),
+	}
 }
 
 func startProcessTest(t *testing.T, id string, options kernel.Options, others ...sdk.Plugin) (grpc.ClientConnInterface, sdk.Host) {
