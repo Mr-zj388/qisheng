@@ -51,7 +51,6 @@ func TestProcessRunnerClosesUndrainedOutputAtDeadline(t *testing.T) {
 
 func startProcessOutputTest(t *testing.T) (*processRunner, context.Context) {
 	t.Helper()
-	childrace.CheckChildRaces(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +61,7 @@ func startProcessOutputTest(t *testing.T) (*processRunner, context.Context) {
 		cmd:        exec.Command(exe, "-test.run=^TestProcessRunnerDrainsOutputAfterExit$", "--", "qisheng-test-runner-output"),
 		processCtx: ctx,
 	}
+	runner.cmd.Env = append(runner.cmd.Environ(), childrace.Env(t)...)
 	if err := runner.Start(ctx); err != nil {
 		t.Fatal(err)
 	}

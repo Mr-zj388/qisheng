@@ -9,15 +9,14 @@ import (
 	"testing"
 )
 
-// CheckChildRaces 为测试启动的子进程收集并检查 race 报告。应在启动子进程前调用，
-// 并在测试清理读取日志前等待子进程退出。普通测试无需设置 GORACE。
-func CheckChildRaces(t testing.TB) {
+// Env 返回单个子进程的环境覆盖项，并登记竞态报告检查。
+// 调用方须在该检查前等待子进程退出。普通测试不需要覆盖 GORACE。
+func Env(t testing.TB) []string {
 	t.Helper()
 	if !raceEnabled {
-		return
+		return nil
 	}
 	dir := t.TempDir()
-	t.Setenv("GORACE", fmt.Sprintf("log_path=%q", filepath.ToSlash(filepath.Join(dir, "race"))))
 	t.Cleanup(func() {
 		files, err := os.ReadDir(dir)
 		if err != nil {
@@ -37,6 +36,7 @@ func CheckChildRaces(t testing.TB) {
 			t.Logf("报告 %s 仅含已知的 go-plugin/yamux 标准错误竞态", file.Name())
 		}
 	})
+	return []string{fmt.Sprintf("GORACE=log_path=%q", filepath.ToSlash(filepath.Join(dir, "race")))}
 }
 
 func checkChildRaceLog(log string) error {
@@ -46,7 +46,8 @@ func checkChildRaceLog(log string) error {
 	}
 	for i, part := range parts {
 		report := strings.TrimSpace(part)
-		if i%2 == 0 && report == "" || i%2 == 1 && isPluginStderrRace(report) {
+		if i%2 == 0 && report == "" || i%2 == 1 && isPluginStderrRace(report) ||
+			i == len(parts)-1 && report == fmt.Sprintf("Found %d data race(s)", len(parts)/2) {
 			continue
 		}
 		return fmt.Errorf("发现未豁免的竞态报告:\n%s", report)
@@ -54,7 +55,7 @@ func checkChildRaceLog(log string) error {
 	return nil
 }
 
-var raceAccess = regexp.MustCompile(`^(?:Previous )?([Rr]ead|[Ww]rite) at (0x[0-9a-fA-F]+) by goroutine ([0-9]+):$`)
+var raceAccess = regexp.MustCompile(`^(?:Previous )?([Rr]ead|[Ww]rite) at (0x[0-9a-fA-F]+) by (?:goroutine ([0-9]+)|main goroutine):$`)
 
 const muxerFile = "/github.com/hashicorp/go-plugin@v1.8.0/internal/grpcmux/grpc_server_muxer.go:"
 const pluginFile = "/github.com/hashicorp/go-plugin@v1.8.0/server.go:"
@@ -77,7 +78,7 @@ func isPluginStderrRace(report string) bool {
 		read, write = write, read
 		first, second = second, first
 	}
-	if !strings.EqualFold(read[1], "read") || !strings.EqualFold(write[1], "write") || len(first) != 7 ||
+	if !strings.EqualFold(read[1], "read") || !strings.EqualFold(write[1], "write") || read[3] == "" || len(first) != 7 ||
 		!matchRaceFrame(first[1:], "github.com/hashicorp/yamux.DefaultConfig()", "/github.com/hashicorp/yamux@v0.1.2/mux.go:71") ||
 		!matchRaceFrame(first[3:], "github.com/hashicorp/go-plugin/internal/grpcmux.(*GRPCServerMuxer).acceptSession()", muxerFile+"77") ||
 		!matchRaceFrame(first[5:], "github.com/hashicorp/go-plugin/internal/grpcmux.NewGRPCServerMuxer.gowrap1()", muxerFile+"59") ||

@@ -1,6 +1,7 @@
 package plugintest
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -125,7 +126,7 @@ func helperCommands(t testing.TB, plugins []sdk.Plugin) (map[string]kernel.Proce
 		if err != nil {
 			return nil, fmt.Errorf("编码工厂 %q 的辅助进程夹具: %w", helper.name, err)
 		}
-		instance, err := buildHelper(helper.name, raw, factory)
+		instance, err := buildHelper(helper.name, bytes.Clone(raw), factory)
 		if err != nil {
 			return nil, err
 		}
@@ -138,7 +139,6 @@ func helperCommands(t testing.TB, plugins []sdk.Plugin) (map[string]kernel.Proce
 			if err != nil {
 				return nil, fmt.Errorf("定位当前测试二进制: %w", err)
 			}
-			childrace.CheckChildRaces(t)
 		}
 		path := filepath.Join(t.TempDir(), "fixture.json")
 		if err := os.WriteFile(path, raw, 0o600); err != nil {
@@ -146,6 +146,7 @@ func helperCommands(t testing.TB, plugins []sdk.Plugin) (map[string]kernel.Proce
 		}
 		commands[instance.Manifest().GetId()] = kernel.ProcessCommand{
 			Path: exe, Args: []string{"-test.run=^$", "--", helperArg, helper.name, path},
+			Env: childrace.Env(t),
 		}
 	}
 	return commands, nil

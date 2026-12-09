@@ -24,6 +24,12 @@ func TestMain(m *testing.M) {
 			err := json.Unmarshal(raw, &p)
 			return p, err
 		},
+		"clear-fixture": func(raw json.RawMessage) (sdk.Plugin, error) {
+			var p sampleProvider
+			err := json.Unmarshal(raw, &p)
+			clear(raw)
+			return p, err
+		},
 	})
 }
 
@@ -89,11 +95,20 @@ func (c sampleCaller) Start(_ context.Context, host sdk.Host) error {
 }
 
 func TestExternalPluginRunsWithPlatformModuleOnly(t *testing.T) {
+	assertSampleExchange(t, "sampleext")
+}
+
+func TestExternalPluginHelperFactoryCanClearFixture(t *testing.T) {
+	assertSampleExchange(t, "clear-fixture")
+}
+
+func assertSampleExchange(t *testing.T, factory string) {
+	t.Helper()
 	var host sdk.Host
 	var client testv1.ProbeServiceClient
 	provider := sampleProvider{Message: "示例夹具的配置"}
 	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"sampleext", "samplecaller"}},
-		plugintest.WithHelper("sampleext", provider), sampleCaller{host: &host, client: &client}); err != nil {
+		plugintest.WithHelper(factory, provider), sampleCaller{host: &host, client: &client}); err != nil {
 		t.Fatal(err)
 	}
 	want := &commonv1.Requester{

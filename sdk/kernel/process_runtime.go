@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"sync"
 	"time"
@@ -38,6 +39,8 @@ var processHandshake = goplugin.HandshakeConfig{
 type ProcessCommand struct {
 	Path string
 	Args []string
+	// Env 以 KEY=value 覆盖子进程继承的环境，go-plugin 注入的变量优先。
+	Env []string
 }
 
 type pluginRuntime interface {
@@ -124,10 +127,13 @@ func (r *processRuntime) start(ctx context.Context) (startErr error) {
 	r.client = goplugin.NewClient(&goplugin.ClientConfig{
 		HandshakeConfig: processHandshake,
 		Plugins:         goplugin.PluginSet{processPluginName: &processTransport{host: r.host, bridgeClosed: bridgeClosed}},
+		SkipHostEnv:     true,
 		RunnerFunc: func(_ hclog.Logger, spec *exec.Cmd, socketDir string) (runner.Runner, error) {
 			cmd := exec.Command(r.command.Path, r.command.Args...)
-			// 保留 go-plugin 注入的握手、AutoMTLS 和套接字配置。
-			cmd.Env, cmd.Stdin = spec.Env, spec.Stdin
+			// 将握手、AutoMTLS 和套接字配置放在最后，它们必须优先于调用方覆盖项。
+			cmd.Env = append(os.Environ(), r.command.Env...)
+			cmd.Env = append(cmd.Env, spec.Env...)
+			cmd.Stdin = spec.Stdin
 			r.process = &processRunner{cmd: cmd, processCtx: processCtx, socketDir: socketDir, output: r.output}
 			return r.process, nil
 		},

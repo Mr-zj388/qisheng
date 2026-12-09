@@ -21,13 +21,13 @@ import (
 )
 
 func TestProcessPluginParentTaskkillLeavesNoOrphans(t *testing.T) {
-	childrace.CheckChildRaces(t)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
 	parent := exec.Command(exe, "-test.run=^TestProcessPluginJobParent$", "--", "qisheng-test-job-parent", dir)
+	parent.Env = append(parent.Environ(), childrace.Env(t)...)
 	if err := parent.Start(); err != nil {
 		t.Fatal(err)
 	}

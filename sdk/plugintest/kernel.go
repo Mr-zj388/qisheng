@@ -43,6 +43,7 @@ func Start(t testing.TB, options Options, plugins ...sdk.Plugin) error {
 }
 
 // Launch 等待测试插件启动，返回关停函数，供测试读取内核的退出原因。
+// 使用辅助进程时，测试结束也会等待内核完成关停。
 func Launch(t testing.TB, options Options, plugins ...sdk.Plugin) (func() error, error) {
 	t.Helper()
 	plugins = slices.Clone(plugins)
@@ -54,7 +55,7 @@ func Launch(t testing.TB, options Options, plugins ...sdk.Plugin) (func() error,
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return kernel.Start(t.Context(), logger, plugins, kernel.Options{
+	stop, err := kernel.Start(t.Context(), logger, plugins, kernel.Options{
 		DataDir:                       options.DataDir,
 		CriticalPluginIDs:             options.CriticalPluginIDs,
 		StopOnRuntimeFailurePluginIDs: options.StopOnRuntimeFailurePluginIDs,
@@ -62,4 +63,9 @@ func Launch(t testing.TB, options Options, plugins ...sdk.Plugin) (func() error,
 		UserConfig:                    options.UserConfig,
 		OutOfProcess:                  commands,
 	})
+	if err == nil && len(commands) != 0 {
+		// 等待子进程退出后再运行先登记的竞态报告检查。退出原因由调用方读取。
+		t.Cleanup(func() { _ = stop() })
+	}
+	return stop, err
 }
