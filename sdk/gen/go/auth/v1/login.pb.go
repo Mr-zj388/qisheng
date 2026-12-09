@@ -225,12 +225,14 @@ func (x *ExchangeLoginTokenResponse) GetControlToken() string {
 }
 
 type ValidateLoginSessionRequest struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	SessionToken        string                 `protobuf:"bytes,1,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
-	RequireControlToken bool                   `protobuf:"varint,2,opt,name=require_control_token,json=requireControlToken,proto3" json:"require_control_token,omitempty"`
-	ControlToken        string                 `protobuf:"bytes,3,opt,name=control_token,json=controlToken,proto3" json:"control_token,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	SessionToken string                 `protobuf:"bytes,1,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
+	// 为 true 时，要求同时验证本次请求提供的会话绑定控制令牌。
+	RequireControlToken bool `protobuf:"varint,2,opt,name=require_control_token,json=requireControlToken,proto3" json:"require_control_token,omitempty"`
+	// 仅在 require_control_token 为 true 时使用。
+	ControlToken  string `protobuf:"bytes,3,opt,name=control_token,json=controlToken,proto3" json:"control_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ValidateLoginSessionRequest) Reset() {
@@ -336,51 +338,6 @@ func (x *ValidateLoginSessionResponse) GetIdleTimeoutSeconds() int32 {
 	return 0
 }
 
-// LoginResponse 是 POST /login 的响应数据。登录会话凭据通过 Cookie 设置。
-type LoginResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ControlToken  string                 `protobuf:"bytes,1,opt,name=control_token,json=controlToken,proto3" json:"control_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LoginResponse) Reset() {
-	*x = LoginResponse{}
-	mi := &file_auth_v1_login_proto_msgTypes[6]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LoginResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LoginResponse) ProtoMessage() {}
-
-func (x *LoginResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_auth_v1_login_proto_msgTypes[6]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LoginResponse.ProtoReflect.Descriptor instead.
-func (*LoginResponse) Descriptor() ([]byte, []int) {
-	return file_auth_v1_login_proto_rawDescGZIP(), []int{6}
-}
-
-func (x *LoginResponse) GetControlToken() string {
-	if x != nil {
-		return x.ControlToken
-	}
-	return ""
-}
-
 var File_auth_v1_login_proto protoreflect.FileDescriptor
 
 const file_auth_v1_login_proto_rawDesc = "" +
@@ -404,9 +361,7 @@ const file_auth_v1_login_proto_rawDesc = "" +
 	"\rcontrol_token\x18\x03 \x01(\tR\fcontrolToken\"\x7f\n" +
 	"\x1cValidateLoginSessionResponse\x12-\n" +
 	"\x06client\x18\x01 \x01(\x0e2\x15.common.v1.ClientKindR\x06client\x120\n" +
-	"\x14idle_timeout_seconds\x18\x02 \x01(\x05R\x12idleTimeoutSeconds\"4\n" +
-	"\rLoginResponse\x12#\n" +
-	"\rcontrol_token\x18\x01 \x01(\tR\fcontrolToken2i\n" +
+	"\x14idle_timeout_seconds\x18\x02 \x01(\x05R\x12idleTimeoutSeconds2i\n" +
 	"\x11LoginTokenService\x12T\n" +
 	"\x0fIssueLoginToken\x12\x1f.auth.v1.IssueLoginTokenRequest\x1a .auth.v1.IssueLoginTokenResponse2\xd9\x01\n" +
 	"\x13LoginSessionService\x12]\n" +
@@ -425,7 +380,7 @@ func file_auth_v1_login_proto_rawDescGZIP() []byte {
 	return file_auth_v1_login_proto_rawDescData
 }
 
-var file_auth_v1_login_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_auth_v1_login_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_auth_v1_login_proto_goTypes = []any{
 	(*IssueLoginTokenRequest)(nil),       // 0: auth.v1.IssueLoginTokenRequest
 	(*IssueLoginTokenResponse)(nil),      // 1: auth.v1.IssueLoginTokenResponse
@@ -433,15 +388,14 @@ var file_auth_v1_login_proto_goTypes = []any{
 	(*ExchangeLoginTokenResponse)(nil),   // 3: auth.v1.ExchangeLoginTokenResponse
 	(*ValidateLoginSessionRequest)(nil),  // 4: auth.v1.ValidateLoginSessionRequest
 	(*ValidateLoginSessionResponse)(nil), // 5: auth.v1.ValidateLoginSessionResponse
-	(*LoginResponse)(nil),                // 6: auth.v1.LoginResponse
-	(v1.ClientKind)(0),                   // 7: common.v1.ClientKind
-	(*v1.LoginToken)(nil),                // 8: common.v1.LoginToken
+	(v1.ClientKind)(0),                   // 6: common.v1.ClientKind
+	(*v1.LoginToken)(nil),                // 7: common.v1.LoginToken
 }
 var file_auth_v1_login_proto_depIdxs = []int32{
-	7, // 0: auth.v1.IssueLoginTokenRequest.client:type_name -> common.v1.ClientKind
-	8, // 1: auth.v1.ExchangeLoginTokenRequest.login_token:type_name -> common.v1.LoginToken
-	7, // 2: auth.v1.ExchangeLoginTokenResponse.client:type_name -> common.v1.ClientKind
-	7, // 3: auth.v1.ValidateLoginSessionResponse.client:type_name -> common.v1.ClientKind
+	6, // 0: auth.v1.IssueLoginTokenRequest.client:type_name -> common.v1.ClientKind
+	7, // 1: auth.v1.ExchangeLoginTokenRequest.login_token:type_name -> common.v1.LoginToken
+	6, // 2: auth.v1.ExchangeLoginTokenResponse.client:type_name -> common.v1.ClientKind
+	6, // 3: auth.v1.ValidateLoginSessionResponse.client:type_name -> common.v1.ClientKind
 	0, // 4: auth.v1.LoginTokenService.IssueLoginToken:input_type -> auth.v1.IssueLoginTokenRequest
 	2, // 5: auth.v1.LoginSessionService.ExchangeLoginToken:input_type -> auth.v1.ExchangeLoginTokenRequest
 	4, // 6: auth.v1.LoginSessionService.ValidateLoginSession:input_type -> auth.v1.ValidateLoginSessionRequest
@@ -466,7 +420,7 @@ func file_auth_v1_login_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_auth_v1_login_proto_rawDesc), len(file_auth_v1_login_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

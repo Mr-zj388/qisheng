@@ -7,7 +7,7 @@ import {
   type Page,
   type Response,
 } from "@playwright/test";
-import type { LoginResponseJson } from "../gen/ts/proto/auth/v1/login_pb";
+import type { LoginResponseJson } from "../gen/ts/proto/common/v1/login_token_pb";
 import type { ListPluginsResponseJson } from "../gen/ts/proto/system/v1/plugins_pb";
 import { test, waitForPluginReady, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";

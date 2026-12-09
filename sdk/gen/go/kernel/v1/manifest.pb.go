@@ -523,7 +523,7 @@ type HTTPManifest struct {
 	// 只接受已认证的本机套接字请求，按转义后的完整 URL 路径精确匹配。
 	LocalSocketPaths []string `protobuf:"bytes,3,rep,name=local_socket_paths,json=localSocketPaths,proto3" json:"local_socket_paths,omitempty"`
 	// TCP 上的 POST、PUT、PATCH、DELETE 命中这些解码后路径前缀时，须同时提供登录 Cookie 和控制令牌。
-	// 每项位于 /api/<插件>/ 下，以 / 结尾，且不得重复。
+	// 每项必须是位于 /api/<插件>/ 下、以 / 结尾的规范路径，且不得重复。
 	ControlTokenPathPrefixes []string `protobuf:"bytes,4,rep,name=control_token_path_prefixes,json=controlTokenPathPrefixes,proto3" json:"control_token_path_prefixes,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache

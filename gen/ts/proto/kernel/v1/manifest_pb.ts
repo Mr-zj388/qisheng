@@ -447,7 +447,7 @@ export type HTTPManifest = Message<"kernel.v1.HTTPManifest"> & {
 
   /**
    * TCP 上的 POST、PUT、PATCH、DELETE 命中这些解码后路径前缀时，须同时提供登录 Cookie 和控制令牌。
-   * 每项位于 /api/<插件>/ 下，以 / 结尾，且不得重复。
+   * 每项必须是位于 /api/<插件>/ 下、以 / 结尾的规范路径，且不得重复。
    *
    * @generated from field: repeated string control_token_path_prefixes = 4;
    */
@@ -481,7 +481,7 @@ export type HTTPManifestJson = {
 
   /**
    * TCP 上的 POST、PUT、PATCH、DELETE 命中这些解码后路径前缀时，须同时提供登录 Cookie 和控制令牌。
-   * 每项位于 /api/<插件>/ 下，以 / 结尾，且不得重复。
+   * 每项必须是位于 /api/<插件>/ 下、以 / 结尾的规范路径，且不得重复。
    *
    * @generated from field: repeated string control_token_path_prefixes = 4;
    */

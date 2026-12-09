@@ -413,7 +413,7 @@ func startSystemHTTP(t *testing.T, plugins ...sdk.Plugin) (*http.Client, string,
 		t.Fatal(err)
 	}
 	res := readSystemHTTP(t, client, req)
-	var login authv1.LoginResponse
+	var login commonv1.LoginResponse
 	if err := protojson.Unmarshal(res.Data, &login); res.Code != http.StatusOK || err != nil || login.GetControlToken() == "" {
 		t.Fatalf("登录兑换未返回控制令牌：HTTP %d，解码错误 %v", res.Code, err)
 	}

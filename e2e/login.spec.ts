@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { expect, type Page } from "@playwright/test";
-import type { LoginResponseJson } from "../gen/ts/proto/auth/v1/login_pb";
+import type { LoginResponseJson } from "../gen/ts/proto/common/v1/login_token_pb";
 import { test, waitForPluginReady, withConsole } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 

@@ -228,7 +228,10 @@ func TestKernelRejectsInvalidControlTokenPathPrefixes(t *testing.T) {
 		{"/api/alpha/plugins", "以 / 结尾"},
 		{"/api/beta/plugins/", "必须位于 /api/alpha/"},
 		{"/api/alphabet/plugins/", "必须位于 /api/alpha/"},
-		{"/api/alpha/../beta/plugins/", "必须位于 /api/alpha/"},
+		{"/api/alpha/../beta/plugins/", "必须是规范路径"},
+		{"/api/alpha/plugins//", "必须是规范路径"},
+		{"/api/alpha/./plugins/", "必须是规范路径"},
+		{"/api/alpha/plugins/../settings/", "必须是规范路径"},
 		{valid, "重复"},
 	} {
 		t.Run(tc.prefix, func(t *testing.T) {

@@ -119,7 +119,7 @@ func (h loginHandler) exchangeLoginToken(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	h.setLoginCookie(w, session.GetSessionToken(), session.GetClient(), session.GetIdleTimeoutSeconds())
-	if err := httpx.WriteJSON(w, http.StatusOK, &authv1.LoginResponse{ControlToken: session.GetControlToken()}); err != nil {
+	if err := httpx.WriteJSON(w, http.StatusOK, &commonv1.LoginResponse{ControlToken: session.GetControlToken()}); err != nil {
 		logger.DebugContext(r.Context(), "写入登录响应失败", "error", err)
 	}
 }

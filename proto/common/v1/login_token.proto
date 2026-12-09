@@ -8,3 +8,8 @@ option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1;commonv1";
 message LoginToken {
   string token = 1;
 }
+
+// LoginResponse 是 POST /login 的响应数据。登录会话凭据通过 Cookie 设置。
+message LoginResponse {
+  string control_token = 1;
+}

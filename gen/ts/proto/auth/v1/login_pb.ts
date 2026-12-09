@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file auth/v1/login.proto.
  */
 export const file_auth_v1_login: GenFile = /*@__PURE__*/
-  fileDesc("ChNhdXRoL3YxL2xvZ2luLnByb3RvEgdhdXRoLnYxIj8KFklzc3VlTG9naW5Ub2tlblJlcXVlc3QSJQoGY2xpZW50GAEgASgOMhUuY29tbW9uLnYxLkNsaWVudEtpbmQiKAoXSXNzdWVMb2dpblRva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkiRwoZRXhjaGFuZ2VMb2dpblRva2VuUmVxdWVzdBIqCgtsb2dpbl90b2tlbhgBIAEoCzIVLmNvbW1vbi52MS5Mb2dpblRva2VuIo8BChpFeGNoYW5nZUxvZ2luVG9rZW5SZXNwb25zZRIVCg1zZXNzaW9uX3Rva2VuGAEgASgJEiUKBmNsaWVudBgCIAEoDjIVLmNvbW1vbi52MS5DbGllbnRLaW5kEhwKFGlkbGVfdGltZW91dF9zZWNvbmRzGAMgASgFEhUKDWNvbnRyb2xfdG9rZW4YBCABKAkiagobVmFsaWRhdGVMb2dpblNlc3Npb25SZXF1ZXN0EhUKDXNlc3Npb25fdG9rZW4YASABKAkSHQoVcmVxdWlyZV9jb250cm9sX3Rva2VuGAIgASgIEhUKDWNvbnRyb2xfdG9rZW4YAyABKAkiYwocVmFsaWRhdGVMb2dpblNlc3Npb25SZXNwb25zZRIlCgZjbGllbnQYASABKA4yFS5jb21tb24udjEuQ2xpZW50S2luZBIcChRpZGxlX3RpbWVvdXRfc2Vjb25kcxgCIAEoBSImCg1Mb2dpblJlc3BvbnNlEhUKDWNvbnRyb2xfdG9rZW4YASABKAkyaQoRTG9naW5Ub2tlblNlcnZpY2USVAoPSXNzdWVMb2dpblRva2VuEh8uYXV0aC52MS5Jc3N1ZUxvZ2luVG9rZW5SZXF1ZXN0GiAuYXV0aC52MS5Jc3N1ZUxvZ2luVG9rZW5SZXNwb25zZTLZAQoTTG9naW5TZXNzaW9uU2VydmljZRJdChJFeGNoYW5nZUxvZ2luVG9rZW4SIi5hdXRoLnYxLkV4Y2hhbmdlTG9naW5Ub2tlblJlcXVlc3QaIy5hdXRoLnYxLkV4Y2hhbmdlTG9naW5Ub2tlblJlc3BvbnNlEmMKFFZhbGlkYXRlTG9naW5TZXNzaW9uEiQuYXV0aC52MS5WYWxpZGF0ZUxvZ2luU2Vzc2lvblJlcXVlc3QaJS5hdXRoLnYxLlZhbGlkYXRlTG9naW5TZXNzaW9uUmVzcG9uc2VCN1o1Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28vYXV0aC92MTthdXRodjFiBnByb3RvMw", [file_common_v1_login_token, file_common_v1_requester]);
+  fileDesc("ChNhdXRoL3YxL2xvZ2luLnByb3RvEgdhdXRoLnYxIj8KFklzc3VlTG9naW5Ub2tlblJlcXVlc3QSJQoGY2xpZW50GAEgASgOMhUuY29tbW9uLnYxLkNsaWVudEtpbmQiKAoXSXNzdWVMb2dpblRva2VuUmVzcG9uc2USDQoFdG9rZW4YASABKAkiRwoZRXhjaGFuZ2VMb2dpblRva2VuUmVxdWVzdBIqCgtsb2dpbl90b2tlbhgBIAEoCzIVLmNvbW1vbi52MS5Mb2dpblRva2VuIo8BChpFeGNoYW5nZUxvZ2luVG9rZW5SZXNwb25zZRIVCg1zZXNzaW9uX3Rva2VuGAEgASgJEiUKBmNsaWVudBgCIAEoDjIVLmNvbW1vbi52MS5DbGllbnRLaW5kEhwKFGlkbGVfdGltZW91dF9zZWNvbmRzGAMgASgFEhUKDWNvbnRyb2xfdG9rZW4YBCABKAkiagobVmFsaWRhdGVMb2dpblNlc3Npb25SZXF1ZXN0EhUKDXNlc3Npb25fdG9rZW4YASABKAkSHQoVcmVxdWlyZV9jb250cm9sX3Rva2VuGAIgASgIEhUKDWNvbnRyb2xfdG9rZW4YAyABKAkiYwocVmFsaWRhdGVMb2dpblNlc3Npb25SZXNwb25zZRIlCgZjbGllbnQYASABKA4yFS5jb21tb24udjEuQ2xpZW50S2luZBIcChRpZGxlX3RpbWVvdXRfc2Vjb25kcxgCIAEoBTJpChFMb2dpblRva2VuU2VydmljZRJUCg9Jc3N1ZUxvZ2luVG9rZW4SHy5hdXRoLnYxLklzc3VlTG9naW5Ub2tlblJlcXVlc3QaIC5hdXRoLnYxLklzc3VlTG9naW5Ub2tlblJlc3BvbnNlMtkBChNMb2dpblNlc3Npb25TZXJ2aWNlEl0KEkV4Y2hhbmdlTG9naW5Ub2tlbhIiLmF1dGgudjEuRXhjaGFuZ2VMb2dpblRva2VuUmVxdWVzdBojLmF1dGgudjEuRXhjaGFuZ2VMb2dpblRva2VuUmVzcG9uc2USYwoUVmFsaWRhdGVMb2dpblNlc3Npb24SJC5hdXRoLnYxLlZhbGlkYXRlTG9naW5TZXNzaW9uUmVxdWVzdBolLmF1dGgudjEuVmFsaWRhdGVMb2dpblNlc3Npb25SZXNwb25zZUI3WjVnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9hdXRoL3YxO2F1dGh2MWIGcHJvdG8z", [file_common_v1_login_token, file_common_v1_requester]);
 
 /**
  * @generated from message auth.v1.IssueLoginTokenRequest
@@ -168,11 +168,15 @@ export type ValidateLoginSessionRequest = Message<"auth.v1.ValidateLoginSessionR
   sessionToken: string;
 
   /**
+   * 为 true 时，要求同时验证本次请求提供的会话绑定控制令牌。
+   *
    * @generated from field: bool require_control_token = 2;
    */
   requireControlToken: boolean;
 
   /**
+   * 仅在 require_control_token 为 true 时使用。
+   *
    * @generated from field: string control_token = 3;
    */
   controlToken: string;
@@ -188,11 +192,15 @@ export type ValidateLoginSessionRequestJson = {
   sessionToken?: string;
 
   /**
+   * 为 true 时，要求同时验证本次请求提供的会话绑定控制令牌。
+   *
    * @generated from field: bool require_control_token = 2;
    */
   requireControlToken?: boolean;
 
   /**
+   * 仅在 require_control_token 为 true 时使用。
+   *
    * @generated from field: string control_token = 3;
    */
   controlToken?: string;
@@ -241,37 +249,6 @@ export type ValidateLoginSessionResponseJson = {
  */
 export const ValidateLoginSessionResponseSchema: GenMessage<ValidateLoginSessionResponse, {jsonType: ValidateLoginSessionResponseJson}> = /*@__PURE__*/
   messageDesc(file_auth_v1_login, 5);
-
-/**
- * LoginResponse 是 POST /login 的响应数据。登录会话凭据通过 Cookie 设置。
- *
- * @generated from message auth.v1.LoginResponse
- */
-export type LoginResponse = Message<"auth.v1.LoginResponse"> & {
-  /**
-   * @generated from field: string control_token = 1;
-   */
-  controlToken: string;
-};
-
-/**
- * LoginResponse 是 POST /login 的响应数据。登录会话凭据通过 Cookie 设置。
- *
- * @generated from message auth.v1.LoginResponse
- */
-export type LoginResponseJson = {
-  /**
-   * @generated from field: string control_token = 1;
-   */
-  controlToken?: string;
-};
-
-/**
- * Describes the message auth.v1.LoginResponse.
- * Use `create(LoginResponseSchema)` to create a new message.
- */
-export const LoginResponseSchema: GenMessage<LoginResponse, {jsonType: LoginResponseJson}> = /*@__PURE__*/
-  messageDesc(file_auth_v1_login, 6);
 
 /**
  * @generated from service auth.v1.LoginTokenService

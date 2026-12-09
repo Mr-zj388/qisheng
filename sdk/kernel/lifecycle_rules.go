@@ -187,7 +187,9 @@ func validateControlTokenPathPrefixes(pluginID string, prefixes []string) error 
 			reason = "不能为空"
 		case !strings.HasSuffix(prefix, "/"):
 			reason = "必须以 / 结尾"
-		case !strings.HasPrefix(prefix, namespace) || !strings.HasPrefix(path.Clean(prefix)+"/", namespace):
+		case path.Clean(prefix)+"/" != prefix:
+			reason = "必须是规范路径"
+		case !strings.HasPrefix(prefix, namespace):
 			reason = "必须位于 " + namespace + " 下"
 		case seen[prefix]:
 			reason = "在同一清单内重复"

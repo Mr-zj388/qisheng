@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file common/v1/login_token.proto.
  */
 export const file_common_v1_login_token: GenFile = /*@__PURE__*/
-  fileDesc("Chtjb21tb24vdjEvbG9naW5fdG9rZW4ucHJvdG8SCWNvbW1vbi52MSIbCgpMb2dpblRva2VuEg0KBXRva2VuGAEgASgJQjtaOWdpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL2NvbW1vbi92MTtjb21tb252MWIGcHJvdG8z");
+  fileDesc("Chtjb21tb24vdjEvbG9naW5fdG9rZW4ucHJvdG8SCWNvbW1vbi52MSIbCgpMb2dpblRva2VuEg0KBXRva2VuGAEgASgJIiYKDUxvZ2luUmVzcG9uc2USFQoNY29udHJvbF90b2tlbhgBIAEoCUI7WjlnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9jb21tb24vdjE7Y29tbW9udjFiBnByb3RvMw");
 
 /**
  * LoginToken 携带浏览器和登录服务之间兑换一次性登录令牌所用的凭据。
@@ -42,4 +42,35 @@ export type LoginTokenJson = {
  */
 export const LoginTokenSchema: GenMessage<LoginToken, {jsonType: LoginTokenJson}> = /*@__PURE__*/
   messageDesc(file_common_v1_login_token, 0);
+
+/**
+ * LoginResponse 是 POST /login 的响应数据。登录会话凭据通过 Cookie 设置。
+ *
+ * @generated from message common.v1.LoginResponse
+ */
+export type LoginResponse = Message<"common.v1.LoginResponse"> & {
+  /**
+   * @generated from field: string control_token = 1;
+   */
+  controlToken: string;
+};
+
+/**
+ * LoginResponse 是 POST /login 的响应数据。登录会话凭据通过 Cookie 设置。
+ *
+ * @generated from message common.v1.LoginResponse
+ */
+export type LoginResponseJson = {
+  /**
+   * @generated from field: string control_token = 1;
+   */
+  controlToken?: string;
+};
+
+/**
+ * Describes the message common.v1.LoginResponse.
+ * Use `create(LoginResponseSchema)` to create a new message.
+ */
+export const LoginResponseSchema: GenMessage<LoginResponse, {jsonType: LoginResponseJson}> = /*@__PURE__*/
+  messageDesc(file_common_v1_login_token, 1);
 

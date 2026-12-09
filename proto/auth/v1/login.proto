@@ -41,16 +41,13 @@ message ExchangeLoginTokenResponse {
 
 message ValidateLoginSessionRequest {
   string session_token = 1;
+  // 为 true 时，要求同时验证本次请求提供的会话绑定控制令牌。
   bool require_control_token = 2;
+  // 仅在 require_control_token 为 true 时使用。
   string control_token = 3;
 }
 
 message ValidateLoginSessionResponse {
   common.v1.ClientKind client = 1;
   int32 idle_timeout_seconds = 2;
-}
-
-// LoginResponse 是 POST /login 的响应数据。登录会话凭据通过 Cookie 设置。
-message LoginResponse {
-  string control_token = 1;
 }
