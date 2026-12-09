@@ -27,17 +27,19 @@ const stopKernelTestDataDir = "QISHENG_TEST_STOP_KERNEL_DATA_DIR"
 
 func TestServeRejectsInvalidProfile(t *testing.T) {
 	for _, tc := range []struct {
-		name, entry, field, reason string
+		name, config, field, reason string
 	}{
-		{"HTTP 服务仅支持进程内", "{id: server, mode: out_of_process}", "plugins.server.mode", "仅支持进程内"},
-		{"桌面插件仅支持进程内", "{id: desktop, mode: out_of_process}", "plugins.desktop.mode", "仅支持进程内"},
-		{"启停不能为 null", "{id: system, enabled: null}", "plugins.system.enabled", "必须是布尔值"},
-		{"运行方式不能为 null", "{id: secrets, mode: null}", "plugins.secrets.mode", "out_of_process"},
-		{"重复键不能掩盖停用受保护插件", "{id: system, enabled: false, config: {example: 1, example: 2}}", "system", "already defined"},
+		{"HTTP 服务仅支持进程内", "plugins: [{id: server, mode: out_of_process}]", "plugins.server.mode", "仅支持进程内"},
+		{"桌面插件仅支持进程内", "plugins: [{id: desktop, mode: out_of_process}]", "plugins.desktop.mode", "仅支持进程内"},
+		{"启停不能为 null", "plugins: [{id: system, enabled: null}]", "plugins.system.enabled", "必须是布尔值"},
+		{"运行方式不能为 null", "plugins: [{id: secrets, mode: null}]", "plugins.secrets.mode", "out_of_process"},
+		{"重复键不能掩盖停用受保护插件", "plugins: [{id: system, enabled: false, config: {example: 1, example: 2}}]", "第 1 行", `重复键 "example"`},
+		{"组合顶层别名重复键", "&k plugins: [{id: system, enabled: false}]\n*k : [{id: system, enabled: true}]", "第 2 行", `重复键 "plugins"`},
+		{"别名重复键不能覆盖受保护插件启停", "plugins: [{id: system, &k enabled: false, *k : true}]", "第 1 行", `重复键 "enabled"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			load := func(name string) ([]profiles.Plugin, error) {
-				return profiles.Parse("profiles/"+name+".yaml", []byte("plugins:\n  - "+tc.entry))
+				return profiles.Parse("profiles/"+name+".yaml", []byte(tc.config))
 			}
 			cmd := newRootCommand(load, func(string, *datadir.Instance) []sdk.Plugin {
 				t.Fatal("组合无效时不应装配插件")

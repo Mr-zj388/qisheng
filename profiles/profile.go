@@ -52,7 +52,7 @@ func Parse(path string, data []byte) ([]Plugin, error) {
 	var profile struct {
 		Plugins []yaml.Node `yaml:"plugins"`
 	}
-	if err := yaml.Load(data, &profile, yaml.WithKnownFields()); err != nil {
+	if err := loadConfig(data, &profile); err != nil {
 		return nil, fmt.Errorf("解析组合文件 %q: %w", path, err)
 	}
 	if len(profile.Plugins) == 0 {
@@ -155,7 +155,7 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 	var config struct {
 		Plugins yaml.Node `yaml:"plugins"`
 	}
-	if err := yaml.Load(data, &config, yaml.WithKnownFields()); err != nil {
+	if err := loadConfig(data, &config); err != nil {
 		return UserConfig{}, fmt.Errorf("解析用户配置 %q: %w", path, err)
 	}
 	if config.Plugins.Kind == 0 {
@@ -184,27 +184,27 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 		if fields == nil {
 			return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins.%s: 插件条目必须是对象", path, id)
 		}
-		if !selected[id] {
-			continue
-		}
 		rawEnabled, hasEnabled := fields["enabled"]
 		rawMode, hasMode := fields["mode"]
-		if !hasEnabled && !hasMode {
+		enabled, ok := rawEnabled.(bool)
+		if hasEnabled && !ok {
+			return UserConfig{}, fmt.Errorf("解析用户配置 %q: 配置 plugins.%s.enabled 必须是布尔值", path, id)
+		}
+		var mode Mode
+		if hasMode {
+			mode, err = parseMode(id, rawMode)
+			if err != nil {
+				return UserConfig{}, fmt.Errorf("解析用户配置 %q: %w", path, err)
+			}
+		}
+		if !selected[id] || (!hasEnabled && !hasMode) {
 			continue
 		}
 		if hasEnabled {
-			enabled, ok := rawEnabled.(bool)
-			if !ok {
-				return UserConfig{}, fmt.Errorf("解析用户配置 %q: 配置 plugins.%s.enabled 必须是布尔值", path, id)
-			}
 			result.Enabled[id] = enabled
 			delete(fields, "enabled")
 		}
 		if hasMode {
-			mode, err := parseMode(id, rawMode)
-			if err != nil {
-				return UserConfig{}, fmt.Errorf("解析用户配置 %q: %w", path, err)
-			}
 			result.Modes[id] = mode
 			delete(fields, "mode")
 		}
@@ -214,6 +214,47 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 		result.Values[id] = node
 	}
 	return result, nil
+}
+
+func loadConfig(data []byte, config any) error {
+	var document yaml.Node
+	if err := yaml.Load(data, &document); err != nil {
+		return err
+	}
+	if document.Kind == 0 {
+		return nil
+	}
+	if err := checkMappingKeys(&document); err != nil {
+		return err
+	}
+	return document.Load(config, yaml.WithKnownFields())
+}
+
+func checkMappingKeys(node *yaml.Node) error {
+	if node.Kind == yaml.MappingNode {
+		seen := make(map[string]bool, len(node.Content)/2)
+		for i := 0; i < len(node.Content); i += 2 {
+			source := node.Content[i]
+			key := source
+			if key.Kind == yaml.AliasNode {
+				key = key.Alias
+			}
+			if key.Kind != yaml.ScalarNode {
+				continue
+			}
+			if seen[key.Value] {
+				return fmt.Errorf("第 %d 行第 %d 列重复键 %q", source.Line, source.Column, key.Value)
+			}
+			seen[key.Value] = true
+		}
+	}
+	// 只遍历文档中的声明。别名引用的映射会在锚点处检查。
+	for _, child := range node.Content {
+		if err := checkMappingKeys(child); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func parseMode(id string, raw any) (Mode, error) {

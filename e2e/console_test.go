@@ -157,7 +157,7 @@ func testConsoleServe(t *testing.T, path string, withConfig bool, verify func(co
 		if err := os.Mkdir(dataDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		config := []byte("plugins:\n  server: {readHeaderTimeoutMs: 200}\n  inactive: {}\n")
+		config := []byte("plugins:\n  server: {readHeaderTimeoutMs: 200}\n  secrets: {&mode mode: in_process}\n  desktop: {*mode : in_process, enabled: false}\n")
 		if err := os.WriteFile(filepath.Join(dataDir, "config.yaml"), config, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -191,7 +191,7 @@ func testConsoleServeInDataDir(t *testing.T, path, dataDir string, withConfig bo
 		t.Errorf("指定的数据目录未初始化：%v", err)
 	}
 	if withConfig {
-		if log := readConsoleLog(t, process.logPath); !strings.Contains(log, "level=WARN msg=忽略当前组合未启用插件的用户配置 plugin_id=inactive") {
+		if log := readConsoleLog(t, process.logPath); !strings.Contains(log, "level=WARN msg=忽略当前组合未启用插件的用户配置 plugin_id=desktop") {
 			t.Errorf("用户配置引用未启用插件时应告警，且 server 照常就绪：%s", log)
 		}
 		assertReadHeaderTimeout(t, ctx, strings.TrimPrefix(url, "http://"))
@@ -243,7 +243,12 @@ func TestConsoleRejectsInvalidUserConfig(t *testing.T) {
 		{"关键插件字段无效", "plugins: {server: {readHeaderTimeoutMs: -1}}", "headless", []string{"关键插件 server 启动失败", "/properties/readHeaderTimeoutMs"}},
 		{"用户配置设定关键标记", "plugins: {server: {critical: false}}", "headless", []string{"关键插件 server 启动失败", "critical"}},
 		{"用户配置停用受保护插件", "plugins: {system: {enabled: false}}", "headless", []string{"plugins.system.enabled", "受保护插件不能停用"}},
-		{"用户配置重复键不能掩盖停用受保护插件", "plugins: {system: {enabled: false, example: 1, example: 2}}", "headless", []string{"config.yaml", "plugins.system", "example"}},
+		{"用户配置重复键不能掩盖停用受保护插件", "plugins: {system: {enabled: false, example: 1, example: 2}}", "headless", []string{"config.yaml", "第 1 行", `重复键 "example"`}},
+		{"用户配置顶层别名重复键", "&k plugins: {system: {enabled: false}}\n*k : {system: {enabled: true}}", "headless", []string{"config.yaml", "第 2 行", `重复键 "plugins"`}},
+		{"用户配置插件映射别名重复键", "plugins:\n  &k system: {enabled: false}\n  *k : {enabled: true}", "headless", []string{"config.yaml", "第 3 行", `重复键 "system"`}},
+		{"用户配置别名重复键不能覆盖受保护插件启停", "plugins:\n  system: {&k enabled: false, *k : true}", "headless", []string{"config.yaml", "第 2 行", `重复键 "enabled"`}},
+		{"未选中插件的启停不能为 null", "plugins: {desktop: {enabled: null}}", "headless", []string{"config.yaml", "plugins.desktop.enabled", "必须是布尔值"}},
+		{"未选中插件的运行方式不能为 null", "plugins: {desktop: {mode: null}}", "headless", []string{"config.yaml", "plugins.desktop.mode", "out_of_process"}},
 		{"用户配置停用关键插件", "plugins: {storage: {enabled: false}}", "headless", []string{"plugins.storage.enabled", "受保护插件不能停用"}},
 		{"插件启停配置必须是布尔值", `plugins: {projects: {enabled: "false"}}`, "headless", []string{"plugins.projects.enabled", "必须是布尔值"}},
 		{"插件启停不能为 null", "plugins: {system: {enabled: null}}", "headless", []string{"config.yaml", "plugins.system.enabled", "必须是布尔值"}},
