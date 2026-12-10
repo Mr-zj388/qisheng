@@ -17,6 +17,12 @@ import (
 	"google.golang.org/grpc/metadata"
 )
 
+func TestMain(m *testing.M) {
+	plugintest.RunHelperMain(m, map[string]plugintest.HelperFactory{
+		"storage": func(json.RawMessage) (sdk.Plugin, error) { return storage.New("test"), nil },
+	})
+}
+
 type consumer struct {
 	id    string
 	start func(context.Context, sdk.Host) error
@@ -57,7 +63,7 @@ func TestStorageRequiresDataDir(t *testing.T) {
 				CriticalPluginIDs: []string{"storage"},
 				ProfileConfig:     map[string]yaml.Node{"storage": config},
 			}
-			if err := plugintest.Start(t, options, storage.New("test")); err == nil || !strings.Contains(err.Error(), "dataDir") {
+			if err := plugintest.Start(t, options, plugintest.WithHelper("storage", nil)); err == nil || !strings.Contains(err.Error(), "dataDir") {
 				t.Fatalf("无效的存储配置应导致启动失败并指出 dataDir：%v", err)
 			}
 			host := startupConfigHost{config: tc.config}
@@ -69,10 +75,11 @@ func TestStorageRequiresDataDir(t *testing.T) {
 }
 
 func TestStoragePathsFollowCaller(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	ids := []string{"notes", "todos"}
 	paths := make([]*storagev1.GetPathsResponse, len(ids))
-	plugins := []sdk.Plugin{storage.New("test")}
+	plugins := []sdk.Plugin{plugintest.WithHelper("storage", nil)}
 	for i, id := range ids {
 		plugins = append(plugins, consumer{id: id, start: func(ctx context.Context, host sdk.Host) error {
 			conn, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
@@ -90,9 +97,15 @@ func TestStoragePathsFollowCaller(t *testing.T) {
 	if err := config.Encode(map[string]string{"dataDir": dataDir}); err != nil {
 		t.Fatal(err)
 	}
-	if err := plugintest.Start(t, plugintest.Options{ProfileConfig: map[string]yaml.Node{"storage": config}}, plugins...); err != nil {
+	options := plugintest.Options{
+		CriticalPluginIDs: append([]string{"storage"}, ids...),
+		ProfileConfig:     map[string]yaml.Node{"storage": config},
+	}
+	stop, err := plugintest.Launch(t, options, plugins...)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = stop() })
 	for i, id := range ids {
 		dir := filepath.Join(dataDir, "plugins", id)
 		if got, want := paths[i].GetDatabasePath(), filepath.Join(dir, id+".db"); got != want {
@@ -104,5 +117,25 @@ func TestStoragePathsFollowCaller(t *testing.T) {
 		if info, err := os.Stat(paths[i].GetFilesDir()); err != nil || !info.IsDir() {
 			t.Errorf("插件 %s 的文件目录未创建，得到 %v，错误 %v", id, info, err)
 		}
+	}
+
+	// 使用插件分配的文件目录写入资料，下次启动仍能通过同一调用方读回。
+	const content = "重新启动后保留的资料"
+	path := filepath.Join(paths[0].GetFilesDir(), "note.txt")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	firstPaths := paths[0]
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if err := plugintest.Start(t, options, plugins...); err != nil {
+		t.Fatal(err)
+	}
+	if paths[0].GetFilesDir() != firstPaths.GetFilesDir() || paths[0].GetDatabasePath() != firstPaths.GetDatabasePath() {
+		t.Fatalf("重新启动后存储路径改变：%v，原路径 %v", paths[0], firstPaths)
+	}
+	if got, err := os.ReadFile(filepath.Join(paths[0].GetFilesDir(), "note.txt")); err != nil || string(got) != content {
+		t.Fatalf("重新启动后读取资料：%q，%v", got, err)
 	}
 }
