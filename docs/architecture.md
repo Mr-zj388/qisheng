@@ -125,9 +125,11 @@ qisheng/
 
 Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时卸载，用测试插件取得的宿主与连接观察结果。单个插件的测试放在插件自己的包内，依赖由测试插件提供。`sdk/plugintest` 提供可直接传给 `Start` 的框架服务替身。`NewStorage(t.TempDir())` 分配与真实存储服务相同的目录，调用方沿用 `sdk/sqlite.Open`。`NewSecrets()` 按调用方及其清单声明提供内存密钥服务。`NewEgress()` 始终返回直连。验证多个真实插件组合行为的测试放在 `cmd/qisheng`。
 
-双运行方式的测试在 `TestMain` 调用 `plugintest.RunHelperMain` 登记工厂，并将 `plugintest.WithHelper(name, fixture)` 的返回值传给 `Start` 或 `Launch`。父进程通过工厂和 JSON 夹具构造插件。设置 `QISHENG_PLUGIN_MODE=out_of_process` 时，辅助进程复用当前测试二进制，由同一工厂和夹具重建插件，内核沿用进程外运行时及进程树清理机制。其余插件留在测试进程内，可取得连接供断言使用。框架替身的工厂名为 `plugintest/storage`、`plugintest/secrets` 和 `plugintest/egress`，其中存储替身的夹具传入数据目录字符串，其余传 `nil`。使用 `task test:plugin-modes` 验证平台测试工具和示例外部插件。
+双运行方式的测试在 `TestMain` 调用 `plugintest.RunHelperMain` 登记工厂，并将 `plugintest.WithHelper(name, fixture)` 的返回值传给 `Start` 或 `Launch`。两种模式的父进程都通过工厂和 JSON 夹具构造插件以读取清单，工厂应避免不可逆的副作用。设置 `QISHENG_PLUGIN_MODE=out_of_process` 时，辅助进程复用当前测试二进制，由同一工厂和夹具重建插件，内核沿用进程外运行时及进程树清理机制。直接传入的插件留在测试进程内，可取得连接供断言使用。框架替身的工厂名为 `plugintest/storage`、`plugintest/secrets` 和 `plugintest/egress`，其中存储替身的夹具传入数据目录字符串，其余传 `nil`。
 
-`testing/synctest.Test` 可以为测试内核和插件中的标准库计时操作提供假时钟。`proto/testplugin/v1` 下的契约只供测试使用，对应的测试插件实现在 `_test.go` 中。
+`task test:plugin-modes` 在每种模式下运行独立平台模块、示例外部插件、当前操作系统支持的内置插件和 `cmd/qisheng/integration` 的真实业务插件组合测试。组合测试经 HTTP 隧道、gRPC 和 SSE 验证五个业务插件协同，覆盖模型协议扩展点发现、流式回答，以及会话后台重试在原提问结束后仍以用户身份绕过模型熔断。`task test` 和 `task check` 均包含此任务。CI 的 Linux `verify` 运行可移植双模式测试，Windows `e2e-go` 对全部内置插件运行双模式测试。Linux `race` 作业单独以进程内模式运行竞态检测。
+
+`testing/synctest.Test` 可以为测试内核和插件中的标准库计时操作提供假时钟。依赖假时钟、局部 channel 或包内钩子的白盒用例在两遍测试中始终留在测试进程内。`proto/testplugin/v1` 下的契约只供测试使用，对应的测试插件实现在 `_test.go` 中。
 
 内核只提供插件运行所需的机制（参照 DeepSeek Harness，见 [ADR-0004](adr/0004-everything-is-a-plugin.md)）：
 

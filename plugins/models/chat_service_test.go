@@ -2,6 +2,7 @@ package models_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/Mr-zj388/qisheng/internal/modeltest"
@@ -11,12 +12,20 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
+func TestMain(m *testing.M) {
+	plugintest.RunHelperMain(m, map[string]plugintest.HelperFactory{
+		"models":  func(json.RawMessage) (sdk.Plugin, error) { return models.New("0.0.0"), nil },
+		"capture": func(json.RawMessage) (sdk.Plugin, error) { return &modelCaptureProvider{}, nil },
+	})
+}
+
 type modelCaptureProvider struct {
 	modelsv1.UnimplementedProviderServer
-	next *modelsv1.ProviderChatRequest
 }
 
 func (*modelCaptureProvider) Manifest() *kernelv1.Manifest {
@@ -35,9 +44,9 @@ func (*modelCaptureProvider) Describe(context.Context, *modelsv1.DescribeRequest
 	return &modelsv1.DescribeResponse{Protocols: []modelsv1.ModelProtocol{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS}}, nil
 }
 
-func (p *modelCaptureProvider) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
-	p.next = request
-	if len(request.GetChat().GetItems()) == 0 {
+func (*modelCaptureProvider) Chat(request *modelsv1.ProviderChatRequest, stream modelsv1.Provider_ChatServer) error {
+	items := request.GetChat().GetItems()
+	if len(items) == 0 {
 		model := request.GetChat().GetModel()
 		item := &commonv1.ConversationItem{Id: "same-thinking", Model: model,
 			ProviderData: &commonv1.ProviderData{Model: model, Data: []byte("当前模型签名")},
@@ -48,6 +57,9 @@ func (p *modelCaptureProvider) Chat(request *modelsv1.ProviderChatRequest, strea
 		}}); err != nil {
 			return err
 		}
+	} else if len(items) != 2 || items[0].GetId() != "old-message" || items[0].GetProviderData() != nil ||
+		items[1].GetId() != "same-thinking" || string(items[1].GetProviderData().GetData()) != "当前模型签名" {
+		return status.Errorf(codes.InvalidArgument, "提供方收到的上下文没有按生成模型过滤思考与专有数据：%v", items)
 	}
 	return stream.Send(&modelsv1.ProviderChatResponse{Event: &commonv1.RunEvent{
 		Event: &commonv1.RunEvent_RunFinished{RunFinished: &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_COMPLETED}},
@@ -55,9 +67,10 @@ func (p *modelCaptureProvider) Chat(request *modelsv1.ProviderChatRequest, strea
 }
 
 func TestModelChatFiltersOtherModelsPrivateData(t *testing.T) {
-	caller, provider := &modeltest.Caller{}, &modelCaptureProvider{}
-	if err := plugintest.Start(t, plugintest.Options{}, plugintest.NewStorage(t.TempDir()),
-		plugintest.NewSecrets(), models.New("0.0.0"), caller, provider); err != nil {
+	caller := &modeltest.Caller{}
+	options := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "models", "server", "capture"}}
+	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), plugintest.NewSecrets(),
+		plugintest.WithHelper("models", nil), caller, plugintest.WithHelper("capture", nil)); err != nil {
 		t.Fatal(err)
 	}
 	ref := caller.Register(t, "http://127.0.0.1:1")
@@ -82,12 +95,7 @@ func TestModelChatFiltersOtherModelsPrivateData(t *testing.T) {
 		legacy,
 		same,
 	}}
-	if result, _ := caller.Chat(t, request); result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
-		t.Fatalf("模型推进失败：%v", result)
-	}
-	items := provider.next.GetChat().GetItems()
-	if len(items) != 2 || items[0].GetId() != "old-message" || items[0].GetProviderData() != nil ||
-		items[1].GetId() != "same-thinking" || string(items[1].GetProviderData().GetData()) != "当前模型签名" {
-		t.Fatal("提供方收到的上下文没有按生成模型过滤思考与专有数据")
+	if result, items := caller.Chat(t, request); result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED || len(items) != 0 {
+		t.Fatalf("提供方应接受过滤后的历史并直接结束：%v，%v", result, items)
 	}
 }
