@@ -28,6 +28,11 @@ func TestMain(m *testing.M) {
 
 type remoteDialogCaller struct{}
 
+const (
+	dialogCapabilitiesPath = "/api/conversations/dialog-capabilities"
+	pickDirectoryPath      = "/api/conversations/pick-directory"
+)
+
 func (remoteDialogCaller) Manifest() *kernelv1.Manifest {
 	return &kernelv1.Manifest{
 		Id:           "conversations",
@@ -42,9 +47,9 @@ func (remoteDialogCaller) Start(_ context.Context, host sdk.Host) error {
 		return err
 	}
 	dialog := desktopv1.NewDialogServiceClient(conn)
-	httpx.RegisterRouteProvider(host, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := r.Context()
-		capabilities, err := dialog.GetDialogCapabilities(ctx, &desktopv1.GetDialogCapabilitiesRequest{})
+	mux := http.NewServeMux()
+	mux.HandleFunc(dialogCapabilitiesPath, func(w http.ResponseWriter, r *http.Request) {
+		capabilities, err := dialog.GetDialogCapabilities(r.Context(), &desktopv1.GetDialogCapabilitiesRequest{})
 		if err != nil {
 			_ = httpx.WriteError(w, r, err)
 			return
@@ -53,14 +58,18 @@ func (remoteDialogCaller) Start(_ context.Context, host sdk.Host) error {
 			http.Error(w, "桌面窗口应支持选择文件夹", http.StatusBadGateway)
 			return
 		}
-		picked, err := dialog.PickDirectory(ctx, &desktopv1.PickDirectoryRequest{})
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc(pickDirectoryPath, func(w http.ResponseWriter, r *http.Request) {
+		picked, err := dialog.PickDirectory(r.Context(), &desktopv1.PickDirectoryRequest{})
 		if err != nil {
 			_ = httpx.WriteError(w, r, err)
 			return
 		}
 		w.Header().Set("X-Test-Helper-Pid", strconv.Itoa(os.Getpid()))
 		_, _ = w.Write([]byte(picked.GetDirectory()))
-	}))
+	})
+	httpx.RegisterRouteProvider(host, mux)
 	return nil
 }
 
@@ -118,18 +127,24 @@ func assertRemoteDialog(t *testing.T, handler http.Handler, host sdk.Host, direc
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	pick := func(kind commonv1.ClientKind) *httptest.ResponseRecorder {
+	request := func(path string, kind commonv1.ClientKind) *httptest.ResponseRecorder {
 		requester := host.WithRequester(ctx, &commonv1.Requester{Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: kind})
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, httptest.NewRequestWithContext(requester, http.MethodPost, "/api/conversations/pick-directory", nil))
+		handler.ServeHTTP(response, httptest.NewRequestWithContext(requester, http.MethodPost, path, nil))
 		return response
 	}
-	response := pick(commonv1.ClientKind_CLIENT_KIND_BROWSER)
-	var failure struct{ ErrorCode string }
-	if err := json.Unmarshal(response.Body.Bytes(), &failure); err != nil || response.Code != http.StatusForbidden || failure.ErrorCode != "DESKTOP_CLIENT_REQUIRED" {
-		t.Fatalf("浏览器请求者应在桌面服务边界被拒绝：HTTP %d，%s，%v", response.Code, response.Body, err)
+	for _, path := range []string{dialogCapabilitiesPath, pickDirectoryPath} {
+		response := request(path, commonv1.ClientKind_CLIENT_KIND_BROWSER)
+		var failure struct{ ErrorCode string }
+		if err := json.Unmarshal(response.Body.Bytes(), &failure); err != nil || response.Code != http.StatusForbidden || failure.ErrorCode != "DESKTOP_CLIENT_REQUIRED" {
+			t.Errorf("%s 应拒绝浏览器请求者：HTTP %d，%s，%v", path, response.Code, response.Body, err)
+		}
 	}
-	response = pick(commonv1.ClientKind_CLIENT_KIND_DESKTOP)
+	response := request(dialogCapabilitiesPath, commonv1.ClientKind_CLIENT_KIND_DESKTOP)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("桌面请求者应能查询目录选择能力：HTTP %d，%s", response.Code, response.Body)
+	}
+	response = request(pickDirectoryPath, commonv1.ClientKind_CLIENT_KIND_DESKTOP)
 	if response.Code != http.StatusOK || response.Body.String() != directory {
 		t.Fatalf("辅助进程应收到桌面窗口返回的目录：HTTP %d，%s", response.Code, response.Body)
 	}
