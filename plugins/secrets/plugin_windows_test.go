@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -20,6 +21,12 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/encoding/protojson"
 )
+
+func TestMain(m *testing.M) {
+	plugintest.RunHelperMain(m, map[string]plugintest.HelperFactory{
+		"secrets": func(json.RawMessage) (sdk.Plugin, error) { return secrets.New("test"), nil },
+	})
+}
 
 type consumer struct {
 	id       string
@@ -52,7 +59,7 @@ func (p *consumer) Start(_ context.Context, host sdk.Host) error {
 
 func startSecrets(t *testing.T, dataDir string, logger *slog.Logger, consumers ...*consumer) {
 	t.Helper()
-	plugins := []sdk.Plugin{plugintest.NewStorage(dataDir), secrets.New("test")}
+	plugins := []sdk.Plugin{plugintest.NewStorage(dataDir), plugintest.WithHelper("secrets", nil)}
 	criticalIDs := []string{"storage", "secrets"}
 	for _, p := range consumers {
 		plugins = append(plugins, p)
@@ -64,6 +71,7 @@ func startSecrets(t *testing.T, dataDir string, logger *slog.Logger, consumers .
 }
 
 func TestSecretCRUDAndPermissions(t *testing.T) {
+	t.Parallel()
 	p := &consumer{id: "notes", names: []string{"api_key", "unused"}}
 	startSecrets(t, t.TempDir(), nil, p)
 	ctx := t.Context()
@@ -95,7 +103,7 @@ func TestSecretCRUDAndPermissions(t *testing.T) {
 	assertSecretError(t, err, codes.InvalidArgument, "SECRET_EMPTY_VALUE")
 	_, err = p.client.UpdateSecret(ctx, &secretsv1.UpdateSecretRequest{Name: "api_key"})
 	assertSecretError(t, err, codes.InvalidArgument, "SECRET_EMPTY_VALUE")
-	for _, name := range []string{"", "api_key\x00", "\xff"} {
+	for _, name := range []string{"", "api_key\x00"} {
 		_, err = p.client.GetSecret(ctx, &secretsv1.GetSecretRequest{Name: name})
 		assertSecretError(t, err, codes.InvalidArgument, "SECRET_INVALID_NAME")
 	}
@@ -110,6 +118,18 @@ func TestSecretCRUDAndPermissions(t *testing.T) {
 	_, err = p.client.DeleteSecret(ctx, &secretsv1.DeleteSecretRequest{Name: "api_key"})
 	assertSecretError(t, err, codes.NotFound, "SECRET_NOT_FOUND")
 	assertSecretNames(t, p.client)
+}
+
+func TestSecretRejectsInvalidUTF8InProcess(t *testing.T) {
+	t.Parallel()
+	caller := &consumer{id: "notes", names: []string{"api_key"}}
+	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{caller.id}},
+		plugintest.NewStorage(t.TempDir()), secrets.New("test"), caller); err != nil {
+		t.Fatal(err)
+	}
+	// Protobuf 在线路上先拒绝非法 UTF-8，进程内仍要校验直接传入的消息。
+	_, err := caller.client.GetSecret(t.Context(), &secretsv1.GetSecretRequest{Name: "\xff"})
+	assertSecretError(t, err, codes.InvalidArgument, "SECRET_INVALID_NAME")
 }
 
 func TestSecretNamespaceAndListing(t *testing.T) {
