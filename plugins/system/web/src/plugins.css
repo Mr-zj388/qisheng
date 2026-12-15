@@ -29,7 +29,7 @@
 }
 
 .plugins-page__table :is(th, td) {
-  padding: 0.5rem;
+  padding: 0.5rem 0.25rem;
   border-block-end: 1px solid color-mix(in srgb, currentColor 15%, transparent);
   text-align: start;
   vertical-align: top;
@@ -40,12 +40,17 @@
 }
 
 .plugins-page__table td:first-child {
-  min-inline-size: 10rem;
+  min-inline-size: 8rem;
   white-space: normal;
 }
 
+.plugins-page__table td:nth-child(6) {
+  min-inline-size: 8rem;
+  overflow-wrap: anywhere;
+}
+
 .plugins-page__table td:nth-child(7) {
-  min-inline-size: 12rem;
+  min-inline-size: 9rem;
 }
 
 .plugins-page__list {

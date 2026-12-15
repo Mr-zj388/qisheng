@@ -220,7 +220,10 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
   const invalidField = "e2eUnknownSetting";
   await withConsole(
     async ({ url }) => {
-      const page = await browser.newPage({ baseURL: url });
+      const page = await browser.newPage({
+        baseURL: url,
+        viewport: { width: 1200, height: 800 },
+      });
       try {
         const assertBrowserClean = await watchBrowserErrors(page);
         await openPluginPageWithFailure(page);
@@ -233,7 +236,25 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
             .getByText(invalidField, { exact: false })
             .filter({ visible: true }),
         ).toBeVisible();
-        await failed.getByText("状态记录", { exact: true }).click();
+        const list = page.getByRole("region", { name: "插件列表" });
+        const history = failed.getByText("状态记录", { exact: true });
+        const right = await list.evaluate((el) =>
+          Math.min(el.getBoundingClientRect().right, window.innerWidth),
+        );
+        expect(
+          await list.evaluate((el) => el.scrollWidth - el.clientWidth),
+        ).toBe(0);
+        for (const control of [
+          history,
+          failed.getByRole("switch"),
+          failed.getByRole("button", { name: "重试", exact: true }),
+        ]) {
+          await expect(control).toBeVisible();
+          expect(
+            await control.evaluate((el) => el.getBoundingClientRect().right),
+          ).toBeLessThanOrEqual(right);
+        }
+        await history.click();
         const change = failed
           .getByRole("listitem")
           .filter({ hasText: invalidField });
@@ -437,6 +458,7 @@ test("SSE 断线后重新建立连接时读取最新快照", async ({ page }) =>
 });
 
 test("依赖关系图高亮上下游并联动详情，时间线展开启动区间", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
   const assertBrowserClean = await watchBrowserErrors(page);
   await loginAndWaitForSystem(page);
   // 当前应用入口默认使用进程内组合，用快照契约覆盖进程外徽章的浏览器渲染。
@@ -453,6 +475,8 @@ test("依赖关系图高亮上下游并联动详情，时间线展开启动区�
   await expect(
     pluginRow(page, "secrets").getByText("进程外 · PID 9123", { exact: true }),
   ).toBeVisible();
+  const list = page.getByRole("region", { name: "插件列表" });
+  expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   const graph = page.locator('svg[aria-label="插件依赖关系图"]');
   await expect(graph).toBeVisible();
   await expect(
