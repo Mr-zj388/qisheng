@@ -13,5 +13,7 @@ catalog:
   react: 19.3.1
   react-dom: 19.3.1
   react-router: 7.18.7
+overrides:
+  katex: 0.18.2
 patchedDependencies:
   "@ant-design/x@2.10.0": plugins/conversations/web/patches/@ant-design__x@2.10.0.patch
