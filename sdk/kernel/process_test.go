@@ -747,7 +747,7 @@ type processProbe struct {
 
 func (p processProbe) Exchange(ctx context.Context, req *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
 	if p.id == "processlogs" && req.GetAction() == "crash" {
-		if _, err := fmt.Fprint(p.nativeStderr, strings.Repeat("n", 3<<10)+"native-stderr-crash-end"); err != nil {
+		if _, err := p.nativeStderr.Write(req.GetPayload()); err != nil {
 			return nil, err
 		}
 		os.Exit(7)

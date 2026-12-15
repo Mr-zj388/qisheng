@@ -83,12 +83,13 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 			strings.Contains(log, "stderr-end") && strings.Contains(log, "native-stderr-probe") &&
 			strings.Contains(log, "native-long-probe") && strings.Count(log, "concurrent-probe") == 8
 	})
-	if _, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: "crash"}); err == nil {
+	crashLine := strings.Repeat("n", 3<<10) + "native-stderr-crash-end"
+	if _, err := client.Exchange(ctx, &testv1.ExchangeRequest{Action: "crash", Payload: []byte(crashLine)}); err == nil {
 		t.Fatal("写入原生 stderr 后插件应退出，RPC 不应成功")
 	}
 	waitProcessLogs(t, &logs, func(log string) bool {
 		return strings.Contains(log, "不可信 stderr 尾部") &&
-			strings.Contains(log, `"output":"`+strings.Repeat("n", 3<<10)+`native-stderr-crash-end"`)
+			strings.Contains(log, `"output":"`+crashLine+`"`)
 	})
 	var verified int
 	for line := range strings.SplitSeq(strings.TrimSpace(logs.String()), "\n") {
@@ -141,6 +142,52 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 		}
 	}
 	t.Fatal("缺少带 stderr 诊断的 FAILED 状态变更")
+}
+
+func TestProcessHostLongStderrTail(t *testing.T) {
+	const id = "processlogs"
+	for _, tc := range []struct{ name, stderr, want string }{
+		{"标识跨分片", strings.Repeat("x", 16377) + "native-stderr-crash-end", "native-stderr-crash-end"},
+		{"中文跨分片", strings.Repeat("x", 16383) + "崩溃原因\n最后一行", "崩溃原因 最后一行"},
+		{"截断从完整汉字开始", strings.Repeat("中", 6000) + "尾部!", "中尾部!"},
+		{"整行调试日志", "before\n" + `{"@timestamp":"2026-12-15T00:00:00Z","@level":"DEBUG","@message":"` +
+			strings.Repeat("debug", 8000) + `debug-end"}` + "\nafter", "before after"},
+		{"整行跟踪日志", "before\n" + `{"@level":"TRACE","@message":"trace","detail":"` +
+			strings.Repeat("t", 20<<10) + `trace-end"}` + "\nafter", "before after"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reader kernelv1.PluginServiceClient
+			conn, _ := startProcessTest(t, id, kernel.Options{}, pluginObserver(&reader))
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			stream, err := reader.WatchPluginStates(ctx, &kernelv1.WatchPluginStatesRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = testv1.NewProbeServiceClient(conn).Exchange(ctx, &testv1.ExchangeRequest{Action: "crash", Payload: []byte(tc.stderr)})
+			if err == nil {
+				t.Fatal("写入原生 stderr 后插件应退出")
+			}
+			for {
+				update, err := stream.Recv()
+				if err != nil {
+					t.Fatal(err)
+				}
+				change := update.GetChange()
+				if change.GetPluginId() != id || change.GetState() != failed {
+					continue
+				}
+				reason := change.GetReason()
+				if strings.ContainsAny(reason, "?�") {
+					t.Error("原生 stderr 中的合法字符被替换")
+				}
+				if !strings.HasSuffix(reason, tc.want) {
+					t.Fatalf("期望诊断以 %q 结尾，实际尾部 %q", tc.want, reason[max(0, len(reason)-80):])
+				}
+				break
+			}
+		})
+	}
 }
 
 type blockingProcessLogHandler struct {

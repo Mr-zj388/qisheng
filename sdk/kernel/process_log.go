@@ -9,17 +9,22 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/hashicorp/go-hclog"
 )
 
 const stderrTailBytes = 16 << 10
 const nativeOutputDrainTimeout = 100 * time.Millisecond
+
+// processPluginLogger 在消息正文前写出级别。长行只识别首片的日志头，不缓存整行。
+var debugLogPrefix = regexp.MustCompile(`^\s*\{\s*(?:"@timestamp"\s*:\s*"[^"]*"\s*,\s*)?"@level"\s*:\s*"(?i:debug|trace)"\s*,\s*"@message"\s*:\s*"`)
 
 // go-plugin 按 GetLevel 判断是否解析原始 stderr。NullLogger 自身返回
 // NoLevel，须显式声明 Off，并让派生的传输日志器保持无输出。
@@ -100,28 +105,41 @@ func newProcessOutput(logger *slog.Logger) *processOutput {
 		tail: stderrTail{data: make([]byte, 0, stderrTailBytes)},
 	}
 	output.stdout = &processLineWriter{
-		marker: output.marker, drained: make(chan struct{}), emit: func(line []byte, _ bool) {
+		marker: output.marker, drained: make(chan struct{}), emit: func(line []byte, _, _ bool) {
 			logger.Info("插件标准输出", "stream", "stdout", "output", sanitizeProcessOutput(string(line)))
 		},
 	}
-	logStderr := func(line []byte, _ bool) {
+	logStderr := func(line []byte, _, _ bool) {
 		logger.Warn("插件标准错误", "stream", "stderr", "output", sanitizeProcessOutput(string(line)))
 	}
 	output.stderr = &processLineWriter{
 		marker: output.marker, drained: make(chan struct{}), emit: logStderr, tail: &output.tail,
 	}
 	sink := processLogSink{logger}
-	output.nativeStderr = &processLineWriter{emit: func(line []byte, complete bool) {
+	var debugLine bool
+	output.nativeStderr = &processLineWriter{emit: func(line []byte, first, last bool) {
 		// 原生 stderr 同时承载插件日志。调试记录照常转发，不占用崩溃诊断的尾部。
+		if first {
+			debugLine = !last && debugLogPrefix.Match(line)
+		}
+		if debugLine {
+			logger.Debug("插件调试日志分片", "output", sanitizeProcessOutput(string(line)))
+			return
+		}
 		level := hclog.NoLevel
-		if complete {
+		if first && last {
 			level = forwardPluginLog(sink, line)
+			if level == hclog.Debug || level == hclog.Trace {
+				return
+			}
 		}
-		if level != hclog.Debug && level != hclog.Trace {
+		if last {
 			output.tail.append(append(line, '\n'))
+		} else {
+			output.tail.append(line)
 		}
-		if level == hclog.NoLevel {
-			logStderr(line, complete)
+		if level == hclog.NoLevel && len(line) != 0 {
+			logStderr(line, first, last)
 		}
 	}}
 	return output
@@ -183,7 +201,7 @@ func sanitizeProcessLogValue(value any) any {
 type processLineWriter struct {
 	mu         sync.Mutex
 	line       []byte
-	emit       func([]byte, bool)
+	emit       func(line []byte, first, last bool)
 	tail       *stderrTail
 	marker     string
 	drained    chan struct{}
@@ -209,7 +227,6 @@ func (w *processLineWriter) Write(p []byte) (int, error) {
 		w.line = append(w.line, chunk...)
 		p = p[len(chunk):]
 		if len(w.line) == stderrTailBytes {
-			w.fragmented = true
 			w.flushLine(false)
 		}
 	}
@@ -230,17 +247,31 @@ func (w *processLineWriter) finish() {
 
 // 调用方持有 w.mu。只有完整的同步输出行可以确认排空。
 func (w *processLineWriter) flushLine(newline bool) {
-	line := bytes.TrimSuffix(w.line, []byte{'\r'})
-	complete := !w.fragmented && newline
-	if complete && w.marker != "" && string(line) == w.marker {
+	line := w.line
+	last := newline || w.finished
+	if last {
+		line = bytes.TrimSuffix(line, []byte{'\r'})
+	} else {
+		// 只在完整字符后切分，把未写完的 UTF-8 字符留给下一片。
+		i := len(line) - 1
+		for i > 0 && !utf8.RuneStart(line[i]) {
+			i--
+		}
+		if !utf8.FullRune(line[i:]) {
+			line = line[:i]
+		}
+	}
+	if !w.fragmented && newline && w.marker != "" && string(line) == w.marker {
 		close(w.drained)
 		w.marker = ""
-	} else if len(line) != 0 {
-		w.emit(line, complete)
+	} else if len(line) != 0 || w.fragmented {
+		w.emit(line, !w.fragmented, last)
 	}
-	w.line = w.line[:0]
-	if newline {
-		w.fragmented = false
+	w.fragmented = !last
+	if last {
+		w.line = w.line[:0]
+	} else {
+		w.line = append(w.line[:0], w.line[len(line):]...)
 	}
 }
 
@@ -273,7 +304,12 @@ func (o *processOutput) withCrashTail(err error) error {
 	}
 	o.tail.mu.Lock()
 	defer o.tail.mu.Unlock()
-	data := strings.ReplaceAll(string(o.tail.data), "\n"+o.marker+"\n", "\n")
+	tail := o.tail.data
+	// 截断点可能落在一个多字节字符中间，跳过开头残留的续字节。
+	for o.tail.truncated && len(tail) > 0 && !utf8.RuneStart(tail[0]) {
+		tail = tail[1:]
+	}
+	data := strings.ReplaceAll(string(tail), "\n"+o.marker+"\n", "\n")
 	text := strings.TrimSpace(sanitizeProcessOutput(data))
 	if text == "" {
 		return fmt.Errorf("%w（同步输出可能未排空）", err)
