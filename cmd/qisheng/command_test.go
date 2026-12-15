@@ -55,6 +55,29 @@ func TestServeRejectsInvalidProfile(t *testing.T) {
 	}
 }
 
+func TestServeReportsUserConfigPath(t *testing.T) {
+	for _, tc := range []struct{ field, config string }{
+		{"plugins.desktop.mode", "plugins: {desktop: {mode: out_of_process}}"},
+		{"plugins.storage.dataDir", "plugins: {storage: {dataDir: /other}}"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			dataDir := testpath.TempDir(t)
+			path := filepath.Join(dataDir, "config.yaml")
+			if err := os.WriteFile(path, []byte(tc.config), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := newRootCommand(profiles.Load, builtinPlugins)
+			cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", dataDir})
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			err := cmd.ExecuteContext(ctx)
+			if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tc.field) {
+				t.Fatalf("启动错误应包含可直接使用的配置文件路径和字段名: %v", err)
+			}
+		})
+	}
+}
+
 func TestServeAppliesUserPluginOverrides(t *testing.T) {
 	const profile = `plugins:
   - {id: server, critical: true}
