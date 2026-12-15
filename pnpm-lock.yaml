@@ -214,6 +214,9 @@ catalogs:
       specifier: 7.18.7
       version: 7.18.7
 
+overrides:
+  katex: 0.18.2
+
 patchedDependencies:
   '@ant-design/x@2.10.0': 45a0401f0d25fb06ac247fdc002533225aadfe98b265ea28372d132f37d87d9d
 
@@ -1789,8 +1792,8 @@ packages:
   json2mq@0.2.0:
     resolution: {integrity: sha512-SzoRg7ux5DWTII9J2qkrZrqV1gt+rTaoufMxEzXbS26Uid0NwaJd123HcoB80TgubEppxxIGdNxCx50fEoEWQA==}
 
-  katex@0.16.47:
-    resolution: {integrity: sha512-Eeo8Ys1doU1z+x8AZsPpQu+p/QcZBI5PeOo7QGQdy2x2m0MU/hYagBbGOmXwr5KVbEfVuWv9LpnQWeehogurjg==}
+  katex@0.18.2:
+    resolution: {integrity: sha512-3snve4y0SXTMequLim1FMiPvLGElySam0blN5xQZBqEY3lOJz1TnuaaiugnBZBqHzlSAGmFTYL7MCQkORuLKCA==}
     hasBin: true
 
   keyv@5.6.0:
@@ -2325,7 +2328,7 @@ snapshots:
       clsx: 2.1.1
       dompurify: 3.5.1
       html-react-parser: 5.2.17(@types/react@19.3.3)(react@19.3.1)
-      katex: 0.16.47
+      katex: 0.18.2
       marked: 16.4.2
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -3739,7 +3742,7 @@ snapshots:
     dependencies:
       string-convert: 0.2.1
 
-  katex@0.16.47:
+  katex@0.18.2:
     dependencies:
       commander: 8.3.0
 
@@ -3843,7 +3846,7 @@ snapshots:
       dompurify: 3.5.1
       es-toolkit: 1.53.2
       fastdom: 1.0.12
-      katex: 0.16.47
+      katex: 0.18.2
       khroma: 2.1.0
       marked: 16.4.2
       roughjs: 4.6.6
