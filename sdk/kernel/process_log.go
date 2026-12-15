@@ -112,34 +112,42 @@ func newProcessOutput(logger *slog.Logger) *processOutput {
 	}
 	sink := processLogSink{logger}
 	output.nativeStderr = &processLineWriter{emit: func(line []byte, complete bool) {
-		if !complete || !forwardPluginLog(sink, line) {
+		// 原生 stderr 同时承载插件日志。调试记录照常转发，不占用崩溃诊断的尾部。
+		level := hclog.NoLevel
+		if complete {
+			level = forwardPluginLog(sink, line)
+		}
+		if level != hclog.Debug && level != hclog.Trace {
+			output.tail.append(append(line, '\n'))
+		}
+		if level == hclog.NoLevel {
 			logStderr(line, complete)
 		}
 	}}
 	return output
 }
 
-func forwardPluginLog(sink processLogSink, line []byte) bool {
+func forwardPluginLog(sink processLogSink, line []byte) hclog.Level {
 	if !bytes.HasPrefix(bytes.TrimSpace(line), []byte{'{'}) {
-		return false
+		return hclog.NoLevel
 	}
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.UseNumber()
 	var record map[string]any
 	if err := decoder.Decode(&record); err != nil {
-		return false
+		return hclog.NoLevel
 	}
 	if _, err := decoder.Token(); err != io.EOF {
-		return false
+		return hclog.NoLevel
 	}
 	msg, ok := record["@message"].(string)
 	if !ok {
-		return false
+		return hclog.NoLevel
 	}
 	levelName, _ := record["@level"].(string)
 	level := hclog.LevelFromString(levelName)
 	if level < hclog.Trace || level > hclog.Error {
-		return false
+		return hclog.NoLevel
 	}
 	delete(record, "@message")
 	delete(record, "@level")
@@ -149,7 +157,7 @@ func forwardPluginLog(sink processLogSink, line []byte) bool {
 		fields = append(fields, key, record[key])
 	}
 	sink.log(level, sanitizeProcessOutput(msg), fields)
-	return true
+	return level
 }
 
 func sanitizeProcessLogValue(value any) any {

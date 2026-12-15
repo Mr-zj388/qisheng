@@ -78,7 +78,8 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitProcessLogs(t, &logs, func(log string) bool {
-		return strings.Contains(log, "structured-probe") && strings.Contains(log, "stdout-probe") &&
+		return strings.Contains(log, `"msg":"插件 RPC 已结束","plugin_id":"processlogs"`) &&
+			strings.Contains(log, "structured-probe") && strings.Contains(log, "stdout-probe") &&
 			strings.Contains(log, "stderr-end") && strings.Contains(log, "native-stderr-probe") &&
 			strings.Contains(log, "native-long-probe") && strings.Count(log, "concurrent-probe") == 8
 	})
@@ -130,7 +131,7 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 				continue
 			}
 			reason := change.GetReason()
-			if len(reason) > (16<<10)+256 || strings.Contains(reason, "stderr-begin") ||
+			if len(reason) > (16<<10)+256 || strings.Contains(reason, "stderr-begin") || strings.Contains(reason, "插件 RPC 已结束") ||
 				strings.ContainsAny(reason, "\x1b\r\n") || !strings.Contains(reason, "stderr-end") ||
 				!strings.Contains(reason, "不可信 stderr 尾部（已截断）") || !strings.Contains(reason, "同步输出可能未排空") ||
 				!strings.HasSuffix(reason, "native-stderr-crash-end") {
