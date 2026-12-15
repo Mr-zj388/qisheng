@@ -81,6 +81,8 @@ func (r *processRunner) Wait(ctx context.Context) error {
 	case <-r.exited:
 		// go-plugin 在结束两条管道的读取后才调用 Wait。
 		if r.output != nil {
+			// 最后一行可能没有换行，先冲刷剩余字节再通知监督读取摘要。
+			r.output.nativeStderr.finish()
 			close(r.output.nativeReadDone)
 		}
 		r.outputCloseTimer.Stop()

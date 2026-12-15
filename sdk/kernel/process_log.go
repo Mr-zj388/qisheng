@@ -21,9 +21,10 @@ import (
 )
 
 const stderrTailBytes = 16 << 10
+const maxDebugRecordBytes = 256 << 10
 const nativeOutputDrainTimeout = 100 * time.Millisecond
 
-// processPluginLogger 在消息正文前写出级别。长行只识别首片的日志头，不缓存整行。
+// processPluginLogger 在消息正文前写出级别。首片只用于筛选候选，完整记录仍须解码。
 var debugLogPrefix = regexp.MustCompile(`^\s*\{\s*(?:"@timestamp"\s*:\s*"[^"]*"\s*,\s*)?"@level"\s*:\s*"(?i:debug|trace)"\s*,\s*"@message"\s*:\s*"`)
 
 // go-plugin 按 GetLevel 判断是否解析原始 stderr。NullLogger 自身返回
@@ -116,15 +117,21 @@ func newProcessOutput(logger *slog.Logger) *processOutput {
 		marker: output.marker, drained: make(chan struct{}), emit: logStderr, tail: &output.tail,
 	}
 	sink := processLogSink{logger}
-	var debugLine bool
+	var candidate []byte
 	output.nativeStderr = &processLineWriter{emit: func(line []byte, first, last bool) {
-		// 原生 stderr 同时承载插件日志。调试记录照常转发，不占用崩溃诊断的尾部。
-		if first {
-			debugLine = !last && debugLogPrefix.Match(line)
-		}
-		if debugLine {
-			logger.Debug("插件调试日志分片", "output", sanitizeProcessOutput(string(line)))
-			return
+		if candidate != nil || (first && !last && debugLogPrefix.Match(line)) {
+			if len(candidate)+len(line) > maxDebugRecordBytes {
+				// 超出校验预算，按原生 stderr 保留尾部，后续分片也不再尝试过滤。
+				output.tail.append(candidate)
+				logStderr(candidate, true, false)
+				candidate = nil
+			} else {
+				candidate = append(candidate, line...)
+				if !last {
+					return
+				}
+				line, candidate, first = candidate, nil, true
+			}
 		}
 		level := hclog.NoLevel
 		if first && last {
@@ -240,7 +247,7 @@ func (w *processLineWriter) finish() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.finished = true
-	if len(w.line) != 0 {
+	if len(w.line) != 0 || w.fragmented {
 		w.flushLine(false)
 	}
 }

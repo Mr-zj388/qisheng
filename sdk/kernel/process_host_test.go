@@ -146,14 +146,24 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 
 func TestProcessHostLongStderrTail(t *testing.T) {
 	const id = "processlogs"
+	const debugPrefix = `{"@level":"DEBUG","@message":"`
 	for _, tc := range []struct{ name, stderr, want string }{
 		{"标识跨分片", strings.Repeat("x", 16377) + "native-stderr-crash-end", "native-stderr-crash-end"},
 		{"中文跨分片", strings.Repeat("x", 16383) + "崩溃原因\n最后一行", "崩溃原因 最后一行"},
+		{"正好64KiB且无末尾换行", strings.Repeat("x", 16383) + "中" + strings.Repeat("x", 49147) + "END", "END"},
 		{"截断从完整汉字开始", strings.Repeat("中", 6000) + "尾部!", "中尾部!"},
 		{"整行调试日志", "before\n" + `{"@timestamp":"2026-12-15T00:00:00Z","@level":"DEBUG","@message":"` +
 			strings.Repeat("debug", 8000) + `debug-end"}` + "\nafter", "before after"},
 		{"整行跟踪日志", "before\n" + `{"@level":"TRACE","@message":"trace","detail":"` +
 			strings.Repeat("t", 20<<10) + `trace-end"}` + "\nafter", "before after"},
+		{"调试日志同行尾随真实错误", debugPrefix +
+			strings.Repeat("x", 18000) + `"}panic: real-error`, `"}panic: real-error`},
+		{"跟踪日志未闭合", `{"@level":"TRACE","@message":"` +
+			strings.Repeat("x", 18000) + "panic: real-error", "panic: real-error"},
+		{"候选行正好64KiB且未闭合", debugPrefix +
+			strings.Repeat("x", (64<<10)-len(debugPrefix)-3) + "END", "END"},
+		{"候选超出缓冲后保留错误", debugPrefix +
+			strings.Repeat("x", 300<<10) + "panic: real-error", "panic: real-error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var reader kernelv1.PluginServiceClient
