@@ -45,7 +45,7 @@
 }
 
 .plugins-page__table td:nth-child(6) {
-  min-inline-size: 8rem;
+  min-inline-size: 7rem;
   overflow-wrap: anywhere;
 }
 
