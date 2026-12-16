@@ -1,10 +1,24 @@
 package datadir
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows"
 )
+
+func TestListenReportsOccupiedSocketPath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "qisheng.sock")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	instance := Instance{path: path}
+	if _, err := instance.Listen(); err == nil || !strings.Contains(err.Error(), "本机套接字路径 "+path) {
+		t.Fatalf("套接字被占用时应显示原始路径 %s：%v", path, err)
+	}
+}
 
 func TestSocketPeerIdentity(t *testing.T) {
 	user, err := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)

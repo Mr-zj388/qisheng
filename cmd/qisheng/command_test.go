@@ -47,7 +47,7 @@ func TestServeRejectsInvalidProfile(t *testing.T) {
 			})
 			cmd.SetArgs([]string{"serve", "--profile", "headless"})
 			err := cmd.ExecuteContext(t.Context())
-			if err == nil || !strings.Contains(err.Error(), "profiles/headless.yaml") ||
+			if err == nil || !strings.Contains(err.Error(), "组合文件 profiles/headless.yaml") ||
 				!strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), tc.reason) {
 				t.Fatalf("应在启动前指出组合文件、插件和错误原因：%v", err)
 			}
@@ -169,7 +169,7 @@ func TestServeRejectsStorageDataDirInProfile(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	err := cmd.ExecuteContext(ctx)
-	if err == nil || !strings.Contains(err.Error(), "profiles/headless.yaml") ||
+	if err == nil || !strings.Contains(err.Error(), "组合文件 profiles/headless.yaml") ||
 		!strings.Contains(err.Error(), "plugins.storage.config.dataDir") ||
 		!strings.Contains(err.Error(), "由应用入口传入") {
 		t.Fatalf("启动失败应指出组合文件和由应用入口注入的字段：%v", err)

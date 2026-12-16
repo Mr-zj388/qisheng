@@ -19,7 +19,7 @@ func Resolve(flagValue string) (string, error) {
 	}
 	absolute, err := filepath.Abs(dir)
 	if err != nil {
-		return "", fmt.Errorf("解析数据目录 %q: %w", dir, err)
+		return "", fmt.Errorf("解析数据目录 %s: %w", dir, err)
 	}
 	return absolute, nil
 }
@@ -32,7 +32,7 @@ const HTTPOriginHeader = "X-Qisheng-Http-Origin"
 func socketPath(dataDir string) (string, error) {
 	path := filepath.Join(dataDir, "run", "qisheng.sock")
 	if len(path)+1 > socketPathLimit {
-		return "", fmt.Errorf("本机套接字路径 %q 超过 AF_UNIX 的 %d 字节限制（含结尾），请使用更短的数据目录", path, socketPathLimit)
+		return "", fmt.Errorf("本机套接字路径 %s 超过 AF_UNIX 的 %d 字节限制（含结尾），请使用更短的数据目录", path, socketPathLimit)
 	}
 	return path, nil
 }

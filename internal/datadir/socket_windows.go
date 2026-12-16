@@ -19,17 +19,17 @@ const sioAFUnixGetPeerPID = 0x58000100
 func (i *Instance) Listen() (net.Listener, error) {
 	if info, err := os.Lstat(i.path); err == nil {
 		if info.Mode()&os.ModeSocket == 0 {
-			return nil, fmt.Errorf("本机套接字路径 %q 已被其他文件占用", i.path)
+			return nil, fmt.Errorf("本机套接字路径 %s 已被其他文件占用", i.path)
 		}
 		if err := os.Remove(i.path); err != nil {
-			return nil, fmt.Errorf("删除残留本机套接字 %q: %w", i.path, err)
+			return nil, fmt.Errorf("删除残留本机套接字 %s: %w", i.path, err)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("检查本机套接字路径 %q: %w", i.path, err)
+		return nil, fmt.Errorf("检查本机套接字路径 %s: %w", i.path, err)
 	}
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: i.path, Net: "unix"})
 	if err != nil {
-		return nil, fmt.Errorf("监听本机套接字 %q: %w", i.path, err)
+		return nil, fmt.Errorf("监听本机套接字 %s: %w", i.path, err)
 	}
 	return &localListener{UnixListener: listener, identity: i.identity}, nil
 }
@@ -69,7 +69,7 @@ func DialContext(ctx context.Context, dataDir string) (net.Conn, error) {
 	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", path)
 	if err != nil {
-		return nil, fmt.Errorf("连接本机套接字 %q: %w", path, err)
+		return nil, fmt.Errorf("连接本机套接字 %s: %w", path, err)
 	}
 	if err := checkPeer(conn.(*net.UnixConn), identity); err != nil {
 		return nil, errors.Join(fmt.Errorf("验证本机套接字服务端: %w", err), conn.Close())
