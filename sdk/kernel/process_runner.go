@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const nativeOutputCloseTimeout = 100 * time.Millisecond
+
 type processRunner struct {
 	cmd              *exec.Cmd
 	processCtx       context.Context
@@ -69,8 +71,9 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 		stopKilling()
 		// 插件退出后也可能有存活的孙进程。先清理它们，再交给监督重启。
 		r.waitErr = errors.Join(r.waitErr, r.killTree())
-		// 等 go-plugin 读到 EOF。若写端仍被占用，限时关闭读端以解除清理阻塞。
-		r.outputCloseTimer = time.AfterFunc(nativeOutputDrainTimeout, r.closeOutput)
+		// 孙进程仍持有写端时，先限时关闭读端，让 go-plugin 的 ReadLine 返回
+		// 已缓冲的无换行末行。withCrashTail 还会留出时间等读协程和 Wait 排空。
+		r.outputCloseTimer = time.AfterFunc(nativeOutputCloseTimeout, r.closeOutput)
 		close(r.exited)
 	}()
 	return nil

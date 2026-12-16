@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 func TestProcessOutputExactFragments(t *testing.T) {
@@ -61,18 +62,25 @@ func TestProcessOutputDrainTimeout(t *testing.T) {
 }
 
 func TestProcessOutputDrainTimeoutDuringLogWrite(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		reader, writer := io.Pipe()
-		defer func() { _ = reader.Close() }()
-		output := newProcessOutput(slog.New(slog.NewTextHandler(writer, nil)))
-		go func() {
-			_, _ = output.nativeStderr.Write([]byte("崩溃原因\n"))
-		}()
-		// 日志器阻塞在管道写入时，崩溃诊断仍应能读取已经收集的尾部。
-		synctest.Wait()
-		got := output.withCrashTail(errors.New("进程退出")).Error()
-		if !strings.HasSuffix(got, "崩溃原因") {
-			t.Fatalf("缺少已收集的 stderr：%s", got)
+	reader, writer := io.Pipe()
+	defer func() { _ = reader.Close() }()
+	output := newProcessOutput(slog.New(slog.NewTextHandler(writer, nil)))
+	go func() {
+		_, _ = output.nativeStderr.Write([]byte("崩溃原因\n"))
+		_ = writer.Close()
+	}()
+	// 只接收首字节，确保日志器仍阻塞在写入中，持有原生 stderr 的锁。
+	if _, err := reader.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- output.withCrashTail(errors.New("进程退出")) }()
+	select {
+	case got := <-done:
+		if !strings.HasSuffix(got.Error(), "崩溃原因") {
+			t.Fatalf("缺少已收集的 stderr：%v", got)
 		}
-	})
+	case <-time.After(time.Second):
+		t.Fatal("排空超时后崩溃诊断仍在等待日志写入")
+	}
 }

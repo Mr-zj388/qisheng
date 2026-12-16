@@ -147,23 +147,26 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 func TestProcessHostLongStderrTail(t *testing.T) {
 	const id = "processlogs"
 	const debugPrefix = `{"@level":"DEBUG","@message":"`
-	for _, tc := range []struct{ name, stderr, want string }{
-		{"标识跨分片", strings.Repeat("x", 16377) + "native-stderr-crash-end", "native-stderr-crash-end"},
-		{"中文跨分片", strings.Repeat("x", 16383) + "崩溃原因\n最后一行", "崩溃原因 最后一行"},
-		{"正好64KiB且无末尾换行", strings.Repeat("x", 16383) + "中" + strings.Repeat("x", 49147) + "END", "END"},
-		{"截断从完整汉字开始", strings.Repeat("中", 6000) + "尾部!", "中尾部!"},
+	for _, tc := range []struct {
+		name, stderr, want string
+		assertChunkLogs    bool
+	}{
+		{"标识跨分片", strings.Repeat("x", 16377) + "native-stderr-crash-end", "native-stderr-crash-end", false},
+		{"中文跨分片", strings.Repeat("x", 16383) + "崩溃原因\n最后一行", "崩溃原因 最后一行", true},
+		{"正好64KiB且无末尾换行", strings.Repeat("x", 16383) + "中" + strings.Repeat("x", 49147) + "END", "END", false},
+		{"截断从完整汉字开始", strings.Repeat("中", 6000) + "尾部!", "中尾部!", false},
 		{"整行调试日志", "before\n" + `{"@timestamp":"2026-12-15T00:00:00Z","@level":"DEBUG","@message":"` +
-			strings.Repeat("debug", 8000) + `debug-end"}` + "\nafter", "before after"},
+			strings.Repeat("debug", 8000) + `debug-end"}` + "\nafter", "before after", false},
 		{"整行跟踪日志", "before\n" + `{"@level":"TRACE","@message":"trace","detail":"` +
-			strings.Repeat("t", 20<<10) + `trace-end"}` + "\nafter", "before after"},
+			strings.Repeat("t", 20<<10) + `trace-end"}` + "\nafter", "before after", false},
 		{"调试日志同行尾随真实错误", debugPrefix +
-			strings.Repeat("x", 18000) + `"}panic: real-error`, `"}panic: real-error`},
+			strings.Repeat("x", 18000) + `"}panic: real-error`, `"}panic: real-error`, false},
 		{"跟踪日志未闭合", `{"@level":"TRACE","@message":"` +
-			strings.Repeat("x", 18000) + "panic: real-error", "panic: real-error"},
+			strings.Repeat("x", 18000) + "panic: real-error", "panic: real-error", false},
 		{"候选行正好64KiB且未闭合", debugPrefix +
-			strings.Repeat("x", (64<<10)-len(debugPrefix)-3) + "END", "END"},
+			strings.Repeat("x", (64<<10)-len(debugPrefix)-3) + "END", "END", false},
 		{"候选超出缓冲后保留错误", debugPrefix +
-			strings.Repeat("x", 300<<10) + "panic: real-error", "panic: real-error"},
+			strings.Repeat("x", 300<<10) + "panic: real-error", "panic: real-error", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var reader kernelv1.PluginServiceClient
@@ -196,7 +199,7 @@ func TestProcessHostLongStderrTail(t *testing.T) {
 				if !strings.HasSuffix(reason, tc.want) {
 					t.Fatalf("期望诊断以 %q 结尾，实际尾部 %q", tc.want, reason[max(0, len(reason)-80):])
 				}
-				if tc.name == "中文跨分片" {
+				if tc.assertChunkLogs {
 					log := logs.String()
 					if !strings.Contains(log, `"output":"`+strings.Repeat("x", 16383)+`"`) ||
 						!strings.Contains(log, `"output":"崩溃原因"`) {

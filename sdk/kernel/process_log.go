@@ -22,7 +22,9 @@ import (
 
 const stderrTailBytes = 16 << 10
 const maxDebugRecordBytes = 256 << 10
-const nativeOutputDrainTimeout = 100 * time.Millisecond
+
+// 读端关闭后，go-plugin 还要将 64 KiB 读缓冲中的末行交给 nativeStderr。
+const crashTailTimeout = nativeOutputCloseTimeout + 100*time.Millisecond
 
 // processPluginLogger 在消息正文前写出级别。首片只用于筛选候选，完整记录仍须解码。
 var debugLogPrefix = regexp.MustCompile(`^\s*\{\s*(?:"@timestamp"\s*:\s*"[^"]*"\s*,\s*)?"@level"\s*:\s*"(?i:debug|trace)"\s*,\s*"@message"\s*:\s*"`)
@@ -139,8 +141,8 @@ func newProcessOutput(logger *slog.Logger) *processOutput {
 		}
 		level := hclog.NoLevel
 		if first && last {
-			level = forwardPluginLog(sink, line)
-			if level == hclog.Debug || level == hclog.Trace {
+			level = readPluginLog(line, &sink)
+			if isDebugLevel(level) {
 				return
 			}
 		}
@@ -156,7 +158,12 @@ func newProcessOutput(logger *slog.Logger) *processOutput {
 	return output
 }
 
-func forwardPluginLog(sink processLogSink, line []byte) hclog.Level {
+func isDebugLevel(level hclog.Level) bool {
+	return level == hclog.Debug || level == hclog.Trace
+}
+
+// 只在整行是有效的结构化记录时返回级别。读取崩溃快照时传 nil，避免重复转发。
+func readPluginLog(line []byte, sink *processLogSink) hclog.Level {
 	if !bytes.HasPrefix(bytes.TrimSpace(line), []byte{'{'}) {
 		return hclog.NoLevel
 	}
@@ -177,6 +184,9 @@ func forwardPluginLog(sink processLogSink, line []byte) hclog.Level {
 	level := hclog.LevelFromString(levelName)
 	if level < hclog.Trace || level > hclog.Error {
 		return hclog.NoLevel
+	}
+	if sink == nil {
+		return level
 	}
 	delete(record, "@message")
 	delete(record, "@level")
@@ -314,8 +324,7 @@ func (o *processOutput) pendingStderr() []byte {
 	}
 	line := slices.Concat(o.candidate, bytes.TrimSuffix(w.line, []byte{'\r'}))
 	if (!w.fragmented || o.candidate != nil) && len(line) <= maxDebugRecordBytes {
-		level := forwardPluginLog(processLogSink{slog.New(slog.DiscardHandler)}, line)
-		if level == hclog.Debug || level == hclog.Trace {
+		if isDebugLevel(readPluginLog(line, nil)) {
 			return nil
 		}
 	}
@@ -323,11 +332,12 @@ func (o *processOutput) pendingStderr() []byte {
 }
 
 func (o *processOutput) withCrashTail(err error) error {
-	// 孙进程可能仍持有管道。写入若阻塞在日志器里，超时后只使用已收集的尾部。
+	// 等 runner 关闭管道并冲刷末行。超时后只能取已交给内核的字节，
+	// 读协程若仍阻塞在日志器里，则只使用已收集的尾部。
 	var pending []byte
 	select {
 	case <-o.nativeReadDone:
-	case <-time.After(nativeOutputDrainTimeout):
+	case <-time.After(crashTailTimeout):
 		if o.nativeStderr.mu.TryLock() {
 			defer o.nativeStderr.mu.Unlock()
 			pending = o.pendingStderr()
