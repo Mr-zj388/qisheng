@@ -176,7 +176,7 @@ func injectStorageDataDir(profileName string, options *kernel.Options) error {
 			return fmt.Errorf("组合配置 plugins.storage.config 必须是对象")
 		}
 		if _, exists := fields["dataDir"]; exists {
-			return fmt.Errorf("组合文件 %q 的 plugins.storage.config.dataDir 由应用入口传入，必须使用当前实例的数据目录", "profiles/"+profileName+".yaml")
+			return fmt.Errorf("组合文件 %s 的 plugins.storage.config.dataDir 由应用入口传入，必须使用当前实例的数据目录", "profiles/"+profileName+".yaml")
 		}
 	}
 	fields["dataDir"] = options.DataDir

@@ -168,7 +168,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - `qisheng status` 通过本机套接字调用 `GET /api/server/status?details=runtime`，接口返回插件的运行方式 `executionMode` 及进程外 PID，并以 `PLUGIN_STATE_DISABLED` 表示已停用。省略查询参数时沿用旧版响应字段，已停用以 `PLUGIN_STATE_UNLOADED` 表示。
 - `GET /api/system/plugins` 返回每个插件的 `executionMode`、`pid`、`protected`、`critical`、`restartCount`，以及快照的 `kernelStartedAt` 和 `lastSequence`。`system` 通过内核的 `PluginService.WatchPluginStates` 订阅状态变化，前端用 `GET /api/system/plugins/events?after=<lastSequence>` 接续快照。流中的 `plugin_state_changed` 事件用变化序号作 ID，数据为 `system.v1.WatchPluginStatesResponse`。重连时 `Last-Event-ID` 优先于 `after`，游标仅适用于本次内核运行。无游标时从第一条记录开始，格式无效或超过本次最新序号时返回 `422 PLUGIN_EVENT_CURSOR_INVALID`。
 - `POST /api/system/plugins/{id}/{action}` 仅接受由 `server` 转发的已认证用户。TCP 请求同时携带登录 Cookie 和 `X-Qisheng-Control-Token`。有有效登录会话但控制令牌缺失或无效时返回 `403 CONTROL_TOKEN_REQUIRED`，请重新运行 `qisheng open` 或重启桌面窗口。前端调用 UI SDK 的 `request` 时设置 `requireControlToken: true`，自动从当前来源的 `localStorage` 附加该请求头。经认证的本机套接字请求无需控制令牌。动作包括 `preview-disable`（返回按卸载顺序排列的 `affectedPluginIds`）、`disable`、`enable`、`retry`。后三者成功时返回 `data: null`，内核的 `PLUGIN_PROTECTED`、`PLUGIN_NOT_FAILED` 和 `PLUGIN_CONFIG_INVALID` 按原业务错误返回。插件不在组合中时返回 `404 PLUGIN_NOT_FOUND`。
-- 插件可在清单的 `http.control_token_path_prefixes` 声明所属 `/api/<插件>/` 下的规范路径前缀。每项以斜杠结尾且不得重复。`server` 按解码后的路径为 TCP 的 POST、PUT、PATCH 和 DELETE 校验会话绑定的控制令牌，转发前统一移除该请求头。
+- 插件可在清单的 `http.control_token_path_prefixes` 声明所属 `/api/<插件>/` 下的规范路径前缀。每项以斜杠结尾且不得重复。`server` 按解码后的路径为 TCP 的 POST、PUT、PATCH 和 DELETE 校验登录会话绑定的控制令牌，转发前统一移除该请求头。
 - `GET /healthz` 用 HTTP 200 表示进程存活，响应体为空。
 - **响应体**：`{ code, message, data }`，`code` 与 HTTP 状态码一致。无数据的成功响应返回 `data: null`，前端调用 `request(path, null, init)`。失败时加 `errorCode` 和 `traceId`，字段校验失败时再加 `errors`。
 - **类型来源**：请求体、有数据的成功响应和 SSE 的 `data` 都是插件 proto 包中定义的消息，按 protojson 编码；前端类型由 `task gen` 用 protobuf-es v2 生成，不手写（ADR-0015）。protojson 会省略零值字段，`*.api.ts` 收到 JSON 后用 `fromJson` 转成带默认值的消息再交给界面；int64 在前端是 bigint，计数类字段尽量用 int32。
@@ -220,7 +220,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 
 ## 错误、日志与配置
 
-- **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
+- **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。报错中的文件和目录路径统一用 `%s` 输出，避免 `%q` 把 Windows 路径中的反斜杠显示成双反斜杠。
 - **跨插件写操作**。M0 的内存广播用于允许丢失的通知。M5 接入事务性发件箱后，会改变其他插件状态的领域事件与业务数据写入同一事务，由投递器送达。接收方通过 SDK 的 `inbox` 表按事件 ID 去重，并按实体版本号丢弃过期事件。
 - **日志**。只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志按本地日期以 JSON 行写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`。启动及换日后的首次写入会清理归档，保留当天及之前 13 个自然日。控制台版同时向标准错误输出文本。日志不记录密钥和会话正文。
 - 两种运行方式的 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。进程外插件的结构化日志和标准输出、标准错误由宿主统一标记 `plugin_id`。崩溃诊断保留至多 16 KiB 的 stderr 尾部，排除已识别的结构化 DEBUG 和 TRACE 日志，清洗后标为不可信内容。

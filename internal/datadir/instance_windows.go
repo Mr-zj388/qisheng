@@ -73,7 +73,7 @@ func Acquire(ctx context.Context, dataDir, profile, version string) (_ *Instance
 		return nil, err
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return nil, fmt.Errorf("创建数据目录 %q: %w", dataDir, err)
+		return nil, fmt.Errorf("创建数据目录 %s: %w", dataDir, err)
 	}
 	path, dir, identity, err := openRun(dataDir, true)
 	if err != nil {
@@ -127,7 +127,7 @@ func acquireLock(ctx context.Context, file *os.File, elevated bool) error {
 			return nil
 		}
 		if !errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
-			return fmt.Errorf("获取实例锁 %q: %w", file.Name(), err)
+			return fmt.Errorf("获取实例锁 %s: %w", file.Name(), err)
 		}
 		info, err := readInstance(file)
 		if err == nil {
@@ -156,7 +156,7 @@ func (i *Instance) PublishHTTPPort(port int) error {
 		return i.file.Truncate(int64(len(buf) + 1))
 	})
 	if err != nil {
-		return fmt.Errorf("写入实例记录 %q: %w", i.file.Name(), err)
+		return fmt.Errorf("写入实例记录 %s: %w", i.file.Name(), err)
 	}
 	return nil
 }
@@ -198,7 +198,7 @@ func openLockFile(runDir string, access, disposition uint32) (*os.File, error) {
 	}
 	handle, err := windows.CreateFile(name, access, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, disposition, windows.FILE_ATTRIBUTE_NORMAL, 0)
 	if err != nil {
-		return nil, fmt.Errorf("打开实例锁 %q: %w", path, err)
+		return nil, fmt.Errorf("打开实例锁 %s: %w", path, err)
 	}
 	return os.NewFile(uintptr(handle), path), nil
 }
@@ -209,7 +209,7 @@ func readInstance(file *os.File) (InstanceInfo, error) {
 		reader := io.NewSectionReader(file, 0, 64*1024)
 		return json.NewDecoder(reader).Decode(&info)
 	}); err != nil {
-		return info, fmt.Errorf("读取实例记录 %q: %w", file.Name(), err)
+		return info, fmt.Errorf("读取实例记录 %s: %w", file.Name(), err)
 	}
 	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, info.PID)
 	if err != nil {
@@ -271,7 +271,7 @@ func tokenIdentity(token windows.Token) (processIdentity, error) {
 func openRun(dataDir string, create bool) (string, windows.Handle, processIdentity, error) {
 	physical, err := filepath.EvalSymlinks(dataDir)
 	if err != nil {
-		return "", 0, processIdentity{}, fmt.Errorf("解析数据目录 %q: %w", dataDir, err)
+		return "", 0, processIdentity{}, fmt.Errorf("解析数据目录 %s: %w", dataDir, err)
 	}
 	path, err := socketPath(physical)
 	if err != nil {

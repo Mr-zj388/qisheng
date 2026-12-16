@@ -20,18 +20,18 @@ func (k *lifecycle) loadPluginState(dataDir string) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("读取插件启停状态 %q: %w", k.statePath, err)
+		return fmt.Errorf("读取插件启停状态 %s: %w", k.statePath, err)
 	}
 	var saved map[string]*bool
 	if err := json.Unmarshal(data, &saved); err != nil {
-		return fmt.Errorf("解析插件启停状态 %q: %w", k.statePath, err)
+		return fmt.Errorf("解析插件启停状态 %s: %w", k.statePath, err)
 	}
 	if saved == nil {
-		return fmt.Errorf("插件启停状态 %q 必须是 JSON 对象", k.statePath)
+		return fmt.Errorf("插件启停状态 %s 必须是 JSON 对象", k.statePath)
 	}
 	for id, enabled := range saved {
 		if enabled == nil {
-			return fmt.Errorf("插件启停状态 %q 中插件 %q 的状态必须是布尔值", k.statePath, id)
+			return fmt.Errorf("插件启停状态 %s 中插件 %q 的状态必须是布尔值", k.statePath, id)
 		}
 		if p := k.byID[id]; p != nil && p.isProtected() && !*enabled {
 			k.logger.Warn("忽略受保护插件的历史停用状态", "plugin_id", id)
@@ -49,7 +49,7 @@ func (k *lifecycle) storePluginEnabled(id string, enabled bool) error {
 	next := maps.Clone(k.enabled)
 	next[id] = enabled
 	if err := writePluginState(k.statePath, next); err != nil {
-		return fmt.Errorf("保存插件启停状态 %q: %w", k.statePath, err)
+		return fmt.Errorf("保存插件启停状态 %s: %w", k.statePath, err)
 	}
 	k.enabled = next
 	return nil

@@ -6,13 +6,13 @@ import {
 } from "@qisheng/ui-sdk";
 import type { GlobalToken } from "antd";
 
-export function getExecutionModeLabel({
-  executionMode,
-  pid,
-}: Pick<PluginStatus, "executionMode" | "pid">) {
+export function getExecutionModeLabel(
+  { executionMode, pid }: Pick<PluginStatus, "executionMode" | "pid">,
+  pidSeparator = " · ",
+) {
   if (executionMode === ExecutionMode.IN_PROCESS) return "进程内";
   if (executionMode === ExecutionMode.OUT_OF_PROCESS)
-    return pid ? `进程外 · PID ${pid}` : "进程外";
+    return pid ? `进程外${pidSeparator}PID ${pid}` : "进程外";
   return "运行方式未知";
 }
 

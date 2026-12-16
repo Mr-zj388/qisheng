@@ -53,20 +53,20 @@ func Parse(path string, data []byte) ([]Plugin, error) {
 		Plugins []yaml.Node `yaml:"plugins"`
 	}
 	if err := loadConfig(data, &profile); err != nil {
-		return nil, fmt.Errorf("解析组合文件 %q: %w", path, err)
+		return nil, fmt.Errorf("解析组合文件 %s: %w", path, err)
 	}
 	if len(profile.Plugins) == 0 {
-		return nil, fmt.Errorf("组合文件 %q 必须列出要加载的插件", path)
+		return nil, fmt.Errorf("组合文件 %s 必须列出要加载的插件", path)
 	}
 	seen := make(map[string]bool, len(profile.Plugins))
 	selection := make([]Plugin, 0, len(profile.Plugins))
 	for i, entry := range profile.Plugins {
 		plugin, err := parseProfilePlugin(entry)
 		if err != nil {
-			return nil, fmt.Errorf("解析组合文件 %q 的第 %d 个插件: %w", path, i+1, err)
+			return nil, fmt.Errorf("解析组合文件 %s 的第 %d 个插件: %w", path, i+1, err)
 		}
 		if seen[plugin.ID] {
-			return nil, fmt.Errorf("组合文件 %q 重复列出插件 %q", path, plugin.ID)
+			return nil, fmt.Errorf("组合文件 %s 重复列出插件 %q", path, plugin.ID)
 		}
 		seen[plugin.ID] = true
 		selection = append(selection, plugin)

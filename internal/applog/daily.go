@@ -22,7 +22,7 @@ const (
 func Open(dataDir string, stderr io.Writer, now func() time.Time) (*slog.Logger, io.Closer, error) {
 	dir := filepath.Join(dataDir, "logs")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, nil, fmt.Errorf("创建日志目录 %q: %w", dir, err)
+		return nil, nil, fmt.Errorf("创建日志目录 %s: %w", dir, err)
 	}
 	writer := &dailyWriter{dir: dir, now: now}
 	var handler slog.Handler = slog.NewJSONHandler(writer, nil)
@@ -80,7 +80,7 @@ func (w *dailyWriter) rotate(now time.Time) error {
 	path := filepath.Join(w.dir, logPrefix+day+logSuffix)
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return fmt.Errorf("打开日志文件 %q: %w", path, err)
+		return fmt.Errorf("打开日志文件 %s: %w", path, err)
 	}
 	w.file, w.day = file, day
 

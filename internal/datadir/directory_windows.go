@@ -18,7 +18,7 @@ const (
 func validateRunDirectory(path string, sid *windows.SID, create bool) (windows.Handle, error) {
 	handle, err := openRunDirectory(path, sid, create)
 	if err != nil {
-		return 0, fmt.Errorf("保护运行目录 %q 失败，要求实际目录由当前用户拥有且 ACL 受保护、只允许当前用户完全控制: %w", path, err)
+		return 0, fmt.Errorf("保护运行目录 %s 失败，要求实际目录由当前用户拥有且 ACL 受保护、只允许当前用户完全控制: %w", path, err)
 	}
 	return handle, nil
 }

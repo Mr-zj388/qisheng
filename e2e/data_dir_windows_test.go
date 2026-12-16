@@ -164,7 +164,7 @@ func TestConsoleRejectsOverlongSocketPath(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	dir := filepath.Join(testpath.TempDir(t), strings.Repeat("数", 32))
-	assertServeRejected(t, ctx, dir, "本机套接字路径", "AF_UNIX", "108", "更短的数据目录")
+	assertServeRejected(t, ctx, dir, "本机套接字路径 "+filepath.Join(dir, "run", "qisheng.sock"), "AF_UNIX", "108", "更短的数据目录")
 }
 
 const (

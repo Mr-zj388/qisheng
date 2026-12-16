@@ -29,6 +29,8 @@ const pluginIDs = [
 const systemAsset = "/plugins/system/assets/";
 const pluginsPath = "/system/plugins";
 const systemAPI = "/api/system/plugins";
+// 96 DPI 下 1200×800 外框的内容区为 1184×761。无头 Chromium 隐藏滚动条，预扣 17 px 再留余量。
+const desktopViewport = { width: 1160, height: 760 };
 
 function pluginRow(page: Page, id: string) {
   return page
@@ -39,6 +41,19 @@ function pluginRow(page: Page, id: string) {
         .getByText(id, { exact: true })
         .and(page.locator("td:first-child code")),
     });
+}
+
+// 通过快照固定运行中插件的 PID，避免列宽随实际进程号变化。
+async function mockRunningProcess(page: Page, pluginID: string, pid: number) {
+  await page.route(`**${systemAPI}`, async (route) => {
+    const response = await route.fetch();
+    const body: { data: ListPluginsResponseJson } = await response.json();
+    const plugin = body.data.plugins?.find(({ id }) => id === pluginID);
+    if (!plugin) throw new Error(`插件快照缺少 ${pluginID}`);
+    plugin.executionMode = "EXECUTION_MODE_OUT_OF_PROCESS";
+    plugin.pid = pid;
+    await route.fulfill({ response, json: body });
+  });
 }
 
 async function watchBrowserErrors(page: Page, expectedDeniedPath?: string) {
@@ -222,10 +237,11 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
     async ({ url }) => {
       const page = await browser.newPage({
         baseURL: url,
-        viewport: { width: 1200, height: 800 },
+        viewport: desktopViewport,
       });
       try {
         const assertBrowserClean = await watchBrowserErrors(page);
+        await mockRunningProcess(page, "storage", 123456);
         await openPluginPageWithFailure(page);
         const failed = pluginRow(page, "secrets");
         await expect(
@@ -245,6 +261,10 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
           await list.evaluate((el) => el.scrollWidth - el.clientWidth),
         ).toBe(0);
         for (const control of [
+          pluginRow(page, "storage").getByText("进程外 PID 123456", {
+            exact: true,
+          }),
+          failed.getByText("进程外", { exact: true }),
           history,
           failed.getByRole("switch"),
           failed.getByRole("button", { name: "重试", exact: true }),
@@ -270,7 +290,9 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
         await page.close();
       }
     },
-    { config: `plugins:\n  secrets:\n    ${invalidField}: true\n` },
+    {
+      config: `plugins:\n  secrets:\n    mode: out_of_process\n    ${invalidField}: true\n`,
+    },
   );
 });
 
@@ -458,22 +480,13 @@ test("SSE 断线后重新建立连接时读取最新快照", async ({ page }) =>
 });
 
 test("依赖关系图高亮上下游并联动详情，时间线展开启动区间", async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.setViewportSize(desktopViewport);
   const assertBrowserClean = await watchBrowserErrors(page);
   await loginAndWaitForSystem(page);
-  // 当前应用入口默认使用进程内组合，用快照契约覆盖进程外徽章的浏览器渲染。
-  await page.route(`**${systemAPI}`, async (route) => {
-    const response = await route.fetch();
-    const body: { data: ListPluginsResponseJson } = await response.json();
-    const plugin = body.data.plugins?.find(({ id }) => id === "secrets");
-    if (!plugin) throw new Error("插件快照缺少 secrets");
-    plugin.executionMode = "EXECUTION_MODE_OUT_OF_PROCESS";
-    plugin.pid = 9123;
-    await route.fulfill({ response, json: body });
-  });
+  await mockRunningProcess(page, "secrets", 9123);
   await page.getByRole("link", { name: "插件", exact: true }).click();
   await expect(
-    pluginRow(page, "secrets").getByText("进程外 · PID 9123", { exact: true }),
+    pluginRow(page, "secrets").getByText("进程外 PID 9123", { exact: true }),
   ).toBeVisible();
   const list = page.getByRole("region", { name: "插件列表" });
   expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);

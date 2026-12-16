@@ -47,7 +47,7 @@ func TestServeRejectsInvalidProfile(t *testing.T) {
 			})
 			cmd.SetArgs([]string{"serve", "--profile", "headless"})
 			err := cmd.ExecuteContext(t.Context())
-			if err == nil || !strings.Contains(err.Error(), "profiles/headless.yaml") ||
+			if err == nil || !strings.Contains(err.Error(), "组合文件 profiles/headless.yaml") ||
 				!strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), tc.reason) {
 				t.Fatalf("应在启动前指出组合文件、插件和错误原因：%v", err)
 			}
@@ -73,6 +73,38 @@ func TestServeReportsUserConfigPath(t *testing.T) {
 			err := cmd.ExecuteContext(ctx)
 			if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), tc.field) {
 				t.Fatalf("启动错误应包含可直接使用的配置文件路径和字段名: %v", err)
+			}
+		})
+	}
+}
+
+func TestServeReportsStartupPaths(t *testing.T) {
+	for _, tc := range []struct{ path, action string }{
+		{"data", "创建数据目录"},
+		{"data/run", "保护运行目录"},
+		{"data/logs", "创建日志目录"},
+		{"data/state/plugins.json", "解析插件启停状态"},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			// 运行目录按实际路径校验，临时目录可能使用短文件名或不同的大小写。
+			root, err := filepath.EvalSymlinks(testpath.TempDir(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(root, tc.path)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := newRootCommand(profiles.Load, builtinPlugins)
+			cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", filepath.Join(root, "data")})
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			err = cmd.ExecuteContext(ctx)
+			if err == nil || !strings.Contains(err.Error(), tc.action+" "+path) {
+				t.Fatalf("启动错误应直接显示路径 %s：%v", path, err)
 			}
 		})
 	}
@@ -137,7 +169,7 @@ func TestServeRejectsStorageDataDirInProfile(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	err := cmd.ExecuteContext(ctx)
-	if err == nil || !strings.Contains(err.Error(), "profiles/headless.yaml") ||
+	if err == nil || !strings.Contains(err.Error(), "组合文件 profiles/headless.yaml") ||
 		!strings.Contains(err.Error(), "plugins.storage.config.dataDir") ||
 		!strings.Contains(err.Error(), "由应用入口传入") {
 		t.Fatalf("启动失败应指出组合文件和由应用入口注入的字段：%v", err)

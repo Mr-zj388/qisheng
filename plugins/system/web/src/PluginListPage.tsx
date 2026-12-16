@@ -185,7 +185,9 @@ export function PluginListPage() {
                           </td>
                           <td>
                             <Flex vertical gap="small" align="start">
-                              <Tag>{getExecutionModeLabel(plugin)}</Tag>
+                              <Tag className="plugins-page__mode">
+                                {getExecutionModeLabel(plugin, "\n")}
+                              </Tag>
                               {(plugin.critical || plugin.protected) && (
                                 <Flex wrap="wrap">
                                   {plugin.critical && (
