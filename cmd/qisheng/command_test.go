@@ -86,7 +86,11 @@ func TestServeReportsStartupPaths(t *testing.T) {
 		{"data/state/plugins.json", "解析插件启停状态"},
 	} {
 		t.Run(tc.action, func(t *testing.T) {
-			root := testpath.TempDir(t)
+			// 运行目录按实际路径校验，临时目录可能使用短文件名或不同的大小写。
+			root, err := filepath.EvalSymlinks(testpath.TempDir(t))
+			if err != nil {
+				t.Fatal(err)
+			}
 			path := filepath.Join(root, tc.path)
 			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 				t.Fatal(err)
@@ -98,7 +102,7 @@ func TestServeReportsStartupPaths(t *testing.T) {
 			cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", filepath.Join(root, "data")})
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			err := cmd.ExecuteContext(ctx)
+			err = cmd.ExecuteContext(ctx)
 			if err == nil || !strings.Contains(err.Error(), tc.action+" "+path) {
 				t.Fatalf("启动错误应直接显示路径 %s：%v", path, err)
 			}
