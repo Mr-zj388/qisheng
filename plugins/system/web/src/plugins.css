@@ -44,8 +44,13 @@
   white-space: normal;
 }
 
+.plugins-page__table .plugins-page__mode {
+  white-space: pre;
+  text-align: center;
+}
+
 .plugins-page__table td:nth-child(6) {
-  min-inline-size: 7rem;
+  min-inline-size: 8rem;
   overflow-wrap: anywhere;
 }
 

@@ -29,8 +29,8 @@ const pluginIDs = [
 const systemAsset = "/plugins/system/assets/";
 const pluginsPath = "/system/plugins";
 const systemAPI = "/api/system/plugins";
-// Windows 96 DPI 下 1200×800 外框实测内容区为 1184×761，略留余量。
-const desktopViewport = { width: 1180, height: 760 };
+// 96 DPI 下 1200×800 外框的内容区为 1184×761。无头 Chromium 隐藏滚动条，预扣 17 px 再留余量。
+const desktopViewport = { width: 1160, height: 760 };
 
 function pluginRow(page: Page, id: string) {
   return page
@@ -261,7 +261,7 @@ test("非关键插件失败时显示真实失败原因和状态变化时间", as
           await list.evaluate((el) => el.scrollWidth - el.clientWidth),
         ).toBe(0);
         for (const control of [
-          pluginRow(page, "storage").getByText("进程外 · PID 123456", {
+          pluginRow(page, "storage").getByText("进程外 PID 123456", {
             exact: true,
           }),
           failed.getByText("进程外", { exact: true }),
@@ -486,7 +486,7 @@ test("依赖关系图高亮上下游并联动详情，时间线展开启动区�
   await mockRunningProcess(page, "secrets", 9123);
   await page.getByRole("link", { name: "插件", exact: true }).click();
   await expect(
-    pluginRow(page, "secrets").getByText("进程外 · PID 9123", { exact: true }),
+    pluginRow(page, "secrets").getByText("进程外 PID 9123", { exact: true }),
   ).toBeVisible();
   const list = page.getByRole("region", { name: "插件列表" });
   expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);

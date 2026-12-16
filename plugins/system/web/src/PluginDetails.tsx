@@ -2,6 +2,7 @@ import { timestampDate } from "@bufbuild/protobuf/wkt";
 import type { PluginStatus } from "@qisheng/proto/system/v1/plugins_pb";
 import { AppPluginState } from "@qisheng/ui-sdk";
 import { Space, Typography } from "antd";
+import { Fragment } from "react";
 import { formatDuration } from "./plugin-presentation";
 import type { PluginStateInterval } from "./plugin-timeline.rules";
 
@@ -15,7 +16,16 @@ export function PluginDependencies({
     <ul className="plugins-page__list">
       {dependencies.map((dependency) => (
         <li key={dependency.serviceName}>
-          <code>{dependency.serviceName}</code>
+          <code>
+            {dependency.serviceName
+              .split(/(?<=[a-z])(?=[A-Z])/)
+              .map((part, index) => (
+                <Fragment key={index}>
+                  {index > 0 && <wbr />}
+                  {part}
+                </Fragment>
+              ))}
+          </code>
           <div>
             {dependency.providerPluginIds.join("、") || "无提供方"} ·{" "}
             {dependency.extensionPoint
