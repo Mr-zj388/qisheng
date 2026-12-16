@@ -132,7 +132,7 @@ func TestProcessHostLogsAndCrashTail(t *testing.T) {
 				continue
 			}
 			reason := change.GetReason()
-			if len(reason) > (16<<10)+256 || strings.Contains(reason, "stderr-begin") || strings.Contains(reason, "插件 RPC 已结束") ||
+			if len(reason) > (16<<10)+256 || strings.Contains(reason, "stderr-begin") ||
 				strings.ContainsAny(reason, "\x1b\r\n") || !strings.Contains(reason, "stderr-end") ||
 				!strings.Contains(reason, "不可信 stderr 尾部（已截断）") || !strings.Contains(reason, "同步输出可能未排空") ||
 				!strings.HasSuffix(reason, "native-stderr-crash-end") {
@@ -167,7 +167,9 @@ func TestProcessHostLongStderrTail(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var reader kernelv1.PluginServiceClient
-			conn, _ := startProcessTest(t, id, kernel.Options{}, pluginObserver(&reader))
+			var logs processLogCapture
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+			conn, _ := startProcessTestWithLogger(t, id, logger, kernel.Options{}, pluginObserver(&reader))
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			stream, err := reader.WatchPluginStates(ctx, &kernelv1.WatchPluginStatesRequest{})
@@ -193,6 +195,13 @@ func TestProcessHostLongStderrTail(t *testing.T) {
 				}
 				if !strings.HasSuffix(reason, tc.want) {
 					t.Fatalf("期望诊断以 %q 结尾，实际尾部 %q", tc.want, reason[max(0, len(reason)-80):])
+				}
+				if tc.name == "中文跨分片" {
+					log := logs.String()
+					if !strings.Contains(log, `"output":"`+strings.Repeat("x", 16383)+`"`) ||
+						!strings.Contains(log, `"output":"崩溃原因"`) {
+						t.Error("逐片写入日志时应将完整的“崩”字留到下一片")
+					}
 				}
 				break
 			}

@@ -208,6 +208,11 @@ func processCommand(t *testing.T, id string) kernel.ProcessCommand {
 
 func startProcessTest(t *testing.T, id string, options kernel.Options, others ...sdk.Plugin) (grpc.ClientConnInterface, sdk.Host) {
 	t.Helper()
+	return startProcessTestWithLogger(t, id, slog.New(slog.NewTextHandler(io.Discard, nil)), options, others...)
+}
+
+func startProcessTestWithLogger(t *testing.T, id string, logger *slog.Logger, options kernel.Options, others ...sdk.Plugin) (grpc.ClientConnInterface, sdk.Host) {
+	t.Helper()
 	if options.OutOfProcess == nil {
 		options.OutOfProcess = map[string]kernel.ProcessCommand{}
 	}
@@ -224,7 +229,7 @@ func startProcessTest(t *testing.T, id string, options kernel.Options, others ..
 		return err
 	}}
 	plugins := append([]sdk.Plugin{processTestPlugin(id), caller}, others...)
-	stop, err := kernel.Start(t.Context(), slog.New(slog.NewTextHandler(io.Discard, nil)), plugins, options)
+	stop, err := kernel.Start(t.Context(), logger, plugins, options)
 	if err != nil {
 		t.Fatal(err)
 	}
