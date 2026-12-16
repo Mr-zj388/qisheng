@@ -2,7 +2,7 @@
 
 奇胜（qisheng）是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
 
-> **状态** M0、M1 已完成。当前提供八个框架层插件和五个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
+> **状态** M0、M1、M2 已完成。当前提供八个框架层插件和五个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
 
 ## 技术选择
 
@@ -118,7 +118,7 @@ Windows 为每个进程外插件实例创建独立的 Job Object，设置 `JOB_O
 
 内核以保留 ID `kernel` 提供服务。插件须在清单中分别声明对它们的依赖。`PluginService.ListPlugins` 返回内核启动时间，以及组合中每个插件的清单、当前状态、运行方式、PID、关键和受保护标记、重启次数、声明的提供方和状态历史。`GetPluginManifest` 按插件 ID 读取当前组合中的单份清单。`WatchPluginStates` 以列表返回的序号接续状态变化，也能从本次内核运行的第一条记录回放。`PluginService.GetReadiness` 返回关键插件是否全部运行。`server` 通过该契约提供免登录的 `GET /readyz`，就绪返回 200，其余情况返回 503，响应体为空。`KernelService.StopKernel` 确认请求后触发关停，控制台版完成卸载后以状态码 0 退出。
 
-内置插件中只有 `system` 声明依赖 `PluginControlService`。插件页用 `ListPlugins` 取得快照，再由 `system` 将 `WatchPluginStates` 的变化转为 `plugin_state_changed` SSE 事件。停用预检、停用、启用和失败重试这四种 TCP 请求都需要登录 Cookie 和会话绑定的 `X-Qisheng-Control-Token`，`server` 校验后移除该头。通过对端校验的本机套接字无需控制令牌。内核在执行后三种写操作前还会核验由 `server` 登记的有效用户请求者句柄。
+内置插件中只有 `system` 声明依赖 `PluginControlService`。插件页用 `ListPlugins` 取得快照，再由 `system` 将 `WatchPluginStates` 的变化转为 `plugin_state_changed` SSE 事件。停用预检、停用、启用和失败重试这四种 TCP 请求都需要登录 Cookie 和登录会话绑定的 `X-Qisheng-Control-Token`，`server` 校验后移除该头。通过对端校验的本机套接字无需控制令牌。内核在执行后三种写操作前还会核验由 `server` 登记的有效用户请求者句柄。
 
 内核将启停状态原子写入 `<数据目录>/state/plugins.json`，优先于用户配置和组合默认值。关键插件和 `system` 受保护，不能直接停用，也不能停用其必需依赖。停用其他插件前，页面先预检并在有必需下游时请求确认。内核逆序卸载受影响的下游，重新启用后按依赖恢复，保留单独停用的状态。手动重试会清空失败记录和退避，配置无效时须修正配置并重启。
 
