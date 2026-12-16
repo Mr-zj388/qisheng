@@ -78,6 +78,34 @@ func TestServeReportsUserConfigPath(t *testing.T) {
 	}
 }
 
+func TestServeReportsStartupPaths(t *testing.T) {
+	for _, tc := range []struct{ path, action string }{
+		{"data", "创建数据目录"},
+		{"data/run", "保护运行目录"},
+		{"data/logs", "创建日志目录"},
+		{"data/state/plugins.json", "解析插件启停状态"},
+	} {
+		t.Run(tc.action, func(t *testing.T) {
+			root := testpath.TempDir(t)
+			path := filepath.Join(root, tc.path)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cmd := newRootCommand(profiles.Load, builtinPlugins)
+			cmd.SetArgs([]string{"serve", "--profile", "headless", "--data-dir", filepath.Join(root, "data")})
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			err := cmd.ExecuteContext(ctx)
+			if err == nil || !strings.Contains(err.Error(), tc.action+" "+path) {
+				t.Fatalf("启动错误应直接显示路径 %s：%v", path, err)
+			}
+		})
+	}
+}
+
 func TestServeAppliesUserPluginOverrides(t *testing.T) {
 	const profile = `plugins:
   - {id: server, critical: true}

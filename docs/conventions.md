@@ -220,7 +220,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 
 ## 错误、日志与配置
 
-- **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
+- **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。报错中的文件和目录路径统一用 `%s` 输出，避免 `%q` 把 Windows 路径中的反斜杠显示成双反斜杠。
 - **跨插件写操作**。M0 的内存广播用于允许丢失的通知。M5 接入事务性发件箱后，会改变其他插件状态的领域事件与业务数据写入同一事务，由投递器送达。接收方通过 SDK 的 `inbox` 表按事件 ID 去重，并按实体版本号丢弃过期事件。
 - **日志**。只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志按本地日期以 JSON 行写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`。启动及换日后的首次写入会清理归档，保留当天及之前 13 个自然日。控制台版同时向标准错误输出文本。日志不记录密钥和会话正文。
 - 两种运行方式的 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。进程外插件的结构化日志和标准输出、标准错误由宿主统一标记 `plugin_id`。崩溃诊断保留至多 16 KiB 的 stderr 尾部，排除已识别的结构化 DEBUG 和 TRACE 日志，清洗后标为不可信内容。
