@@ -14,11 +14,11 @@
 |---|---|
 | `task gen` | 由 `proto/` 生成契约代码（buf generate），由内置插件清单生成 `config.schema.json`，修改契约或配置结构后运行 |
 | `task fmt` | 用 goimports、buf format 和 Prettier 格式化 Go、Protobuf 与前端文件 |
-| `task lint` | archlint 和 golangci-lint 分别检查应用模块与独立平台模块（`sdk/`）的 `e2e`、`e2e,dev` 构建；同时运行 buf lint、buf breaking 和 ESLint（含 boundaries 规则） |
-| `task typecheck` | 分别对应用模块、独立平台模块（`sdk/`）和示例外部插件运行 `go build` / `go vet`，再运行 `tsc --noEmit` |
+| `task lint` | 先用 `archlint check-plugin-layers` 核对插件目录和分层登记，再用 archlint 和 golangci-lint 分别检查应用模块与独立平台模块（`sdk/`）的 `e2e`、`e2e,dev` 构建；同时运行 buf lint、buf breaking 和 ESLint（含 boundaries 规则） |
+| `task typecheck` | 面向 Windows 构建应用和独立平台模块（`sdk/`），并对两者的 `e2e`、`e2e,dev` 构建运行 `go vet`。示例外部插件运行默认标签的 `go vet`，前端运行 `tsc --noEmit` |
 | `task test` | 运行 `test:plugin-modes`、`tools/archlint`、`tools/protocheck` 的 Go 测试和 Vitest |
-| `task test:plugin-modes` | 分别设置 `QISHENG_PLUGIN_MODE=in_process` 和 `out_of_process`，运行独立平台模块（`sdk/`）、示例外部插件、内置插件和业务插件组合的测试。Windows 首遍运行整个应用模块，第二遍运行 `./plugins/...` 和业务插件组合。Linux 两遍均运行可移植的内置插件和业务插件组合 |
-| `task test:race` | 在进程内模式运行一次 `go test -race`，检查独立平台模块（`sdk/`）、示例外部插件、可在 Linux 运行的内置插件和业务插件组合。需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
+| `task test:plugin-modes` | 依次设置 `QISHENG_PLUGIN_MODE=in_process` 和 `out_of_process`。每遍都运行独立平台模块、示例外部插件和业务插件集成测试（`./cmd/qisheng/integration`）。Windows 首遍运行整个应用模块，第二遍运行 `./plugins/...` 和业务插件集成测试。Linux 两遍都覆盖 11 个可移植内置插件 |
+| `task test:race` | 在进程内模式运行一次 `go test -race`，检查独立平台模块（`sdk/`）、示例外部插件、可在 Linux 运行的内置插件和业务插件集成测试。需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task verify` | 依次运行 `fmt:check`、`lint`、`typecheck` 和 `test` |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
 | `task e2e` | 构建测试程序，依次运行 `e2e:go`（Go 控制台版与桌面版端到端测试）和 `e2e:web`（Playwright Chromium 测试，可用 `PLAYWRIGHT_ARGS` 传参） |
@@ -28,6 +28,8 @@
 | `scripts/models/smoke-test.ps1` | 本地模型冒烟测试，同时实测显存和速度（已可用） |
 
 仓库使用 Go 工作区（`go.work`）联合开发根目录应用模块和 `sdk/` 插件平台模块。Go 工作区模式拒绝 `-modfile`，因此通过独立的 `tools/go.mod` 调用 Go 工具（buf、protoc-gen-go、protoc-gen-go-grpc、golangci-lint、task）时须限定 `GOWORK=off`；`Taskfile.yml` 在任务内部自动恢复 `GOWORK=auto`，并在需要验证模块独立性时显式使用 `GOWORK=off` 运行 `sdk/`、`examples/external-plugin/` 与 `tools/`。前端工具（含 `protoc-gen-es`）由 pnpm 锁定；buf 只用本地插件，不依赖 BSR 的远程插件。
+
+双运行方式集成测试通过 `plugintest.RunHelperMain` 登记工厂，用 `plugintest.WithHelper` 指定可在子进程重建的插件。M2 的 `server`、`desktop` 始终在进程内运行，Windows 测试覆盖它们与进程外插件的协同。依赖假时钟或进程内状态的单测也留在测试进程中。
 
 当前可在仓库根目录的 PowerShell 中使用 Go 1.27.4 和 Node.js 22 运行以下命令。Corepack 从根目录的 `packageManager` 读取 pnpm 版本。
 
@@ -41,7 +43,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task check; Remove-Item Env:G
 ```
 
 - `task gen` 用 buf 生成 `sdk/gen/go/` 和 `gen/ts/proto/`，再用工具模块锁定的 goimports 统一 Go 导入格式，并生成汇总插件配置结构的 `config.schema.json`。提交生成结果，CI 会检查两个生成目录和 `config.schema.json` 的变更和新增文件。
-- `task lint` 和 `task check` 用 `buf breaking` 检查公开 Protobuf 契约，忽略测试专用目录 `proto/testplugin`，并打印实际使用的基线。本地默认对比 `git merge-base HEAD origin/main`，可用 `QISHENG_BUF_BREAKING_BASELINE` 环境变量或 Task 参数覆盖。CI 的拉取请求默认对比检出合并提交的第一父提交，推送到 `main` 默认对比事件的 `before`。CI 可通过同名 GitHub Actions 仓库变量覆盖基线，值须为固定版本标签或提交 SHA，避免使用 `origin/main` 等浮动引用。
+- `task lint` 和 `task check` 用 `buf breaking` 按 `FILE` 级别检查公开 Protobuf 契约，忽略测试专用目录 `proto/testplugin`，并打印实际使用的基线。任务将 `git archive --format=zip` 输出的基线快照经管道传给 `buf breaking --against '-#format=zip'`。本地默认对比 `git merge-base HEAD origin/main`，可用 `QISHENG_BUF_BREAKING_BASELINE` 环境变量或 Task 参数覆盖。CI 的拉取请求默认对比检出合并提交的第一父提交，推送到 `main` 默认对比事件的 `before`。CI 可通过同名 GitHub Actions 仓库变量覆盖基线，值须为固定版本标签或提交 SHA，避免使用 `origin/main` 等浮动引用。
 - 工具模块固定 Buf 1.74.0 和 `protoc-gen-go` 1.36.12。Buf 1.75.0 需要未发布稳定版的 Protobuf Go 模块，在同一工具模块中会一并升级生成器。
 - `task build VERSION=v0.1.0` 按目录构建 `plugins/*/web` 的全部前端包，再将产物嵌入 `bin/qisheng.exe` 和 `bin/qishengw.exe`，并注入指定版本。省略 `VERSION` 时使用 `0.0.0-dev`，插件清单使用相同的版本。直接运行 `go build` 时，缺少前端产物会使用仓库内的提示页。
 - `task e2e` 在临时数据目录中经 HTTP、命令行及 Chromium 验证控制台版行为，并检查桌面版的 PE 子系统。Go 端到端测试使用 `e2e` 构建标签。额外构建的 `bin/qishengw-e2e.exe` 用无窗口探针验收本机激活和内核关停。
@@ -163,8 +165,8 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - **路径分配**：`/api/<插件>/…` 为插件接口；`/plugins/<插件>/…` 为插件前端包的静态文件（文件名带内容哈希，长期缓存）；`/healthz`（进程存活）和 `/readyz`（关键插件都已运行）免登录、不含细节；其余路径交给外壳的单页应用，插件页面按插件 ID 分区（如 `/system/plugins`），外壳使用 `/` 和 `/settings`。
 - `POST /login` 接收公共消息 `common.v1.LoginToken`，成功时设置 `HttpOnly`、`SameSite=Strict` 登录 Cookie，响应的 `data` 为公共消息 `common.v1.LoginResponse`，包含本次登录会话的 `controlToken`，并设置 `Cache-Control: no-store`。再次取得控制令牌需要兑换新的登录令牌。受保护的 TCP 请求在登录会话缺失或失效时返回 `401 UNAUTHORIZED`。经本机套接字且未提供 `Authorization` 的请求，以用户本人和命令行客户端进入插件处理器。认证系统可在读取请求中刷新登录活动时间。
 - 本机套接字要求两端属于同一 Windows 用户且提权状态一致。客户端校验运行目录后先比对实例记录中的 `elevated`，连接建立后双方用对端进程令牌核验实际身份与权限。出现权限差异时，以已有实例的运行权限重新执行 `qisheng status`、`qisheng open` 或启动桌面版（ADR-0014）。
-- `GET /api/server/status?details=runtime` 返回插件的运行方式 `executionMode` 及进程外 PID，并以 `PLUGIN_STATE_DISABLED` 表示已停用。省略查询参数时沿用旧版响应字段，已停用以 `PLUGIN_STATE_UNLOADED` 表示。
-- `GET /api/system/plugins` 返回每个插件的 `executionMode`、`pid`、`protected`、`critical`、`restartCount`，以及快照的 `kernelStartedAt` 和 `lastSequence`。用 `GET /api/system/plugins/events?after=<lastSequence>` 接续快照。流中的 `plugin_state_changed` 事件用变化序号作 ID，数据为 `system.v1.WatchPluginStatesResponse`。重连时 `Last-Event-ID` 优先于 `after`，游标仅适用于本次内核运行。无游标时从第一条记录开始，格式无效或超过本次最新序号时返回 `422 PLUGIN_EVENT_CURSOR_INVALID`。
+- `qisheng status` 通过本机套接字调用 `GET /api/server/status?details=runtime`，接口返回插件的运行方式 `executionMode` 及进程外 PID，并以 `PLUGIN_STATE_DISABLED` 表示已停用。省略查询参数时沿用旧版响应字段，已停用以 `PLUGIN_STATE_UNLOADED` 表示。
+- `GET /api/system/plugins` 返回每个插件的 `executionMode`、`pid`、`protected`、`critical`、`restartCount`，以及快照的 `kernelStartedAt` 和 `lastSequence`。`system` 通过内核的 `PluginService.WatchPluginStates` 订阅状态变化，前端用 `GET /api/system/plugins/events?after=<lastSequence>` 接续快照。流中的 `plugin_state_changed` 事件用变化序号作 ID，数据为 `system.v1.WatchPluginStatesResponse`。重连时 `Last-Event-ID` 优先于 `after`，游标仅适用于本次内核运行。无游标时从第一条记录开始，格式无效或超过本次最新序号时返回 `422 PLUGIN_EVENT_CURSOR_INVALID`。
 - `POST /api/system/plugins/{id}/{action}` 仅接受由 `server` 转发的已认证用户。TCP 请求同时携带登录 Cookie 和 `X-Qisheng-Control-Token`。有有效登录会话但控制令牌缺失或无效时返回 `403 CONTROL_TOKEN_REQUIRED`，请重新运行 `qisheng open` 或重启桌面窗口。前端调用 UI SDK 的 `request` 时设置 `requireControlToken: true`，自动从当前来源的 `localStorage` 附加该请求头。经认证的本机套接字请求无需控制令牌。动作包括 `preview-disable`（返回按卸载顺序排列的 `affectedPluginIds`）、`disable`、`enable`、`retry`。后三者成功时返回 `data: null`，内核的 `PLUGIN_PROTECTED`、`PLUGIN_NOT_FAILED` 和 `PLUGIN_CONFIG_INVALID` 按原业务错误返回。插件不在组合中时返回 `404 PLUGIN_NOT_FOUND`。
 - 插件可在清单的 `http.control_token_path_prefixes` 声明所属 `/api/<插件>/` 下的规范路径前缀。每项以斜杠结尾且不得重复。`server` 按解码后的路径为 TCP 的 POST、PUT、PATCH 和 DELETE 校验会话绑定的控制令牌，转发前统一移除该请求头。
 - `GET /healthz` 用 HTTP 200 表示进程存活，响应体为空。
@@ -213,7 +215,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 
 - **分支**：`main` 加短期分支：`feat/<插件>-<简述>`、`fix/<插件>-<简述>`、`hotfix/<简述>`；文档和杂项用 `docs/<简述>`、`chore/<简述>`。`<简述>` 用小写英文和短横线，一个分支只做一件事。
 - **提交信息**：Conventional Commits，格式为 `<类型>(<范围>): <说明>`。范围写插件名，说明用中文、以动词开头，正文说明为什么改。
-- **合并**。`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。Linux 并行执行 `build`（契约代码核对、前端构建与 Windows 交叉编译）、`verify`（面向 Windows 目标的静态检查和 `task test`，含可移植双模式测试）和 `race`（进程内竞态检测）。`build` 完成后，Windows 并行执行 `e2e-go`（配置结构核对、`task test:plugin-modes` 与 Go 端到端测试）及 `e2e-web`（3 分片 Playwright Chromium 测试）。合并前必须通过汇总全部作业的 `check` 门禁，检查不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
+- **合并**。`main` 只通过合并请求更新（仓库的首个初始化提交除外），由规则集保护：禁止直接推送、强推和删除，只允许压缩合并，合并后自动删除分支。Linux 并行执行 `build`（契约代码核对、前端构建与 Windows 交叉编译）、`verify`（执行 `task verify:linux`，含面向 Windows 的静态检查、`buf breaking` 和 `task test` 的可移植双模式测试）和 `race`（`task test:race` 进程内竞态检测）。`build` 完成后，Windows 并行执行 `e2e-go`（配置结构核对、`task test:plugin-modes` 与 Go 端到端测试）及 `e2e-web`（3 分片 Playwright Chromium 测试）。合并前必须通过汇总全部作业的 `check` 门禁，检查不按改动路径跳过。仓库公开（[ADR-0022](adr/0022-public-repository.md)），提交一律使用 GitHub 的 noreply 邮箱。
 - **合并请求**：标题沿用提交信息的格式；描述写明改了什么、为什么改、如何验证、影响范围和未验证项；发起前 `task check` 全部通过。
 
 ## 错误、日志与配置
@@ -221,10 +223,11 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - **错误**：统一错误类型在 `sdk/errs`，包含 `errorCode`、HTTP 状态、gRPC 状态和可直接展示的 `message`。插件在 `errors.go` 中定义自己的错误，由 `server` 插件转换为统一响应体。未预期的错误返回 500 和 `INTERNAL_ERROR`，详细信息只写入日志。每处错误要么处理并记录日志，要么用 `fmt.Errorf("…: %w", err)` 补充上下文后返回。
 - **跨插件写操作**。M0 的内存广播用于允许丢失的通知。M5 接入事务性发件箱后，会改变其他插件状态的领域事件与业务数据写入同一事务，由投递器送达。接收方通过 SDK 的 `inbox` 表按事件 ID 去重，并按实体版本号丢弃过期事件。
 - **日志**。只用插件实例提供的 `*slog.Logger`，它会自动带上插件 ID 和追踪 ID。日志按本地日期以 JSON 行写入 `<数据目录>/logs/qisheng-YYYY-MM-DD.log`。启动及换日后的首次写入会清理归档，保留当天及之前 13 个自然日。控制台版同时向标准错误输出文本。日志不记录密钥和会话正文。
-- 进程内 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。
+- 两种运行方式的 RPC 拦截器记录 `plugin_id`、`caller_id`、方法、UUIDv7 `request_id`、状态和耗时，不记录消息正文。未预期的处理错误与 panic 仅在日志中记录细节，调用方统一收到 `INTERNAL_ERROR`。进程外插件的结构化日志和标准输出、标准错误由宿主统一标记 `plugin_id`。崩溃诊断保留至多 16 KiB 的 stderr 尾部，排除已识别的结构化 DEBUG 和 TRACE 日志，清洗后标为不可信内容。
 - HTTP 开始监听时记录 `plugin_id=server` 和 `addr=127.0.0.1:<端口>`，可用该地址请求健康检查。
 - **配置**：组合文件 `profiles/<组合>.yaml` 用 `plugins` 列表选择插件，每个条目可填 `id`、`critical`、`stopOnRuntimeFailure`、`enabled`、`mode`、`config`。可选的用户文件 `<数据目录>/config.yaml` 用 `plugins` 映射按插件 ID 填写配置字段，并可在同一层覆盖 `enabled` 和 `mode`。对象深合并，数组和标量整体替换。组合中没有的插件 ID 会被忽略并记录警告。
-- **运行方式**：`mode` 可填 `in_process` 或 `out_of_process`，缺省为 `in_process`，修改后重启生效。`server` 和 `desktop` 仅支持进程内运行，配置为 `out_of_process` 会在启动时报错。`storage` 的 `dataDir` 由应用入口传入，使用当前内核实例的数据目录。在组合或用户配置中设置该字段会导致启动报错。
+- **运行方式**。`mode` 可填 `in_process` 或 `out_of_process`，缺省为 `in_process`，修改后重启生效。M2 仅 `server` 和 `desktop` 不支持进程外运行，指定 `out_of_process` 时启动报错。发布版桌面程序须和 `qisheng.exe` 放在同一目录，供 `qishengw.exe` 启动 `plugin-host --plugin <id>`。
+- **存储目录**。`storage.dataDir` 是内部必填字段，应用入口在校验插件配置前注入当前实例的数据目录。生成公开的 `config.schema.json` 时排除此字段。在组合或用户配置中设置该字段会导致启动报错。
 - **启停**：`enabled` 缺省为 `true`。内核按组合、用户配置和 `<数据目录>/state/plugins.json` 的顺序应用启停状态，后者覆盖前者。状态文件按插件 ID 记录布尔值，启停操作只更新该文件。组合或用户文件将关键插件或 `system` 设为停用时，启动报错。历史状态文件中的受保护插件停用项会被忽略并记录警告。
 - `plugins.conversations.runTimeoutMs` 设置单次会话运行的最长时间，单位为毫秒，范围为 1–2147483647，默认 1800000（30 分钟）。该时限与 HTTP 订阅独立，超时时取消上游并记录失败。
 - `critical: true` 控制插件启动失败时的整体关停。`stopOnRuntimeFailure: true` 在插件运行中失败，或因直接或间接的必需依赖运行中失败而需要卸载时，立即按依赖逆序关停内核，并向入口返回原始故障。两个字段独立，缺省都是 `false`。可选依赖故障仍按原退避规则处理，正常退出仍沿用原关停流程。

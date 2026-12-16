@@ -2,15 +2,15 @@
 
 奇胜（qisheng）是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
 
-> **状态** M0、M1 已完成。当前提供八个框架层插件和五个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
+> **状态** M0、M1、M2 已完成。当前提供八个框架层插件和五个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
 
 ## 技术选择
 
 | 选择 | 理由 |
 |---|---|
 | Go 1.27 | 用户指定；编译成单个可执行文件，并发模型和标准库适合本地常驻服务 |
-| 模块化单体 + 插件内核 | M0 的插件在同一进程内运行。插件之间只通过 gRPC 契约通信，供 M2 支持进程外运行（[ADR-0004](adr/0004-everything-is-a-plugin.md)、[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)） |
-| gRPC + Protobuf（buf 管理）+ grpchan | buf 负责编码契约的生成和 lint，同一份 proto 生成 Go 代码和 TypeScript 类型（protobuf-es v2，[ADR-0015](adr/0015-frontend-types-from-proto.md)）。进程内使用实现 `grpc.ClientConnInterface` 的 `inprocgrpc`。M2 接入 HashiCorp go-plugin 和 `buf breaking` |
+| 模块化单体 + 插件内核 | 插件在进程内和进程外共用同一套 SDK 与 gRPC 契约（[ADR-0004](adr/0004-everything-is-a-plugin.md)、[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)） |
+| gRPC + Protobuf（buf 管理）+ grpchan | buf 负责编码契约的生成和 lint，同一份 proto 生成 Go 代码和 TypeScript 类型（protobuf-es v2，[ADR-0015](adr/0015-frontend-types-from-proto.md)）。进程内使用实现 `grpc.ClientConnInterface` 的 `inprocgrpc`。进程外使用 HashiCorp go-plugin。`buf breaking` 检查公开契约的文件级兼容性 |
 | SQLite（modernc.org/sqlite） | 使用数据库的插件各有独立数据库文件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。纯 Go 实现，构建无需 CGO |
 | Wails v3（2026-11 已发布 v3.1.0 稳定版） | 桌面窗口和托盘，在 `desktop` 插件自己的 goroutine 中运行；窗口只加载本机 HTTP 服务（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)）；单实例由内核的实例锁保证（[ADR-0014](adr/0014-single-kernel-local-socket.md)），不用 Wails 自带的单实例功能 |
 | LangChainGo（计划） | 用于 `llamacpp` 提供方的向量化和知识库的向量存储。对话调用由提供方插件直接实现（[ADR-0013](adr/0013-direct-chat-protocols.md)） |
@@ -26,7 +26,7 @@
 
 ## 运行形态
 
-所选组合的内置插件默认在主进程中运行，支持双运行方式的插件可配置为独立子进程。桌面窗口加载本机 HTTP 来源。
+内置插件默认在主进程内运行。M2 的 13 个内置插件中，`server` 和 `desktop` 仅在进程内运行，其余 11 个可分别切换到独立子进程。桌面窗口加载本机 HTTP 来源。
 
 ```mermaid
 flowchart LR
@@ -48,10 +48,11 @@ flowchart LR
 
 - `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的十二个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
 - 同一份代码构建两个可执行文件。控制台版 `qisheng.exe` 提供 `serve`、`status`、`open`、`version` 和帮助，`serve` 默认加载 `headless`。GUI 子系统的 `qishengw.exe` 加载 `desktop`（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
-- 组合和用户配置可通过 `mode: out_of_process` 选择进程外运行。内核经 go-plugin 启动隐藏的 `plugin-host` 命令。发布版桌面程序从自身目录启动 `qisheng.exe`，控制台版及开发、端到端测试构建启动自身。`server` 和 `desktop` 仅支持进程内运行。应用入口为 `storage` 注入本次实例的数据目录，两种运行方式都从宿主配置读取。
+- 组合文件可设置 `mode: out_of_process`，用户可在 `<数据目录>/config.yaml` 按插件 ID 覆盖，重启后生效。将 `server` 或 `desktop` 设为进程外会在启动前报错。发布版 `qishengw.exe` 从自身目录启动 `qisheng.exe plugin-host --plugin <id>`，控制台版及开发、端到端测试构建用自身执行同一隐藏命令。
+- `storage` 的内部配置要求 `dataDir` 非空，由入口注入持有实例锁的数据目录。两种运行方式都用 `host.Config` 读取，公开的 `config.schema.json` 不暴露此字段。
 - 后续由 `llamacpp` 按需启动 llama-server，并在空闲后退出。MinerU 由 `mineru` 按需启动。
 - 每个数据目录只运行一个内核，启动时对 `<数据目录>/run/kernel.lock` 加排他锁。命令行子命令经 `<数据目录>/run/qisheng.sock` 连接正在运行的实例。`qisheng open` 在没有实例时提示如何启动并退出。后续的 `qisheng mcp` 可在后台启动默认组合（[ADR-0014](adr/0014-single-kernel-local-socket.md)）。
-- `internal/datadir` 为程序入口提供统一的数据目录解析、实例锁和实例记录读取。入口在启动内核前持锁，`server` 持续运行 TCP 与通过对端校验的 AF_UNIX 监听，两者共用 HTTP 路由和中间件。命令行客户端通过 `internal/datadir.DialContext` 建立本机连接。连接前客户端在已校验的目录中读取实例提权状态，连接后双方通过对端令牌核对用户和提权状态是否相同。相同权限的桌面进程可经套接字激活已有窗口，`qisheng status` 可查询运行中的组合、版本、端口和插件状态。入口用 `internal/applog` 组装文件与控制台日志，再将同一个日志器传给内核。
+- `internal/datadir` 为程序入口提供统一的数据目录解析、实例锁和实例记录读取。入口在启动内核前持锁，`server` 持续运行 TCP 与通过对端校验的 AF_UNIX 监听，两者共用 HTTP 路由和中间件。命令行客户端通过 `internal/datadir.DialContext` 建立本机连接。连接前客户端在已校验的目录中读取实例提权状态，连接后双方通过对端令牌核对用户和提权状态是否相同。相同权限的桌面进程可经套接字激活已有窗口，`qisheng status` 可查询运行中的组合、版本、端口、插件状态（含已停用）、运行方式和进程外 PID。入口用 `internal/applog` 组装文件与控制台日志，再将同一个日志器传给内核。
 
 ## 目录与分层
 
@@ -95,7 +96,7 @@ qisheng/
 ```
 
 - 插件平台模块（`sdk/`，含 `sdk/kernel/`、Go 契约和插件 SDK）和框架层插件属于框架层，`@qisheng/ui-sdk` 提供公共界面组件。业务插件各自构成业务模块，通用纯函数可以放在工具层 `pkg/`。平台模块独立于应用模块，不引入 Wails，外部插件只需依赖 `github.com/Mr-zj388/qisheng/sdk`（[ADR-0025](adr/0025-plugin-identity-and-modules.md)）。
-- 进程外插件通过唯一的 Broker 回调通道调用宿主和其他插件。扩展点权限、钩子策略、事件队列和请求者句柄由内核统一管理，回调断开即回收该实例的句柄和订阅。插件日志和标准输出、错误汇入宿主日志器，内核统一写入 `plugin_id`。进程意外退出时，失败原因可附带清洗后的最近 16 KiB stderr 摘要（[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
+- 进程外插件通过唯一的 Broker 回调通道调用宿主和其他插件。扩展点权限、钩子策略、事件队列和请求者句柄由内核统一管理，回调断开即回收该实例的句柄和订阅。插件日志和标准输出、错误汇入宿主日志器，内核统一写入 `plugin_id`。进程意外退出时，失败原因可附带清洗后的 stderr 尾部摘要。缓冲区最多保留 16 KiB，已识别的结构化调试日志只转发给宿主日志器（[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
 - **插件内的调用方向**：入口层 → 管理层 → 执行层与数据访问层。没有编排职责（权限、事务、多步流程）的简单操作，入口层可以直接调用执行层或数据访问层。执行层不读取时间、随机数和配置，由管理层取得后作为参数传入。
 - **前端包内部**同样分层：页面组件、`use<Entities>` Hook（管理层）、`<module>.rules.ts`（执行层）、`<module>.api.ts`（数据访问层）。
 - 前端工程是仓库根目录的 pnpm workspace，成员为 `web/packages/ui-sdk`、`plugins/*/web` 和 `gen/ts`。`task build` 按目录构建全部插件前端包，Vite 产物各自生成到 `site/dist` 并嵌入所属插件。外壳还包含未构建提示页。插件使用 `sdk/frontend.Entry` 为清单选择发布或开发入口。`task dev` 从 Go 来源转发 Vite 资源和热更新连接，按当前运行的插件清单和登录会话校验插件源码请求。接入步骤和开发模式的 CSP 例外见[开发规范](conventions.md#前端开发)。
@@ -111,11 +112,15 @@ qisheng/
 
 卸载时撤下服务、取消实例上下文，再等 `Start` 和已接收的 RPC 退出，按登记的逆序执行清理。每个插件最多等待 10 秒，超时记录警告并继续卸载。退避从记录失败时计时，旧实例清理完成且必需依赖已就绪后才能重启。退避间隔从 1 秒起逐次翻倍，最长 1 分钟。每次失败时，内核清除距本次失败已满 10 分钟的记录，并计入本次失败。滚动窗口内累计第 5 次失败后，插件停在失败状态，停止自动重启。如果窗口内只剩本次失败，退避从 1 秒开始。
 
+Windows 为每个进程外插件实例创建独立的 Job Object，设置 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`。内核无窗口、挂起创建子进程，绑定 Job 后再恢复执行。卸载超时或插件崩溃时终止该 Job 的进程树，宿主异常退出时由系统关闭句柄并清理。Go 1.27.4 下若宿主在子进程创建后、绑定 Job 前被强杀，可能留下尚未执行的挂起进程，见 [ADR-0026](adr/0026-out-of-process-plugin-runtime.md) 和 [#132](https://github.com/Mr-zj388/qisheng/issues/132)。
+
 组合通过插件条目的 `critical: true` 标记关键插件。关键插件任一次启动失败都会触发整个内核关停，内核向入口返回带插件 ID 和原因的 `CriticalPluginStartError`。组合可另设 `stopOnRuntimeFailure: true`，在插件运行中失败或因必需依赖故障需要卸载时，保留故障原因并整体关停。其余运行中故障继续按退避恢复。
 
 内核以保留 ID `kernel` 提供服务。插件须在清单中分别声明对它们的依赖。`PluginService.ListPlugins` 返回内核启动时间，以及组合中每个插件的清单、当前状态、运行方式、PID、关键和受保护标记、重启次数、声明的提供方和状态历史。`GetPluginManifest` 按插件 ID 读取当前组合中的单份清单。`WatchPluginStates` 以列表返回的序号接续状态变化，也能从本次内核运行的第一条记录回放。`PluginService.GetReadiness` 返回关键插件是否全部运行。`server` 通过该契约提供免登录的 `GET /readyz`，就绪返回 200，其余情况返回 503，响应体为空。`KernelService.StopKernel` 确认请求后触发关停，控制台版完成卸载后以状态码 0 退出。
 
-`PluginControlService` 提供停用预检、停用、启用和失败重试。写操作要求 `server` 发起的有效用户授权。启停状态由内核保存，停用按依赖逆序卸载必需下游，启用后符合依赖条件的下游恢复加载。关键插件和 `system` 受保护，停用请求返回业务错误。
+内置插件中只有 `system` 声明依赖 `PluginControlService`。插件页用 `ListPlugins` 取得快照，再由 `system` 将 `WatchPluginStates` 的变化转为 `plugin_state_changed` SSE 事件。停用预检、停用、启用和失败重试这四种 TCP 请求都需要登录 Cookie 和登录会话绑定的 `X-Qisheng-Control-Token`，`server` 校验后移除该头。通过对端校验的本机套接字无需控制令牌。内核在执行后三种写操作前还会核验由 `server` 登记的有效用户请求者句柄。
+
+内核将启停状态原子写入 `<数据目录>/state/plugins.json`，优先于用户配置和组合默认值。关键插件和 `system` 受保护，不能直接停用，也不能停用其必需依赖。停用其他插件前，页面先预检并在有必需下游时请求确认。内核逆序卸载受影响的下游，重新启用后按依赖恢复，保留单独停用的状态。手动重试会清空失败记录和退避，配置无效时须修正配置并重启。
 
 `host.Dependency` 按服务名取得普通服务连接。`host.Providers` 按插件 ID 返回扩展点的当前提供方及其专用连接。每条连接都限定服务并在每次调用时查找提供方。内核在服务端上下文写入该次调用的插件 ID，处理函数通过 `sdk.CallerID(ctx)` 读取。一元请求和响应及流中的每条消息均按 Protobuf 编码大小执行 4 MiB 上限。
 
@@ -123,11 +128,13 @@ qisheng/
 
 钩子契约同时设置 `extension_point` 和 `hook` 服务选项。拥有方声明依赖，调用 `sdk.RunHooks`，用生成的客户端调用每个处理方，并按自己的契约应用补充上下文和允许改写的字段。SDK 经 `host.Providers` 取得处理方与已校验的顺序、超时和失败策略，逐一调用直到结束或拦截。失败日志记录钩子服务、处理方和状态码。
 
-Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时卸载，用测试插件取得的宿主与连接观察结果。单个插件的测试放在插件自己的包内，依赖由测试插件提供。`sdk/plugintest` 提供可直接传给 `Start` 的框架服务替身。`NewStorage(t.TempDir())` 分配与真实存储服务相同的目录，调用方沿用 `sdk/sqlite.Open`。`NewSecrets()` 按调用方及其清单声明提供内存密钥服务。`NewEgress()` 始终返回直连。验证多个真实插件组合行为的测试放在 `cmd/qisheng`。
+Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时卸载，用测试插件取得的宿主与连接观察结果。单个插件的测试放在插件自己的包内，依赖由测试插件提供。`sdk/plugintest` 提供可直接传给 `Start` 的框架服务替身。`NewStorage(t.TempDir())` 分配与真实存储服务相同的目录，调用方沿用 `sdk/sqlite.Open`。`NewSecrets()` 按调用方及其清单声明提供内存密钥服务。`NewEgress()` 始终返回直连。多个真实插件的集成测试放在 `cmd/qisheng` 及其 `integration` 子包。
 
 双运行方式的测试在 `TestMain` 调用 `plugintest.RunHelperMain` 登记工厂，并将 `plugintest.WithHelper(name, fixture)` 的返回值传给 `Start` 或 `Launch`。两种模式的父进程都通过工厂和 JSON 夹具构造插件以读取清单，工厂应避免不可逆的副作用。设置 `QISHENG_PLUGIN_MODE=out_of_process` 时，辅助进程复用当前测试二进制，由同一工厂和夹具重建插件，内核沿用进程外运行时及进程树清理机制。直接传入的插件留在测试进程内，可取得连接供断言使用。框架替身的工厂名为 `plugintest/storage`、`plugintest/secrets` 和 `plugintest/egress`，其中存储替身的夹具传入数据目录字符串，其余传 `nil`。
 
-`task test:plugin-modes` 在每种模式下运行独立平台模块、示例外部插件、当前操作系统支持的内置插件和 `cmd/qisheng/integration` 的真实业务插件组合测试。组合测试经 HTTP 隧道、gRPC 和 SSE 验证五个业务插件协同，覆盖模型协议扩展点发现、流式回答，以及会话后台重试在原提问结束后仍以用户身份绕过模型熔断。`task test` 和 `task check` 均包含此任务。CI 的 Linux `verify` 运行可移植双模式测试，Windows `e2e-go` 对全部内置插件运行双模式测试。Linux `race` 作业单独以进程内模式运行竞态检测。
+`task test:plugin-modes` 对独立平台模块、示例外部插件和 11 个支持双运行方式的内置插件分别运行进程内和进程外测试。`cmd/qisheng/integration` 的业务插件集成测试经 HTTP 隧道、gRPC 和 SSE 验证五个业务插件协同，覆盖模型协议扩展点发现、流式回答，以及后台重试在原提问结束后仍以用户身份绕过模型熔断。
+
+`task test` 和 `task check` 均包含上述任务。CI 的 Linux `verify` 运行可移植双模式测试。Windows `e2e-go` 还覆盖 `server` 和 `desktop` 的同进程单测及与进程外插件的协同测试，这两个插件自身始终在进程内运行。Linux `race` 单独执行 `task test:race`，只设置进程内模式。
 
 `testing/synctest.Test` 可以为测试内核和插件中的标准库计时操作提供假时钟。依赖假时钟、局部 channel 或包内钩子的白盒用例在两遍测试中始终留在测试进程内。`proto/testplugin/v1` 下的契约只供测试使用，对应的测试插件实现在 `_test.go` 中。
 
@@ -135,8 +142,8 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 - **生命周期**：插件实现 `Manifest()` 和 `Start(ctx, host)`：在 `Start` 中注册服务、取得依赖、启动后台任务，返回即进入运行中。实例的状态依次为等待依赖、加载中、运行中、卸载中、已卸载，出错时为失败。每个实例持有一个 `context.Context`，卸载时取消；没有单独的停止方法，实例经 `host.Defer` 登记的清理和经 `host.Go` 启动的 goroutine 在卸载时按登记的逆序处理，受管 goroutine panic 或返回错误即视为失败。启动超时、卸载和失败后的自动重启见[内核](#内核)。内核记录每次状态变化的时间和原因，供插件页和启动过程追踪使用。
 - **服务与依赖**：插件在清单中按服务全名（如 `secrets.v1.SecretService`）声明自己提供和依赖的 gRPC 服务，只拿得到声明依赖的服务。服务分两种，由契约在 proto 中用自定义选项标明：**普通服务**同一时间只能有一个提供方，加载的插件中出现两个就拒绝启动；**扩展点**可以有零到多个提供方（如工具、搜索提供方）。对普通服务的依赖分必需和可选：必需依赖全部就绪后才启动，提供方停止或被替换时依赖方先停下；可选依赖不影响启动，调用时没有提供方返回 `UNAVAILABLE`。扩展点的使用方经 `host.Providers` 取得当前的提供方，提供方增减不会让使用方重新加载。版本只看包名中的 `v1`。
-- **进程内传输**由 grpchan 的 `inprocgrpc` 提供，每个提供方插件拥有一个内存通道。**进程外传输**由 go-plugin 提供，经自动双向 TLS 和 Broker 复用建立主通道及唯一的回调通道。主通道承载生命周期控制和插件注册的业务服务，回调通道承载宿主桥接和依赖调用。内核按清单校验依赖并解析提供方，逐跳重写身份 metadata，传递 `qisheng-request-id` 并执行 4 MiB 的消息上限（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)、[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
-- **事件与钩子**：M0 的 `host.Publish` 在内存中广播进度刷新等允许丢失的通知。每个订阅方有独立的有界队列，满时丢弃最旧的通知并计数。M5 实现领域事件的持久投递，经事务性发件箱保证至少送达一次，接收方按事件 ID 去重，并按实体版本号丢弃过期事件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。钩子是标为钩子的扩展点，按清单中的顺序依次调用，可以拦下或改写拥有方允许改写的字段，默认出错即放行，结果模型对齐 Codex（[ADR-0021](adr/0021-hooks-as-ordered-extension-points.md)）；审批不经过钩子，由 `tools` 判断（ADR-0011）。
+- **进程内传输**由 grpchan 的 `inprocgrpc` 提供，每个提供方插件拥有一个内存通道。**进程外传输**使用 go-plugin 的 gRPC 协议，强制启用 `AutoMTLS` 和 `GRPCBrokerMultiplex`。主通道和唯一的 Broker 回调通道分别进行双向 TLS 认证。主通道承载 `PluginRuntimeService` 和插件注册的业务服务，回调通道承载 `HostBridgeService` 和跨插件调用的透明代理。内核按清单校验依赖并解析提供方，逐跳重写身份 metadata，传递 `qisheng-request-id` 并执行 4 MiB 的消息上限（[ADR-0008](adr/0008-grpc-contracts-between-plugins.md)、[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
+- **事件与钩子**：`host.Publish` 在内存中广播进度刷新等允许丢失的通知。进程外的 `host.Subscribe` 通过 `HostBridgeService.SubscribeEvents` 建立订阅，用 `RecvEvent` 逐条取出事件。每个订阅方有独立的有界队列，满时丢弃最旧的通知并计数。M5 实现领域事件的持久投递，经事务性发件箱保证至少送达一次，接收方按事件 ID 去重，并按实体版本号丢弃过期事件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。钩子是标为钩子的扩展点，按清单中的顺序依次调用，可以拦下或改写拥有方允许改写的字段，默认出错即放行，结果模型对齐 Codex（[ADR-0021](adr/0021-hooks-as-ordered-extension-points.md)）；审批不经过钩子，由 `tools` 判断（ADR-0011）。
 - **配置**：入口从组合文件和数据目录的 `config.yaml` 读取本次运行的配置。内核只为组合选中的插件合并配置，并按清单中的 JSON Schema 校验。插件在 `Start` 中用 `host.Config` 将已校验的快照解码到自己的结构体。配置校验失败时记录字段路径，插件停在失败状态，必需依赖它的插件继续等待。配置错误不触发退避重启，关键插件的配置错误沿用启动失败退出规则。修正文件后重启程序会重新读取并校验。
 - **加载器**接收 `cmd/qisheng` 登记的内置插件。应用入口合并组合和用户配置中的运行方式，通过 `kernel.Options.OutOfProcess` 按插件 ID 指定启动命令，清单随原插件列表传入。子进程入口用 `kernel.ServePlugin` 托管插件，提供启动配置、依赖调用及上文的宿主桥接能力。外部插件发现由后续工单接入（[ADR-0026](adr/0026-out-of-process-plugin-runtime.md)）。
 - **内核服务**和插件契约共用 gRPC 传输。插件在清单中声明对应依赖后，可使用 `kernel.v1.PluginService` 读取插件清单、状态和依赖或订阅状态变化，经 `kernel.v1.PluginControlService` 管理启停和失败重试，以及调用 `kernel.v1.KernelService` 的 `StopKernel` 关停整个内核。
@@ -321,9 +328,9 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 `server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。
 
-- 平台模块（`sdk/`，含 `sdk/kernel/`）和 `pkg/` 不导入 `plugins/` 或应用模块的包；除 `sdk/plugintest` 外，SDK 包不得导入 `sdk/kernel`。`pkg/` 只依赖标准库和第三方库，外部测试包还可以导入同目录的被测包。`cmd/qisheng` 可导入插件以登记内置实现。（`tools/archlint` 检查，且 `sdk/go.mod` 独立构建保证不依赖应用模块与 Wails）
+- `archlint` 禁止平台模块 `sdk/` 导入应用模块的包（含内置插件）。平台内只有 `sdk/kernel` 和 `sdk/plugintest` 及其子包可以导入内核包。平台模块独立构建，不依赖应用模块或 Wails。`pkg/` 只依赖标准库和第三方库，外部测试包还可以导入同目录的被测包。`cmd/qisheng` 可导入插件以登记内置实现。
 - 插件之间只通过 `sdk/gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（archlint 检查；`internal/` 子包由 Go 编译器保证）
-- `proto/common/v1/` 只含消息类型，不引用任何插件的契约。（buf lint 检查）
+- `proto/common/v1/` 只含消息类型，不引用任何插件的契约。
 - 框架层插件不依赖业务插件的契约。它们可以导入框架层插件的契约，以及公共和内核契约（`sdk/gen/go/common/v1`、`sdk/gen/go/kernel/v1`）。业务插件通过清单声明和框架层的扩展点登记自己（路由、前端包、通知渠道等）。（archlint 检查）
 - 业务插件（含提供方插件）禁止导入仓库根目录的 `internal/` 包和平台底层辅助包（`sdk/tracecontext`、`sdk/egresshttp`、`sdk/devweb`），仅 `_test.go` 文件可导入 archlint 明确允许的测试替身：`internal/fakemodel`、`internal/modeltest` 和 `internal/testpath`。框架层插件可按需导入根目录的 `internal/` 包与平台底层辅助包。上下文压缩共用的纯文本表示放在 `pkg/modelcontext`，供 `agents`、`models` 和假模型复用。（archlint 检查）
 - 插件声明的服务依赖不能成环。（内核加载时检查，发现成环就拒绝启动）
@@ -344,7 +351,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 跨插件读取须经所属插件声明的 gRPC 契约 |
 | 日志 `<数据目录>/logs/`（按天分文件，保留 14 天） | 内核 | 只用于排查问题 |
 | 实例锁与本机套接字 `<数据目录>/run/` | 内核 | 没有跨插件读取契约 |
-| 插件启停状态 `<数据目录>/state/plugins.json` | 内核 | 通过内核插件服务查看状态与操作 |
+| 插件启停状态 `<数据目录>/state/plugins.json` | 内核 | 通过 `PluginService` 查看状态，通过 `PluginControlService` 管理启停 |
 | WebView2 的用户数据 `<数据目录>/webview2/` | desktop | 不直接访问 |
 | 项目目录（用户的本地目录） | 用户；`projects` 验证并登记路径 | 经 `projects.v1.ProjectService` 读取登记 |
 
@@ -366,7 +373,7 @@ M5 的 SDK 将在插件数据库中管理 `outbox`（事务性发件箱，由投
 | 调用方 | Caller | 发起一次插件间调用的插件，由内核的传输层标记，插件不能自报 |
 | 关键插件 | Critical Plugin | 组合中标为关键的插件，启动失败时整个程序退出 |
 | 前端包 | UI Package | 插件附带的前端代码，由外壳按清单动态加载 |
-| 内置插件 | Built-in Plugin | 编译进主程序并在 `cmd/qisheng` 中登记，在进程内运行 |
+| 内置插件 | Built-in Plugin | 编译进主程序并在 `cmd/qisheng` 中登记，默认在进程内运行，支持双运行方式的插件可单独配置为进程外运行 |
 | 外部插件 | External Plugin | 从插件目录安装、不编译进主程序的插件，只能作为独立进程运行，安装即信任 |
 | 安全模式 | Safe Mode | 不加载任何外部插件的启动方式，用于排查插件引起的问题 |
 | 契约 | Contract | 插件公开入口的 gRPC 服务定义 |
@@ -379,7 +386,6 @@ M5 的 SDK 将在插件数据库中管理 `outbox`（事务性发件箱，由投
 
 后续能力按[开发计划](roadmap.md)的里程碑推进。
 
-- M2 插件双运行方式
 - M3 Agent 能力
 - M4 知识库
 - M5 笔记、待办与搜索

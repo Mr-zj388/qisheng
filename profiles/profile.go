@@ -150,23 +150,23 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 		return UserConfig{}, nil
 	}
 	if err != nil {
-		return UserConfig{}, fmt.Errorf("读取用户配置 %q: %w", path, err)
+		return UserConfig{}, fmt.Errorf("读取用户配置 %s: %w", path, err)
 	}
 	var config struct {
 		Plugins yaml.Node `yaml:"plugins"`
 	}
 	if err := loadConfig(data, &config); err != nil {
-		return UserConfig{}, fmt.Errorf("解析用户配置 %q: %w", path, err)
+		return UserConfig{}, fmt.Errorf("解析用户配置 %s: %w", path, err)
 	}
 	if config.Plugins.Kind == 0 {
 		return UserConfig{}, nil
 	}
 	var plugins map[string]yaml.Node
 	if err := config.Plugins.Decode(&plugins); err != nil {
-		return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins: %w", path, err)
+		return UserConfig{}, fmt.Errorf("解析用户配置 %s 的 plugins: %w", path, err)
 	}
 	if plugins == nil {
-		return UserConfig{}, fmt.Errorf("解析用户配置 %q: plugins 必须是对象", path)
+		return UserConfig{}, fmt.Errorf("解析用户配置 %s: plugins 必须是对象", path)
 	}
 	result := UserConfig{
 		Values: plugins, Enabled: make(map[string]bool), Modes: make(map[string]Mode),
@@ -179,22 +179,22 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 		node := plugins[id]
 		var fields map[string]any
 		if err := node.Decode(&fields); err != nil {
-			return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins.%s: %w", path, id, err)
+			return UserConfig{}, fmt.Errorf("解析用户配置 %s 的 plugins.%s: %w", path, id, err)
 		}
 		if fields == nil {
-			return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins.%s: 插件条目必须是对象", path, id)
+			return UserConfig{}, fmt.Errorf("解析用户配置 %s 的 plugins.%s: 插件条目必须是对象", path, id)
 		}
 		rawEnabled, hasEnabled := fields["enabled"]
 		rawMode, hasMode := fields["mode"]
 		enabled, ok := rawEnabled.(bool)
 		if hasEnabled && !ok {
-			return UserConfig{}, fmt.Errorf("解析用户配置 %q: 配置 plugins.%s.enabled 必须是布尔值", path, id)
+			return UserConfig{}, fmt.Errorf("解析用户配置 %s: 配置 plugins.%s.enabled 必须是布尔值", path, id)
 		}
 		var mode Mode
 		if hasMode {
 			mode, err = parseMode(id, rawMode)
 			if err != nil {
-				return UserConfig{}, fmt.Errorf("解析用户配置 %q: %w", path, err)
+				return UserConfig{}, fmt.Errorf("解析用户配置 %s: %w", path, err)
 			}
 		}
 		if !selected[id] || (!hasEnabled && !hasMode) {
@@ -209,7 +209,7 @@ func LoadUserConfig(dataDir string, selection []Plugin) (UserConfig, error) {
 			delete(fields, "mode")
 		}
 		if err := node.Encode(fields); err != nil {
-			return UserConfig{}, fmt.Errorf("解析用户配置 %q 的 plugins.%s: %w", path, id, err)
+			return UserConfig{}, fmt.Errorf("解析用户配置 %s 的 plugins.%s: %w", path, id, err)
 		}
 		result.Values[id] = node
 	}

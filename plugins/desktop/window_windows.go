@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"sync"
 	"syscall"
 
 	"github.com/Mr-zj388/qisheng/internal/windialog"
@@ -82,7 +81,6 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 				Title: "奇胜", URL: "about:blank", Width: 1200, Height: 800, Hidden: true,
 			})
 			hwnd = uintptr(window.NativeWindow())
-			var hint sync.Once
 			window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 				if ctx.Err() != nil {
 					return
@@ -93,13 +91,6 @@ func runNativeWindow(ctx context.Context, options windowOptions) error {
 						window.Hide()
 					}
 				})
-				if ctx.Err() == nil {
-					hint.Do(func() {
-						if err := windialog.Show("奇胜仍在后台运行。可通过系统托盘显示窗口或退出。", windows.MB_ICONINFORMATION); err != nil {
-							options.logger.Warn("显示托盘提示失败", "error", err)
-						}
-					})
-				}
 			})
 			menu := app.Menu.New()
 			menu.Add("显示窗口").OnClick(func(*application.Context) { show() })

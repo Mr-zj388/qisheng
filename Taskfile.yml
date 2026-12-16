@@ -109,7 +109,7 @@ tasks:
   test:plugin-modes:
     desc: 分别以进程内和进程外方式测试平台、示例外部插件和内置插件
     vars:
-      # server 和 desktop 仅支持 Windows，其他插件和业务组合测试可在 Linux 运行。
+      # server 和 desktop 仅支持 Windows，其他插件和业务插件集成测试可在 Linux 运行。
       PLUGIN_PACKAGES: '{{if eq OS "windows"}}./plugins/...{{else}}{{.PORTABLE_PLUGINS}}{{end}} {{.PLUGIN_INTEGRATION}}'
     cmds:
       - task: test:plugin-mode

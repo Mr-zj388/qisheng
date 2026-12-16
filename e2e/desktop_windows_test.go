@@ -21,6 +21,8 @@ import (
 
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/w32"
 	"golang.org/x/sys/windows"
 )
 
@@ -108,6 +110,80 @@ func TestDesktopStartupWithoutWebView2(t *testing.T) {
 	record, err := os.ReadFile(filepath.Join(dataDir, "run", "kernel.lock"))
 	if err != nil || len(record) != 0 {
 		t.Errorf("实例记录应在退出前清空：%q，错误 %v", record, err)
+	}
+}
+
+func TestDesktopCloseToTray(t *testing.T) {
+	if windows.GetShellWindow() == 0 {
+		t.Skip("托盘交互需要 Windows 桌面")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	cmd, stop := consoleCommand(ctx, t, *desktopPath, "--data-dir", t.TempDir())
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+	process := launchConsole(t, cmd, stop)
+
+	// 只操作本次启动的桌面实例。Wails 通过仅接收消息的窗口处理托盘菜单。
+	findWindow := windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowExW")
+	find := func(parent w32.HWND, class string) w32.HWND {
+		var handle uintptr
+		for {
+			handle, _, _ = findWindow.Call(uintptr(parent), handle, 0, 0)
+			if handle == 0 {
+				return 0
+			}
+			hwnd := w32.HWND(handle)
+			if _, pid := w32.GetWindowThreadProcessId(hwnd); pid == cmd.Process.Pid && w32.GetClassName(hwnd) == class &&
+				(parent == w32.HWND_MESSAGE || w32.IsWindowVisible(hwnd)) {
+				return hwnd
+			}
+		}
+	}
+	waitVisible := func(visible bool) w32.HWND {
+		t.Helper()
+		for {
+			if dialog := find(0, "#32770"); dialog != 0 {
+				// 记录失败后关闭对话框，让测试实例仍能经托盘正常退出并释放 WebView2。
+				t.Error("桌面窗口不应弹出模态提示框")
+				w32.PostMessage(dialog, w32.WM_CLOSE, 0, 0)
+			}
+			if window := find(0, "WailsWebviewWindow"); (window != 0) == visible {
+				return window
+			}
+			select {
+			case <-process.exited:
+				t.Fatalf("桌面进程提前退出：%v", process.waitErr)
+			case <-ctx.Done():
+				t.Fatalf("等待窗口可见性变为 %t 超时", visible)
+			case <-time.After(25 * time.Millisecond):
+			}
+		}
+	}
+	window := waitVisible(true)
+	tray := find(w32.HWND_MESSAGE, "WailsWebviewWindow")
+	if tray == 0 {
+		t.Fatal("未找到托盘消息窗口")
+	}
+	// Wails 的托盘菜单命令从 MenuItemMsgID + 1 开始，依次为“显示窗口”和“退出”。
+	w32.PostMessage(window, w32.WM_CLOSE, 0, 0)
+	waitVisible(false)
+	// 隐藏和弹窗可能发生在不同线程。首次隐藏后再次检查，避免漏掉稍后才显示的模态框。
+	time.Sleep(time.Second)
+	waitVisible(false)
+	w32.PostMessage(tray, w32.WM_COMMAND, application.MenuItemMsgID+1, 0)
+	if waitVisible(true) != window {
+		t.Fatal("托盘应重新显示原窗口")
+	}
+	w32.PostMessage(window, w32.WM_CLOSE, 0, 0)
+	waitVisible(false)
+	w32.PostMessage(tray, w32.WM_COMMAND, application.MenuItemMsgID+2, 0)
+	select {
+	case <-process.exited:
+		if process.waitErr != nil {
+			t.Fatalf("从托盘退出失败：%v", process.waitErr)
+		}
+	case <-ctx.Done():
+		t.Fatal("托盘退出后桌面进程未结束")
 	}
 }
 

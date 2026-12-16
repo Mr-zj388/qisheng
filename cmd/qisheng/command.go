@@ -164,7 +164,7 @@ func injectStorageDataDir(profileName string, options *kernel.Options) error {
 	var override map[string]yaml.Node
 	if user.Decode(&override) == nil {
 		if _, exists := override["dataDir"]; exists {
-			return fmt.Errorf("配置文件 %q 的 plugins.storage.dataDir 由应用入口传入，必须使用当前实例的数据目录", filepath.Join(options.DataDir, "config.yaml"))
+			return fmt.Errorf("配置文件 %s 的 plugins.storage.dataDir 由应用入口传入，必须使用当前实例的数据目录", filepath.Join(options.DataDir, "config.yaml"))
 		}
 	}
 	fields := make(map[string]any)

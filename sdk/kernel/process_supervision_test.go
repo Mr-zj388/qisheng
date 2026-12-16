@@ -171,6 +171,9 @@ func TestProcessPluginCrashRestartsRequiredDependentsUntilFailureLimit(t *testin
 				if !strings.Contains(change.GetReason(), "退出") {
 					t.Fatalf("失败状态缺少退出原因: %s", change.GetReason())
 				}
+				if strings.Contains(change.GetReason(), "插件 RPC 已结束") {
+					t.Fatalf("强杀后的失败原因不应包含正常 RPC 调试日志: %s", change.GetReason())
+				}
 			case (pluginID == "leaf" || pluginID == "middle") && (state == unloading || state == waiting || state == running):
 				dependents = append(dependents, pluginID+"/"+state.String())
 			case pluginID == id && state == loading:
