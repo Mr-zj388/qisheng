@@ -120,4 +120,4 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - [docs/requirements.md](docs/requirements.md)：项目定位与完整功能/非功能需求
 - [docs/roadmap.md](docs/roadmap.md)：M0–M8 里程碑规划与验收标准
 - [docs/design/knowledge-base.md](docs/design/knowledge-base.md)：知识库问答技术设计
-- [docs/adr/](docs/adr/)：架构决策记录（ADR-0001 至 ADR-0025）
+- [docs/adr/](docs/adr/)：架构决策记录（ADR-0001 至 ADR-0027）

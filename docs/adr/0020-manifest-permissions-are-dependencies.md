@@ -26,4 +26,4 @@ status: accepted
 - 外部插件的 `plugin.json` 就是 `Manifest` 的 protojson 形式，配置结构在其中是普通的 JSON 对象（ADR-0010）。
 - ADR-0010 还要求插件只能注册声明的工具。工具属于业务插件，内核不含业务能力，所以不在内核的清单里加工具专用的字段；M3 增加通用的扩展点声明，由扩展点的拥有方（`tools`）校验。
 - 插件的命名规则相应调整：业务插件用复数名词，框架层插件和提供方插件用角色名或产品名（`docs/conventions.md`）。
-- **2026-12-17 M3 修订**：在 `kernel.v1.ServiceProvision` 增加通用扩展点声明字段（`google.protobuf.Struct`），内核只透传不做业务解析；`tools` 定义 `ToolProvider` 的声明格式：静态工具插件列出精确工具名，`mcp` 声明独占动态前缀 `mcp__`，运行时注册的外部工具名必须落在该前缀内并按外部工具分级；外部工具命名规范化、长度上限与冲突哈希后缀由 `tools`/`mcp` 统一执行。
+- **2026-12-17 修订。** 在 `kernel.v1.ServiceProvision` 增加通用扩展点声明字段 `declaration`（`google.protobuf.Struct`，带大小上限），内核只透传不做业务解析；`tools` 定义 `ToolProvider` 的声明格式：静态工具插件列出精确工具名，`mcp__` 动态前缀由 `tools` 按插件 ID `mcp` 硬绑定独占（其他插件声明直接拒绝），运行时注册的外部工具名必须落在该前缀内并按外部工具分级；外部工具命名规范化、长度上限与冲突时的确定性短哈希后缀由 `tools`/`mcp` 统一执行。

@@ -211,10 +211,10 @@ _Avoid_: 核心插件、系统必备插件
 供插件和工作台应用共同依赖、独立发布版本的 Go 模块，包含插件 SDK、Go 契约代码、内核和插件测试工具。
 
 **搜索提供方（Search Provider）**：
-为全局搜索提供本地内容检索结果的扩展点（`search.v1.SearchProvider`）。
+实现 `search.v1.SearchProvider` 扩展点、为全局搜索提供本地内容检索结果的插件能力。
 
 **网页搜索提供方（Web Search Provider）**：
-为 `web` 插件提供互联网检索结果的扩展点（`web.v1.WebSearchProvider`），区别于全局搜索的“搜索提供方”。
+实现 `web.v1.WebSearchProvider` 扩展点、为 `web` 插件提供互联网检索结果的插件能力，区别于全局搜索的“搜索提供方”。
 
 **只读文件句柄（Read-only Blob Handle）**：
 数据拥有方向存储插件申请的短期受限引用，供下游插件在不越权访问目录的前提下流式读取指定内容。

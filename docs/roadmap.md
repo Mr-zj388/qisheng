@@ -73,8 +73,8 @@
 
 ## M3 Agent 能力
 
-- **内容**：`tools`（注册表、工具分级、审批，以及域名与工具/MCP 服务级放行规则，[ADR-0009](adr/0009-egress-by-destination.md)）；清单增加通用的扩展点声明，工具由 `tools` 按声明校验（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）；持久步进工具循环与“未派发 / 结果未知”恢复区分（[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；内置工具（时间，以及 `web` 插件的网页抓取与搜索：HTML 正文抽取先在 `pkg/htmltext` 落地，网页搜索经 `web.v1.WebSearchProvider` 默认接 `exa` 提供方插件的 Exa 免密钥接口，抓取不限制目标地址并逐跳复核跨主机重定向，ADR-0009、ADR-0023）；`mcp` 客户端；完整的回复形态（工具调用过程、思考过程、KaTeX MathML 公式、Mermaid 专用无状态沙箱页、图片，[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；选图/粘贴即上传、会话附件存储、`storage` 短期只读文件句柄（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）与看图模型；按模型能力决定界面上哪些功能可用。
-- **开始前确定**（已确认）：文档解析能力的终态归属与 M3 过渡落点（需求第 6 节 #22，见 [ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；网页搜索扩展点改名为 `web.v1.WebSearchProvider` 并在术语表中区分（#23，见 [CONTEXT.md](../CONTEXT.md) 与[架构说明](architecture.md)）。
+- **内容**：`tools`（注册表、工具分级、审批，以及域名与工具/外部 MCP 服务级放行规则，工具/外部 MCP 服务级放行不豁免动态目的地校验，[ADR-0009](adr/0009-egress-by-destination.md)）；清单增加通用的扩展点声明 `declaration`，工具由 `tools` 按声明校验（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）；持久步进工具循环与按 `call_id` 落盘派发标记的“未派发 / 结果未知”恢复区分（[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；内置工具（时间，以及 `web` 插件的网页抓取与搜索：HTML 正文抽取先在 `pkg/htmltext` 落地，网页搜索经 `web.v1.WebSearchProvider` 默认接 `exa` 插件的 Exa 免密钥接口，抓取不限制目标地址、全部重定向最多 5 跳且跨主机重定向逐跳复核，ADR-0009、ADR-0023）；`mcp` 客户端；完整的回答形态（工具调用过程、思考过程、KaTeX MathML 公式、Mermaid 专用无状态沙箱页、图片，[ADR-0007](adr/0007-desktop-shell-over-local-http.md)、[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；选图、粘贴或拖拽即上传、会话附件存储、`storage` 短期只读文件句柄与 `DelegateBlobHandle` 逐跳转授（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）及看图模型；按模型能力决定界面上哪些功能可用。
+- **开始前确定**（已确认）：文档解析能力的终态归属与 M3 过渡落点（需求第 6 节第 22 项，见 [ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；网页搜索扩展点改名为 `web.v1.WebSearchProvider` 并在术语表中区分（第 23 项，见 [CONTEXT.md](../CONTEXT.md) 与[架构说明](architecture.md)）。
 - **验收**：
   - Agent 能连续调用多个工具完成一项任务。
   - 会改动数据的工具先请求审批；拒绝后 Agent 能换个办法继续。
@@ -83,11 +83,11 @@
   - 外部 MCP 工具按其声明的标记分级，没有标记的需要审批。
   - 接入一个外部 MCP 服务，并成功调用它的工具。
   - 网页搜索不配置任何密钥即可使用。
-  - 各种回复形态在流式输出过程中都不错乱。
+  - 各种回答形态在流式输出过程中都不错乱。
 
 ## M4 知识库
 
-- **内容**：按[知识库问答技术设计](design/knowledge-base.md)实现：`llamacpp` 提供方（按需启动、空闲卸载；安装版第一次使用时按清单下载模型）；解析器（md、txt、docx、pptx、xlsx、csv、html、文本型 pdf）与文档图片抽取；原始文件与历史版本；切块；入库任务；混合检索与重排；知识库会话与出处；从日常会话存入知识库；评估命令。
+- **内容**：按[知识库问答技术设计](design/knowledge-base.md)实现：`llamacpp` 提供方（按需启动、空闲卸载；安装版第一次使用时按清单下载模型）；独立业务插件 `parser`（定型 `parser.v1`，覆盖 md、txt、docx、pptx、xlsx、csv、html、文本型 pdf 解析与文档图片抽取，HTML 复用 M3 的 `pkg/htmltext`，[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；原始文件与历史版本；切块；入库任务；混合检索与重排；知识库会话与出处；从日常会话存入知识库；评估命令。
 - **开始前确定**：显存协调（需求第 6 节 #17）、各用途使用哪个模型（#24）。
 - **验收**：
   - 上传各类文档后能看到入库进度；入库中途结束进程，重启后自动接着完成。
