@@ -73,8 +73,8 @@
 
 ## M3 Agent 能力
 
-- **内容**：`tools`（注册表、分级、审批）；清单增加通用的扩展点声明，工具由 `tools` 按声明校验（ADR-0020）；内置工具（时间，以及 `web` 插件的网页抓取与搜索：搜索默认接 Exa 免密钥接口，抓取不限制目标地址，ADR-0023）；`mcp` 客户端；完整的回复形态（工具调用过程、思考过程、公式、Mermaid、图片）；图片上传、会话附件存储与看图模型；按模型能力决定界面上哪些功能可用。
-- **开始前确定**：文档解析能力的归属（需求第 6 节 #22）、网页搜索扩展点的命名（#23）。
+- **内容**：`tools`（注册表、工具分级、审批，以及域名与工具/MCP 服务级放行规则，[ADR-0009](adr/0009-egress-by-destination.md)）；清单增加通用的扩展点声明，工具由 `tools` 按声明校验（[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)）；持久步进工具循环与“未派发 / 结果未知”恢复区分（[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；内置工具（时间，以及 `web` 插件的网页抓取与搜索：HTML 正文抽取先在 `pkg/htmltext` 落地，网页搜索经 `web.v1.WebSearchProvider` 默认接 `exa` 提供方插件的 Exa 免密钥接口，抓取不限制目标地址并逐跳复核跨主机重定向，ADR-0009、ADR-0023）；`mcp` 客户端；完整的回复形态（工具调用过程、思考过程、KaTeX MathML 公式、Mermaid 专用无状态沙箱页、图片，[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；选图/粘贴即上传、会话附件存储、`storage` 短期只读文件句柄（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）与看图模型；按模型能力决定界面上哪些功能可用。
+- **开始前确定**（已确认）：文档解析能力的终态归属与 M3 过渡落点（需求第 6 节 #22，见 [ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；网页搜索扩展点改名为 `web.v1.WebSearchProvider` 并在术语表中区分（#23，见 [CONTEXT.md](../CONTEXT.md) 与[架构说明](architecture.md)）。
 - **验收**：
   - Agent 能连续调用多个工具完成一项任务。
   - 会改动数据的工具先请求审批；拒绝后 Agent 能换个办法继续。

@@ -168,7 +168,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 | 插件 | 职责 | 公开入口 |
 |---|---|---|
-| 存储（storage） | 两个组合中的关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。备份协调在 M8 实现 | `storage.v1.StorageService.GetPaths` |
+| 存储（storage） | 两个组合中的关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。M3 扩展纯内存管理的短期只读文件句柄，供拥有方授权下游分块流式读取指定文件（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。备份协调在 M8 实现 | `storage.v1.StorageService.GetPaths`；M3 计划增加只读文件句柄签发与流式读取方法 |
 | HTTP 服务（server） | 两个组合中的关键插件。监听 127.0.0.1 的随机端口和 `<数据目录>/run/qisheng.sock`。按当前清单和提供方转发插件 API 与静态资源。负责 Host 校验、跨站请求拦截、鉴权、设定请求者、安全响应头、统一错误响应和访问日志（ADR-0007、ADR-0014、ADR-0016、ADR-0017、ADR-0019） | `server.v1.HTTPService.GetOrigin` 返回监听地址。扩展点 `server.v1.RouteProvider` 承载 HTTP 隧道。直接提供 `GET /healthz`、`GET /readyz`、`POST /login` 和仅限本机套接字的 `GET /api/server/status` |
 | 登录鉴权（auth） | 两个组合中的关键插件。签发 30 秒内可用一次的登录令牌并记下客户端，在 SQLite 中原子消费令牌，创建登录会话及绑定的控制令牌。凭据在数据库中仅保存 SHA-256 哈希，会话及控制令牌按最近活动时间在 30 天后失效。TCP 写请求的控制令牌校验范围由插件清单声明，经 `server` 统一执行。访问令牌在 M6 实现，密码登录在开放其他设备访问时实现 | `auth.v1.LoginTokenService` 签发，`auth.v1.LoginSessionService` 兑换与校验，经本机套接字提供 `POST /api/auth/login-token` |
 | 密钥（secrets） | 两个组合中的非关键插件，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 取得声明。密钥名须精确匹配 `permissions.secret_names` 中的名称，或以 `permissions.secret_name_prefixes` 中的前缀开头，匹配区分大小写。列表只返回本命名空间内已保存且仍在声明范围内的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
@@ -222,7 +222,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 工具（tools，M3）
 
-- 职责：工具注册表；工具调用的参数校验与执行；审批的唯一判断点：依据工具分级、目的地、放行规则和审批模式，判断一次调用是允许、需要审批还是拒绝，Agent 运行和 MCP 服务的调用都经过这里（[ADR-0009](adr/0009-egress-by-destination.md)、[ADR-0011](adr/0011-runs-live-in-conversations.md)）。
+- 职责：工具注册表；工具调用的参数校验与执行；审批的唯一判断点：依据工具分级、目的地、放行规则和审批模式，判断一次调用是允许、需要审批还是拒绝，Agent 运行和 MCP 服务的调用都经过这里（[ADR-0009](adr/0009-egress-by-destination.md)、[ADR-0011](adr/0011-runs-live-in-conversations.md)、[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)、[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）。
 - 数据：`approval_rules`（放行规则）。审批本身是会话事件日志里的事件，不在本插件另存。
 - 规则：工具按“只读 / 会改动数据 / 危险”分级；外部 MCP 工具的分级取自它声明的标记，未声明的视为可能有破坏性。工具定义声明哪个参数是目的地，本次运行上下文中逐字出现过的 URL 是已知目的地。审批模式决定哪些调用要询问：请求批准询问会改动数据、危险和未知目的地的调用；帮我批准只询问危险和未知目的地的调用；完全访问都不询问。被放行规则覆盖的调用不再询问；无人值守时需要询问的调用一律拒绝。经 MCP 服务的调用按访问令牌的范围判断，不受审批模式影响。
 - 公开入口：`tools.v1.ToolService`（列出、判断、调用）；扩展点 `tools.v1.ToolProvider`（各插件通过它登记工具）。
@@ -252,11 +252,16 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 知识库（knowledge，M4）
 
-- 职责：知识库、文档与版本（保留每个版本的原始文件，可以回滚）、解析与图片抽取、切块、向量化、混合检索与重排、出处与图片引用、评估，细节见[知识库问答技术设计](design/knowledge-base.md)。
+- 职责：知识库、文档与版本（保留每个版本的原始文件，可以回滚）、切块、向量化、混合检索与重排、出处与图片引用、评估，细节见[知识库问答技术设计](design/knowledge-base.md)。文档解析与图片抽取经独立业务插件 `parser` 完成（[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）。
 - 数据：`knowledge_bases`、`documents`、`document_versions`、`document_images`、`sections`、`chunks`、`chunk_vectors`、`chunk_fts`、`ingestion_jobs` 等，都在本插件的数据库里，增删改在同一事务内完成；原始文件和抽取的图片存在本插件的文件目录。
-- 规则：切块、RRF 融合、拒答阈值、出处校验；解析器和向量索引放在 `internal/` 子包。
-- 公开入口：`knowledge.v1.KnowledgeService`（导入文档、检索、查询出处）；工具 `knowledge_search`；扩展点 `knowledge.v1.Parser`（文档解析器）；搜索提供方。
-- 解析器插件：扫描件和图片由 `mineru` 插件处理，它实现 `knowledge.v1.Parser`，第一次启用时自动下载自带的 Python 环境和 MinerU，用时启动、空闲退出。旧版 Office 文件由知识库内置的解析器调用本机安装的 LibreOffice 转换，未安装时提示用户。
+- 规则：切块、RRF 融合、拒答阈值、出处校验；向量索引放在 `internal/` 子包。
+- 公开入口：`knowledge.v1.KnowledgeService`（导入文档、检索、查询出处）；工具 `knowledge_search`；搜索提供方。
+
+### 文档解析（parser，M4）
+
+- 职责：将多格式文档转为带结构、位置与图片节点的文档树，供知识库、网页剪藏与会话文档附件共用（[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）。M3 仅有网页正文抽取单一使用方，先在工具层 `pkg/htmltext` 过渡落地；M4 随多格式解析需求一并定义 `parser.v1` 并抽出本插件。
+- 提供方插件：扫描件和图片由 `mineru` 插件处理，它作为 `parser` 的提供方插件接入，第一次启用时自动下载自带的 Python 环境和 MinerU，用时启动、空闲退出。旧版 Office 文件由内置解析器调用本机安装的 LibreOffice 转换，未安装时提示用户。
+- 公开入口：`parser.v1` 文档解析服务与解析器提供方扩展点（M4 定型）。
 
 ### 笔记（notes，M5）
 
@@ -286,9 +291,9 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 网页（web，M3、M5）
 
-- 职责：网页搜索与抓取工具；正文抽取（readability 算法，转成 Markdown）；网页剪藏（经知识库的公开入口入库）。网页搜索经搜索提供方接入，默认提供方插件 `exa` 调用 Exa 的免密钥 MCP 接口，不需要配置 API Key（已在本机实测可用）。网页抓取经出网策略发出，不限制目标地址（[ADR-0023](adr/0023-egress-follows-system-proxy.md)）；`web_fetch` 的 `url` 声明为目的地参数，只自动访问上下文中出现过的 URL（ADR-0009）。
+- 职责：网页搜索与抓取工具；HTML 正文抽取（M3 先经纯工具层 `pkg/htmltext` 落地，M4 归入独立 `parser` 插件，见 [ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）；网页剪藏（经知识库的公开入口入库）。网页搜索经网页搜索提供方接入，默认提供方插件 `exa` 调用 Exa 的免密钥 MCP 接口，不需要配置 API Key（已在本机实测可用）。网页抓取经出网策略发出，不限制目标地址（[ADR-0023](adr/0023-egress-follows-system-proxy.md)）；`web_fetch` 的 `url` 声明为目的地参数，只自动访问已知 URL 并逐跳复核跨主机重定向（[ADR-0009](adr/0009-egress-by-destination.md)）。
 - 数据：`clips`（剪藏记录）。
-- 公开入口：`web.v1.WebService`；工具 `web_search`、`web_fetch`；扩展点 `web.v1.SearchProvider`。
+- 公开入口：`web.v1.WebService`；工具 `web_search`、`web_fetch`；扩展点 `web.v1.WebSearchProvider`。
 
 ### MCP（mcp，M3、M6）
 
@@ -348,7 +353,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | `<数据目录>/plugins/<插件>/<插件>.db` | 对应插件 | 只能调用该插件的契约 |
 | `<数据目录>/plugins/conversations/files/` 下的 JSONL 会话日志 | conversations | 没有跨插件读取契约 |
 | API Key 等密钥 | secrets | `SecretService`，只对声明了权限的插件开放 |
-| 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 跨插件读取须经所属插件声明的 gRPC 契约 |
+| 各插件的文件 `<数据目录>/plugins/<插件>/files/` | 对应插件 | 跨插件读取须经所属插件声明的 gRPC 契约，或由拥有方向 `storage` 申请短期只读文件句柄供下游流式读取（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)） |
 | 日志 `<数据目录>/logs/`（按天分文件，保留 14 天） | 内核 | 只用于排查问题 |
 | 实例锁与本机套接字 `<数据目录>/run/` | 内核 | 没有跨插件读取契约 |
 | 插件启停状态 `<数据目录>/state/plugins.json` | 内核 | 通过 `PluginService` 查看状态，通过 `PluginControlService` 管理启停 |
