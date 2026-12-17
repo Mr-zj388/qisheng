@@ -2,11 +2,22 @@ syntax = "proto3";
 
 package storage.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1;storagev1";
 
 service StorageService {
   // 创建调用方的文件目录，并返回调用方专属的绝对路径。
   rpc GetPaths(GetPathsRequest) returns (GetPathsResponse);
+  // 为调用方拥有的文件签发短期只读句柄，绑定到读方当前运行的实例。
+  rpc IssueBlobHandle(IssueBlobHandleRequest) returns (IssueBlobHandleResponse);
+  // 当前读方可转授给下游插件，不得形成环，最多转授 8 次。
+  rpc DelegateBlobHandle(DelegateBlobHandleRequest) returns (DelegateBlobHandleResponse);
+  // 文件拥有方或当前读方可吊销句柄及其全部后代。句柄已失效时也返回成功。
+  rpc RevokeBlobHandle(RevokeBlobHandleRequest) returns (RevokeBlobHandleResponse);
+  // 仅获授权的读方实例可读。按文件顺序发送，空文件直接结束。
+  // 收到正常流结束才表示校验通过，内容损坏时以 DATA_LOSS 结束。
+  rpc ReadBlob(ReadBlobRequest) returns (stream ReadBlobResponse);
 }
 
 message GetPathsRequest {}
@@ -15,4 +26,47 @@ message GetPathsResponse {
   // 数据库文件由 SDK 在打开时创建。
   string database_path = 1;
   string files_dir = 2;
+}
+
+message IssueBlobHandleRequest {
+  // 调用方 files 目录中由 sdk/filestore 管理的 SHA-256 小写十六进制哈希。
+  string hash = 1;
+  string reader_plugin_id = 2;
+  // 0 使用默认的 15 分钟，显式值为 1 至 3600000 毫秒。
+  int64 ttl_ms = 3;
+}
+
+message IssueBlobHandleResponse {
+  // 仅在内存中传递，拥有方或任一读方实例停止、过期或吊销后，该句柄及其后代立即失效。
+  string handle = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  int64 size_bytes = 3;
+}
+
+message DelegateBlobHandleRequest {
+  string handle = 1;
+  string reader_plugin_id = 2;
+  // 非负。0 或超过父句柄剩余有效期时，沿用父句柄的到期时间。
+  int64 ttl_ms = 3;
+}
+
+message DelegateBlobHandleResponse {
+  string handle = 1;
+  google.protobuf.Timestamp expires_at = 2;
+  int64 size_bytes = 3;
+}
+
+message RevokeBlobHandleRequest {
+  string handle = 1;
+}
+
+message RevokeBlobHandleResponse {}
+
+message ReadBlobRequest {
+  string handle = 1;
+}
+
+message ReadBlobResponse {
+  // 含 Protobuf 编码开销的单帧大小不超过 256 KiB。
+  bytes data = 1;
 }

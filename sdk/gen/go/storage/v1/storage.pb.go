@@ -13,6 +13,7 @@ import (
 
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -111,18 +112,462 @@ func (x *GetPathsResponse) GetFilesDir() string {
 	return ""
 }
 
+type IssueBlobHandleRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 调用方 files 目录中由 sdk/filestore 管理的 SHA-256 小写十六进制哈希。
+	Hash           string `protobuf:"bytes,1,opt,name=hash,proto3" json:"hash,omitempty"`
+	ReaderPluginId string `protobuf:"bytes,2,opt,name=reader_plugin_id,json=readerPluginId,proto3" json:"reader_plugin_id,omitempty"`
+	// 0 使用默认的 15 分钟，显式值为 1 至 3600000 毫秒。
+	TtlMs         int64 `protobuf:"varint,3,opt,name=ttl_ms,json=ttlMs,proto3" json:"ttl_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueBlobHandleRequest) Reset() {
+	*x = IssueBlobHandleRequest{}
+	mi := &file_storage_v1_storage_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueBlobHandleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueBlobHandleRequest) ProtoMessage() {}
+
+func (x *IssueBlobHandleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_v1_storage_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueBlobHandleRequest.ProtoReflect.Descriptor instead.
+func (*IssueBlobHandleRequest) Descriptor() ([]byte, []int) {
+	return file_storage_v1_storage_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *IssueBlobHandleRequest) GetHash() string {
+	if x != nil {
+		return x.Hash
+	}
+	return ""
+}
+
+func (x *IssueBlobHandleRequest) GetReaderPluginId() string {
+	if x != nil {
+		return x.ReaderPluginId
+	}
+	return ""
+}
+
+func (x *IssueBlobHandleRequest) GetTtlMs() int64 {
+	if x != nil {
+		return x.TtlMs
+	}
+	return 0
+}
+
+type IssueBlobHandleResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 仅在内存中传递，拥有方或任一读方实例停止、过期或吊销后，该句柄及其后代立即失效。
+	Handle        string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IssueBlobHandleResponse) Reset() {
+	*x = IssueBlobHandleResponse{}
+	mi := &file_storage_v1_storage_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IssueBlobHandleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IssueBlobHandleResponse) ProtoMessage() {}
+
+func (x *IssueBlobHandleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_v1_storage_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IssueBlobHandleResponse.ProtoReflect.Descriptor instead.
+func (*IssueBlobHandleResponse) Descriptor() ([]byte, []int) {
+	return file_storage_v1_storage_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *IssueBlobHandleResponse) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *IssueBlobHandleResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *IssueBlobHandleResponse) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+type DelegateBlobHandleRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Handle         string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	ReaderPluginId string                 `protobuf:"bytes,2,opt,name=reader_plugin_id,json=readerPluginId,proto3" json:"reader_plugin_id,omitempty"`
+	// 非负。0 或超过父句柄剩余有效期时，沿用父句柄的到期时间。
+	TtlMs         int64 `protobuf:"varint,3,opt,name=ttl_ms,json=ttlMs,proto3" json:"ttl_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DelegateBlobHandleRequest) Reset() {
+	*x = DelegateBlobHandleRequest{}
+	mi := &file_storage_v1_storage_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DelegateBlobHandleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DelegateBlobHandleRequest) ProtoMessage() {}
+
+func (x *DelegateBlobHandleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_v1_storage_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DelegateBlobHandleRequest.ProtoReflect.Descriptor instead.
+func (*DelegateBlobHandleRequest) Descriptor() ([]byte, []int) {
+	return file_storage_v1_storage_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DelegateBlobHandleRequest) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *DelegateBlobHandleRequest) GetReaderPluginId() string {
+	if x != nil {
+		return x.ReaderPluginId
+	}
+	return ""
+}
+
+func (x *DelegateBlobHandleRequest) GetTtlMs() int64 {
+	if x != nil {
+		return x.TtlMs
+	}
+	return 0
+}
+
+type DelegateBlobHandleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Handle        string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DelegateBlobHandleResponse) Reset() {
+	*x = DelegateBlobHandleResponse{}
+	mi := &file_storage_v1_storage_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DelegateBlobHandleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DelegateBlobHandleResponse) ProtoMessage() {}
+
+func (x *DelegateBlobHandleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_v1_storage_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DelegateBlobHandleResponse.ProtoReflect.Descriptor instead.
+func (*DelegateBlobHandleResponse) Descriptor() ([]byte, []int) {
+	return file_storage_v1_storage_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *DelegateBlobHandleResponse) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *DelegateBlobHandleResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *DelegateBlobHandleResponse) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+type RevokeBlobHandleRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Handle        string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeBlobHandleRequest) Reset() {
+	*x = RevokeBlobHandleRequest{}
+	mi := &file_storage_v1_storage_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeBlobHandleRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeBlobHandleRequest) ProtoMessage() {}
+
+func (x *RevokeBlobHandleRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_v1_storage_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeBlobHandleRequest.ProtoReflect.Descriptor instead.
+func (*RevokeBlobHandleRequest) Descriptor() ([]byte, []int) {
+	return file_storage_v1_storage_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RevokeBlobHandleRequest) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+type RevokeBlobHandleResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RevokeBlobHandleResponse) Reset() {
+	*x = RevokeBlobHandleResponse{}
+	mi := &file_storage_v1_storage_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RevokeBlobHandleResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RevokeBlobHandleResponse) ProtoMessage() {}
+
+func (x *RevokeBlobHandleResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_v1_storage_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RevokeBlobHandleResponse.ProtoReflect.Descriptor instead.
+func (*RevokeBlobHandleResponse) Descriptor() ([]byte, []int) {
+	return file_storage_v1_storage_proto_rawDescGZIP(), []int{7}
+}
+
+type ReadBlobRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Handle        string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadBlobRequest) Reset() {
+	*x = ReadBlobRequest{}
+	mi := &file_storage_v1_storage_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadBlobRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadBlobRequest) ProtoMessage() {}
+
+func (x *ReadBlobRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_v1_storage_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadBlobRequest.ProtoReflect.Descriptor instead.
+func (*ReadBlobRequest) Descriptor() ([]byte, []int) {
+	return file_storage_v1_storage_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ReadBlobRequest) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+type ReadBlobResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 含 Protobuf 编码开销的单帧大小不超过 256 KiB。
+	Data          []byte `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadBlobResponse) Reset() {
+	*x = ReadBlobResponse{}
+	mi := &file_storage_v1_storage_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadBlobResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadBlobResponse) ProtoMessage() {}
+
+func (x *ReadBlobResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_v1_storage_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadBlobResponse.ProtoReflect.Descriptor instead.
+func (*ReadBlobResponse) Descriptor() ([]byte, []int) {
+	return file_storage_v1_storage_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ReadBlobResponse) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
 var File_storage_v1_storage_proto protoreflect.FileDescriptor
 
 const file_storage_v1_storage_proto_rawDesc = "" +
 	"\n" +
 	"\x18storage/v1/storage.proto\x12\n" +
-	"storage.v1\"\x11\n" +
+	"storage.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x11\n" +
 	"\x0fGetPathsRequest\"T\n" +
 	"\x10GetPathsResponse\x12#\n" +
 	"\rdatabase_path\x18\x01 \x01(\tR\fdatabasePath\x12\x1b\n" +
-	"\tfiles_dir\x18\x02 \x01(\tR\bfilesDir2W\n" +
+	"\tfiles_dir\x18\x02 \x01(\tR\bfilesDir\"m\n" +
+	"\x16IssueBlobHandleRequest\x12\x12\n" +
+	"\x04hash\x18\x01 \x01(\tR\x04hash\x12(\n" +
+	"\x10reader_plugin_id\x18\x02 \x01(\tR\x0ereaderPluginId\x12\x15\n" +
+	"\x06ttl_ms\x18\x03 \x01(\x03R\x05ttlMs\"\x8b\x01\n" +
+	"\x17IssueBlobHandleResponse\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x03 \x01(\x03R\tsizeBytes\"t\n" +
+	"\x19DelegateBlobHandleRequest\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x12(\n" +
+	"\x10reader_plugin_id\x18\x02 \x01(\tR\x0ereaderPluginId\x12\x15\n" +
+	"\x06ttl_ms\x18\x03 \x01(\x03R\x05ttlMs\"\x8e\x01\n" +
+	"\x1aDelegateBlobHandleResponse\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x129\n" +
+	"\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x03 \x01(\x03R\tsizeBytes\"1\n" +
+	"\x17RevokeBlobHandleRequest\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\"\x1a\n" +
+	"\x18RevokeBlobHandleResponse\")\n" +
+	"\x0fReadBlobRequest\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\"&\n" +
+	"\x10ReadBlobResponse\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data2\xc0\x03\n" +
 	"\x0eStorageService\x12E\n" +
-	"\bGetPaths\x12\x1b.storage.v1.GetPathsRequest\x1a\x1c.storage.v1.GetPathsResponseB=Z;github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1;storagev1b\x06proto3"
+	"\bGetPaths\x12\x1b.storage.v1.GetPathsRequest\x1a\x1c.storage.v1.GetPathsResponse\x12Z\n" +
+	"\x0fIssueBlobHandle\x12\".storage.v1.IssueBlobHandleRequest\x1a#.storage.v1.IssueBlobHandleResponse\x12c\n" +
+	"\x12DelegateBlobHandle\x12%.storage.v1.DelegateBlobHandleRequest\x1a&.storage.v1.DelegateBlobHandleResponse\x12]\n" +
+	"\x10RevokeBlobHandle\x12#.storage.v1.RevokeBlobHandleRequest\x1a$.storage.v1.RevokeBlobHandleResponse\x12G\n" +
+	"\bReadBlob\x12\x1b.storage.v1.ReadBlobRequest\x1a\x1c.storage.v1.ReadBlobResponse0\x01B=Z;github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1;storagev1b\x06proto3"
 
 var (
 	file_storage_v1_storage_proto_rawDescOnce sync.Once
@@ -136,19 +581,38 @@ func file_storage_v1_storage_proto_rawDescGZIP() []byte {
 	return file_storage_v1_storage_proto_rawDescData
 }
 
-var file_storage_v1_storage_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_storage_v1_storage_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_storage_v1_storage_proto_goTypes = []any{
-	(*GetPathsRequest)(nil),  // 0: storage.v1.GetPathsRequest
-	(*GetPathsResponse)(nil), // 1: storage.v1.GetPathsResponse
+	(*GetPathsRequest)(nil),            // 0: storage.v1.GetPathsRequest
+	(*GetPathsResponse)(nil),           // 1: storage.v1.GetPathsResponse
+	(*IssueBlobHandleRequest)(nil),     // 2: storage.v1.IssueBlobHandleRequest
+	(*IssueBlobHandleResponse)(nil),    // 3: storage.v1.IssueBlobHandleResponse
+	(*DelegateBlobHandleRequest)(nil),  // 4: storage.v1.DelegateBlobHandleRequest
+	(*DelegateBlobHandleResponse)(nil), // 5: storage.v1.DelegateBlobHandleResponse
+	(*RevokeBlobHandleRequest)(nil),    // 6: storage.v1.RevokeBlobHandleRequest
+	(*RevokeBlobHandleResponse)(nil),   // 7: storage.v1.RevokeBlobHandleResponse
+	(*ReadBlobRequest)(nil),            // 8: storage.v1.ReadBlobRequest
+	(*ReadBlobResponse)(nil),           // 9: storage.v1.ReadBlobResponse
+	(*timestamppb.Timestamp)(nil),      // 10: google.protobuf.Timestamp
 }
 var file_storage_v1_storage_proto_depIdxs = []int32{
-	0, // 0: storage.v1.StorageService.GetPaths:input_type -> storage.v1.GetPathsRequest
-	1, // 1: storage.v1.StorageService.GetPaths:output_type -> storage.v1.GetPathsResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	10, // 0: storage.v1.IssueBlobHandleResponse.expires_at:type_name -> google.protobuf.Timestamp
+	10, // 1: storage.v1.DelegateBlobHandleResponse.expires_at:type_name -> google.protobuf.Timestamp
+	0,  // 2: storage.v1.StorageService.GetPaths:input_type -> storage.v1.GetPathsRequest
+	2,  // 3: storage.v1.StorageService.IssueBlobHandle:input_type -> storage.v1.IssueBlobHandleRequest
+	4,  // 4: storage.v1.StorageService.DelegateBlobHandle:input_type -> storage.v1.DelegateBlobHandleRequest
+	6,  // 5: storage.v1.StorageService.RevokeBlobHandle:input_type -> storage.v1.RevokeBlobHandleRequest
+	8,  // 6: storage.v1.StorageService.ReadBlob:input_type -> storage.v1.ReadBlobRequest
+	1,  // 7: storage.v1.StorageService.GetPaths:output_type -> storage.v1.GetPathsResponse
+	3,  // 8: storage.v1.StorageService.IssueBlobHandle:output_type -> storage.v1.IssueBlobHandleResponse
+	5,  // 9: storage.v1.StorageService.DelegateBlobHandle:output_type -> storage.v1.DelegateBlobHandleResponse
+	7,  // 10: storage.v1.StorageService.RevokeBlobHandle:output_type -> storage.v1.RevokeBlobHandleResponse
+	9,  // 11: storage.v1.StorageService.ReadBlob:output_type -> storage.v1.ReadBlobResponse
+	7,  // [7:12] is the sub-list for method output_type
+	2,  // [2:7] is the sub-list for method input_type
+	2,  // [2:2] is the sub-list for extension type_name
+	2,  // [2:2] is the sub-list for extension extendee
+	0,  // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_storage_v1_storage_proto_init() }
@@ -162,7 +626,7 @@ func file_storage_v1_storage_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_storage_v1_storage_proto_rawDesc), len(file_storage_v1_storage_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
