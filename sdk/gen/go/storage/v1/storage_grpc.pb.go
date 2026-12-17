@@ -34,8 +34,10 @@ type StorageServiceClient interface {
 	// 创建调用方的文件目录，并返回调用方专属的绝对路径。
 	GetPaths(ctx context.Context, in *GetPathsRequest, opts ...grpc.CallOption) (*GetPathsResponse, error)
 	// 为调用方拥有的文件签发短期只读句柄，绑定到读方当前运行的实例。
+	// 签发与转授均计入根拥有方额度，默认每个拥有方 1024 条、全局 4096 条，满额返回 RESOURCE_EXHAUSTED。
 	IssueBlobHandle(ctx context.Context, in *IssueBlobHandleRequest, opts ...grpc.CallOption) (*IssueBlobHandleResponse, error)
-	// 当前读方可转授给下游插件，不得形成环，最多转授 8 次。
+	// 当前读方须保证每次仅转授给调用链上相邻一跳（含结果回传方向）。
+	// 存储服务不检查插件依赖关系。转授不得形成环，最多转授 8 次。
 	DelegateBlobHandle(ctx context.Context, in *DelegateBlobHandleRequest, opts ...grpc.CallOption) (*DelegateBlobHandleResponse, error)
 	// 文件拥有方或当前读方可吊销句柄及其全部后代。句柄已失效时也返回成功。
 	RevokeBlobHandle(ctx context.Context, in *RevokeBlobHandleRequest, opts ...grpc.CallOption) (*RevokeBlobHandleResponse, error)
@@ -118,8 +120,10 @@ type StorageServiceServer interface {
 	// 创建调用方的文件目录，并返回调用方专属的绝对路径。
 	GetPaths(context.Context, *GetPathsRequest) (*GetPathsResponse, error)
 	// 为调用方拥有的文件签发短期只读句柄，绑定到读方当前运行的实例。
+	// 签发与转授均计入根拥有方额度，默认每个拥有方 1024 条、全局 4096 条，满额返回 RESOURCE_EXHAUSTED。
 	IssueBlobHandle(context.Context, *IssueBlobHandleRequest) (*IssueBlobHandleResponse, error)
-	// 当前读方可转授给下游插件，不得形成环，最多转授 8 次。
+	// 当前读方须保证每次仅转授给调用链上相邻一跳（含结果回传方向）。
+	// 存储服务不检查插件依赖关系。转授不得形成环，最多转授 8 次。
 	DelegateBlobHandle(context.Context, *DelegateBlobHandleRequest) (*DelegateBlobHandleResponse, error)
 	// 文件拥有方或当前读方可吊销句柄及其全部后代。句柄已失效时也返回成功。
 	RevokeBlobHandle(context.Context, *RevokeBlobHandleRequest) (*RevokeBlobHandleResponse, error)

@@ -398,6 +398,7 @@ export const StorageService: GenService<{
   },
   /**
    * 为调用方拥有的文件签发短期只读句柄，绑定到读方当前运行的实例。
+   * 签发与转授均计入根拥有方额度，默认每个拥有方 1024 条、全局 4096 条，满额返回 RESOURCE_EXHAUSTED。
    *
    * @generated from rpc storage.v1.StorageService.IssueBlobHandle
    */
@@ -407,7 +408,8 @@ export const StorageService: GenService<{
     output: typeof IssueBlobHandleResponseSchema;
   },
   /**
-   * 当前读方可转授给下游插件，不得形成环，最多转授 8 次。
+   * 当前读方须保证每次仅转授给调用链上相邻一跳（含结果回传方向）。
+   * 存储服务不检查插件依赖关系。转授不得形成环，最多转授 8 次。
    *
    * @generated from rpc storage.v1.StorageService.DelegateBlobHandle
    */

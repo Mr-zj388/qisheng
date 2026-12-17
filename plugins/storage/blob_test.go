@@ -86,8 +86,9 @@ func (c *blobClients) issue(t *testing.T, ttl time.Duration) *storagev1.IssueBlo
 }
 
 func TestReadBlobLargeFile(t *testing.T) {
-	data := bytes.Repeat([]byte("附件01234"), 500_000)
-	clients := startBlobStorage(t, data)
+	data := bytes.Repeat([]byte("附件01234"), 1<<19)
+	var leaf storagev1.StorageServiceClient
+	clients := startBlobStorage(t, data, storageConsumer("leaf", &leaf))
 	begin := time.Now()
 	issued := clients.issue(t, 0)
 	if issued.GetSizeBytes() != int64(len(data)) {
@@ -97,7 +98,9 @@ func TestReadBlobLargeFile(t *testing.T) {
 	if expires.Before(begin.Add(15*time.Minute)) || expires.After(time.Now().Add(15*time.Minute)) {
 		t.Fatalf("默认过期时间应为签发后 15 分钟，得到 %v", expires)
 	}
-	stream, err := clients.reader.ReadBlob(t.Context(), &storagev1.ReadBlobRequest{Handle: issued.GetHandle()})
+	next := delegate(t, clients.reader, issued.GetHandle(), "other")
+	token := delegate(t, clients.other, next, "leaf")
+	stream, err := leaf.ReadBlob(t.Context(), &storagev1.ReadBlobRequest{Handle: token})
 	if err != nil {
 		t.Fatal(err)
 	}

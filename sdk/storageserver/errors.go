@@ -13,6 +13,7 @@ import (
 var (
 	errCallerRequired    = errs.New("STORAGE_CALLER_REQUIRED", http.StatusForbidden, codes.PermissionDenied, "存储服务需要插件调用方身份")
 	errHandleDenied      = errs.New("STORAGE_HANDLE_DENIED", http.StatusForbidden, codes.PermissionDenied, "只读文件句柄无效或未获授权")
+	errHandleLimit       = errs.New("STORAGE_HANDLE_LIMIT", http.StatusTooManyRequests, codes.ResourceExhausted, "只读文件句柄数量已达上限")
 	errInvalidTTL        = errs.New("STORAGE_INVALID_TTL", http.StatusUnprocessableEntity, codes.InvalidArgument, "句柄有效期不能为负数或超过 1 小时")
 	errPluginUnavailable = errs.New("STORAGE_PLUGIN_UNAVAILABLE", http.StatusConflict, codes.FailedPrecondition, "拥有方或读方插件未运行")
 	errReaderRequired    = errs.New("STORAGE_READER_REQUIRED", http.StatusUnprocessableEntity, codes.InvalidArgument, "读方插件 ID 不能为空")

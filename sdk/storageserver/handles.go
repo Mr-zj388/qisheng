@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -65,10 +64,22 @@ func (s *Server) lookup(token string, live map[string]instance) *grant {
 	return g
 }
 
-func (s *Server) save(g *grant) {
-	now := time.Now()
-	maps.DeleteFunc(s.handles, func(_ string, old *grant) bool { return !now.Before(old.expires) })
+// 调用方持有锁。派生授权与根句柄共享拥有方额度，失效的祖先及其后代均不占额度。
+func (s *Server) save(g *grant, live map[string]instance) error {
+	owned := 0
+	for token, old := range s.handles {
+		if s.lookup(token, live) == nil {
+			delete(s.handles, token)
+		} else if old.owner.id == g.owner.id {
+			owned++
+		}
+	}
+	if owned >= s.perOwnerLimit || len(s.handles) >= s.totalLimit {
+		s.logger.Warn("只读文件句柄数量已达上限", "owner_plugin_id", g.owner.id, "owner_count", owned, "total_count", len(s.handles))
+		return errHandleLimit
+	}
 	s.handles[g.token] = g
+	return nil
 }
 
 // IssueBlobHandle 校验调用方私有文件，将授权绑定到拥有方和读方当前实例。
@@ -96,6 +107,9 @@ func (s *Server) IssueBlobHandle(ctx context.Context, req *storagev1.IssueBlobHa
 	if err != nil {
 		return nil, fmt.Errorf("获取文件大小: %w", err)
 	}
+	// 写方按顺序取得实例快照，避免用旧快照清理刚签发给新实例的句柄。
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	live, err := s.running(ctx)
 	if err != nil {
 		return nil, err
@@ -107,9 +121,9 @@ func (s *Server) IssueBlobHandle(ctx context.Context, req *storagev1.IssueBlobHa
 		token: rand.Text(), owner: live[owner], reader: live[reader], hash: req.GetHash(),
 		size: info.Size(), expires: time.Now().Add(ttl),
 	}
-	s.mu.Lock()
-	s.save(g)
-	s.mu.Unlock()
+	if err := s.save(g, live); err != nil {
+		return nil, err
+	}
 	return &storagev1.IssueBlobHandleResponse{Handle: g.token, ExpiresAt: timestamppb.New(g.expires), SizeBytes: g.size}, nil
 }
 
@@ -122,12 +136,12 @@ func (s *Server) DelegateBlobHandle(ctx context.Context, req *storagev1.Delegate
 	if req.GetTtlMs() < 0 {
 		return nil, errInvalidTTL
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	live, err := s.running(ctx)
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	parent := s.lookup(req.GetHandle(), live)
 	if parent == nil || parent.reader.id != sdk.CallerID(ctx) {
 		return nil, errHandleDenied
@@ -152,7 +166,9 @@ func (s *Server) DelegateBlobHandle(ctx context.Context, req *storagev1.Delegate
 		token: rand.Text(), parent: parent, owner: parent.owner, reader: live[reader],
 		hash: parent.hash, size: parent.size, expires: expires,
 	}
-	s.save(g)
+	if err := s.save(g, live); err != nil {
+		return nil, err
+	}
 	return &storagev1.DelegateBlobHandleResponse{Handle: g.token, ExpiresAt: timestamppb.New(g.expires), SizeBytes: g.size}, nil
 }
 
