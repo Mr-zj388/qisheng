@@ -595,7 +595,8 @@ type ServiceProvision struct {
 	FailurePolicy HookFailurePolicy `protobuf:"varint,3,opt,name=failure_policy,json=failurePolicy,proto3,enum=kernel.v1.HookFailurePolicy" json:"failure_policy,omitempty"`
 	// 省略时使用 5 秒，显式设置为 1 到 60000 毫秒。
 	TimeoutMs *int32 `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3,oneof" json:"timeout_ms,omitempty"`
-	// 扩展点提供方的可选声明。格式由扩展点拥有方定义并校验，内核只透传，不做业务解析。
+	// 扩展点提供方的可选声明。单条 Struct 的 Protobuf 编码最多 64 KiB。
+	// 格式由扩展点拥有方定义并校验，内核只校验大小并透传，不做业务解析。
 	Declaration   *structpb.Struct `protobuf:"bytes,5,opt,name=declaration,proto3" json:"declaration,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

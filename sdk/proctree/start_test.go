@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +28,9 @@ func TestStartStopsProcessTree(t *testing.T) {
 		time.Sleep(20 * time.Second)
 		return
 	case "child":
+		if input, err := io.ReadAll(os.Stdin); err != nil || string(input) != "启动" {
+			t.Fatalf("未收到标准输入，内容 %q，错误 %v", input, err)
+		}
 		grandchild := exec.Command(exe, run, "--", "grandchild")
 		grandchild.Stdout = os.Stdout
 		if err := grandchild.Run(); err != nil {
@@ -37,6 +41,7 @@ func TestStartStopsProcessTree(t *testing.T) {
 
 	cmd := exec.Command(exe, run, "--", "child")
 	cmd.Env = append(cmd.Environ(), childrace.Env(t)...)
+	cmd.Stdin = strings.NewReader("启动")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -76,7 +77,8 @@ func declarationConsumer(raw json.RawMessage) (sdk.Plugin, error) {
 					values.Values[0] = structpb.NewNullValue()
 				}
 			}
-			return nil
+			_, err = client.ListPlugins(ctx, &kernelv1.ListPluginsRequest{})
+			return err
 		},
 	}, nil
 }
@@ -100,5 +102,62 @@ func TestExtensionDeclaration(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestExtensionDeclarationSize(t *testing.T) {
+	for _, size := range []int{65536, 65537, 4194328} {
+		t.Run(fmt.Sprintf("%d字节", size), func(t *testing.T) {
+			// 扣除键、标签和变长编码的开销，使声明恰好命中边界。
+			payload := strings.Repeat("a", size)
+			declaration := &structpb.Struct{Fields: map[string]*structpb.Value{"x": structpb.NewStringValue(payload)}}
+			overhead := proto.Size(declaration) - size
+			declaration.Fields["x"] = structpb.NewStringValue(payload[overhead:])
+			if got := proto.Size(declaration); got != size {
+				t.Fatalf("测试声明应为 %d 字节，实际 %d", size, got)
+			}
+			entry := &kernelv1.ServiceProvision{ServiceName: extensionService, Declaration: declaration}
+			err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"provider", "consumer"}},
+				plugintest.WithHelper("provider", entry), plugintest.WithHelper("consumer", declaration))
+			if size == 65536 {
+				if err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			for _, detail := range []string{"provider", extensionService, "declaration", fmt.Sprint(size), "65536"} {
+				if err == nil || !strings.Contains(err.Error(), detail) {
+					t.Fatalf("应在清单校验时拒绝超限声明，错误应含 %q，实际 %v", detail, err)
+				}
+			}
+		})
+	}
+}
+
+func TestExtensionDeclarationsMustFitPluginList(t *testing.T) {
+	// 每条均不到 64 KiB，但连同清单与状态一起返回时，列表会超过 4 MiB。
+	declaration, err := structpb.NewStruct(map[string]any{"x": strings.Repeat("a", 65520)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var observer kernelv1.PluginServiceClient
+	plugins := []sdk.Plugin{pluginObserver(&observer)}
+	for i := range 64 {
+		id := fmt.Sprintf("provider%d", i)
+		plugins = append(plugins, testPlugin{
+			id: id, provisions: []*kernelv1.ServiceProvision{{ServiceName: extensionService, Declaration: declaration}},
+			start: func(_ context.Context, host sdk.Host) error {
+				testv1.RegisterProbeExtensionServiceServer(host, extension{id: id})
+				return nil
+			},
+		})
+	}
+	err = plugintest.Start(t, plugintest.Options{}, plugins...)
+	if err == nil {
+		_, err := observer.ListPlugins(t.Context(), &kernelv1.ListPluginsRequest{})
+		t.Fatalf("应在启动时拒绝超限组合，实际列表查询错误为 %v", err)
+	}
+	if !strings.Contains(err.Error(), "ListPlugins") || !strings.Contains(err.Error(), "4194304") {
+		t.Fatalf("应指出列表超限，实际 %v", err)
 	}
 }

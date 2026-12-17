@@ -29,7 +29,7 @@ func ServePlugin(plugin sdk.Plugin, logger *slog.Logger) error {
 	manifest := plugin.Manifest()
 	declarations, err := validatePluginDeclarations(manifest)
 	if err != nil {
-		return err
+		return fmt.Errorf("插件 %q 的清单无效: %w", manifest.GetId(), err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

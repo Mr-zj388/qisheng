@@ -524,7 +524,8 @@ export type ServiceProvision = Message<"kernel.v1.ServiceProvision"> & {
   timeoutMs?: number | undefined;
 
   /**
-   * 扩展点提供方的可选声明。格式由扩展点拥有方定义并校验，内核只透传，不做业务解析。
+   * 扩展点提供方的可选声明。单条 Struct 的 Protobuf 编码最多 64 KiB。
+   * 格式由扩展点拥有方定义并校验，内核只校验大小并透传，不做业务解析。
    *
    * @generated from field: google.protobuf.Struct declaration = 5;
    */
@@ -560,7 +561,8 @@ export type ServiceProvisionJson = {
   timeoutMs?: number;
 
   /**
-   * 扩展点提供方的可选声明。格式由扩展点拥有方定义并校验，内核只透传，不做业务解析。
+   * 扩展点提供方的可选声明。单条 Struct 的 Protobuf 编码最多 64 KiB。
+   * 格式由扩展点拥有方定义并校验，内核只校验大小并透传，不做业务解析。
    *
    * @generated from field: google.protobuf.Struct declaration = 5;
    */

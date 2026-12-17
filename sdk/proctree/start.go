@@ -13,7 +13,9 @@ import (
 //
 // 启动成功后调用方负责调用 cmd.Wait 和 stop。即使直系子进程已经退出，
 // 也要调用 stop 清理后代并释放句柄。stop 可以并发、重复调用。
-// 如需在 ctx 取消时终止整棵树，可使用 context.AfterFunc(ctx, func() { _ = stop() })。
+// 不要用 exec.CommandContext 代替整树取消，它默认只终止直系子进程。
+// 如需随 ctx 取消整棵树，请用 exec.Command 创建命令，Start 成功后调用
+// context.AfterFunc(ctx, func() { _ = stop() })，仍由调用方负责 cmd.Wait()。
 func Start(cmd *exec.Cmd) (stop func() error, err error) {
 	stop, err = startProcessTree(cmd)
 	if err != nil {

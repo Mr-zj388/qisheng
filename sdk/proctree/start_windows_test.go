@@ -3,9 +3,11 @@ package proctree
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -27,6 +29,34 @@ func TestWindowsProcessTreeReleasesHandlesOnStartupFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := exec.Command(exe, "-test.run=^$")
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			stderr, err := cmd.StderrPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			pipes := map[string]io.Closer{"stdout": stdout, "stderr": stderr}
+			if tc.exitBeforeKill {
+				stdin, err := cmd.StdinPipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				pipes["stdin"] = stdin
+			} else {
+				// 调用方尚未写入或关闭输入。超时才解除阻塞，防止回归时卡住整套测试。
+				reader, writer := io.Pipe()
+				cmd.Stdin = reader
+				unblock := time.AfterFunc(2*time.Second, func() { _ = writer.Close() })
+				defer func() {
+					if !unblock.Stop() {
+						t.Error("启动失败等待了调用方关闭 stdin")
+					}
+					_ = writer.Close()
+					_ = reader.Close()
+				}()
+			}
 			injected := errors.New(tc.name)
 			var job, process, observer windows.Handle
 			t.Cleanup(func() {
@@ -67,6 +97,11 @@ func TestWindowsProcessTreeReleasesHandlesOnStartupFailure(t *testing.T) {
 			}
 			if !errors.Is(err, injected) || errors.Is(err, windows.ERROR_ACCESS_DENIED) != tc.exitBeforeKill {
 				t.Fatalf("未保留预期的启动与回收错误: %v", err)
+			}
+			for name, pipe := range pipes {
+				if err := pipe.Close(); !errors.Is(err, os.ErrClosed) {
+					t.Errorf("启动失败返回后 %s 管道父端仍未关闭: %v", name, err)
+				}
 			}
 			if result, err := windows.WaitForSingleObject(observer, 0); err != nil || result != windows.WAIT_OBJECT_0 {
 				t.Errorf("启动失败返回时进程仍未退出，状态 %d，错误 %v", result, err)

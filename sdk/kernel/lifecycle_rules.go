@@ -84,6 +84,10 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 			})
 		}
 	}
+	// 单条声明合规仍可能使整个组合的清单和依赖无法通过一次 RPC 读取。
+	if size := proto.Size(k.pluginSnapshot()); size > maxMessageBytes {
+		return nil, fmt.Errorf("插件组合的 ListPlugins 初始快照编码为 %d 字节，超过 %d 字节上限", size, maxMessageBytes)
+	}
 	order, err := dependencyStopOrder(k.plugins, byID)
 	if err != nil {
 		return nil, err

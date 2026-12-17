@@ -3,6 +3,8 @@ package proctree
 import (
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -36,9 +38,15 @@ func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Han
 		}
 		return nil
 	}
+	started := false
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, closeJob())
+			if started {
+				// 先关闭 Job。即使 Kill 失败后已释放进程句柄，仍须由
+				// Cmd.Wait 收尾标准流并关闭各管道父端。
+				_ = cmd.Wait()
+			}
 		}
 	}()
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
@@ -48,9 +56,17 @@ func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Han
 		return nil, fmt.Errorf("设置子进程 Job: %w", err)
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_SUSPENDED}
+	if _, file := cmd.Stdin.(*os.File); !file && cmd.Stdin != nil {
+		// Cmd.Start 会立即复制非文件输入。先让它等在空管道上，成功才读
+		// 调用方的流，失败则用错误结束复制，避免 Wait 卡在未关闭的输入上。
+		reader, writer := io.Pipe()
+		cmd.Stdin = io.MultiReader(reader, cmd.Stdin)
+		defer func() { _ = writer.CloseWithError(err) }()
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	started = true
 	// 子进程执行前即受 Job 约束。若宿主恰在 CreateProcess 返回到绑定之间的
 	// 微小窗口被强杀，仍可能留下未执行的挂起进程，并锁住可执行文件。
 	// 由 #132 在 Go 1.28 切换为创建时入 Job。https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812
@@ -72,7 +88,6 @@ func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Han
 			cleanupErr := errors.Join(killErr, cmd.Process.Release())
 			return nil, errors.Join(err, fmt.Errorf("回收启动失败的子进程: %w", cleanupErr))
 		}
-		_ = cmd.Wait()
 		return nil, err
 	}
 	return func() (err error) {
