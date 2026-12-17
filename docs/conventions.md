@@ -131,7 +131,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - 包名为 `<插件>.v1`；服务为 `<Entity>Service`；方法与 Go 函数同名，如 `GetNote`、`ListNotes`；请求与响应为 `<方法>Request`、`<方法>Response`。敏感能力拆成单独的服务，因为插件能做什么由它依赖哪些服务决定（ADR-0020）。
 - 字段名用小写下划线（Protobuf 风格），JSON 映射后为小驼峰；数值字段带单位后缀，如 `timeout_ms`、`size_bytes`。
 - 事件主题为 `<插件>.<实体>.<动作过去式>`，如 `knowledge.document.ingested`，对应的消息为 `DocumentIngested`。发布方使用本插件 ID 作前缀，后两段以小写字母开头，可含小写字母、数字和下划线。
-- 扩展点提供方可在清单的 `provides` 条目中填写 `declaration`（`google.protobuf.Struct`）。单条声明的 Protobuf 编码最多 64 KiB。内核在加载插件前还会检查组合中所有清单及依赖组成的 `ListPlugins` 初始快照，超过 4 MiB 则拒绝启动。扩展点拥有方定义声明格式，声明依赖 `kernel.v1.PluginService` 后按提供方插件 ID 调用 `GetPluginManifest`，按 `service_name` 找到对应条目并自行校验。内核原样传递，保留未设置和空对象的区别。
+- 扩展点提供方可在清单的 `provides` 条目中填写 `declaration`（`google.protobuf.Struct`）。单条声明的 Protobuf 编码最多 64 KiB。内核在加载插件前按清单、依赖和配置阶段的实际状态记录，预留正常首启的加载、运行记录及进程外 PID，若 `ListPlugins` 快照的编码上界超过 4 MiB 则拒绝启动。扩展点拥有方定义声明格式，声明依赖 `kernel.v1.PluginService` 后按提供方插件 ID 调用 `GetPluginManifest`，按 `service_name` 找到对应条目并自行校验。内核原样传递，保留未设置和空对象的区别。
 - 钩子契约同时设置 `option (kernel.v1.extension_point) = true` 和 `option (kernel.v1.hook) = true`。处理方在对应的 `provides` 条目填写 `order`、`failure_policy` 和 `timeout_ms`。`order` 升序，相同时按插件 ID 排列。超时省略时为 5 秒，显式值的范围为 1–60000 毫秒。失败策略默认继续，可设为 `HOOK_FAILURE_POLICY_BLOCK`。
 - 工具名用小写下划线并以插件名开头，如 `knowledge_search`、`notes_create`。
 

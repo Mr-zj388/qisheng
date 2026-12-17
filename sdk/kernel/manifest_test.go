@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +22,19 @@ func TestMain(m *testing.M) {
 	plugintest.RunHelperMain(m, map[string]plugintest.HelperFactory{
 		"provider": declarationProvider,
 		"consumer": declarationConsumer,
+		"list": func(json.RawMessage) (sdk.Plugin, error) {
+			return testPlugin{
+				id: "observer", provides: []string{probeService}, dependencies: []string{pluginService},
+				start: func(_ context.Context, host sdk.Host) error {
+					conn, err := host.Dependency(pluginService)
+					if err != nil {
+						return err
+					}
+					testv1.RegisterProbeServiceServer(host, listProbe{client: kernelv1.NewPluginServiceClient(conn)})
+					return nil
+				},
+			}, nil
+		},
 	})
 }
 
@@ -134,30 +148,79 @@ func TestExtensionDeclarationSize(t *testing.T) {
 	}
 }
 
-func TestExtensionDeclarationsMustFitPluginList(t *testing.T) {
-	// 每条均不到 64 KiB，但连同清单与状态一起返回时，列表会超过 4 MiB。
-	declaration, err := structpb.NewStruct(map[string]any{"x": strings.Repeat("a", 65520)})
+type listProbe struct {
+	testv1.UnimplementedProbeServiceServer
+	client kernelv1.PluginServiceClient
+}
+
+func (p listProbe) Exchange(ctx context.Context, _ *testv1.ExchangeRequest) (*testv1.ExchangeResponse, error) {
+	list, err := p.client.ListPlugins(ctx, &kernelv1.ListPluginsRequest{})
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	var observer kernelv1.PluginServiceClient
-	plugins := []sdk.Plugin{pluginObserver(&observer)}
-	for i := range 64 {
-		id := fmt.Sprintf("provider%d", i)
-		plugins = append(plugins, testPlugin{
-			id: id, provisions: []*kernelv1.ServiceProvision{{ServiceName: extensionService, Declaration: declaration}},
-			start: func(_ context.Context, host sdk.Host) error {
-				testv1.RegisterProbeExtensionServiceServer(host, extension{id: id})
-				return nil
-			},
+	payload, err := proto.Marshal(list)
+	return &testv1.ExchangeResponse{Payload: payload}, err
+}
+
+func TestExtensionDeclarationsMustFitPluginList(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		length int
+		reject bool
+	}{
+		{"仅清单即超限", 65520, true},
+		{"计入配置阶段状态后超限", 65400, true},
+		{"计入加载和运行记录后超限", 65300, true},
+		{"贴近上限", 65240, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			declaration, err := structpb.NewStruct(map[string]any{"x": strings.Repeat("a", tc.length)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var caller testv1.ProbeServiceClient
+			plugins := []sdk.Plugin{probeCaller(&caller), plugintest.WithHelper("list", nil)}
+			for i := range 64 {
+				id := fmt.Sprintf("provider%d", i)
+				plugins = append(plugins, testPlugin{
+					id: id, provisions: []*kernelv1.ServiceProvision{{ServiceName: extensionService, Declaration: declaration}},
+					start: func(_ context.Context, host sdk.Host) error {
+						testv1.RegisterProbeExtensionServiceServer(host, extension{id: id})
+						return nil
+					},
+				})
+			}
+			err = plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"observer", "caller"}}, plugins...)
+			if tc.reject {
+				if err == nil {
+					_, err = caller.Exchange(t.Context(), &testv1.ExchangeRequest{})
+					t.Fatalf("应在加载期拒绝超限组合，实际首次查询错误为 %v", err)
+				}
+				if !strings.Contains(err.Error(), "ListPlugins") || !strings.Contains(err.Error(), "4194304") {
+					t.Fatalf("应在加载期拒绝超限组合，实际 %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			// 由测试端在启动完成后触发消费方首次查询，确保状态历史和 PID 已写入。
+			resp, err := caller.Exchange(t.Context(), &testv1.ExchangeRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			list := new(kernelv1.ListPluginsResponse)
+			if err := proto.Unmarshal(resp.GetPayload(), list); err != nil {
+				t.Fatal(err)
+			}
+			if len(list.GetPlugins()) != len(plugins) || len(resp.GetPayload()) < (4<<20)-(4<<10) {
+				t.Fatalf("应读回接近 4 MiB 的完整列表，实际 %d 个插件、%d 字节", len(list.GetPlugins()), len(resp.GetPayload()))
+			}
+			t.Logf("首次查询返回 %d 个插件、%d 字节", len(list.GetPlugins()), len(resp.GetPayload()))
+			observer := assertPluginState(t, list, "observer", running)
+			if (observer.GetPid() != 0) != (os.Getenv("QISHENG_PLUGIN_MODE") == "out_of_process") {
+				t.Fatalf("消费方 PID 与运行方式不符: %d", observer.GetPid())
+			}
 		})
-	}
-	err = plugintest.Start(t, plugintest.Options{}, plugins...)
-	if err == nil {
-		_, err := observer.ListPlugins(t.Context(), &kernelv1.ListPluginsRequest{})
-		t.Fatalf("应在启动时拒绝超限组合，实际列表查询错误为 %v", err)
-	}
-	if !strings.Contains(err.Error(), "ListPlugins") || !strings.Contains(err.Error(), "4194304") {
-		t.Fatalf("应指出列表超限，实际 %v", err)
 	}
 }

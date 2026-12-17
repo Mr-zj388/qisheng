@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"path"
 	"regexp"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 var secretNamePrefixPattern = regexp.MustCompile(`^[a-z0-9/_-]+$`)
@@ -84,10 +86,6 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 			})
 		}
 	}
-	// 单条声明合规仍可能使整个组合的清单和依赖无法通过一次 RPC 读取。
-	if size := proto.Size(k.pluginSnapshot()); size > maxMessageBytes {
-		return nil, fmt.Errorf("插件组合的 ListPlugins 初始快照编码为 %d 字节，超过 %d 字节上限", size, maxMessageBytes)
-	}
 	order, err := dependencyStopOrder(k.plugins, byID)
 	if err != nil {
 		return nil, err
@@ -99,7 +97,39 @@ func (k *lifecycle) prepare(ctx context.Context, plugins []sdk.Plugin, options O
 	if err := k.configure(byID, options); err != nil {
 		return nil, err
 	}
+	if size := k.startupSnapshotSizeBound(); size > maxMessageBytes {
+		return nil, fmt.Errorf("插件组合正常启动后 ListPlugins 快照编码上界为 %d 字节，超过 %d 字节上限", size, maxMessageBytes)
+	}
 	return k.registerKernelServices(ctx)
+}
+
+func (k *lifecycle) startupSnapshotSizeBound() int {
+	// 配置快照已含等待、停用或配置失败的记录及完整原因。正常首启不重启，
+	// 每个等待中的插件至多新增加载、运行两条记录，序号按全局最大值计。
+	list := k.pluginSnapshot()
+	list.LastSequence += 2 * uint64(len(list.Plugins))
+	// 负秒数和最大合法纳秒分别占用最长的 10 和 5 字节变长编码。
+	maxEncodedTime := &timestamppb.Timestamp{Seconds: -1, Nanos: 999_999_999}
+	for _, p := range list.Plugins {
+		if p.State != kernelv1.PluginState_PLUGIN_STATE_WAITING_DEPENDENCIES {
+			continue
+		}
+		p.State = kernelv1.PluginState_PLUGIN_STATE_RUNNING
+		if p.ExecutionMode == kernelv1.ExecutionMode_EXECUTION_MODE_OUT_OF_PROCESS {
+			p.Pid = math.MaxUint32
+		}
+		p.StateChanges = append(p.StateChanges,
+			&kernelv1.PluginStateChange{
+				Sequence: list.LastSequence, PluginId: p.Manifest.GetId(), ChangedAt: maxEncodedTime,
+				State: kernelv1.PluginState_PLUGIN_STATE_LOADING, Reason: initialLoadingReason,
+			},
+			&kernelv1.PluginStateChange{
+				Sequence: list.LastSequence, PluginId: p.Manifest.GetId(), ChangedAt: maxEncodedTime,
+				State: kernelv1.PluginState_PLUGIN_STATE_RUNNING, Reason: runningReason,
+			},
+		)
+	}
+	return proto.Size(list)
 }
 
 func newPluginInstance(plugin sdk.Plugin, manifest *kernelv1.Manifest) (*pluginInstance, error) {
