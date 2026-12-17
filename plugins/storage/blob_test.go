@@ -280,7 +280,8 @@ func TestBlobHandlesExpireOnRestart(t *testing.T) {
 }
 
 func TestBlobHandleChecksOwnershipAndIntegrity(t *testing.T) {
-	c := startBlobStorage(t, []byte("只属于拥有方的内容"))
+	content := []byte("只属于拥有方的内容")
+	c := startBlobStorage(t, content)
 	ctx := metadata.AppendToOutgoingContext(t.Context(), sdk.IdentityCallerIDKey, "owner")
 	_, err := c.other.IssueBlobHandle(ctx, &storagev1.IssueBlobHandleRequest{Hash: c.hash, ReaderPluginId: "reader"})
 	if status.Code(err) != codes.NotFound {
@@ -294,7 +295,8 @@ func TestBlobHandleChecksOwnershipAndIntegrity(t *testing.T) {
 	}
 	token := c.issue(t, 0).GetHandle()
 	path := filepath.Join(c.dir, c.hash[:2], c.hash)
-	if err := os.WriteFile(path, []byte("被篡改的内容"), 0o600); err != nil {
+	// 保持长度相同，单独验证流末的哈希检查。
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), len(content)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	stream, err := c.reader.ReadBlob(ctx, &storagev1.ReadBlobRequest{Handle: token})
@@ -312,6 +314,58 @@ func TestBlobHandleChecksOwnershipAndIntegrity(t *testing.T) {
 	}
 	if got := readBlobStatus(t, c.reader, token); got != codes.NotFound {
 		t.Fatalf("文件已删除应明确报错，得到 %v", got)
+	}
+}
+
+func TestReadBlobRejectsSizeMismatch(t *testing.T) {
+	content := []byte("abc")
+	c := startBlobStorage(t, content)
+	store, err := filestore.Open(c.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	for _, tc := range []struct {
+		name           string
+		size, wantSent int64
+	}{
+		{"超长", 1, 0},
+		{"偏短", 4, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.Truncate(filepath.Join(c.dir, c.hash[:2], c.hash), tc.size); err != nil {
+				t.Fatal(err)
+			}
+			root := c.issue(t, 0)
+			child, err := c.reader.DelegateBlobHandle(t.Context(), &storagev1.DelegateBlobHandleRequest{
+				Handle: root.GetHandle(), ReaderPluginId: "other",
+			})
+			if err != nil || root.GetSizeBytes() != tc.size || child.GetSizeBytes() != tc.size {
+				t.Fatalf("根句柄和子句柄应记录 %d 字节，得到 %d 和 %d，错误 %v", tc.size, root.GetSizeBytes(), child.GetSizeBytes(), err)
+			}
+			// 恢复原始内容，令 SHA-256 匹配，但长度与签发时不同。
+			if _, err := store.Put(bytes.NewReader(content)); err != nil {
+				t.Fatal(err)
+			}
+			check := func(client storagev1.StorageServiceClient, token string) {
+				t.Helper()
+				stream, err := client.ReadBlob(t.Context(), &storagev1.ReadBlobRequest{Handle: token})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var received int64
+				for err == nil {
+					var frame *storagev1.ReadBlobResponse
+					frame, err = stream.Recv()
+					received += int64(len(frame.GetData()))
+				}
+				if status.Code(err) != codes.DataLoss || received != tc.wantSent {
+					t.Errorf("声明 %d 字节，收到 %d 字节，结束状态 %v，期望 %d 字节后返回 DataLoss", tc.size, received, err, tc.wantSent)
+				}
+			}
+			check(c.reader, root.GetHandle())
+			check(c.other, child.GetHandle())
+		})
 	}
 }
 

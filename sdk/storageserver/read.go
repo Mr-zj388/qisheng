@@ -53,7 +53,7 @@ func (s *Server) authorizeRead(ctx context.Context, token string) (*grant, error
 	return g, nil
 }
 
-// ReadBlob 每帧复核整条授权链并增量校验内容。调用方须等到正常流结束才能使用文件。
+// ReadBlob 每帧复核授权链和长度上限，流末校验总长度与哈希。调用方须等到正常流结束才能使用文件。
 func (s *Server) ReadBlob(req *storagev1.ReadBlobRequest, stream storagev1.StorageService_ReadBlobServer) error {
 	ctx := stream.Context()
 	g, err := s.authorizeRead(ctx, req.GetHandle())
@@ -67,10 +67,15 @@ func (s *Server) ReadBlob(req *storagev1.ReadBlobRequest, stream storagev1.Stora
 	defer func() { _ = file.Close() }()
 	sum := sha256.New()
 	reader := io.TeeReader(file, sum)
+	var total int64
 	for {
 		data := make([]byte, chunkBytes)
 		n, err := reader.Read(data)
 		if n > 0 {
+			total += int64(n)
+			if total > g.size {
+				return blobError(filestore.ErrCorrupt)
+			}
 			if _, err := s.authorizeRead(ctx, g.token); err != nil {
 				return err
 			}
@@ -85,7 +90,7 @@ func (s *Server) ReadBlob(req *storagev1.ReadBlobRequest, stream storagev1.Stora
 			return fmt.Errorf("读取已授权文件: %w", err)
 		}
 	}
-	if hex.EncodeToString(sum.Sum(nil)) != g.hash {
+	if total != g.size || hex.EncodeToString(sum.Sum(nil)) != g.hash {
 		return blobError(filestore.ErrCorrupt)
 	}
 	return nil

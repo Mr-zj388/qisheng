@@ -29,7 +29,7 @@ func blobError(err error) error {
 	case errors.Is(err, fs.ErrPermission):
 		return errs.New("STORAGE_BLOB_DENIED", http.StatusForbidden, codes.PermissionDenied, "不能访问该文件")
 	case errors.Is(err, filestore.ErrCorrupt):
-		return errs.New("STORAGE_BLOB_CORRUPT", http.StatusInternalServerError, codes.DataLoss, "文件内容与哈希不符")
+		return errs.New("STORAGE_BLOB_CORRUPT", http.StatusInternalServerError, codes.DataLoss, "文件长度或哈希与句柄记录不符")
 	default:
 		return err
 	}
