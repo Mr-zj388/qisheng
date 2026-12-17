@@ -27,7 +27,7 @@ status: accepted
 
 #### 已知限制
 
-**2026-12-08 修订。** Go 1.27.4 下，内核经 `exec.Cmd` 和 `startProcessTree`（`sdk/kernel/process_runner_windows.go`）执行 `CREATE_NO_WINDOW | CREATE_SUSPENDED` → `AssignProcessToJobObject` → `NtResumeProcess`。若宿主恰在 `CreateProcess` 返回后、`AssignProcessToJobObject` 完成前的微秒级窗口被强杀（实际时长随调度变化），可能遗留一个从未执行过的挂起子进程。[微软关于创建时绑定 Job 的说明](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812)。
+**2026-12-08 修订。** Go 1.27.4 下，内核经 `exec.Cmd` 和 `startProcessTree`（[#148](https://github.com/Mr-zj388/qisheng/issues/148) 将其移至 `sdk/proctree/start_windows.go`，由内核和插件通过 `proctree.Start` 共用）执行 `CREATE_NO_WINDOW | CREATE_SUSPENDED` → `AssignProcessToJobObject` → `NtResumeProcess`。若宿主恰在 `CreateProcess` 返回后、`AssignProcessToJobObject` 完成前的微秒级窗口被强杀（实际时长随调度变化），可能遗留一个从未执行过的挂起子进程。[微软关于创建时绑定 Job 的说明](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812)。
 
 残留进程未进入本插件的 Job，会锁住 `qisheng.exe` 映像文件，导致升级或卸载时无法替换该文件，需要手动结束该进程或重启电脑。该进程不执行代码，也不阻塞下次启动。
 

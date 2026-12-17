@@ -189,7 +189,7 @@ func TestInvalidHookPoliciesPreventStartup(t *testing.T) {
 		{name: "普通扩展点策略", provision: &kernelv1.ServiceProvision{ServiceName: extensionService, Order: 1}, want: "只有钩子点"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p := testPlugin{id: "provider", hookProvides: []*kernelv1.ServiceProvision{tc.provision},
+			p := testPlugin{id: "provider", provisions: []*kernelv1.ServiceProvision{tc.provision},
 				start: func(context.Context, sdk.Host) error {
 					t.Error("钩子策略无效时不应启动插件")
 					return nil
@@ -214,7 +214,7 @@ func (h probeHook) Evaluate(ctx context.Context, req *testv1.EvaluateRequest) (*
 func hookProvider(id string, provision *kernelv1.ServiceProvision,
 	evaluate func(context.Context, *testv1.EvaluateRequest) (*testv1.EvaluateResponse, error),
 ) testPlugin {
-	return testPlugin{id: id, hookProvides: []*kernelv1.ServiceProvision{provision},
+	return testPlugin{id: id, provisions: []*kernelv1.ServiceProvision{provision},
 		start: func(_ context.Context, host sdk.Host) error {
 			testv1.RegisterProbeHookServiceServer(host, probeHook{evaluate: evaluate})
 			return nil

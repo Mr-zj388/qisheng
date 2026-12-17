@@ -590,11 +590,13 @@ func (x *HTTPManifest) GetControlTokenPathPrefixes() []string {
 type ServiceProvision struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	ServiceName string                 `protobuf:"bytes,1,opt,name=service_name,json=serviceName,proto3" json:"service_name,omitempty"`
-	// 以下字段仅用于钩子。同一钩子点按 order 升序调用。
+	// order、failure_policy 和 timeout_ms 仅用于钩子。同一钩子点按 order 升序调用。
 	Order         int32             `protobuf:"varint,2,opt,name=order,proto3" json:"order,omitempty"`
 	FailurePolicy HookFailurePolicy `protobuf:"varint,3,opt,name=failure_policy,json=failurePolicy,proto3,enum=kernel.v1.HookFailurePolicy" json:"failure_policy,omitempty"`
 	// 省略时使用 5 秒，显式设置为 1 到 60000 毫秒。
-	TimeoutMs     *int32 `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3,oneof" json:"timeout_ms,omitempty"`
+	TimeoutMs *int32 `protobuf:"varint,4,opt,name=timeout_ms,json=timeoutMs,proto3,oneof" json:"timeout_ms,omitempty"`
+	// 扩展点提供方的可选声明。格式由扩展点拥有方定义并校验，内核只透传，不做业务解析。
+	Declaration   *structpb.Struct `protobuf:"bytes,5,opt,name=declaration,proto3" json:"declaration,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -655,6 +657,13 @@ func (x *ServiceProvision) GetTimeoutMs() int32 {
 		return *x.TimeoutMs
 	}
 	return 0
+}
+
+func (x *ServiceProvision) GetDeclaration() *structpb.Struct {
+	if x != nil {
+		return x.Declaration
+	}
+	return nil
 }
 
 type ServiceDependency struct {
@@ -758,13 +767,14 @@ const file_kernel_v1_manifest_proto_rawDesc = "" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12!\n" +
 	"\fpublic_paths\x18\x02 \x03(\tR\vpublicPaths\x12,\n" +
 	"\x12local_socket_paths\x18\x03 \x03(\tR\x10localSocketPaths\x12=\n" +
-	"\x1bcontrol_token_path_prefixes\x18\x04 \x03(\tR\x18controlTokenPathPrefixes\"\xc3\x01\n" +
+	"\x1bcontrol_token_path_prefixes\x18\x04 \x03(\tR\x18controlTokenPathPrefixes\"\xfe\x01\n" +
 	"\x10ServiceProvision\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x14\n" +
 	"\x05order\x18\x02 \x01(\x05R\x05order\x12C\n" +
 	"\x0efailure_policy\x18\x03 \x01(\x0e2\x1c.kernel.v1.HookFailurePolicyR\rfailurePolicy\x12\"\n" +
 	"\n" +
-	"timeout_ms\x18\x04 \x01(\x05H\x00R\ttimeoutMs\x88\x01\x01B\r\n" +
+	"timeout_ms\x18\x04 \x01(\x05H\x00R\ttimeoutMs\x88\x01\x01\x129\n" +
+	"\vdeclaration\x18\x05 \x01(\v2\x17.google.protobuf.StructR\vdeclarationB\r\n" +
 	"\v_timeout_ms\"R\n" +
 	"\x11ServiceDependency\x12!\n" +
 	"\fservice_name\x18\x01 \x01(\tR\vserviceName\x12\x1a\n" +
@@ -812,11 +822,12 @@ var file_kernel_v1_manifest_proto_depIdxs = []int32{
 	4,  // 7: kernel.v1.WebManifest.pages:type_name -> kernel.v1.WebPage
 	5,  // 8: kernel.v1.WebManifest.settings:type_name -> kernel.v1.WebSettingsSection
 	0,  // 9: kernel.v1.ServiceProvision.failure_policy:type_name -> kernel.v1.HookFailurePolicy
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	10, // 10: kernel.v1.ServiceProvision.declaration:type_name -> google.protobuf.Struct
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_kernel_v1_manifest_proto_init() }

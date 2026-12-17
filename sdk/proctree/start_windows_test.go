@@ -1,4 +1,4 @@
-package kernel
+package proctree
 
 import (
 	"errors"
@@ -51,7 +51,7 @@ func TestWindowsProcessTreeReleasesHandlesOnStartupFailure(t *testing.T) {
 					t.Error("绑定失败后仍尝试恢复进程")
 				}
 				if tc.exitBeforeKill {
-					// 模拟插件在恢复失败后、回收开始前已经退出，触发 Windows 的 ERROR_ACCESS_DENIED。
+					// 模拟子进程在恢复失败后、回收开始前已经退出，触发 Windows 的 ERROR_ACCESS_DENIED。
 					if err := windows.TerminateProcess(process, 1); err != nil {
 						return err
 					}

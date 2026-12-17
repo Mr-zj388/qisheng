@@ -21,7 +21,7 @@ import (
 type testPlugin struct {
 	id                   string
 	provides             []string
-	hookProvides         []*kernelv1.ServiceProvision
+	provisions           []*kernelv1.ServiceProvision
 	dependencies         []string
 	optionalDependencies []string
 	publishes            []string
@@ -49,7 +49,7 @@ func (p testPlugin) Manifest() *kernelv1.Manifest {
 	for _, name := range p.provides {
 		manifest.Provides = append(manifest.Provides, &kernelv1.ServiceProvision{ServiceName: name})
 	}
-	manifest.Provides = append(manifest.Provides, p.hookProvides...)
+	manifest.Provides = append(manifest.Provides, p.provisions...)
 	for _, name := range p.dependencies {
 		manifest.Dependencies = append(manifest.Dependencies, &kernelv1.ServiceDependency{ServiceName: name})
 	}

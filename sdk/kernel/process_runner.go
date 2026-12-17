@@ -5,19 +5,22 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"sync"
 	"time"
+
+	"github.com/Mr-zj388/qisheng/sdk/proctree"
 )
 
 const nativeOutputCloseTimeout = 100 * time.Millisecond
 
 type processRunner struct {
 	cmd              *exec.Cmd
+	logger           *slog.Logger
 	processCtx       context.Context
 	socketDir        string
 	stdout, stderr   *os.File
@@ -56,12 +59,15 @@ func (r *processRunner) Start(ctx context.Context) (err error) {
 	defer func() { _ = errOut.Close() }()
 	r.stdout, r.stderr = stdout, stderr
 	r.cmd.Stdout, r.cmd.Stderr = out, errOut
-	killTree, err := startProcessTree(r.cmd)
+	killTree, err := proctree.Start(r.cmd)
 	if err != nil {
 		r.closeOutput()
+		if r.cmd.Process != nil {
+			r.logger.Warn("插件子进程创建后启动失败，已尝试回收", "pid", r.cmd.Process.Pid, "error", err)
+		}
 		return err
 	}
-	r.killTree = sync.OnceValue(killTree)
+	r.killTree = killTree
 	// 握手仍在等待时也能清理进程树，解除孙进程持有的套接字及输出管道。
 	stopKilling := context.AfterFunc(r.processCtx, func() { _ = r.killTree() })
 	// 直接交给命令的是文件描述符。Wait 只等直系进程，并不读取输出管道。

@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file kernel/v1/manifest.proto.
  */
 export const file_kernel_v1_manifest: GenFile = /*@__PURE__*/
-  fileDesc("ChhrZXJuZWwvdjEvbWFuaWZlc3QucHJvdG8SCWtlcm5lbC52MSKhAwoITWFuaWZlc3QSCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSLQoIcHJvdmlkZXMYBSADKAsyGy5rZXJuZWwudjEuU2VydmljZVByb3Zpc2lvbhIyCgxkZXBlbmRlbmNpZXMYBiADKAsyHC5rZXJuZWwudjEuU2VydmljZURlcGVuZGVuY3kSGgoSc3RhcnR1cF90aW1lb3V0X21zGAcgASgFEisKC3Blcm1pc3Npb25zGAggASgLMhYua2VybmVsLnYxLlBlcm1pc3Npb25zEiUKBGh0dHAYCSABKAsyFy5rZXJuZWwudjEuSFRUUE1hbmlmZXN0Ei4KDWNvbmZpZ19zY2hlbWEYCiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhEKCXB1Ymxpc2hlcxgLIAMoCRISCgpzdWJzY3JpYmVzGAwgAygJEiMKA3dlYhgNIAEoCzIWLmtlcm5lbC52MS5XZWJNYW5pZmVzdCKiAQoLV2ViTWFuaWZlc3QSDQoFZW50cnkYASABKAkSMAoKbmF2aWdhdGlvbhgCIAMoCzIcLmtlcm5lbC52MS5XZWJOYXZpZ2F0aW9uSXRlbRIhCgVwYWdlcxgDIAMoCzISLmtlcm5lbC52MS5XZWJQYWdlEi8KCHNldHRpbmdzGAQgAygLMh0ua2VybmVsLnYxLldlYlNldHRpbmdzU2VjdGlvbiIxChFXZWJOYXZpZ2F0aW9uSXRlbRINCgVsYWJlbBgBIAEoCRINCgVyb3V0ZRgCIAEoCSItCgdXZWJQYWdlEg0KBXJvdXRlGAEgASgJEhMKC2V4cG9ydF9uYW1lGAIgASgJIkQKEldlYlNldHRpbmdzU2VjdGlvbhIKCgJpZBgBIAEoCRINCgVsYWJlbBgCIAEoCRITCgtleHBvcnRfbmFtZRgDIAEoCSJYCgtQZXJtaXNzaW9ucxIVCg1zZXRfcmVxdWVzdGVyGAEgASgIEhQKDHNlY3JldF9uYW1lcxgCIAMoCRIcChRzZWNyZXRfbmFtZV9wcmVmaXhlcxgDIAMoCSJ2CgxIVFRQTWFuaWZlc3QSDwoHZW5hYmxlZBgBIAEoCBIUCgxwdWJsaWNfcGF0aHMYAiADKAkSGgoSbG9jYWxfc29ja2V0X3BhdGhzGAMgAygJEiMKG2NvbnRyb2xfdG9rZW5fcGF0aF9wcmVmaXhlcxgEIAMoCSKVAQoQU2VydmljZVByb3Zpc2lvbhIUCgxzZXJ2aWNlX25hbWUYASABKAkSDQoFb3JkZXIYAiABKAUSNAoOZmFpbHVyZV9wb2xpY3kYAyABKA4yHC5rZXJuZWwudjEuSG9va0ZhaWx1cmVQb2xpY3kSFwoKdGltZW91dF9tcxgEIAEoBUgAiAEBQg0KC190aW1lb3V0X21zIjsKEVNlcnZpY2VEZXBlbmRlbmN5EhQKDHNlcnZpY2VfbmFtZRgBIAEoCRIQCghvcHRpb25hbBgCIAEoCCp5ChFIb29rRmFpbHVyZVBvbGljeRIjCh9IT09LX0ZBSUxVUkVfUE9MSUNZX1VOU1BFQ0lGSUVEEAASIAocSE9PS19GQUlMVVJFX1BPTElDWV9DT05USU5VRRABEh0KGUhPT0tfRkFJTFVSRV9QT0xJQ1lfQkxPQ0sQAkI7WjlnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9rZXJuZWwvdjE7a2VybmVsdjFiBnByb3RvMw", [file_google_protobuf_struct]);
+  fileDesc("ChhrZXJuZWwvdjEvbWFuaWZlc3QucHJvdG8SCWtlcm5lbC52MSKhAwoITWFuaWZlc3QSCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSLQoIcHJvdmlkZXMYBSADKAsyGy5rZXJuZWwudjEuU2VydmljZVByb3Zpc2lvbhIyCgxkZXBlbmRlbmNpZXMYBiADKAsyHC5rZXJuZWwudjEuU2VydmljZURlcGVuZGVuY3kSGgoSc3RhcnR1cF90aW1lb3V0X21zGAcgASgFEisKC3Blcm1pc3Npb25zGAggASgLMhYua2VybmVsLnYxLlBlcm1pc3Npb25zEiUKBGh0dHAYCSABKAsyFy5rZXJuZWwudjEuSFRUUE1hbmlmZXN0Ei4KDWNvbmZpZ19zY2hlbWEYCiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhEKCXB1Ymxpc2hlcxgLIAMoCRISCgpzdWJzY3JpYmVzGAwgAygJEiMKA3dlYhgNIAEoCzIWLmtlcm5lbC52MS5XZWJNYW5pZmVzdCKiAQoLV2ViTWFuaWZlc3QSDQoFZW50cnkYASABKAkSMAoKbmF2aWdhdGlvbhgCIAMoCzIcLmtlcm5lbC52MS5XZWJOYXZpZ2F0aW9uSXRlbRIhCgVwYWdlcxgDIAMoCzISLmtlcm5lbC52MS5XZWJQYWdlEi8KCHNldHRpbmdzGAQgAygLMh0ua2VybmVsLnYxLldlYlNldHRpbmdzU2VjdGlvbiIxChFXZWJOYXZpZ2F0aW9uSXRlbRINCgVsYWJlbBgBIAEoCRINCgVyb3V0ZRgCIAEoCSItCgdXZWJQYWdlEg0KBXJvdXRlGAEgASgJEhMKC2V4cG9ydF9uYW1lGAIgASgJIkQKEldlYlNldHRpbmdzU2VjdGlvbhIKCgJpZBgBIAEoCRINCgVsYWJlbBgCIAEoCRITCgtleHBvcnRfbmFtZRgDIAEoCSJYCgtQZXJtaXNzaW9ucxIVCg1zZXRfcmVxdWVzdGVyGAEgASgIEhQKDHNlY3JldF9uYW1lcxgCIAMoCRIcChRzZWNyZXRfbmFtZV9wcmVmaXhlcxgDIAMoCSJ2CgxIVFRQTWFuaWZlc3QSDwoHZW5hYmxlZBgBIAEoCBIUCgxwdWJsaWNfcGF0aHMYAiADKAkSGgoSbG9jYWxfc29ja2V0X3BhdGhzGAMgAygJEiMKG2NvbnRyb2xfdG9rZW5fcGF0aF9wcmVmaXhlcxgEIAMoCSLDAQoQU2VydmljZVByb3Zpc2lvbhIUCgxzZXJ2aWNlX25hbWUYASABKAkSDQoFb3JkZXIYAiABKAUSNAoOZmFpbHVyZV9wb2xpY3kYAyABKA4yHC5rZXJuZWwudjEuSG9va0ZhaWx1cmVQb2xpY3kSFwoKdGltZW91dF9tcxgEIAEoBUgAiAEBEiwKC2RlY2xhcmF0aW9uGAUgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdEINCgtfdGltZW91dF9tcyI7ChFTZXJ2aWNlRGVwZW5kZW5jeRIUCgxzZXJ2aWNlX25hbWUYASABKAkSEAoIb3B0aW9uYWwYAiABKAgqeQoRSG9va0ZhaWx1cmVQb2xpY3kSIwofSE9PS19GQUlMVVJFX1BPTElDWV9VTlNQRUNJRklFRBAAEiAKHEhPT0tfRkFJTFVSRV9QT0xJQ1lfQ09OVElOVUUQARIdChlIT09LX0ZBSUxVUkVfUE9MSUNZX0JMT0NLEAJCO1o5Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28va2VybmVsL3YxO2tlcm5lbHYxYgZwcm90bzM", [file_google_protobuf_struct]);
 
 /**
  * Manifest 声明插件的身份、展示信息、服务、事件、权限和配置结构。
@@ -505,7 +505,7 @@ export type ServiceProvision = Message<"kernel.v1.ServiceProvision"> & {
   serviceName: string;
 
   /**
-   * 以下字段仅用于钩子。同一钩子点按 order 升序调用。
+   * order、failure_policy 和 timeout_ms 仅用于钩子。同一钩子点按 order 升序调用。
    *
    * @generated from field: int32 order = 2;
    */
@@ -522,6 +522,13 @@ export type ServiceProvision = Message<"kernel.v1.ServiceProvision"> & {
    * @generated from field: optional int32 timeout_ms = 4;
    */
   timeoutMs?: number | undefined;
+
+  /**
+   * 扩展点提供方的可选声明。格式由扩展点拥有方定义并校验，内核只透传，不做业务解析。
+   *
+   * @generated from field: google.protobuf.Struct declaration = 5;
+   */
+  declaration?: JsonObject | undefined;
 };
 
 /**
@@ -534,7 +541,7 @@ export type ServiceProvisionJson = {
   serviceName?: string;
 
   /**
-   * 以下字段仅用于钩子。同一钩子点按 order 升序调用。
+   * order、failure_policy 和 timeout_ms 仅用于钩子。同一钩子点按 order 升序调用。
    *
    * @generated from field: int32 order = 2;
    */
@@ -551,6 +558,13 @@ export type ServiceProvisionJson = {
    * @generated from field: optional int32 timeout_ms = 4;
    */
   timeoutMs?: number;
+
+  /**
+   * 扩展点提供方的可选声明。格式由扩展点拥有方定义并校验，内核只透传，不做业务解析。
+   *
+   * @generated from field: google.protobuf.Struct declaration = 5;
+   */
+  declaration?: StructJson;
 };
 
 /**

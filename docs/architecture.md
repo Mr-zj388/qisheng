@@ -112,7 +112,9 @@ qisheng/
 
 卸载时撤下服务、取消实例上下文，再等 `Start` 和已接收的 RPC 退出，按登记的逆序执行清理。每个插件最多等待 10 秒，超时记录警告并继续卸载。退避从记录失败时计时，旧实例清理完成且必需依赖已就绪后才能重启。退避间隔从 1 秒起逐次翻倍，最长 1 分钟。每次失败时，内核清除距本次失败已满 10 分钟的记录，并计入本次失败。滚动窗口内累计第 5 次失败后，插件停在失败状态，停止自动重启。如果窗口内只剩本次失败，退避从 1 秒开始。
 
-Windows 为每个进程外插件实例创建独立的 Job Object，设置 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`。内核无窗口、挂起创建子进程，绑定 Job 后再恢复执行。卸载超时或插件崩溃时终止该 Job 的进程树，宿主异常退出时由系统关闭句柄并清理。Go 1.27.4 下若宿主在子进程创建后、绑定 Job 前被强杀，可能留下尚未执行的挂起进程，见 [ADR-0026](adr/0026-out-of-process-plugin-runtime.md) 和 [#132](https://github.com/Mr-zj388/qisheng/issues/132)。
+内核通过 `sdk/proctree.Start(cmd)` 启动进程外插件，插件也可用它启动受控子进程。启动成功后调用方负责执行 `cmd.Wait()` 和返回的停止函数，即使直系子进程退出也要回收后代。非 Windows 平台使用进程组。
+
+Windows 为每次启动创建独立的 Job Object，设置 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`，禁止 breakaway。子进程无窗口、挂起创建，绑定 Job 后再恢复执行。绑定失败时回收挂起进程并返回错误，由调用方记录告警。卸载超时或插件崩溃时终止该 Job 的进程树，宿主异常退出时由系统关闭句柄并清理。Go 1.27.4 下若宿主在子进程创建后、绑定 Job 前被强杀，可能留下尚未执行的挂起进程，见 [ADR-0026](adr/0026-out-of-process-plugin-runtime.md) 和 [#132](https://github.com/Mr-zj388/qisheng/issues/132)。
 
 组合通过插件条目的 `critical: true` 标记关键插件。关键插件任一次启动失败都会触发整个内核关停，内核向入口返回带插件 ID 和原因的 `CriticalPluginStartError`。组合可另设 `stopOnRuntimeFailure: true`，在插件运行中失败或因必需依赖故障需要卸载时，保留故障原因并整体关停。其余运行中故障继续按退避恢复。
 
