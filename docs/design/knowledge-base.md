@@ -21,6 +21,7 @@ flowchart LR
 
     Models["models 插件"]
     Llama["llama-server ×2<br/>BGE-M3 / 重排<br/>由 llamacpp 插件托管"]
+    Parser["parser 插件<br/>文档解析"]
     OCR["mineru 插件<br/>MinerU"]
 
     UI --> API --> Jobs --> Ingest
@@ -28,7 +29,8 @@ flowchart LR
     Ingest --> Store
     Ingest --> Files
     Ingest --> VIdx
-    Ingest -.-> OCR
+    Ingest --> Parser
+    Parser -.-> OCR
     Ingest --> Models
     Retr --> VIdx
     Retr --> Store
@@ -52,7 +54,7 @@ flowchart LR
 
 ### 2.1 解析
 
-`Parser` 接口按 MIME 类型和扩展名注册，统一输出结构化的文档树。节点类型包括标题、段落、列表、表格、代码块和图片，每个节点都记录它在原文中的位置（文本偏移量，PDF 另记页码）。
+文档解析的终态归属为独立业务插件 `parser`（M4 定型 `parser.v1`，供知识库、网页剪藏与会话文档附件共用，见 [ADR-0027](../adr/0027-agent-tool-runtime-and-rich-rendering.md)），按 MIME 类型和扩展名注册解析实现，统一输出结构化的文档树。节点类型包括标题、段落、列表、表格、代码块和图片，每个节点都记录它在原文中的位置（文本偏移量，PDF 另记页码）。
 
 | 格式 | 实现方式 |
 |---|---|
@@ -62,9 +64,9 @@ flowchart LR
 | PPTX | 同样解析 OOXML；每页幻灯片是一个章节，标题占位符作为章节标题 |
 | XLSX | excelize；每个工作表是一个章节，按行组切块，每块重复表头 |
 | CSV | `encoding/csv`；整个文件是一个章节，切块方式同 XLSX |
-| HTML | 用 readability 算法抽取正文，转成 Markdown 后走 Markdown 解析 |
+| HTML | 经 `pkg/htmltext`（纯 Go，基于 `go-trafilatura/v2`）抽取正文，转成 Markdown 后走 Markdown 解析（M3 先在工具层落地，M4 归入 `parser` 插件） |
 | PDF（文本型） | 提取文本层。Go 生态对中文 PDF 的提取质量参差不齐，需要用真实文件实测后选库，不达标的交给 MinerU |
-| PDF（扫描件）、图片 | 由 `mineru` 解析器插件处理：第一次启用时自动下载自带的 Python 环境和 MinerU，用时启动、空闲退出 |
+| PDF（扫描件）、图片 | 由 `mineru` 插件作为 `parser` 的解析提供方处理：第一次启用时自动下载自带的 Python 环境和 MinerU，用时启动、空闲退出 |
 | `.doc` `.ppt` `.xls` | 调用本机安装的 LibreOffice（无头模式）转换为 OOXML，再复用上面的解析器；未安装时提示用户 |
 
 解析器同时抽取文档中的图片：docx、pptx 内嵌的图片文件，以及 MinerU 识别 PDF 时导出的图片。图片作为文档树中的节点，记录所在章节和原文位置，文件存入本插件的文件目录。每个文档版本的原始文件也一并保存，用于回滚历史版本、修改切块策略后重新入库，以及查看原文。

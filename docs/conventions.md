@@ -68,7 +68,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - 修改 [ShellLayout.tsx](../plugins/shell/web/src/ShellLayout.tsx) 的「工作台」标题、插件页的「名称」列标题或网络设置中的「代理模式」标签。浏览器应自动显示新文本，登录会话应继续有效。[Chromium 端到端测试](../e2e/dev.spec.ts) 在临时前端工作区验证这三处热更新，结束后清理临时目录。
 - 修改 Go 代码、Vite 开发配置或新增前端包后，重新运行 `task dev`。Vite 启动时自动扫描 `plugins/*/web/src/index.ts`，为相应前端包预构建依赖并允许读取 `src/`。外壳与插件共用同一个 Vite 实例和 React 运行时。
 - Go 每次获取经 Vite 转换的外壳 HTML，再渲染插件 import map 和当次响应的 CSP nonce。插件入口 `/plugins/<id>/dev/index.js` 映射到 `plugins/<id>/web/src/index.ts`，模块和资源通过 `/plugins/shell/dev/plugins/<id>/web/src/` 加载。两类请求均需有效的登录会话，且当前组合中对应插件须在运行并在清单声明该开发入口。匿名页面可继续加载外壳源码、Vite 客户端和共享依赖。
-- 唯一的 CSP 放宽是在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
+- 开发模式下，仅在开发页面的 HTML 响应增加 `connect-src 'self' ws://127.0.0.1:<Go 端口>/plugins/shell/dev/hmr`。Vite 注入的脚本和样式沿用当次 nonce，其余 CSP 指令保持原样。仅在此路径接受带同源 `Origin` 与 `vite-hmr` 子协议的 WebSocket。接口继续走 HTTP 隧道，沿用 Host、跨源和登录检查。
 - [HTTP 端到端测试](../e2e/dev_test.go) 对照两种构建的请求防护，检查开发 CSP 只出现在 HTML 上，并确认常规构建即使收到 Vite 端口也不会转发资源、接受 WebSocket 或调整 CSP。
 
 在 `pnpm-workspace.yaml` 的默认 catalog 中统一维护 `web/shared-modules.ts` 所列模块的所属包及 `@types/react`、`@types/react-dom`。各工作区包在声明这些依赖时使用 `catalog:`，其中 `@qisheng/ui-sdk` 通过 catalog 中的 `workspace:*` 链接本地包。除外壳外，插件将用到的共享模块声明在 `peerDependencies`，并在 `devDependencies` 中提供本地构建和类型检查所需的依赖。外壳在 `dependencies` 声明它提供的共享模块，类型包仍作为开发依赖。`task test` 检查清单中的共享依赖是否使用默认 catalog。
@@ -191,7 +191,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - **插件之间（gRPC）**：使用 gRPC 标准状态码。项目业务错误的 `google.rpc.ErrorInfo` 详情使用 `qisheng` 域，`reason` 保存业务错误码，`metadata.http_status` 保存 HTTP 状态。`errs.FromGRPC` 从详情还原业务错误，供调用方获取错误码和可展示消息，也供后续 `server` 转换统一响应体。
 - **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。客户端在响应头发出前取消时仅在访问日志记为 499，已经发出响应头时保留实际状态。
 - **安全**：GET、HEAD、OPTIONS 请求不得改动数据。TCP 请求的 Host 必须与实际监听地址一致，采用绝对形式请求目标的请求也拒绝，统一返回 `400 INVALID_HOST`。跨源写请求返回 `403 CROSS_ORIGIN_REQUEST`。由 `net/http` 在进入 HTTP 处理器前拒绝的报文（如完全缺失 Host 头的 HTTP/1.1 请求）使用标准库的协议错误响应。AF_UNIX 不做 Host 和跨源检查。两种监听的应用响应都由 `server` 统一设置安全响应头和 CSP，且不开放 CORS。
-- **前端资源**：CSP 只放行当前来源，插件前端包的字体、脚本和图片随包提供。渲染外壳时通过 `httpx.CSPNonce(r)` 取得本次响应的随机 nonce，为内联 import map 和 Ant Design 注入的样式设置同一个值。带 nonce 的入口 HTML 需按请求渲染。
+- **前端资源**：CSP 只放行当前来源，插件前端包的字体、脚本和图片随包提供。渲染外壳时通过 `httpx.CSPNonce(r)` 取得本次响应的随机 nonce，为内联 import map 和 Ant Design 注入的样式设置同一个值。带 nonce 的入口 HTML 需按请求渲染。生产路由中，主页面严格 CSP 一字不放宽；M3 唯一登记的受控生产路由例外为 Mermaid 专用无状态沙箱页 `/plugins/conversations/mermaid-frame.html`（[ADR-0007](adr/0007-desktop-shell-over-local-http.md)、[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)），须同时满足五条硬约束：① 服务端响应头强制附带 CSP `sandbox allow-scripts`（不含 `allow-same-origin`），仅对该页设置 `frame-ancestors 'self'` 与 `style-src 'self' 'unsafe-inline'`；② 沙箱帧仅接受 `event.source === window.parent` 的消息；③ 一张图一个帧，父页面通过 `postMessage` 传入受长度限制的源码，帧被导航走或超时/异常时立即销毁重建；④ 沙箱帧仅回传渲染尺寸与状态，SVG 始终留在帧内不进入主页面 DOM；⑤ 帧页免登录且不含用户数据，在全局 `Cross-Origin-Resource-Policy: same-origin` 下脚本要么以带 nonce 的内联脚本输出，要么仅对该帧专用静态脚本放宽 CORP 并以普通 `<script>` 加载（不使用需要 CORS 的 ES module）。
 - **请求 ID**：每个进入 HTTP 处理器的请求生成 UUIDv7 请求 ID，写入响应头 `X-Request-Id` 并带进日志。
 
 ## 体验原则
@@ -199,7 +199,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 按 modular-development skill 的体验原则执行，本项目的重点：
 
 - **流式反馈**：提交提问后 100 毫秒内出现回答占位和进行中状态；检索、工具调用、思考过程以可折叠的步骤展示进度。
-- **审批就地进行**：审批请求出现在会话流中对应的工具调用处，按钮写清后果，如“允许删除 3 个文件”，并提供“仅本次允许”；访问上下文中未出现过的网址时，另提供“始终允许这个域名”，生成放行规则。当前审批模式显示在输入框旁，可以随时切换，“完全访问”用醒目的颜色标出；后台会话等待审批时发桌面通知。
+- **审批就地进行**：审批请求出现在会话流中对应的工具调用处，按钮写清后果，如“允许删除 3 个文件”，并提供“仅本次允许”以及“始终允许该工具 / 该外部 MCP 服务”放行选项（工具/外部 MCP 服务级放行规则不豁免动态目的地校验，见 [ADR-0009](adr/0009-egress-by-destination.md)）；访问未知目的地网址时，另提供“始终允许这个域名”，生成域名放行规则。当前审批模式显示在输入框旁，可以随时切换，“完全访问”用醒目的颜色标出；后台会话等待审批时发桌面通知。
 - **后台任务不打断**：入库和自动化的进度显示在对应列表的条目上，完成或失败用不抢焦点的轻提示；失败的条目直接提供重试。
 - **按能力决定控件**：当前模型不支持看图时，上传图片的按钮禁用，悬停提示说明原因；能否操作以后端返回的结果为准。
 - **可撤销**：删除会话、笔记、文档等先软删除，并在提示中提供撤销；清空知识库这类不可撤销的操作需要二次确认，确认按钮写清后果。

@@ -18,6 +18,7 @@ status: accepted
   - 只接受 Host 为 `127.0.0.1:<端口>` 的请求，防止 DNS 重绑定；
   - 会改动数据的请求用 Go 标准库的 `http.CrossOriginProtection` 检查。该检查优先采用 `Sec-Fetch-Site`，请求带 `Origin` 时也要求它与 TCP 监听的 HTTP 来源完全一致。同一台机器上其他端口的网页在浏览器看来与本服务“同站”，`SameSite` Cookie 挡不住这类请求；
   - HTTP 处理器生成的响应统一带 `Cross-Origin-Resource-Policy: same-origin`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer` 和 CSP，不开放 CORS。CSP 用 `'self'` 限定当前来源，每次响应为脚本和样式生成同一个随机 nonce；
+    - **2026-12-17 修订。** M3 为专用无状态静态页 `/plugins/conversations/mermaid-frame.html` 对统一响应头（CSP 与 CORP）开放受控生产路由例外，详见 [ADR-0027](0027-agent-tool-runtime-and-rich-rendering.md)。
 - 业务数据只能经 POST、PUT、PATCH、DELETE 改动。校验登录会话时可更新认证系统记录的最近活动时间。
 - TCP 请求需要登录会话，健康与就绪探针、`POST /login` 和所属插件在清单中声明的免登录路径可匿名访问。`POST /api/auth/login-token` 只在通过对端校验的本机套接字上签发浏览器登录令牌。
 - 桌面窗口启动时，由 `desktop` 插件向 `auth` 申请一次性令牌（只能用一次，30 秒内过期），换成 `HttpOnly`、`SameSite=Strict` 的登录会话 Cookie，用户不必每次输入密码。令牌放在 URL 片段里（`#login=<令牌>`）交给外壳，外壳用 POST 换取 Cookie 后把它从地址栏抹掉：片段不会发给服务器，令牌不会进访问日志和 Referer，也不违反“GET 不产生副作用”。开发时由 `qisheng open` 经本机套接字申请同样的令牌，用系统浏览器打开。
