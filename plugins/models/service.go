@@ -10,12 +10,14 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
+	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type service struct {
+	storage storagev1.StorageServiceClient
 	db      *sqlite.DB
 	secrets secretsv1.SecretServiceClient
 	host    sdk.Host
@@ -53,40 +55,14 @@ func (s *service) prepareChat(ctx context.Context, request *modelsv1.ChatRequest
 	if outputLimit == 0 {
 		outputLimit = capabilities.GetMaxOutputTokens()
 	}
-	items := filterItems(request, revision)
-	for _, item := range items {
-		if !capabilities.GetSupportsTools() && (item.GetToolCall() != nil || item.GetToolResult() != nil) {
-			return nil, 0, errInvalidChat
-		}
-		parts := item.GetMessage().GetContent()
-		if result := item.GetToolResult(); result != nil {
-			parts = result.GetContent()
-		}
-		for _, part := range parts {
-			if !capabilities.GetSupportsImageInput() && part.GetImage() != nil {
-				return nil, 0, errInvalidChat
-			}
-		}
+	chat := &modelsv1.ChatRequest{
+		Model: model.GetRef(), Items: filterItems(request, revision), SystemPrompt: request.GetSystemPrompt(),
+		ThinkingLevel: request.GetThinkingLevel(), MaxOutputTokens: outputLimit, Purpose: request.GetPurpose(), NewUserItemId: request.GetNewUserItemId(),
 	}
-	return &modelsv1.ProviderChatRequest{
-		Provider: provider, Model: model,
-		Chat: &modelsv1.ChatRequest{
-			Model: model.GetRef(), Items: items, SystemPrompt: request.GetSystemPrompt(),
-			ThinkingLevel: request.GetThinkingLevel(), MaxOutputTokens: outputLimit, Purpose: request.GetPurpose(),
-		},
-	}, revision, nil
-}
-
-func (s *service) openChat(ctx context.Context, input *modelsv1.ProviderChatRequest) (modelsv1.Provider_ChatClient, error) {
-	adapter, err := s.resolveProvider(ctx, input.GetProvider().GetConfig().GetProtocol())
-	if err != nil {
-		return nil, err
+	if err := applyChatCapabilities(chat, request, capabilities); err != nil {
+		return nil, 0, err
 	}
-	upstream, err := adapter.Chat(ctx, input)
-	if status.Code(err) == codes.Unavailable {
-		err = errProviderUnavailable
-	}
-	return upstream, err
+	return &modelsv1.ProviderChatRequest{Provider: provider, Model: model, Chat: chat}, revision, nil
 }
 
 func (s *service) resolveModelForChat(ctx context.Context, model *modelsv1.Model) (*modelsv1.ProviderConfig, error) {
@@ -119,7 +95,12 @@ func (s *service) readCredentials(ctx context.Context, id string) (*modelsv1.Pro
 	return &modelsv1.ProviderCredentials{Config: config, ApiKey: key}, nil
 }
 
-func (s *service) resolveProvider(ctx context.Context, protocol modelsv1.ModelProtocol) (modelsv1.ProviderClient, error) {
+type resolvedProvider struct {
+	modelsv1.ProviderClient
+	pluginID string
+}
+
+func (s *service) resolveProvider(ctx context.Context, protocol modelsv1.ModelProtocol) (*resolvedProvider, error) {
 	providers, err := s.host.Providers(modelsv1.Provider_ServiceDesc.ServiceName)
 	if err != nil {
 		return nil, fmt.Errorf("取得模型协议提供方: %w", err)
@@ -132,7 +113,7 @@ func (s *service) resolveProvider(ctx context.Context, protocol modelsv1.ModelPr
 			continue
 		}
 		if slices.Contains(description.GetProtocols(), protocol) {
-			return client, nil
+			return &resolvedProvider{client, provider.PluginID}, nil
 		}
 	}
 	return nil, errProviderUnavailable

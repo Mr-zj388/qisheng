@@ -135,7 +135,6 @@ type chatReplay struct {
 	ReasoningDetails []json.RawMessage `json:"reasoning_details,omitempty"`
 	ReasoningOpaque  json.RawMessage   `json:"reasoning_opaque,omitempty"`
 	ExtraContent     json.RawMessage   `json:"extra_content,omitempty"`
-	ToolCallID       string            `json:"tool_call_id,omitempty"`
 }
 
 func chatReplayFor(item *commonv1.ConversationItem, model *commonv1.ModelRef) (chatReplay, error) {
@@ -168,8 +167,13 @@ func chatReplayFor(item *commonv1.ConversationItem, model *commonv1.ModelRef) (c
 	return partial.value, nil
 }
 
-func chatMessages(chat *modelsv1.ChatRequest, reasoningModel bool, compat chatCompatibility) ([]map[string]any, error) {
-	messages := make([]map[string]any, 0, len(chat.GetItems())+1)
+func chatMessages(request chatInput, reasoningModel bool, compat chatCompatibility) ([]map[string]any, error) {
+	chat := request.GetChat()
+	items := chat.GetItems()
+	if len(request.images) > 0 && !request.supports("supportsToolResultImages", false) {
+		items = separateToolImages(items)
+	}
+	messages := make([]map[string]any, 0, len(items)+1)
 	if prompt := chat.GetSystemPrompt(); prompt != "" {
 		role := "system"
 		if reasoningModel && compat.developerRole {
@@ -180,7 +184,7 @@ func chatMessages(chat *modelsv1.ChatRequest, reasoningModel bool, compat chatCo
 	model := chat.GetModel()
 	toolIDs := make(map[string]string)
 	var assistant *chatAssistant
-	for _, item := range chat.GetItems() {
+	for _, item := range items {
 		message := item.GetMessage()
 		switch {
 		case item.GetThinking() != nil, item.GetToolCall() != nil, message.GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT:
@@ -202,14 +206,14 @@ func chatMessages(chat *modelsv1.ChatRequest, reasoningModel bool, compat chatCo
 		}
 		switch {
 		case message.GetRole() == commonv1.MessageRole_MESSAGE_ROLE_USER:
-			content, err := chatText(message.GetContent())
+			content, err := openAIContent(message.GetContent(), request.images, false)
 			if err != nil {
 				return nil, err
 			}
 			messages = append(messages, map[string]any{"role": "user", "content": content})
 		case item.GetToolResult() != nil:
 			result := item.GetToolResult()
-			content, err := chatText(result.GetContent())
+			content, err := openAIContent(result.GetContent(), request.images, false)
 			if err != nil {
 				return nil, err
 			}
@@ -247,26 +251,20 @@ type chatAssistant struct {
 }
 
 func (assistant *chatAssistant) add(item *commonv1.ConversationItem, model *commonv1.ModelRef, toolIDs map[string]string) error {
-	replay, err := chatReplayFor(item, model)
-	if err != nil {
-		return err
-	}
 	if call := item.GetToolCall(); call != nil {
-		args, err := json.Marshal(call.GetArguments().AsMap())
-		if err != nil {
-			return fmt.Errorf("编码工具调用参数: %w", err)
-		}
-		id := call.GetCallId()
-		if replay.ToolCallID != "" {
-			id = replay.ToolCallID
-		}
+		replay := replayTool(item, model)
+		id := replay.callID(call)
 		toolIDs[call.GetCallId()] = id
-		tool := map[string]any{"id": id, "type": "function", "function": map[string]string{"name": call.GetName(), "arguments": string(args)}}
+		tool := map[string]any{"id": id, "type": "function", "function": map[string]string{"name": call.GetName(), "arguments": toolArguments(call)}}
 		if len(replay.ExtraContent) > 0 {
 			tool["extra_content"] = replay.ExtraContent
 		}
 		assistant.tools = append(assistant.tools, tool)
 		return nil
+	}
+	replay, err := chatReplayFor(item, model)
+	if err != nil {
+		return err
 	}
 	if thinking := item.GetThinking(); thinking != nil {
 		if value := thinking.GetText(); strings.TrimSpace(value) != "" {

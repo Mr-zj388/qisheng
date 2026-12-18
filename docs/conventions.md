@@ -104,6 +104,8 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - `POST /api/models/providers/{id}/remote-models` 拉取模型并补齐目录能力，`POST /api/models/providers/{id}/models` 批量登记模型。服务详情包含已登记模型。单个模型经 `GET`、`PUT`、`DELETE /api/models/providers/{id}/models?modelId=...` 读写，模型 ID 作为查询参数编码。
 - `POST /api/models/providers/{id}/test-connection` 使用已保存的设置探测连接。响应中的 `error` 表示诊断失败，`revision` 对应探测时使用的服务配置版本。Chat Completions 通常读取 `/models`，OpenRouter 的公开列表不检查密钥，连接探测改用其 `/key`。自建服务如果开放匿名模型列表，测试成功只验证列表可达。
 - Anthropic Messages 的服务地址填写 `/v1` 之前的部分，例如 `https://api.anthropic.com`。模型列表经 `GET /v1/models` 按游标读取，连接测试读取第一页。Kimi 和 DeepSeek 的官方兼容地址分别使用同一主机的 `/v1/models` 和 `/models`，并使用 Bearer 认证。兼容服务如果只实现会话接口，可以使用预设模型或手动登记模型。
+- 模型服务与模型的 `compatibility` 均可填写布尔开关，模型值优先。`supportsToolResultImages` 控制工具结果图片是否内联，Chat Completions 缺省为否，Gemini 按主版本是否至少为 3 判定。`supportsStrictMode` 控制是否支持工具定义的 `strict` 请求，Gemini 缺省同样按主版本判定，其他三种协议缺省支持。普通工具不会开启严格模式。
+- `ChatRequest.tool_choice` 有工具时缺省为 `AUTO`，`NONE` 禁用调用，`REQUIRED` 要求调用工具，`NAMED` 必须指定已下发的工具名。`ChatResponse.event.run_finished.error.code` 中的 `MODEL_VISION_UNSUPPORTED`、`MODEL_IMAGE_TOO_LARGE`、`MODEL_IMAGES_TOTAL_TOO_LARGE`、`MODEL_ATTACHMENT_INVALID`、`MODEL_TOOL_CHOICE_INVALID` 分别代表不支持新图、单张超限、请求图片合计超限、附件无效或工具选择无效，均不可重试。
 - `GET`、`PUT /api/models/default` 读取或设置新会话的默认模型。首次登记可用模型、删除或停用默认模型后，按服务 ID、模型顺序与模型 ID 选取第一个启用的模型。新会话把创建时的选择写入日志，之后每次请求按该模型的当前能力校验。`ask` 和 `continue` 接受可选的 `thinkingLevel`，档位不受支持时返回 422，无提问入日志。`continue` 也接受空请求体，使用模型的默认思考设置。
 
 ## 命名

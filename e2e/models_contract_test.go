@@ -103,7 +103,7 @@ func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
 	var added modelsv1.CreateProviderResponse
 	data := httpCall(http.MethodPost, collection, `{
 		"preset":"deepseek","apiKey":"test-provider-secret","headers":{"X-Route":"configured"},
-		"compatibility":{"supportsUsageInStreaming":false}
+		"compatibility":{"supportsUsageInStreaming":false,"supportsToolResultImages":true,"supportsStrictMode":false}
 	}`, http.StatusCreated)
 	if err := protojson.Unmarshal(data, &added); err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
 	httpCall(http.MethodDelete, item+"&modelId=%gg", "", http.StatusUnprocessableEntity)
 	httpCall(http.MethodPut, item, `{
 		"name":"能力已调整","isEnabled":true,"capabilityOverrides":{"maxOutputTokens":256,"supportsImageInput":false,"supportsTools":false,"thinking":{}},
-		"compatibility":{"maxTokensField":"max_completion_tokens","supportsDeveloperRole":true}
+		"compatibility":{"maxTokensField":"max_completion_tokens","supportsDeveloperRole":true,"supportsToolResultImages":false}
 	}`, http.StatusOK)
 
 	conn, err := caller.host.Dependency(modelsv1.ModelService_ServiceDesc.ServiceName)
@@ -148,21 +148,32 @@ func TestModelSettingsResolveCompatibilityAndValidateChat(t *testing.T) {
 		provider.GetCompatibility().GetFields()["maxTokensField"].GetStringValue() != "max_tokens" ||
 		compat["maxTokensField"].GetStringValue() != "max_completion_tokens" || !compat["supportsDeveloperRole"].GetBoolValue() ||
 		compat["supportsUsageInStreaming"] == nil || compat["supportsUsageInStreaming"].GetBoolValue() ||
+		compat["supportsToolResultImages"] == nil || compat["supportsToolResultImages"].GetBoolValue() ||
+		compat["supportsStrictMode"] == nil || compat["supportsStrictMode"].GetBoolValue() ||
 		compat["thinkingFormat"].GetStringValue() != "deepseek" || got.GetChat().GetMaxOutputTokens() != 256 {
 		t.Fatalf("提供方收到的兼容配置或输出上限不正确：%v，%v", provider, got.GetModel())
 	}
 
-	picture := &commonv1.ConversationItem{Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+	picture := &commonv1.ConversationItem{Id: "question", Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
 		Role:    commonv1.MessageRole_MESSAGE_ROLE_USER,
 		Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: "image"}}}},
 	}}}
 	tool := &commonv1.ConversationItem{Content: &commonv1.ConversationItem_ToolCall{ToolCall: &commonv1.ToolCallItem{Name: "tool"}}}
+	if result := chat(&modelsv1.ChatRequest{Items: []*commonv1.ConversationItem{tool, picture}}); result.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+		t.Fatalf("历史工具调用与末条用户图片应降级为文本：%v", result)
+	}
+	history := (<-adapter.calls).GetChat().GetItems()
+	if len(history) != 2 || history[0].GetMessage().GetContent()[0].GetText().GetText() != "[工具调用：tool]" ||
+		history[1].GetMessage().GetContent()[0].GetText().GetText() != "[图片]" {
+		t.Fatalf("提供方收到的历史占位错误：%v", history)
+	}
+	if result := chat(&modelsv1.ChatRequest{NewUserItemId: picture.Id, Items: []*commonv1.ConversationItem{picture}}); result.GetError().GetCode() != "MODEL_VISION_UNSUPPORTED" {
+		t.Fatalf("向不支持看图的模型发送新图应明确拒绝：%v", result)
+	}
 	for _, request := range []*modelsv1.ChatRequest{
 		{ThinkingLevel: "high"},
 		{MaxOutputTokens: 257},
 		{MaxOutputTokens: -1},
-		{Items: []*commonv1.ConversationItem{picture}},
-		{Items: []*commonv1.ConversationItem{tool}},
 	} {
 		if result := chat(request); result.GetError().GetCode() != "MODEL_INVALID_REQUEST" {
 			t.Fatalf("模型能力校验接受了无效请求：%v，%v", request, result)

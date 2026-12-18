@@ -170,7 +170,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 | 插件 | 职责 | 公开入口 |
 |---|---|---|
-| 存储（storage） | 两个组合中的关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。M3 扩展纯内存管理的短期只读文件句柄，支持经 `DelegateBlobHandle` 逐跳转授、级联失效与分块流式读取（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。备份协调在 M8 实现 | `storage.v1.StorageService.GetPaths`；M3 计划增加只读文件句柄签发、逐跳转授、吊销与流式读取方法 |
+| 存储（storage） | 两个组合中的关键插件。按内核标记的调用方身份创建 `files/` 并返回调用方专属的数据库和文件目录绝对路径。数据库由 SDK 在插件所在的进程中打开并迁移（ADR-0005）。M3 扩展纯内存管理的短期只读文件句柄，支持经 `DelegateBlobHandle` 逐跳转授、级联失效与分块流式读取（[ADR-0005](adr/0005-per-plugin-sqlite-database.md)）。备份协调在 M8 实现 | `storage.v1.StorageService` 提供 `GetPaths`、`IssueBlobHandle`、`DelegateBlobHandle`、`RevokeBlobHandle` 与 `ReadBlob`。拥有方、当前读方和直接转授方可吊销对应句柄及其子树 |
 | HTTP 服务（server） | 两个组合中的关键插件。监听 127.0.0.1 的随机端口和 `<数据目录>/run/qisheng.sock`。按当前清单和提供方转发插件 API 与静态资源。负责 Host 校验、跨站请求拦截、鉴权、设定请求者、安全响应头、统一错误响应和访问日志（ADR-0007、ADR-0014、ADR-0016、ADR-0017、ADR-0019） | `server.v1.HTTPService.GetOrigin` 返回监听地址。扩展点 `server.v1.RouteProvider` 承载 HTTP 隧道。直接提供 `GET /healthz`、`GET /readyz`、`POST /login` 和仅限本机套接字的 `GET /api/server/status` |
 | 登录鉴权（auth） | 两个组合中的关键插件。签发 30 秒内可用一次的登录令牌并记下客户端，在 SQLite 中原子消费令牌，创建登录会话及绑定的控制令牌。凭据在数据库中仅保存 SHA-256 哈希，会话及控制令牌按最近活动时间在 30 天后失效。TCP 写请求的控制令牌校验范围由插件清单声明，经 `server` 统一执行。访问令牌在 M6 实现，密码登录在开放其他设备访问时实现 | `auth.v1.LoginTokenService` 签发，`auth.v1.LoginSessionService` 兑换与校验，经本机套接字提供 `POST /api/auth/login-token` |
 | 密钥（secrets） | 两个组合中的非关键插件，使用 SDK 打开自己的数据库。依内核标记的调用方确定命名空间，经 `GetPluginManifest` 取得声明。密钥名须精确匹配 `permissions.secret_names` 中的名称，或以 `permissions.secret_name_prefixes` 中的前缀开头，匹配区分大小写。列表只返回本命名空间内已保存且仍在声明范围内的密钥名。值用当前用户范围的 Windows DPAPI 加密，附加熵为 UTF-8 插件 ID、NUL 分隔符和密钥名，绑定到具体的插件与名称。DPAPI 加解密仅在 Windows 上可用，接口层授权与 Windows 用户信任范围见 ADR-0010、ADR-0020 | `secrets.v1.SecretService` |
@@ -241,7 +241,8 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
   - `settings`：默认模型。
   - 内置厂商目录随版本发布，添加服务时提供预设。
 - 规则：
-  - 按模型能力校验请求，例如不支持看图的模型拒绝图片输入。
+  - `ChatRequest.new_user_item_id` 标识本次新输入。新提问和编辑由 `conversations` 将条目 ID 经 `agents.v1.AdvanceRun` 传给 `models`，继续、重新生成、工具后续步、标题与压缩传空串。无看图能力时拒绝新输入中的图片，历史图片仅在发给模型时换成 `[图片]`。无工具能力时省略 `tools` 和 `tool_choice`，用助手消息 `[工具调用：名称]` 和用户消息 `[工具结果]` 或 `[工具错误]` 加原内容代替调用及结果，图片是否保留仍由看图能力决定。
+  - `image_handles` 按 `attachment_id` 关联看图副本，包含只读句柄、MIME 类型和原始字节数。`models` 仅转授实际发送的附件，选定 `Provider` 后按其插件 ID 调用 `storage.v1.StorageService.DelegateBlobHandle` 并核对返回大小。成功、失败、取消或部分转授失败均立即主动吊销已转授的子句柄，父句柄由上游管理。句柄不进入会话日志。
   - 换模型或服务配置修订变化时，只回放兼容的会话内容；原模型的思考和专有数据留在会话日志中（ADR-0012）。`models.Chat` 每次最多请求模型服务一次，网络错误、限流、服务故障和超时交给 `conversations` 按策略重试。
   - 熔断在插件实例内按服务计数，连续 5 次可重试失败后打开，冷却 30 秒后允许一次试探。试探成功关闭熔断，失败重新冷却，取消释放试探机会。打开或试探期间，系统请求者直接收到 `MODEL_CIRCUIT_OPEN`，用户请求照常发出。用户绕过熔断时的结果不参与试探判断。
 - `models.v1.ModelService` 提供 `GetDefaultModel`、`GetModel`、`ListEnabledModels` 和流式 `Chat`，经扩展点 `models.v1.Provider` 接入各协议。模型服务和默认模型的设置通过 HTTP 接口管理，服务兼容开关用 JSON 对象填写。
@@ -249,6 +250,9 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 ### 模型协议（llmapi）
 
 - 实现 Chat Completions、Responses、Anthropic Messages 和 Gemini 的请求、流式解析、远端模型列表与连接诊断。各协议的字段适配与回放规则见 [ADR-0013](adr/0013-direct-chat-protocols.md)。
+- `llmapi` 通过 `ReadBlob` 将每个附件读取一次，正常结束且大小和 MIME 类型相符才发送。`models` 与 `llmapi` 都按图片引用次数累计原始字节，单张看图副本最多 4 MiB，单请求合计最多 20 MiB。支持 PNG、JPEG、WebP。Gemini 另检查整个内联请求体不超过 20 MB。所有 Anthropic Messages 入口均要求单张图片经 Base64 编码后不超过 5 MB（5,000,000 字节）。
+- 工具定义由 `models.v1.ToolDefinition` 描述。流式工具条目按 `item_id` 接收 `tool_arguments_delta`，完成后 `raw_arguments` 保留原文，合法对象另填 `arguments`。正常调用批次以 `FINISH_REASON_TOOL_CALLS` 结束。工作台分配 `call_id`，上游标识与签名随专有数据按来源回放。历史畸形或非对象参数在 Chat Completions、Responses 中保留原文，在 Anthropic、Gemini 中回放为空对象。
+- Responses 和 Anthropic 原生回传带图工具结果。Chat Completions 默认先发整批工具结果，再把图片作为用户消息发送。Gemini 3 及以上默认放在 `functionResponse.parts`，更早或未知版本使用后置用户消息。兼容开关见[开发规范](conventions.md#模型服务设置)。
 - 每次调用使用 `models` 传入的配置与凭据，经出网 SDK 发出。TCP、TLS 和代理协商共用 30 秒建连预算。流在 300 秒内未收到有效 SSE 数据事件时返回超时，注释心跳和零散字节不重置时限。
 - `models.v1.Provider.Describe` 声明支持的协议和选项结构，`ListRemoteModels`、`TestConnection`、`Chat` 执行对应请求。
 
@@ -328,7 +332,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | `system` | `kernel.v1.PluginService`、`kernel.v1.PluginControlService` | |
 | `desktop` | `server.v1.HTTPService`、`shell.v1.ShellService`、`auth.v1.LoginTokenService`、`kernel.v1.KernelService` | |
 | `egress`、`models` | `storage.v1.StorageService`、`secrets.v1.SecretService` | `models` 另依赖 `models.v1.Provider` 扩展点 |
-| `llmapi` | `egress.v1.EgressService` | |
+| `llmapi` | `egress.v1.EgressService`、`storage.v1.StorageService` | |
 | `agents` | `storage.v1.StorageService`、`models.v1.ModelService` | |
 | `projects` | `storage.v1.StorageService` | |
 | `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService` | 可选的 `desktop.v1.DialogService` |

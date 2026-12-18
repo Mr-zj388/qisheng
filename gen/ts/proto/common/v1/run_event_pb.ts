@@ -21,7 +21,7 @@ export const file_common_v1_run_event: GenFile = /*@__PURE__*/
  */
 export type RunError = Message<"common.v1.RunError"> & {
   /**
-   * 模型失败取 ModelErrorCode 的枚举名称，其他失败取对应的业务错误码。
+   * 上游模型失败取 ModelErrorCode 的枚举名称，本地校验及其他失败取对应的业务错误码。
    *
    * @generated from field: string code = 1;
    */
@@ -53,7 +53,7 @@ export type RunError = Message<"common.v1.RunError"> & {
  */
 export type RunErrorJson = {
   /**
-   * 模型失败取 ModelErrorCode 的枚举名称，其他失败取对应的业务错误码。
+   * 上游模型失败取 ModelErrorCode 的枚举名称，本地校验及其他失败取对应的业务错误码。
    *
    * @generated from field: string code = 1;
    */

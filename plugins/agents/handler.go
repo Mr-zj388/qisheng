@@ -45,7 +45,7 @@ func (h *handler) AdvanceRun(request *agentsv1.AdvanceRunRequest, stream agentsv
 	upstream, err := h.models.Chat(ctx, &modelsv1.ChatRequest{
 		Model: request.GetModel(), Items: request.GetItems(), SystemPrompt: request.GetAgent().GetSystemPrompt(),
 		ThinkingLevel: request.GetThinkingLevel(), MaxOutputTokens: request.GetMaxOutputTokens(),
-		Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_CONVERSATION,
+		Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_CONVERSATION, NewUserItemId: request.GetNewUserItemId(),
 	})
 	if err != nil {
 		return fmt.Errorf("请求对话模型: %w", err)
