@@ -40,7 +40,7 @@ func (m *agentModel) Start(_ context.Context, host sdk.Host) error {
 
 func (*agentModel) Chat(req *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {
 	if err := stream.Send(&modelsv1.ChatResponse{Event: &commonv1.RunEvent{
-		Event: &commonv1.RunEvent_ItemDelta{ItemDelta: &commonv1.ItemDelta{ItemId: "answer", Text: req.GetSystemPrompt()}},
+		Event: &commonv1.RunEvent_ItemDelta{ItemDelta: &commonv1.ItemDelta{ItemId: req.GetNewUserItemId(), Text: req.GetSystemPrompt()}},
 	}}); err != nil {
 		return err
 	}
@@ -64,7 +64,7 @@ func TestDefaultAgentAdvancesRunWithSnapshot(t *testing.T) {
 	const runID, prompt = "run-1", "会话已保存的提示词"
 	agent.SystemPrompt = prompt
 	ref := &commonv1.ModelRef{ProviderId: "demo", ModelId: "test-model"}
-	stream, err := client.AdvanceRun(t.Context(), &agentsv1.AdvanceRunRequest{RunId: runID, Agent: agent, Model: ref})
+	stream, err := client.AdvanceRun(t.Context(), &agentsv1.AdvanceRunRequest{RunId: runID, Agent: agent, Model: ref, NewUserItemId: "question"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,8 @@ func TestDefaultAgentAdvancesRunWithSnapshot(t *testing.T) {
 		t.Fatalf("运行开始事件未采用智能体快照：%v，%v", start, err)
 	}
 	delta, err := stream.Recv()
-	if err != nil || delta.GetEvent().GetRunId() != runID || delta.GetEvent().GetItemDelta().GetText() != prompt {
+	if err != nil || delta.GetEvent().GetRunId() != runID || delta.GetEvent().GetItemDelta().GetText() != prompt ||
+		delta.GetEvent().GetItemDelta().GetItemId() != "question" {
 		t.Fatalf("模型未收到快照提示词，或增量未归入此次运行：%v，%v", delta, err)
 	}
 	finish, err := stream.Recv()

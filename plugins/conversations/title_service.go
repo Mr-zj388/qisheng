@@ -34,6 +34,7 @@ func (s *service) generateTitle(current *session, ref *commonv1.ModelRef, questi
 		capabilities := model.GetCapabilities()
 		request = &modelsv1.ChatRequest{
 			Model: model.GetRef(), Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_TITLE, SystemPrompt: titlePrompt,
+			NewUserItemId:   "",
 			Items:           []*commonv1.ConversationItem{question.GetQuestion().GetItem()},
 			MaxOutputTokens: min(capabilities.GetMaxOutputTokens(), titleOutputBudget),
 			ThinkingLevel:   titleThinkingLevel(capabilities.GetThinkingLevels()),

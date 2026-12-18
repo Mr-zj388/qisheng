@@ -16,7 +16,6 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/google/uuid"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 const (
@@ -65,7 +64,7 @@ type chatUsage struct {
 	} `json:"completion_tokens_details"`
 }
 
-func (h *handler) chatCompletions(ctx context.Context, request *modelsv1.ProviderChatRequest, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
+func (h *handler) chatCompletions(ctx context.Context, request chatInput, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
 	provider, chat := request.GetProvider(), request.GetChat()
 	if provider.GetConfig().GetProtocol() != modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
@@ -73,11 +72,14 @@ func (h *handler) chatCompletions(ctx context.Context, request *modelsv1.Provide
 	model := request.GetModel()
 	compat := chatCompat(model)
 	reasoningModel := len(model.GetCapabilities().GetThinkingLevels()) > 0
-	messages, err := chatMessages(chat, reasoningModel, compat)
+	messages, err := chatMessages(request, reasoningModel, compat)
 	if err != nil {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 	}
 	params := map[string]any{"model": chat.GetModel().GetModelId(), "messages": messages, "stream": true}
+	if tools, choice := openAITools(request, true); len(tools) > 0 {
+		params["tools"], params["tool_choice"] = tools, choice
+	}
 	if maxTokens := chat.GetMaxOutputTokens(); maxTokens != 0 {
 		params[compat.maxTokensField] = maxTokens
 	}
@@ -180,7 +182,7 @@ type chatOutput struct {
 	send             func(*commonv1.RunEvent) error
 	answer, thinking streamedChatText
 	replay           chatReasoningReplay
-	tools            map[int]*streamedChatTool
+	tools            map[int]*streamedTool
 	finish           commonv1.FinishReason
 	usage            *chatUsage
 	failed           bool
@@ -189,12 +191,6 @@ type chatOutput struct {
 type streamedChatText struct {
 	id   string
 	text strings.Builder
-}
-
-type streamedChatTool struct {
-	id, name  string
-	arguments strings.Builder
-	signature json.RawMessage
 }
 
 func (output *chatOutput) hasOutput() bool {
@@ -234,22 +230,24 @@ func (output *chatOutput) addDelta(delta chatDelta) error {
 	}
 	for _, deltaTool := range delta.ToolCalls {
 		if output.tools == nil {
-			output.tools = make(map[int]*streamedChatTool)
+			output.tools = make(map[int]*streamedTool)
 		}
 		tool := output.tools[deltaTool.Index]
 		if tool == nil {
-			tool = &streamedChatTool{}
+			tool = &streamedTool{model: output.model}
 			output.tools[deltaTool.Index] = tool
 		}
 		if deltaTool.ID != "" {
-			tool.id = deltaTool.ID
+			tool.replay.ToolCallID = deltaTool.ID
 		}
 		if deltaTool.Function.Name != "" {
 			tool.name = deltaTool.Function.Name
 		}
-		tool.arguments.WriteString(deltaTool.Function.Arguments)
+		if err := tool.appendArguments(deltaTool.Function.Arguments, output.send); err != nil {
+			return err
+		}
 		if presentJSON(deltaTool.ExtraContent) {
-			tool.signature = deltaTool.ExtraContent
+			tool.replay.ExtraContent = deltaTool.ExtraContent
 		}
 	}
 	return nil
@@ -327,9 +325,16 @@ func (output *chatOutput) complete(ctx context.Context, needsFinishReason bool) 
 			reason = commonv1.FinishReason_FINISH_REASON_TOOL_CALLS
 		}
 	}
-	tools, err := output.toolItems()
-	if err != nil {
-		return transportFailure(ctx, err, output.hasOutput()), nil
+	indexes := make([]int, 0, len(output.tools))
+	for index, tool := range output.tools {
+		if tool.name == "" || tool.replay.ToolCallID == "" {
+			return transportFailure(ctx, nil, true), nil
+		}
+		indexes = append(indexes, index)
+	}
+	slices.Sort(indexes)
+	if len(indexes) > 0 && reason == commonv1.FinishReason_FINISH_REASON_STOP {
+		reason = commonv1.FinishReason_FINISH_REASON_TOOL_CALLS
 	}
 	if output.thinking.id != "" {
 		if err := output.replay.flushDetail(); err != nil {
@@ -337,7 +342,7 @@ func (output *chatOutput) complete(ctx context.Context, needsFinishReason bool) 
 		}
 		item := thinkingItem(output.thinking.id, output.model, output.thinking.text.String())
 		thinkingFinish := reason
-		if output.answer.id != "" || len(tools) > 0 {
+		if output.answer.id != "" || len(indexes) > 0 {
 			thinkingFinish = commonv1.FinishReason_FINISH_REASON_STOP
 		}
 		if err := output.completeItem(item, thinkingFinish, output.replay.value); err != nil {
@@ -350,8 +355,8 @@ func (output *chatOutput) complete(ctx context.Context, needsFinishReason bool) 
 			return nil, err
 		}
 	}
-	for _, tool := range tools {
-		if err := output.send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemCompleted{ItemCompleted: tool}}); err != nil {
+	for _, index := range indexes {
+		if err := output.tools[index].complete(reason, output.send); err != nil {
 			return nil, err
 		}
 	}
@@ -363,39 +368,6 @@ func (output *chatOutput) complete(ctx context.Context, needsFinishReason bool) 
 		}
 	}
 	return &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_COMPLETED, FinishReason: reason}, nil
-}
-
-func (output *chatOutput) toolItems() ([]*commonv1.ConversationItem, error) {
-	indexes := make([]int, 0, len(output.tools))
-	for index := range output.tools {
-		indexes = append(indexes, index)
-	}
-	slices.Sort(indexes)
-	items := make([]*commonv1.ConversationItem, 0, len(indexes))
-	for _, index := range indexes {
-		tool := output.tools[index]
-		args := &structpb.Struct{}
-		if err := args.UnmarshalJSON([]byte(tool.arguments.String())); err != nil {
-			return nil, fmt.Errorf("解析 Chat Completions 工具参数: %w", err)
-		}
-		if tool.id == "" || tool.name == "" {
-			return nil, fmt.Errorf("Chat Completions 工具调用 %d 不完整", index)
-		}
-		id, err := uuid.NewV7()
-		if err != nil {
-			return nil, err
-		}
-		item := &commonv1.ConversationItem{Id: id.String(), Model: output.model, Status: commonv1.ItemStatus_ITEM_STATUS_COMPLETED,
-			Content: &commonv1.ConversationItem_ToolCall{ToolCall: &commonv1.ToolCallItem{
-				CallId: "call_" + strings.ReplaceAll(id.String(), "-", ""), Name: tool.name, Arguments: args,
-			}},
-		}
-		if err := storeChatReplay(item, chatReplay{ToolCallID: tool.id, ExtraContent: tool.signature}); err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-	}
-	return items, nil
 }
 
 func (output *chatOutput) completeItem(item *commonv1.ConversationItem, reason commonv1.FinishReason, replay chatReplay) error {

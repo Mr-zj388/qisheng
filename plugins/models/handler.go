@@ -2,13 +2,16 @@ package models
 
 import (
 	"context"
+	"errors"
 	"io"
+	"time"
 
 	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
+	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -86,7 +89,31 @@ func (h *handler) streamChat(stream modelsv1.ModelService_ChatServer, input *mod
 	// 转发终态可能被下游阻塞，此时提供方流已经读完。
 	ctx, cancel := context.WithCancel(stream.Context())
 	defer cancel()
-	upstream, err := h.service.openChat(ctx, input)
+	provider, err := h.service.resolveProvider(ctx, input.GetProvider().GetConfig().GetProtocol())
+	if err != nil {
+		return chatError(err, false)
+	}
+	if len(input.Chat.ImageHandles) > 0 {
+		parents := input.Chat.ImageHandles
+		children := make(map[string]*modelsv1.ImageHandle, len(parents))
+		// 即使转授到一半失败或下游已取消，也在返回终态之前主动回收所有已签发的子句柄。
+		defer h.service.revokeImages(children)
+		for id, parent := range parents {
+			child, err := h.service.storage.DelegateBlobHandle(ctx, &storagev1.DelegateBlobHandleRequest{Handle: parent.GetHandle(), ReaderPluginId: provider.pluginID})
+			if err != nil {
+				return chatError(modelcontext.InvalidAttachment, false)
+			}
+			children[id] = &modelsv1.ImageHandle{Handle: child.GetHandle(), SizeBytes: child.GetSizeBytes(), MimeType: parent.GetMimeType()}
+			if child.GetSizeBytes() != parent.GetSizeBytes() {
+				return chatError(modelcontext.InvalidAttachment, false)
+			}
+		}
+		input.Chat.ImageHandles = children
+	}
+	upstream, err := provider.Chat(ctx, input)
+	if status.Code(err) == codes.Unavailable {
+		err = errProviderUnavailable
+	}
 	if err != nil {
 		return chatError(err, false)
 	}
@@ -128,6 +155,16 @@ func (h *handler) streamChat(stream modelsv1.ModelService_ChatServer, input *mod
 	}
 }
 
+func (s *service) revokeImages(images map[string]*modelsv1.ImageHandle) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for _, image := range images {
+		if _, err := s.storage.RevokeBlobHandle(ctx, &storagev1.RevokeBlobHandleRequest{Handle: image.GetHandle()}); err != nil {
+			s.host.Logger().WarnContext(ctx, "吊销提供方图片句柄失败", "status", status.Code(err))
+		}
+	}
+}
+
 func sendChatError(stream modelsv1.ModelService_ChatServer, err error) error {
 	if ctxErr := stream.Context().Err(); ctxErr != nil {
 		return ctxErr
@@ -140,6 +177,11 @@ func sendChatError(stream modelsv1.ModelService_ChatServer, err error) error {
 }
 
 func chatError(err error, hasOutput bool) (*commonv1.RunEvent, error) {
+	if input, ok := errors.AsType[*modelcontext.InputError](err); ok {
+		return &commonv1.RunEvent{Event: &commonv1.RunEvent_RunFinished{RunFinished: &commonv1.RunFinished{
+			Status: commonv1.RunStatus_RUN_STATUS_FAILED, Error: &commonv1.RunError{Code: input.Code, Message: input.Message},
+		}}}, nil
+	}
 	appErr, ok := errs.FromGRPC(err)
 	if !ok {
 		return nil, err

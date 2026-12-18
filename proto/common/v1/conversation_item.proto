@@ -75,6 +75,8 @@ message ToolCallItem {
   string call_id = 1;
   string name = 2;
   google.protobuf.Struct arguments = 3;
+  // 模型参数原文，校验和回放以此为准。非对象或畸形 JSON 不填 arguments。
+  string raw_arguments = 4;
 }
 
 message ToolResultItem {

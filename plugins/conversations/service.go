@@ -429,6 +429,9 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 		return "", err
 	}
 	run := &activeRun{id: runID.String(), model: model, thinkingLevel: input.thinkingLevel}
+	if !input.regenerate && input.kind != conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
+		run.newUserItemID = record.GetQuestion().GetItem().GetId()
+	}
 	s.launchRun(ctx, current, run, s.run)
 	return run.id, nil
 }

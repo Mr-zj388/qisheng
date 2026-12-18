@@ -33,6 +33,7 @@ type geminiChunk struct {
 }
 
 type geminiOutput struct {
+	tool    *streamedTool
 	id      string
 	thought bool
 	signed  bool
@@ -45,6 +46,7 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 	scanner.Buffer(make([]byte, 4096), maxSSEEventBytes)
 	var frame strings.Builder
 	var outputs []*geminiOutput
+	calls := make(map[string]*streamedTool)
 	var usage *commonv1.TokenUsage
 	var finishReason string
 	hasOutput := false
@@ -90,10 +92,38 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 				finishReason = reason
 			}
 			for _, part := range candidate.Content.Parts {
+				if call := part.Call; call != nil {
+					tool := calls[call.ID]
+					if tool == nil {
+						if call.Name == "" {
+							return transportFailure(ctx, nil, hasOutput), nil
+						}
+						tool = &streamedTool{model: model, name: call.Name, replay: toolReplay{ToolCallID: call.ID}}
+						outputs = append(outputs, &geminiOutput{tool: tool})
+						if call.ID != "" {
+							calls[call.ID] = tool
+						}
+					}
+					if part.Signature != "" {
+						tool.replay.Signature = part.Signature
+					}
+					// 原生 args 是一个对象。兼容服务也可能按调用 ID 发送字符串分片。
+					raw := string(call.Args)
+					if strings.HasPrefix(raw, "\"") {
+						if err := json.Unmarshal(call.Args, &raw); err != nil {
+							return transportFailure(ctx, err, hasOutput), nil
+						}
+					}
+					if err := tool.appendArguments(raw, send); err != nil {
+						return nil, err
+					}
+					hasOutput = true
+					continue
+				}
 				if part.Text == nil && part.Signature == "" {
 					continue
 				}
-				if len(outputs) == 0 || outputs[len(outputs)-1].thought != part.Thought {
+				if len(outputs) == 0 || outputs[len(outputs)-1].tool != nil || outputs[len(outputs)-1].thought != part.Thought {
 					id, err := uuid.NewV7()
 					if err != nil {
 						return nil, err
@@ -166,6 +196,23 @@ func completeGemini(outputs []*geminiOutput, model *commonv1.ModelRef, finished 
 		}
 	}
 	for _, output := range outputs {
+		if tool := output.tool; tool != nil {
+			if finished.GetError() != nil {
+				continue
+			}
+			if finished.FinishReason == commonv1.FinishReason_FINISH_REASON_STOP {
+				finished.FinishReason = commonv1.FinishReason_FINISH_REASON_TOOL_CALLS
+			}
+			if tool.arguments.Len() == 0 {
+				if err := tool.appendArguments("{}", send); err != nil {
+					return nil, err
+				}
+			}
+			if err := tool.complete(finished.FinishReason, send); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		item := output.item(model, output.text.String())
 		item.Status = commonv1.ItemStatus_ITEM_STATUS_COMPLETED
 		if incomplete != commonv1.IncompleteReason_INCOMPLETE_REASON_UNSPECIFIED {

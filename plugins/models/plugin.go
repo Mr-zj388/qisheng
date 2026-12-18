@@ -55,11 +55,15 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("取得模型密钥服务: %w", err)
 	}
+	storage, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	if err != nil {
+		return fmt.Errorf("取得文件存储服务: %w", err)
+	}
 	db, err := sqlite.Open(ctx, host, migrations)
 	if err != nil {
 		return fmt.Errorf("打开模型数据库: %w", err)
 	}
-	h := &handler{service: &service{db: db, secrets: secretsv1.NewSecretServiceClient(conn), host: host}}
+	h := &handler{service: &service{db: db, storage: storagev1.NewStorageServiceClient(storage), secrets: secretsv1.NewSecretServiceClient(conn), host: host}}
 	modelsv1.RegisterModelServiceServer(host, h)
 	httpx.RegisterRouteProvider(host, h)
 	return nil

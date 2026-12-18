@@ -419,7 +419,7 @@ export const StorageService: GenService<{
     output: typeof DelegateBlobHandleResponseSchema;
   },
   /**
-   * 文件拥有方或当前读方可吊销句柄及其全部后代。句柄已失效时也返回成功。
+   * 文件拥有方、当前读方或直接转授方可吊销句柄及其全部后代。句柄已失效时也返回成功。
    *
    * @generated from rpc storage.v1.StorageService.RevokeBlobHandle
    */
