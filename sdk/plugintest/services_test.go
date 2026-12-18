@@ -3,6 +3,7 @@ package plugintest
 import (
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,10 +12,12 @@ import (
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	"github.com/Mr-zj388/qisheng/sdk/filestore"
 	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storageserver"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -82,10 +85,49 @@ func TestStorageDoublePathsFollowCaller(t *testing.T) {
 	}
 }
 
+func TestStorageDoubleBlobHandle(t *testing.T) {
+	service := storagev1.StorageService_ServiceDesc.ServiceName
+	a, b := &serviceCaller{id: "notes", service: service}, &serviceCaller{id: "todos", service: service}
+	if err := Start(t, Options{CriticalPluginIDs: []string{"storage", a.id, b.id}},
+		WithHelper("plugintest/storage", t.TempDir()), a, b); err != nil {
+		t.Fatal(err)
+	}
+	owner := storagev1.NewStorageServiceClient(a.connection(t))
+	reader := storagev1.NewStorageServiceClient(b.connection(t))
+	paths, err := owner.GetPaths(t.Context(), &storagev1.GetPathsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := filestore.Open(paths.GetFilesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	hash, err := store.Put(bytes.NewBufferString("附件"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := owner.IssueBlobHandle(t.Context(), &storagev1.IssueBlobHandleRequest{Hash: hash, ReaderPluginId: b.id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := reader.ReadBlob(t.Context(), &storagev1.ReadBlobRequest{Handle: handle.GetHandle()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame, err := stream.Recv()
+	if err != nil || string(frame.GetData()) != "附件" {
+		t.Fatalf("存储替身读取附件失败: %v", err)
+	}
+	if _, err := stream.Recv(); err != io.EOF {
+		t.Fatalf("未正常结束读取: %v", err)
+	}
+}
+
 func TestServiceDoublesRequireCallerIdentity(t *testing.T) {
 	// 直接调用契约入口，覆盖内核绑定连接无法产生的无身份请求。
 	ctx := metadata.AppendToOutgoingContext(t.Context(), "caller-id", "notes")
-	var storage storagev1.StorageServiceServer = &storageServer{}
+	var storage storagev1.StorageServiceServer = &storageserver.Server{}
 	var secrets secretsv1.SecretServiceServer = &secretsServer{}
 	_, err := storage.GetPaths(ctx, &storagev1.GetPathsRequest{})
 	assertServiceError(t, err, codes.PermissionDenied, http.StatusForbidden, "STORAGE_CALLER_REQUIRED")

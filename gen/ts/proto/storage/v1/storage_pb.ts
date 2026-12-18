@@ -4,13 +4,15 @@
 
 import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { Timestamp, TimestampJson } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file storage/v1/storage.proto.
  */
 export const file_storage_v1_storage: GenFile = /*@__PURE__*/
-  fileDesc("ChhzdG9yYWdlL3YxL3N0b3JhZ2UucHJvdG8SCnN0b3JhZ2UudjEiEQoPR2V0UGF0aHNSZXF1ZXN0IjwKEEdldFBhdGhzUmVzcG9uc2USFQoNZGF0YWJhc2VfcGF0aBgBIAEoCRIRCglmaWxlc19kaXIYAiABKAkyVwoOU3RvcmFnZVNlcnZpY2USRQoIR2V0UGF0aHMSGy5zdG9yYWdlLnYxLkdldFBhdGhzUmVxdWVzdBocLnN0b3JhZ2UudjEuR2V0UGF0aHNSZXNwb25zZUI9WjtnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9zdG9yYWdlL3YxO3N0b3JhZ2V2MWIGcHJvdG8z");
+  fileDesc("ChhzdG9yYWdlL3YxL3N0b3JhZ2UucHJvdG8SCnN0b3JhZ2UudjEiEQoPR2V0UGF0aHNSZXF1ZXN0IjwKEEdldFBhdGhzUmVzcG9uc2USFQoNZGF0YWJhc2VfcGF0aBgBIAEoCRIRCglmaWxlc19kaXIYAiABKAkiUAoWSXNzdWVCbG9iSGFuZGxlUmVxdWVzdBIMCgRoYXNoGAEgASgJEhgKEHJlYWRlcl9wbHVnaW5faWQYAiABKAkSDgoGdHRsX21zGAMgASgDIm0KF0lzc3VlQmxvYkhhbmRsZVJlc3BvbnNlEg4KBmhhbmRsZRgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzaXplX2J5dGVzGAMgASgDIlUKGURlbGVnYXRlQmxvYkhhbmRsZVJlcXVlc3QSDgoGaGFuZGxlGAEgASgJEhgKEHJlYWRlcl9wbHVnaW5faWQYAiABKAkSDgoGdHRsX21zGAMgASgDInAKGkRlbGVnYXRlQmxvYkhhbmRsZVJlc3BvbnNlEg4KBmhhbmRsZRgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpzaXplX2J5dGVzGAMgASgDIikKF1Jldm9rZUJsb2JIYW5kbGVSZXF1ZXN0Eg4KBmhhbmRsZRgBIAEoCSIaChhSZXZva2VCbG9iSGFuZGxlUmVzcG9uc2UiIQoPUmVhZEJsb2JSZXF1ZXN0Eg4KBmhhbmRsZRgBIAEoCSIgChBSZWFkQmxvYlJlc3BvbnNlEgwKBGRhdGEYASABKAwywAMKDlN0b3JhZ2VTZXJ2aWNlEkUKCEdldFBhdGhzEhsuc3RvcmFnZS52MS5HZXRQYXRoc1JlcXVlc3QaHC5zdG9yYWdlLnYxLkdldFBhdGhzUmVzcG9uc2USWgoPSXNzdWVCbG9iSGFuZGxlEiIuc3RvcmFnZS52MS5Jc3N1ZUJsb2JIYW5kbGVSZXF1ZXN0GiMuc3RvcmFnZS52MS5Jc3N1ZUJsb2JIYW5kbGVSZXNwb25zZRJjChJEZWxlZ2F0ZUJsb2JIYW5kbGUSJS5zdG9yYWdlLnYxLkRlbGVnYXRlQmxvYkhhbmRsZVJlcXVlc3QaJi5zdG9yYWdlLnYxLkRlbGVnYXRlQmxvYkhhbmRsZVJlc3BvbnNlEl0KEFJldm9rZUJsb2JIYW5kbGUSIy5zdG9yYWdlLnYxLlJldm9rZUJsb2JIYW5kbGVSZXF1ZXN0GiQuc3RvcmFnZS52MS5SZXZva2VCbG9iSGFuZGxlUmVzcG9uc2USRwoIUmVhZEJsb2ISGy5zdG9yYWdlLnYxLlJlYWRCbG9iUmVxdWVzdBocLnN0b3JhZ2UudjEuUmVhZEJsb2JSZXNwb25zZTABQj1aO2dpdGh1Yi5jb20vTXItemozODgvcWlzaGVuZy9zZGsvZ2VuL2dvL3N0b3JhZ2UvdjE7c3RvcmFnZXYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message storage.v1.GetPathsRequest
@@ -73,6 +75,314 @@ export const GetPathsResponseSchema: GenMessage<GetPathsResponse, {jsonType: Get
   messageDesc(file_storage_v1_storage, 1);
 
 /**
+ * @generated from message storage.v1.IssueBlobHandleRequest
+ */
+export type IssueBlobHandleRequest = Message<"storage.v1.IssueBlobHandleRequest"> & {
+  /**
+   * 调用方 files 目录中由 sdk/filestore 管理的 SHA-256 小写十六进制哈希。
+   *
+   * @generated from field: string hash = 1;
+   */
+  hash: string;
+
+  /**
+   * @generated from field: string reader_plugin_id = 2;
+   */
+  readerPluginId: string;
+
+  /**
+   * 0 使用默认的 15 分钟，显式值为 1 至 3600000 毫秒。
+   *
+   * @generated from field: int64 ttl_ms = 3;
+   */
+  ttlMs: bigint;
+};
+
+/**
+ * @generated from message storage.v1.IssueBlobHandleRequest
+ */
+export type IssueBlobHandleRequestJson = {
+  /**
+   * 调用方 files 目录中由 sdk/filestore 管理的 SHA-256 小写十六进制哈希。
+   *
+   * @generated from field: string hash = 1;
+   */
+  hash?: string;
+
+  /**
+   * @generated from field: string reader_plugin_id = 2;
+   */
+  readerPluginId?: string;
+
+  /**
+   * 0 使用默认的 15 分钟，显式值为 1 至 3600000 毫秒。
+   *
+   * @generated from field: int64 ttl_ms = 3;
+   */
+  ttlMs?: string;
+};
+
+/**
+ * Describes the message storage.v1.IssueBlobHandleRequest.
+ * Use `create(IssueBlobHandleRequestSchema)` to create a new message.
+ */
+export const IssueBlobHandleRequestSchema: GenMessage<IssueBlobHandleRequest, {jsonType: IssueBlobHandleRequestJson}> = /*@__PURE__*/
+  messageDesc(file_storage_v1_storage, 2);
+
+/**
+ * @generated from message storage.v1.IssueBlobHandleResponse
+ */
+export type IssueBlobHandleResponse = Message<"storage.v1.IssueBlobHandleResponse"> & {
+  /**
+   * 仅在内存中传递，拥有方或任一读方实例停止、过期或吊销后，该句柄及其后代立即失效。
+   *
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: int64 size_bytes = 3;
+   */
+  sizeBytes: bigint;
+};
+
+/**
+ * @generated from message storage.v1.IssueBlobHandleResponse
+ */
+export type IssueBlobHandleResponseJson = {
+  /**
+   * 仅在内存中传递，拥有方或任一读方实例停止、过期或吊销后，该句柄及其后代立即失效。
+   *
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: TimestampJson;
+
+  /**
+   * @generated from field: int64 size_bytes = 3;
+   */
+  sizeBytes?: string;
+};
+
+/**
+ * Describes the message storage.v1.IssueBlobHandleResponse.
+ * Use `create(IssueBlobHandleResponseSchema)` to create a new message.
+ */
+export const IssueBlobHandleResponseSchema: GenMessage<IssueBlobHandleResponse, {jsonType: IssueBlobHandleResponseJson}> = /*@__PURE__*/
+  messageDesc(file_storage_v1_storage, 3);
+
+/**
+ * @generated from message storage.v1.DelegateBlobHandleRequest
+ */
+export type DelegateBlobHandleRequest = Message<"storage.v1.DelegateBlobHandleRequest"> & {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+
+  /**
+   * @generated from field: string reader_plugin_id = 2;
+   */
+  readerPluginId: string;
+
+  /**
+   * 非负。0 或超过父句柄剩余有效期时，沿用父句柄的到期时间。
+   *
+   * @generated from field: int64 ttl_ms = 3;
+   */
+  ttlMs: bigint;
+};
+
+/**
+ * @generated from message storage.v1.DelegateBlobHandleRequest
+ */
+export type DelegateBlobHandleRequestJson = {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+
+  /**
+   * @generated from field: string reader_plugin_id = 2;
+   */
+  readerPluginId?: string;
+
+  /**
+   * 非负。0 或超过父句柄剩余有效期时，沿用父句柄的到期时间。
+   *
+   * @generated from field: int64 ttl_ms = 3;
+   */
+  ttlMs?: string;
+};
+
+/**
+ * Describes the message storage.v1.DelegateBlobHandleRequest.
+ * Use `create(DelegateBlobHandleRequestSchema)` to create a new message.
+ */
+export const DelegateBlobHandleRequestSchema: GenMessage<DelegateBlobHandleRequest, {jsonType: DelegateBlobHandleRequestJson}> = /*@__PURE__*/
+  messageDesc(file_storage_v1_storage, 4);
+
+/**
+ * @generated from message storage.v1.DelegateBlobHandleResponse
+ */
+export type DelegateBlobHandleResponse = Message<"storage.v1.DelegateBlobHandleResponse"> & {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: int64 size_bytes = 3;
+   */
+  sizeBytes: bigint;
+};
+
+/**
+ * @generated from message storage.v1.DelegateBlobHandleResponse
+ */
+export type DelegateBlobHandleResponseJson = {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp expires_at = 2;
+   */
+  expiresAt?: TimestampJson;
+
+  /**
+   * @generated from field: int64 size_bytes = 3;
+   */
+  sizeBytes?: string;
+};
+
+/**
+ * Describes the message storage.v1.DelegateBlobHandleResponse.
+ * Use `create(DelegateBlobHandleResponseSchema)` to create a new message.
+ */
+export const DelegateBlobHandleResponseSchema: GenMessage<DelegateBlobHandleResponse, {jsonType: DelegateBlobHandleResponseJson}> = /*@__PURE__*/
+  messageDesc(file_storage_v1_storage, 5);
+
+/**
+ * @generated from message storage.v1.RevokeBlobHandleRequest
+ */
+export type RevokeBlobHandleRequest = Message<"storage.v1.RevokeBlobHandleRequest"> & {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+};
+
+/**
+ * @generated from message storage.v1.RevokeBlobHandleRequest
+ */
+export type RevokeBlobHandleRequestJson = {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+};
+
+/**
+ * Describes the message storage.v1.RevokeBlobHandleRequest.
+ * Use `create(RevokeBlobHandleRequestSchema)` to create a new message.
+ */
+export const RevokeBlobHandleRequestSchema: GenMessage<RevokeBlobHandleRequest, {jsonType: RevokeBlobHandleRequestJson}> = /*@__PURE__*/
+  messageDesc(file_storage_v1_storage, 6);
+
+/**
+ * @generated from message storage.v1.RevokeBlobHandleResponse
+ */
+export type RevokeBlobHandleResponse = Message<"storage.v1.RevokeBlobHandleResponse"> & {
+};
+
+/**
+ * @generated from message storage.v1.RevokeBlobHandleResponse
+ */
+export type RevokeBlobHandleResponseJson = {
+};
+
+/**
+ * Describes the message storage.v1.RevokeBlobHandleResponse.
+ * Use `create(RevokeBlobHandleResponseSchema)` to create a new message.
+ */
+export const RevokeBlobHandleResponseSchema: GenMessage<RevokeBlobHandleResponse, {jsonType: RevokeBlobHandleResponseJson}> = /*@__PURE__*/
+  messageDesc(file_storage_v1_storage, 7);
+
+/**
+ * @generated from message storage.v1.ReadBlobRequest
+ */
+export type ReadBlobRequest = Message<"storage.v1.ReadBlobRequest"> & {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle: string;
+};
+
+/**
+ * @generated from message storage.v1.ReadBlobRequest
+ */
+export type ReadBlobRequestJson = {
+  /**
+   * @generated from field: string handle = 1;
+   */
+  handle?: string;
+};
+
+/**
+ * Describes the message storage.v1.ReadBlobRequest.
+ * Use `create(ReadBlobRequestSchema)` to create a new message.
+ */
+export const ReadBlobRequestSchema: GenMessage<ReadBlobRequest, {jsonType: ReadBlobRequestJson}> = /*@__PURE__*/
+  messageDesc(file_storage_v1_storage, 8);
+
+/**
+ * @generated from message storage.v1.ReadBlobResponse
+ */
+export type ReadBlobResponse = Message<"storage.v1.ReadBlobResponse"> & {
+  /**
+   * 含 Protobuf 编码开销的单帧大小不超过 256 KiB。
+   *
+   * @generated from field: bytes data = 1;
+   */
+  data: Uint8Array;
+};
+
+/**
+ * @generated from message storage.v1.ReadBlobResponse
+ */
+export type ReadBlobResponseJson = {
+  /**
+   * 含 Protobuf 编码开销的单帧大小不超过 256 KiB。
+   *
+   * @generated from field: bytes data = 1;
+   */
+  data?: string;
+};
+
+/**
+ * Describes the message storage.v1.ReadBlobResponse.
+ * Use `create(ReadBlobResponseSchema)` to create a new message.
+ */
+export const ReadBlobResponseSchema: GenMessage<ReadBlobResponse, {jsonType: ReadBlobResponseJson}> = /*@__PURE__*/
+  messageDesc(file_storage_v1_storage, 9);
+
+/**
  * @generated from service storage.v1.StorageService
  */
 export const StorageService: GenService<{
@@ -85,6 +395,49 @@ export const StorageService: GenService<{
     methodKind: "unary";
     input: typeof GetPathsRequestSchema;
     output: typeof GetPathsResponseSchema;
+  },
+  /**
+   * 为调用方拥有的文件签发短期只读句柄，绑定到读方当前运行的实例。
+   * 签发与转授均计入根拥有方额度，默认每个拥有方 1024 条、全局 4096 条，满额返回 RESOURCE_EXHAUSTED。
+   *
+   * @generated from rpc storage.v1.StorageService.IssueBlobHandle
+   */
+  issueBlobHandle: {
+    methodKind: "unary";
+    input: typeof IssueBlobHandleRequestSchema;
+    output: typeof IssueBlobHandleResponseSchema;
+  },
+  /**
+   * 当前读方须保证每次仅转授给调用链上相邻一跳（含结果回传方向）。
+   * 存储服务不检查插件依赖关系。转授不得形成环，最多转授 8 次。
+   *
+   * @generated from rpc storage.v1.StorageService.DelegateBlobHandle
+   */
+  delegateBlobHandle: {
+    methodKind: "unary";
+    input: typeof DelegateBlobHandleRequestSchema;
+    output: typeof DelegateBlobHandleResponseSchema;
+  },
+  /**
+   * 文件拥有方或当前读方可吊销句柄及其全部后代。句柄已失效时也返回成功。
+   *
+   * @generated from rpc storage.v1.StorageService.RevokeBlobHandle
+   */
+  revokeBlobHandle: {
+    methodKind: "unary";
+    input: typeof RevokeBlobHandleRequestSchema;
+    output: typeof RevokeBlobHandleResponseSchema;
+  },
+  /**
+   * 仅获授权的读方实例可读。按文件顺序发送，空文件直接结束。
+   * 收到正常流结束才表示校验通过，内容损坏时以 DATA_LOSS 结束。
+   *
+   * @generated from rpc storage.v1.StorageService.ReadBlob
+   */
+  readBlob: {
+    methodKind: "server_streaming";
+    input: typeof ReadBlobRequestSchema;
+    output: typeof ReadBlobResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_storage_v1_storage, 0);

@@ -195,7 +195,7 @@ export type PluginStatus = Message<"kernel.v1.PluginStatus"> & {
   pid: number;
 
   /**
-   * 本次内核运行中首启之后启动实例的次数。
+   * 本次内核运行中首启之后启动实例的次数。每次重新加载（含停用后启用）递增。
    *
    * @generated from field: uint32 restart_count = 9;
    */
@@ -249,7 +249,7 @@ export type PluginStatusJson = {
   pid?: number;
 
   /**
-   * 本次内核运行中首启之后启动实例的次数。
+   * 本次内核运行中首启之后启动实例的次数。每次重新加载（含停用后启用）递增。
    *
    * @generated from field: uint32 restart_count = 9;
    */

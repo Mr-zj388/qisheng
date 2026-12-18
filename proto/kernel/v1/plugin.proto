@@ -59,7 +59,7 @@ message PluginStatus {
   bool critical = 7;
   // 进程外实例在运行中的 PID，其他状态为 0。
   uint32 pid = 8;
-  // 本次内核运行中首启之后启动实例的次数。
+  // 本次内核运行中首启之后启动实例的次数。每次重新加载（含停用后启用）递增。
   uint32 restart_count = 9;
 }
 

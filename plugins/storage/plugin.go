@@ -3,12 +3,12 @@ package storage
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storageserver"
 	"github.com/google/jsonschema-go/jsonschema"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -46,8 +46,9 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		Id:           "storage",
 		Version:      p.version,
 		DisplayName:  "存储",
-		Description:  "分配插件专属的数据库路径和文件目录",
+		Description:  "分配插件专属的存储路径，按只读文件句柄授权分块读取",
 		Provides:     []*kernelv1.ServiceProvision{{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName}},
+		Dependencies: []*kernelv1.ServiceDependency{{ServiceName: kernelv1.PluginService_ServiceDesc.ServiceName}},
 		ConfigSchema: proto.CloneOf(configSchema),
 	}
 }
@@ -60,10 +61,5 @@ func (p *plugin) Start(_ context.Context, host sdk.Host) error {
 	if strings.TrimSpace(cfg.DataDir) == "" {
 		return fmt.Errorf("storage.dataDir 必须填写且不能全为空白")
 	}
-	root, err := filepath.Abs(cfg.DataDir)
-	if err != nil {
-		return fmt.Errorf("解析 storage.dataDir: %w", err)
-	}
-	storagev1.RegisterStorageServiceServer(host, &handler{pluginsDir: filepath.Join(root, "plugins")})
-	return nil
+	return storageserver.Register(host, cfg.DataDir)
 }

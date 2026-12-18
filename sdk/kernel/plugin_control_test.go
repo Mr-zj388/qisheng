@@ -322,6 +322,9 @@ func TestPluginControlSuspendsPendingRetryWhenDependencyIsDisabled(t *testing.T)
 		}
 		synctest.Wait()
 		list = supervisionList(t, reader)
+		if got := assertPluginState(t, list, "provider", running).GetRestartCount(); got != 1 {
+			t.Fatalf("停用后重新启用应递增实例重启次数，得到 %d", got)
+		}
 		assertPluginState(t, list, "retrying", running)
 		if !time.Now().Equal(beforeBackoff) {
 			t.Fatal("下游恢复前不应继续等待旧的退避计时")

@@ -293,7 +293,7 @@ type PluginStatus struct {
 	Critical      bool                   `protobuf:"varint,7,opt,name=critical,proto3" json:"critical,omitempty"`
 	// 进程外实例在运行中的 PID，其他状态为 0。
 	Pid uint32 `protobuf:"varint,8,opt,name=pid,proto3" json:"pid,omitempty"`
-	// 本次内核运行中首启之后启动实例的次数。
+	// 本次内核运行中首启之后启动实例的次数。每次重新加载（含停用后启用）递增。
 	RestartCount  uint32 `protobuf:"varint,9,opt,name=restart_count,json=restartCount,proto3" json:"restart_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
