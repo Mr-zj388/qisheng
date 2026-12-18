@@ -15,6 +15,7 @@ const (
 	compactionRetainPct      = 16
 	charsPerToken            = 4
 	tokenFramingOverhead     = 4
+	compactionImageText      = "[图片]"
 )
 
 // 沿用 DSH 的四个 UTF-16 代码单元约一个 token，以及角色和内容块的开销。
@@ -29,13 +30,38 @@ func estimateTextTokens(text string) int64 {
 	return (units + charsPerToken - 1) / charsPerToken
 }
 
+func compactionContent(item *commonv1.ConversationItem) []*commonv1.MessageContent {
+	if result := item.GetToolResult(); result != nil {
+		return result.GetContent()
+	}
+	return item.GetMessage().GetContent()
+}
+
 func estimateItemTokens(item *commonv1.ConversationItem) int64 {
 	tokens := int64(tokenFramingOverhead)
 	switch {
-	case item.GetMessage() != nil:
-		for _, part := range item.GetMessage().GetContent() {
-			tokens += estimateTextTokens(part.GetText().GetText()) + tokenFramingOverhead
+	case item.GetMessage() != nil, item.GetToolResult() != nil:
+		for _, part := range compactionContent(item) {
+			text := part.GetText().GetText()
+			if part.GetImage() != nil {
+				text = compactionImageText
+			}
+			tokens += estimateTextTokens(text) + tokenFramingOverhead
 		}
+	case item.GetToolCall() != nil:
+		call := item.GetToolCall()
+		arguments := call.GetRawArguments()
+		if arguments == "" && call.GetArguments() != nil {
+			// 旧条目只有结构化参数，按发送时的 JSON 表示估算。
+			data, err := call.GetArguments().MarshalJSON()
+			if err != nil {
+				// 无法表示为 JSON 时仍按已有参数体积预留空间。
+				tokens += int64(proto.Size(call.GetArguments()))
+			} else {
+				arguments = string(data)
+			}
+		}
+		tokens += estimateTextTokens(call.GetName()) + estimateTextTokens(arguments) + tokenFramingOverhead
 	case item.GetThinking() != nil:
 		tokens += estimateTextTokens(item.GetThinking().GetText()) + tokenFramingOverhead
 	case item.GetCompaction() != nil:

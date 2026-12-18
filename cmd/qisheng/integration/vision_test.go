@@ -9,11 +9,15 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Mr-zj388/qisheng/internal/modeltest"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -79,7 +83,14 @@ func TestVisionToolRoundTrip(t *testing.T) {
 			ref := created.GetModel().GetRef()
 			caller.SetCapabilities(t, ref, true, true, tc.compat)
 			req := &modelsv1.ChatRequest{}
-			if err := protojson.Unmarshal([]byte(`{"newUserItemId":"q","items":[{"id":"q","message":{"role":"MESSAGE_ROLE_USER","content":[{"text":{"text":"看图"}},{"image":{"attachmentId":"p"}}]}}],"tools":[{"name":"read","inputSchema":{"type":"object"}}]}`), req); err != nil {
+			if err := protojson.Unmarshal([]byte(`{
+				"newUserItemId":"q",
+				"items":[{"id":"q","message":{"role":"MESSAGE_ROLE_USER","content":[
+					{"text":{"text":"看图"}},{"text":{"text":" \t"}},{"image":{"attachmentId":"p"}},
+					{"text":{"text":""}},{"text":{"text":"\n "}}
+				]}}],
+				"tools":[{"name":"read","inputSchema":{"type":"object"}}]
+			}`), req); err != nil {
 				t.Fatal(err)
 			}
 			req.Model = ref
@@ -89,7 +100,8 @@ func TestVisionToolRoundTrip(t *testing.T) {
 				t.Fatalf("单工具调用异常 %v %v", finish, items)
 			}
 			result := &commonv1.ToolResultItem{CallId: items[0].GetToolCall().GetCallId(), Content: []*commonv1.MessageContent{
-				{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: "结果"}}}, req.Items[0].GetMessage().Content[1],
+				{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: "结果"}}},
+				{Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: "p"}}},
 			}}
 			req.NewUserItemId = ""
 			req.Tools[0].Strict = true
@@ -100,6 +112,18 @@ func TestVisionToolRoundTrip(t *testing.T) {
 			first, second := <-requests, <-requests
 			if !strings.Contains(string(first[tc.history]), encoded) || len(first["tools"]) == 0 {
 				t.Fatal("用户图片或工具定义丢失")
+			}
+			if tc.protocol == "ANTHROPIC_MESSAGES" {
+				var messages []struct {
+					Content []struct{ Type, Text string }
+				}
+				if err := json.Unmarshal(first["messages"], &messages); err != nil || len(messages) != 1 {
+					t.Fatalf("无法读取用户消息：%v", err)
+				}
+				parts := messages[0].Content
+				if len(parts) != 4 || parts[0].Text != "看图" || parts[1].Text != " \t" || parts[2].Type != "image" || parts[3].Text != "\n " {
+					t.Fatalf("图片两侧的空白文本应原样保留，空串应省略：%v", parts)
+				}
 			}
 			var history []json.RawMessage
 			if err := json.Unmarshal(second[tc.history], &history); err != nil {
@@ -118,5 +142,76 @@ func TestVisionToolRoundTrip(t *testing.T) {
 				t.Fatal("签名未随工具调用回放")
 			}
 		})
+	}
+}
+
+func TestCompactImageHistoryWithVisionModel(t *testing.T) {
+	// 从已有 JSONL 恢复会话，末条回答保留原文，其余条目参与压缩。
+	const history = `{"version":1,"id":"meta","sequence":"1","type":"metadata","metadata":{"id":"photos","type":"CONVERSATION_TYPE_GENERAL"}}
+{"version":1,"id":"q","parentId":"meta","sequence":"2","type":"question","runId":"old","question":{"item":{"id":"question","message":{"role":"MESSAGE_ROLE_USER","content":[{"text":{"text":"查看"}},{"image":{"attachmentId":"user-photo"}}]}}}}
+{"version":1,"id":"c","parentId":"q","sequence":"3","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"call","toolCall":{"callId":"a","name":"lookup","rawArguments":"{}"}}}}
+{"version":1,"id":"r","parentId":"c","sequence":"4","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"result","toolResult":{"callId":"a","content":[{"image":{"attachmentId":"tool-photo"}},{"text":{"text":"完成"}}]}}}}
+{"version":1,"id":"a","parentId":"r","sequence":"5","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"answer","message":{"role":"MESSAGE_ROLE_ASSISTANT","content":[{"text":{"text":"原回答"}}]}}}}
+{"version":1,"id":"end","parentId":"a","sequence":"6","type":"run_finished","runId":"old","run":{"runFinished":{"status":"RUN_STATUS_COMPLETED"}}}
+`
+	dir := t.TempDir()
+	sessions := filepath.Join(dir, "plugins", "conversations", "files", "sessions")
+	if err := os.MkdirAll(sessions, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sessions, "photos.jsonl"), []byte(history), 0600); err != nil {
+		t.Fatal(err)
+	}
+	requests := make(chan string, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload struct{ Messages json.RawMessage }
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			return
+		}
+		requests <- string(payload.Messages)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, `data: {"choices":[{"delta":{"content":"图片摘要"},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+`)
+	}))
+	defer upstream.Close()
+	caller := &modeltest.Caller{}
+	options := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "egress", "agents", "conversations", "models", "llmapi", "projects", "server"}}
+	if err := plugintest.Start(t, options, plugintest.NewStorage(dir), plugintest.NewSecrets(), plugintest.NewEgress(),
+		plugintest.WithHelper("agents", nil), plugintest.WithHelper("conversations", nil), plugintest.WithHelper("models", nil),
+		plugintest.WithHelper("llmapi", nil), plugintest.WithHelper("projects", nil), caller); err != nil {
+		t.Fatal(err)
+	}
+	ref := caller.Register(t, upstream.URL)
+	caller.SetCapabilities(t, ref, true, true, "{}")
+	route := caller.Route(t, "conversations")
+	const path = "/api/conversations/photos"
+	var run conversationsv1.CompactResponse
+	postConversation(t, caller, route, path+"/compact", "{}", http.StatusAccepted, &run)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		w := httptest.NewRecorder()
+		route.ServeHTTP(w, httptest.NewRequestWithContext(caller.UserContext(t.Context()), http.MethodGet, path+"/export", nil))
+		log := w.Body.String()
+		if w.Code != http.StatusOK || !strings.HasPrefix(log, history) {
+			t.Fatalf("原始日志被改写或导出失败：HTTP %d", w.Code)
+		}
+		if strings.Count(log, `"run_finished"`) == 2 {
+			if !strings.Contains(log, `"summary":"图片摘要"`) || strings.Count(log, `"RUN_STATUS_COMPLETED"`) != 2 {
+				t.Fatalf("摘要失败：%s", log[len(history):])
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("未收到压缩终态")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	sent := <-requests
+	if !strings.Contains(sent, "查看[图片]") || !strings.Contains(sent, "[图片]完成") || strings.Contains(sent, "image_url") || strings.Contains(sent, "-photo") {
+		t.Fatalf("摘要请求未按原顺序仅发送文字占位：%s", sent)
 	}
 }

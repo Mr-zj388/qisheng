@@ -367,7 +367,7 @@ func anthropicContent(parts []*commonv1.MessageContent, images map[string]imageD
 		if ref := part.GetImage(); ref != nil {
 			image := images[ref.GetAttachmentId()]
 			blocks = append(blocks, anthropicContentParam{Type: "image", Source: map[string]string{"type": "base64", "media_type": image.MIME, "data": image.Data}})
-		} else if text := part.GetText().GetText(); strings.TrimSpace(text) != "" {
+		} else if text := part.GetText().GetText(); text != "" {
 			blocks = append(blocks, anthropicContentParam{Type: "text", Text: text})
 		}
 	}

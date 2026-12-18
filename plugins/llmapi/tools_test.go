@@ -90,7 +90,7 @@ func TestToolRoundTrip(t *testing.T) {
 			`[{"type":"function","name":"read","description":"读取","parameters":{"type":"object"},"strict":false}]`,
 			`{"type":"function","name":"read"}`,
 			"input",
-			`[{"id":"fc_a","type":"function_call","call_id":"a","name":"read","arguments":"{\"n\":9007199254740993}"},{"id":"fc_b","type":"function_call","call_id":"b","name":"read","arguments":"{\"x\":"},{"type":"function_call_output","call_id":"a","output":"成功"},{"type":"function_call_output","call_id":"b","output":"参数错误"}]`,
+			`[{"type":"function_call","call_id":"a","name":"read","arguments":"{\"n\":9007199254740993}"},{"type":"function_call","call_id":"b","name":"read","arguments":"{\"x\":"},{"type":"function_call_output","call_id":"a","output":"成功"},{"type":"function_call_output","call_id":"b","output":"参数错误"}]`,
 		},
 		{
 			modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES,
@@ -429,6 +429,51 @@ data: {"type":"response.completed","response":{}}
 			} else if completed != nil || finish.GetError().GetCode() != "MODEL_TRANSPORT_ERROR" || !finish.GetError().GetHasOutput() {
 				t.Fatalf("参数冲突必须中断模型流，不能提交已完成调用：%v %v", completed, finish)
 			}
+		})
+	}
+}
+
+func TestResponsesPairsToolItemIDWithReasoning(t *testing.T) {
+	client := startProvider(t)
+	requests := make(chan []any, 1)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Input []any }
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		requests <- body.Input
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"type\":\"response.completed\",\"response\":{}}\n\n")
+	}))
+	defer upstream.Close()
+	const reasoning = `{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"ciphertext"}`
+	const call = `"type":"function_call","call_id":"up","name":"lookup","arguments":"{}"`
+	const completed = commonv1.ItemStatus_ITEM_STATUS_COMPLETED
+	const incomplete = commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE
+	for _, tc := range []struct {
+		name          string
+		thought, tool commonv1.ItemStatus
+		want          string
+	}{
+		{"同源完整配对", completed, completed, `[` + reasoning + `,{"id":"fc_1",` + call + `}]`},
+		{"思考未完成", incomplete, completed, `[{` + call + `}]`},
+		{"调用未完成", completed, incomplete, `[{` + call + `}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ref := &commonv1.ModelRef{ProviderId: "test", ModelId: "demo"}
+			req := &modelsv1.ProviderChatRequest{
+				Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{BaseUrl: upstream.URL, Protocol: modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES}},
+				Chat: &modelsv1.ChatRequest{Model: ref, Items: []*commonv1.ConversationItem{
+					{Model: ref, Status: tc.thought, ProviderData: &commonv1.ProviderData{Model: ref, Data: []byte(reasoning)}, Content: &commonv1.ConversationItem_Thinking{Thinking: &commonv1.ThinkingItem{}}},
+					{Model: ref, Status: tc.tool, ProviderData: &commonv1.ProviderData{Model: ref, Data: []byte(`{"tool_call_id":"up","item_id":"fc_1"}`)}, Content: &commonv1.ConversationItem_ToolCall{ToolCall: &commonv1.ToolCallItem{CallId: "local", Name: "lookup", RawArguments: "{}"}}},
+				}},
+			}
+			events := providerEvents(t, client, req)
+			if failure := events[len(events)-1].GetRunFinished().GetError(); failure != nil {
+				t.Fatal(failure)
+			}
+			checkJSON(t, <-requests, tc.want)
 		})
 	}
 }

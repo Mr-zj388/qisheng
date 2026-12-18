@@ -328,7 +328,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 | 插件 | 必需依赖 | 可选依赖与扩展点 |
 |---|---|---|
-| `storage` | 无 | |
+| `storage` | `kernel.v1.PluginService`（只读） | |
 | `server` | `kernel.v1.PluginService`、`auth.v1.LoginSessionService` | `server.v1.RouteProvider` 扩展点 |
 | `auth` | `storage.v1.StorageService` | |
 | `secrets`、`shell` | `kernel.v1.PluginService`、`storage.v1.StorageService` | |

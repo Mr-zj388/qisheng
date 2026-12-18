@@ -144,13 +144,22 @@ func (h *handler) CompactContext(request *agentsv1.CompactContextRequest, stream
 		plan.GetInstruction() == "" || plan.GetMaxOutputTokens() <= 0 || len(prefix) == 0 || len(prefix) != len(plan.GetItemIds()) {
 		return status.Error(codes.InvalidArgument, "生成摘要需要已持久化的压缩输入")
 	}
+	input := make([]*commonv1.ConversationItem, 0, len(prefix)+1)
 	for i, item := range prefix {
 		if item.GetId() != plan.GetItemIds()[i] {
 			return status.Error(codes.InvalidArgument, "摘要输入与已持久化的条目不一致")
 		}
+		// 摘要请求没有附件句柄。只在请求副本里替换图片，保留历史中的附件引用。
+		if slices.ContainsFunc(compactionContent(item), func(part *commonv1.MessageContent) bool { return part.GetImage() != nil }) {
+			item = proto.CloneOf(item)
+			for _, part := range compactionContent(item) {
+				if part.GetImage() != nil {
+					part.Content = &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: compactionImageText}}
+				}
+			}
+		}
+		input = append(input, item)
 	}
-	input := make([]*commonv1.ConversationItem, len(prefix), len(prefix)+1)
-	copy(input, prefix)
 	input = append(input, &commonv1.ConversationItem{Content: &commonv1.ConversationItem_Message{
 		Message: &commonv1.MessageItem{Role: commonv1.MessageRole_MESSAGE_ROLE_USER,
 			Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{

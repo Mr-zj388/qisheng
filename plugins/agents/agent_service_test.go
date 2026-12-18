@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/Mr-zj388/qisheng/plugins/agents"
@@ -14,6 +15,7 @@ import (
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestMain(m *testing.M) {
@@ -36,6 +38,13 @@ func (*agentModel) Manifest() *kernelv1.Manifest {
 func (m *agentModel) Start(_ context.Context, host sdk.Host) error {
 	modelsv1.RegisterModelServiceServer(host, m)
 	return nil
+}
+
+func (*agentModel) GetModel(_ context.Context, req *modelsv1.GetModelRequest) (*modelsv1.GetModelResponse, error) {
+	return &modelsv1.GetModelResponse{Model: &modelsv1.Model{
+		Ref: req.GetRef(), IsEnabled: true,
+		Capabilities: &modelsv1.ModelCapabilities{ContextWindowTokens: 350_000, MaxOutputTokens: 4096},
+	}}, nil
 }
 
 func (*agentModel) Chat(req *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {
@@ -105,4 +114,58 @@ func (p *agentObserver) Start(_ context.Context, host sdk.Host) error {
 	}
 	p.client = agentsv1.NewAgentServiceClient(conn)
 	return nil
+}
+
+func TestCompactionPressureIncludesToolContent(t *testing.T) {
+	observer := &agentObserver{}
+	options := plugintest.Options{CriticalPluginIDs: []string{"agents", "storage", "agentmodel", "agentobserver"}}
+	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), &agentModel{}, plugintest.WithHelper("agents", nil), observer); err != nil {
+		t.Fatal(err)
+	}
+	ref := &commonv1.ModelRef{ProviderId: "test", ModelId: "demo"}
+	big := strings.Repeat("a", 100_000)
+	legacy, err := structpb.NewStruct(map[string]any{"q": big})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 80% 阈值为 280,000。上次已用 200,000，最近消息占 55,344，还差 24,656。
+	// 大参数约 25,000 token，分别验证原文、旧结构和结果文本都会跨过阈值。
+	content := func(text string) []*commonv1.MessageContent {
+		return []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: text}}}}
+	}
+	message := func(id, text string) *commonv1.ConversationItem {
+		return &commonv1.ConversationItem{Id: id, Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+			Role: commonv1.MessageRole_MESSAGE_ROLE_USER, Content: content(text),
+		}}}
+	}
+	for _, tc := range []struct {
+		name, raw, result string
+		args              *structpb.Struct
+		want              bool
+	}{
+		{"短参数", "{}", "ok", nil, false},
+		{"按原文估算", `{"q":"` + big + `"}`, "ok", nil, true},
+		{"旧条目无原文", "", "ok", legacy, true},
+		{"原文优先不重复计算", "{}", "ok", legacy, false},
+		{"长工具输出", "{}", big, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			call := &commonv1.ToolCallItem{CallId: "a", Name: "lookup", RawArguments: tc.raw, Arguments: tc.args}
+			result := &commonv1.ToolResultItem{CallId: "a", Content: content(tc.result)}
+			req := &agentsv1.PlanCompactionRequest{
+				Model: ref, LastAnswer: &commonv1.RunStarted{Model: ref}, LastUsage: &commonv1.TokenUsage{InputTokens: 200_000}, LastInputItemCount: 1,
+				Trigger: agentsv1.CompactionTrigger_COMPACTION_TRIGGER_PRESSURE,
+				Items: []*commonv1.ConversationItem{
+					message("q", "较早提问"),
+					{Id: "call", Content: &commonv1.ConversationItem_ToolCall{ToolCall: call}},
+					{Id: "result", Content: &commonv1.ConversationItem_ToolResult{ToolResult: result}},
+					message("recent", strings.Repeat("x", 221_344)),
+				},
+			}
+			plan, err := observer.client.PlanCompaction(t.Context(), req)
+			if err != nil || (plan.GetInput() != nil) != tc.want {
+				t.Fatalf("预期触发压缩=%v，实际计划=%v，错误=%v", tc.want, plan.GetInput() != nil, err)
+			}
+		})
+	}
 }

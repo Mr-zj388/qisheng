@@ -133,14 +133,15 @@ func (h *handler) chatResponses(ctx context.Context, request chatInput, send fun
 			replay := replayTool(item, chat.GetModel())
 			id := replay.callID(call)
 			toolIDs[call.GetCallId()] = id
-			if item.GetStatus() == commonv1.ItemStatus_ITEM_STATUS_COMPLETED && proto.Equal(item.GetModel(), chat.GetModel()) {
+			entry := map[string]string{"type": "function_call", "call_id": id, "name": call.GetName(), "arguments": toolArguments(call)}
+			// 仅在本次回放了配对推理时携带上游条目 ID，否则只用 call_id 关联工具结果。
+			if len(pendingReasoning) > 0 && item.GetStatus() == commonv1.ItemStatus_ITEM_STATUS_COMPLETED && proto.Equal(item.GetModel(), chat.GetModel()) {
 				payload.Input = append(payload.Input, pendingReasoning...)
+				if replay.ItemID != "" {
+					entry["id"] = replay.ItemID
+				}
 			}
 			pendingReasoning = pendingReasoning[:0]
-			entry := map[string]string{"type": "function_call", "call_id": id, "name": call.GetName(), "arguments": toolArguments(call)}
-			if replay.ItemID != "" {
-				entry["id"] = replay.ItemID
-			}
 			payload.Input = append(payload.Input, entry)
 		case item.GetToolResult() != nil:
 			result := item.GetToolResult()
@@ -155,6 +156,9 @@ func (h *handler) chatResponses(ctx context.Context, request chatInput, send fun
 			payload.Input = append(payload.Input, map[string]any{"type": "function_call_output", "call_id": id, "output": text})
 		case item.GetThinking() != nil:
 			// models 已按服务、模型和服务修订号过滤来源。此处只识别 Responses 的推理条目。
+			if item.GetStatus() != commonv1.ItemStatus_ITEM_STATUS_COMPLETED {
+				continue
+			}
 			var reasoning responsesReasoningItem
 			if data := item.GetProviderData().GetData(); len(data) != 0 &&
 				json.Unmarshal(data, &reasoning) == nil && reasoning.Type == "reasoning" &&
