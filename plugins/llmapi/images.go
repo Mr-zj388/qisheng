@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
-	"net/url"
 
 	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
@@ -31,7 +30,10 @@ func inputFailure(input *modelcontext.InputError) *commonv1.RunFinished {
 	return &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_FAILED, Error: &commonv1.RunError{Code: input.Code, Message: input.Message}}
 }
 
-const geminiInlineLimit = 20_000_000
+const (
+	anthropicBase64ImageLimit = 5_000_000
+	geminiInlineLimit         = 20_000_000
+)
 
 func imageReferences(req *modelsv1.ProviderChatRequest) (map[string]imageData, *modelcontext.InputError) {
 	chat, config := req.GetChat(), req.GetProvider().GetConfig()
@@ -58,12 +60,8 @@ func imageReferences(req *modelsv1.ProviderChatRequest) (map[string]imageData, *
 			}
 			size := base64.StdEncoding.EncodedLen(int(image.SizeBytes))
 			encoded += int64(size)
-			// Claude 直连允许 10 MB Base64；兼容入口采用较严格的 5 MB 限制。
-			if config.GetProtocol() == modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES && size > 5_000_000 {
-				base, err := url.Parse(config.GetBaseUrl())
-				if err != nil || base.Hostname() != "api.anthropic.com" {
-					return nil, &modelcontext.InputError{Code: "MODEL_IMAGE_TOO_LARGE", Message: "Anthropic 兼容服务的单张图片经 Base64 编码后不能超过 5 MB"}
-				}
+			if config.GetProtocol() == modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES && size > anthropicBase64ImageLimit {
+				return nil, &modelcontext.InputError{Code: "MODEL_IMAGE_TOO_LARGE", Message: "Anthropic Messages 的单张图片经 Base64 编码后不能超过 5 MB"}
 			}
 			images[id] = imageData{MIME: image.GetMimeType()}
 		}

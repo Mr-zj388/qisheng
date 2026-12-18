@@ -12,6 +12,7 @@ import (
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -51,12 +52,12 @@ func (p *imageProvider) Chat(req *modelsv1.ProviderChatRequest, stream modelsv1.
 	return stream.Send(&modelsv1.ProviderChatResponse{Event: &commonv1.RunEvent{Event: &commonv1.RunEvent_RunFinished{RunFinished: &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_COMPLETED}}}})
 }
 
-func startImageChat(t *testing.T) (*modeltest.Caller, *imageProvider, *modelsv1.ChatRequest) {
+func startImageChat(t *testing.T, storage sdk.Plugin) (*modeltest.Caller, *imageProvider, *modelsv1.ChatRequest) {
 	t.Helper()
 	caller := &modeltest.Caller{}
 	provider := &imageProvider{requests: make(chan *modelsv1.ChatRequest, 8)}
 	options := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "models", "server", "capture"}}
-	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), plugintest.NewSecrets(), plugintest.WithHelper("models", nil), caller, provider); err != nil {
+	if err := plugintest.Start(t, options, storage, plugintest.NewSecrets(), plugintest.WithHelper("models", nil), caller, provider); err != nil {
 		t.Fatal(err)
 	}
 	ref := caller.Register(t, "http://127.0.0.1:1")
@@ -68,7 +69,7 @@ func startImageChat(t *testing.T) (*modeltest.Caller, *imageProvider, *modelsv1.
 }
 
 func TestImageDelegationLifetime(t *testing.T) {
-	caller, provider, req := startImageChat(t)
+	caller, provider, req := startImageChat(t, plugintest.NewStorage(t.TempDir()))
 	parent := req.ImageHandles["file"].Handle
 	for _, scenario := range []string{"成功", "失败", "取消", "再次成功"} {
 		t.Run(scenario, func(t *testing.T) {
@@ -119,7 +120,7 @@ func TestImageDelegationLifetime(t *testing.T) {
 }
 
 func TestImageBudget(t *testing.T) {
-	caller, provider, request := startImageChat(t)
+	caller, provider, request := startImageChat(t, plugintest.NewStorage(t.TempDir()))
 	for _, tc := range []struct {
 		name, code string
 		size       int64
@@ -149,7 +150,7 @@ func TestImageBudget(t *testing.T) {
 }
 
 func TestHistoryCapabilitiesAndNewQuestion(t *testing.T) {
-	caller, provider, req := startImageChat(t)
+	caller, provider, req := startImageChat(t, plugintest.NewStorage(t.TempDir()))
 	req.Tools = []*modelsv1.ToolDefinition{{Name: "read"}}
 	req.ToolChoice = &modelsv1.ToolChoice{Mode: modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_NAMED, Name: "read"}
 	q := req.Items[0]
@@ -201,5 +202,81 @@ func TestHistoryCapabilitiesAndNewQuestion(t *testing.T) {
 	req.ToolChoice.Name = "unknown"
 	if finish, _ := caller.Chat(t, req); finish.GetError().GetCode() != "MODEL_TOOL_CHOICE_INVALID" {
 		t.Fatalf("指定了未下发工具：%v", finish)
+	}
+}
+
+// 使用真实授权表，只在签发完成与返回 RPC 回执之间暂停。
+type pausedStorage struct {
+	sdk.Plugin
+	sdk.Host
+	storagev1.StorageServiceServer
+	issued, revoked chan string
+	release         chan struct{}
+}
+
+func (p *pausedStorage) Start(ctx context.Context, host sdk.Host) error {
+	p.Host = host
+	return p.Plugin.Start(ctx, p)
+}
+
+func (p *pausedStorage) RegisterService(desc *grpc.ServiceDesc, server any) {
+	p.StorageServiceServer = server.(storagev1.StorageServiceServer)
+	p.Host.RegisterService(desc, p)
+}
+
+func (p *pausedStorage) DelegateBlobHandle(ctx context.Context, req *storagev1.DelegateBlobHandleRequest) (*storagev1.DelegateBlobHandleResponse, error) {
+	grant, err := p.StorageServiceServer.DelegateBlobHandle(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	p.issued <- grant.GetHandle()
+	select {
+	case <-p.release:
+		return grant, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (p *pausedStorage) RevokeBlobHandle(ctx context.Context, req *storagev1.RevokeBlobHandleRequest) (*storagev1.RevokeBlobHandleResponse, error) {
+	resp, err := p.StorageServiceServer.RevokeBlobHandle(ctx, req)
+	if err == nil {
+		p.revoked <- req.GetHandle()
+	}
+	return resp, err
+}
+
+func TestCancelDuringImageDelegation(t *testing.T) {
+	storage := &pausedStorage{Plugin: plugintest.NewStorage(t.TempDir()), issued: make(chan string, 2), revoked: make(chan string, 2), release: make(chan struct{})}
+	caller, provider, req := startImageChat(t, storage)
+	req.ImageHandles["second"] = caller.Image(t, []byte("另一附件"))
+	msg := req.Items[0].GetMessage()
+	msg.Content = append(msg.Content, &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: "second"}}})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stream, err := caller.Models.Chat(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var child string
+	select {
+	case child = <-storage.issued:
+	case <-time.After(5 * time.Second):
+		t.Fatal("未签发第一个子句柄")
+	}
+	cancel()
+	if _, err := stream.Recv(); status.Code(err) != codes.Canceled {
+		t.Fatalf("未收到取消：%v", err)
+	}
+	// 等待取消传至进程外的 models，再允许存储服务返回签发回执。
+	time.Sleep(200 * time.Millisecond)
+	close(storage.release)
+	select {
+	case revoked := <-storage.revoked:
+		if revoked != child || len(storage.issued) != 0 || len(provider.requests) != 0 {
+			t.Fatal("取消后应仅回收第一个子句柄，不得继续转授或调用提供方")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("取消后签发 %d 个子句柄，吊销 0 个", 1+len(storage.issued))
 	}
 }

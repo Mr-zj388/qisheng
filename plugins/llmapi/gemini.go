@@ -43,6 +43,13 @@ type geminiPart struct {
 	Signature  string                  `json:"thoughtSignature,omitempty"`
 }
 
+// 文本和思考的专有数据只保留这三个字段。图片必须经附件句柄读取，工具调用单独处理。
+type geminiTextPart struct {
+	Text      *string `json:"text,omitempty"`
+	Thought   bool    `json:"thought,omitempty"`
+	Signature string  `json:"thoughtSignature,omitempty"`
+}
+
 type geminiContent struct {
 	Role  string       `json:"role,omitempty"`
 	Parts []geminiPart `json:"parts"`
@@ -305,23 +312,31 @@ func geminiReplayParts(data []byte) []geminiPart {
 	if len(data) == 0 {
 		return nil
 	}
-	var parts []geminiPart
+	var saved []geminiTextPart
 	// 完成条目保存 Part 数组。停止快照保存按接收顺序附加的 Part 增量。
 	if data[0] == '[' {
-		if err := json.Unmarshal(data, &parts); err != nil {
+		if err := json.Unmarshal(data, &saved); err != nil {
 			return nil
 		}
-		return parts
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	for {
-		var part geminiPart
-		if err := decoder.Decode(&part); err != nil {
+	} else {
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		for {
+			var part geminiTextPart
+			err := decoder.Decode(&part)
 			if err == io.EOF {
-				return parts
+				break
 			}
-			return nil
+			if err != nil {
+				return nil
+			}
+			saved = append(saved, part)
 		}
-		parts = append(parts, part)
 	}
+	parts := make([]geminiPart, 0, len(saved))
+	for _, part := range saved {
+		if part.Text != nil || part.Signature != "" {
+			parts = append(parts, geminiPart{Text: part.Text, Thought: part.Thought, Signature: part.Signature})
+		}
+	}
+	return parts
 }

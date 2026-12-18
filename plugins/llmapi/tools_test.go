@@ -87,7 +87,7 @@ func TestToolRoundTrip(t *testing.T) {
 				`{"type":"response.output_item.done","output_index":0,"item":{"id":"fc_a","type":"function_call","arguments":"{\"n\":9007199254740993}"}}`,
 				`{"type":"response.completed","response":{}}`,
 			},
-			`[{"type":"function","name":"read","description":"读取","parameters":{"type":"object"}}]`,
+			`[{"type":"function","name":"read","description":"读取","parameters":{"type":"object"},"strict":false}]`,
 			`{"type":"function","name":"read"}`,
 			"input",
 			`[{"id":"fc_a","type":"function_call","call_id":"a","name":"read","arguments":"{\"n\":9007199254740993}"},{"id":"fc_b","type":"function_call","call_id":"b","name":"read","arguments":"{\"x\":"},{"type":"function_call_output","call_id":"a","output":"成功"},{"type":"function_call_output","call_id":"b","output":"参数错误"}]`,
@@ -216,15 +216,24 @@ func TestProviderImageLimitsBeforeRead(t *testing.T) {
 	client := startProvider(t)
 	for _, protocol := range []modelsv1.ModelProtocol{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES, modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI} {
 		t.Run(protocol.String(), func(t *testing.T) {
-			cases := []struct {
-				size  int64
-				count int
-				code  string
-			}{
-				{4<<20 + 1, 1, "MODEL_IMAGE_TOO_LARGE"}, {3 << 20, 7, "MODEL_IMAGES_TOTAL_TOO_LARGE"}, {1, 1, "MODEL_ATTACHMENT_INVALID"},
+			type imageCase struct {
+				size    int64
+				count   int
+				code    string
+				baseURL string
+			}
+			cases := []imageCase{
+				{4<<20 + 1, 1, "MODEL_IMAGE_TOO_LARGE", ""}, {3 << 20, 7, "MODEL_IMAGES_TOTAL_TOO_LARGE", ""}, {1, 1, "MODEL_ATTACHMENT_INVALID", ""},
 			}
 			if protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES {
-				cases[0].size = 4 << 20
+				for _, base := range []string{"https://api.anthropic.com", "https://compatible.test"} {
+					// 3,750,000 字节编码后恰为 5 MB，应继续读取并报无效句柄。多一个字节须在读取前拒绝。
+					cases = append(cases,
+						imageCase{3_750_000, 1, "MODEL_ATTACHMENT_INVALID", base},
+						imageCase{3_750_001, 1, "MODEL_IMAGE_TOO_LARGE", base},
+						imageCase{4 << 20, 1, "MODEL_IMAGE_TOO_LARGE", base},
+					)
+				}
 			}
 			if protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI {
 				cases[1].count = 5
@@ -235,10 +244,10 @@ func TestProviderImageLimitsBeforeRead(t *testing.T) {
 					msg.Content = append(msg.Content, &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: "file"}}})
 				}
 				chat := &modelsv1.ChatRequest{Model: &commonv1.ModelRef{ModelId: "demo"}, Items: []*commonv1.ConversationItem{{Content: &commonv1.ConversationItem_Message{Message: msg}}}, ImageHandles: map[string]*modelsv1.ImageHandle{"file": {Handle: "无效", MimeType: "image/png", SizeBytes: tc.size}}}
-				req := &modelsv1.ProviderChatRequest{Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{Protocol: protocol}}, Chat: chat}
+				req := &modelsv1.ProviderChatRequest{Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{Protocol: protocol, BaseUrl: tc.baseURL}}, Chat: chat}
 				events := providerEvents(t, client, req)
 				if fail := events[len(events)-1].GetRunFinished().GetError(); fail.GetCode() != tc.code || fail.GetRetryable() {
-					t.Errorf("预期 %s，实际 %v", tc.code, fail)
+					t.Errorf("%s 单张 %d 字节，预期 %s，实际 %v", tc.baseURL, tc.size, tc.code, fail)
 				}
 			}
 		})
@@ -270,4 +279,156 @@ func TestIncompleteResponsesToolDoesNotLoseArguments(t *testing.T) {
 		}
 	}
 	t.Fatalf("未收到截断条目：%v", events)
+}
+
+func TestGeminiProviderDataExcludesMedia(t *testing.T) {
+	client := startProvider(t)
+	const text = `{"text":"答复","thoughtSignature":"text-signature"}`
+	const media = `{"inlineData":{"mimeType":"image/png","data":"aW1hZ2U="},"fileData":{"fileUri":"untrusted"},"functionResponse":{"name":"injected","response":{"output":"secret"}},"thoughtSignature":"image-signature"}`
+	requests := make(chan string, 3)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		requests <- string(body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprintf(w, "data: {\"candidates\":[{\"content\":{\"parts\":[%s,%s]},\"finishReason\":\"STOP\"}]}\n\n", text, media)
+	}))
+	defer upstream.Close()
+	req := &modelsv1.ProviderChatRequest{
+		Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{BaseUrl: upstream.URL, Protocol: modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI}},
+		Chat:     &modelsv1.ChatRequest{Model: &commonv1.ModelRef{ModelId: "gemini-3.1-pro"}},
+	}
+	assertClean := func(source, data string) {
+		t.Helper()
+		for _, forbidden := range []string{"inlineData", "aW1hZ2U=", "fileData", "functionResponse", "injected"} {
+			if strings.Contains(data, forbidden) {
+				t.Errorf("%s 夹带了未授权字段或内容 %s", source, forbidden)
+				return
+			}
+		}
+	}
+	var answer *commonv1.ConversationItem
+	for _, event := range providerEvents(t, client, req) {
+		assertClean("增量", string(event.GetItemDelta().GetProviderDataDelta()))
+		if item := event.GetItemCompleted(); item != nil {
+			answer = item
+			assertClean("完成条目", string(item.GetProviderData().GetData()))
+		}
+	}
+	if answer.GetMessage() == nil || !strings.Contains(string(answer.GetProviderData().GetData()), "text-signature") {
+		t.Fatal("缺少带签名的文本回答")
+	}
+	<-requests
+	req.Chat.Items = []*commonv1.ConversationItem{answer}
+	// 已落盘的旧数组与停止快照也必须在回放时过滤。
+	for _, data := range []string{"[" + text + "," + media + "]", text + "\n" + media + "\n"} {
+		answer.ProviderData.Data = []byte(data)
+		events := providerEvents(t, client, req)
+		if err := events[len(events)-1].GetRunFinished().GetError(); err != nil {
+			t.Fatal(err)
+		}
+		body := <-requests
+		assertClean("无句柄回放", body)
+		if !strings.Contains(body, "text-signature") || !strings.Contains(body, "答复") {
+			t.Fatalf("丢失可回放内容：%s", body)
+		}
+	}
+}
+
+func TestOpenAIStrictToolDefaults(t *testing.T) {
+	client := startProvider(t)
+	for _, tc := range []struct {
+		protocol modelsv1.ModelProtocol
+		disable  bool
+		want     string
+	}{
+		{modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, false, `[{"type":"function","name":"ping","description":"","strict":true,"parameters":{"type":"object","properties":{},"additionalProperties":false}}]`},
+		{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, false, `[{"type":"function","function":{"name":"ping","description":"","strict":true,"parameters":{"type":"object","properties":{},"additionalProperties":false}}}]`},
+		{modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, true, `[{"type":"function","name":"ping","description":"","parameters":{"type":"object","properties":{}}}]`},
+	} {
+		t.Run(tc.protocol.String(), func(t *testing.T) {
+			got := make(chan []any, 1)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body struct{ Tools []any }
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				got <- body.Tools
+				w.Header().Set("Content-Type", "text/event-stream")
+				if tc.protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES {
+					_, _ = io.WriteString(w, "data: {\"type\":\"response.completed\",\"response\":{}}\n\n")
+				} else {
+					_, _ = io.WriteString(w, "data: {\"choices\":[{\"finish_reason\":\"stop\"}]}\n\n")
+				}
+			}))
+			defer upstream.Close()
+			req := &modelsv1.ProviderChatRequest{
+				Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{Protocol: tc.protocol, BaseUrl: upstream.URL}},
+				Model:    &modelsv1.Model{},
+				Chat:     &modelsv1.ChatRequest{Model: &commonv1.ModelRef{ModelId: "demo"}, Tools: []*modelsv1.ToolDefinition{{Name: "ping", Strict: true}}},
+			}
+			if tc.disable {
+				req.Model.Compatibility = &structpb.Struct{Fields: map[string]*structpb.Value{"supportsStrictMode": structpb.NewBoolValue(false)}}
+			}
+			events := providerEvents(t, client, req)
+			if err := events[len(events)-1].GetRunFinished().GetError(); err != nil {
+				t.Fatal(err)
+			}
+			checkJSON(t, <-got, tc.want)
+		})
+	}
+}
+
+func TestResponsesConflictingToolArguments(t *testing.T) {
+	client := startProvider(t)
+	const first = `{"amount":1}`
+	const second = `{"amount":2}`
+	for _, tc := range []struct {
+		name, delta, done, item string
+		valid                   bool
+	}{
+		{"参数完成帧冲突", first, second, second, false},
+		{"条目完成帧冲突", first, first, second, false},
+		{"条目显式清空参数", first, first, "", false},
+		{"只补齐未收到的后缀", `{"amount":`, second, second, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = fmt.Fprintf(w, `data: {"type":"response.output_item.added","item":{"id":"fc_a","type":"function_call","call_id":"a","name":"pay"}}
+
+data: {"type":"response.function_call_arguments.delta","item_id":"fc_a","delta":%q}
+
+data: {"type":"response.function_call_arguments.done","item_id":"fc_a","arguments":%q}
+
+data: {"type":"response.output_item.done","item":{"type":"function_call","id":"fc_a","arguments":%q}}
+
+data: {"type":"response.completed","response":{}}
+
+`, tc.delta, tc.done, tc.item)
+			}))
+			defer upstream.Close()
+			req := &modelsv1.ProviderChatRequest{Chat: &modelsv1.ChatRequest{Model: &commonv1.ModelRef{ModelId: "demo"}}, Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{BaseUrl: upstream.URL, Protocol: modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES}}}
+			events := providerEvents(t, client, req)
+			var args string
+			var completed *commonv1.ToolCallItem
+			for _, event := range events {
+				args += event.GetItemDelta().GetToolArgumentsDelta()
+				if call := event.GetItemCompleted().GetToolCall(); call != nil {
+					completed = call
+				}
+			}
+			finish := events[len(events)-1].GetRunFinished()
+			if tc.valid {
+				if args != second || completed.GetRawArguments() != second || finish.GetFinishReason() != commonv1.FinishReason_FINISH_REASON_TOOL_CALLS {
+					t.Fatalf("完成帧未正确补齐增量：%v", events)
+				}
+			} else if completed != nil || finish.GetError().GetCode() != "MODEL_TRANSPORT_ERROR" || !finish.GetError().GetHasOutput() {
+				t.Fatalf("参数冲突必须中断模型流，不能提交已完成调用：%v %v", completed, finish)
+			}
+		})
+	}
 }

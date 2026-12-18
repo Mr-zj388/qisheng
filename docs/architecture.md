@@ -250,7 +250,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 ### 模型协议（llmapi）
 
 - 实现 Chat Completions、Responses、Anthropic Messages 和 Gemini 的请求、流式解析、远端模型列表与连接诊断。各协议的字段适配与回放规则见 [ADR-0013](adr/0013-direct-chat-protocols.md)。
-- `llmapi` 通过 `ReadBlob` 将每个附件读取一次，正常结束且大小和 MIME 类型相符才发送。`models` 与 `llmapi` 都按图片引用次数累计原始字节，单张看图副本最多 4 MiB，单请求合计最多 20 MiB。支持 PNG、JPEG、WebP。Gemini 另检查整个内联请求体不超过 20 MB。Anthropic 官方入口沿用通用单张上限，兼容入口采用较保守的每张 Base64 编码后 5 MB 限制。
+- `llmapi` 通过 `ReadBlob` 将每个附件读取一次，正常结束且大小和 MIME 类型相符才发送。`models` 与 `llmapi` 都按图片引用次数累计原始字节，单张看图副本最多 4 MiB，单请求合计最多 20 MiB。支持 PNG、JPEG、WebP。Gemini 另检查整个内联请求体不超过 20 MB。所有 Anthropic Messages 入口均要求单张图片经 Base64 编码后不超过 5 MB（5,000,000 字节）。
 - 工具定义由 `models.v1.ToolDefinition` 描述。流式工具条目按 `item_id` 接收 `tool_arguments_delta`，完成后 `raw_arguments` 保留原文，合法对象另填 `arguments`。正常调用批次以 `FINISH_REASON_TOOL_CALLS` 结束。工作台分配 `call_id`，上游标识与签名随专有数据按来源回放。历史畸形或非对象参数在 Chat Completions、Responses 中保留原文，在 Anthropic、Gemini 中回放为空对象。
 - Responses 和 Anthropic 原生回传带图工具结果。Chat Completions 默认先发整批工具结果，再把图片作为用户消息发送。Gemini 3 及以上默认放在 `functionResponse.parts`，更早或未知版本使用后置用户消息。兼容开关见[开发规范](conventions.md#模型服务设置)。
 - 每次调用使用 `models` 传入的配置与凭据，经出网 SDK 发出。TCP、TLS 和代理协商共用 30 秒建连预算。流在 300 秒内未收到有效 SSE 数据事件时返回超时，注释心跳和零散字节不重置时限。

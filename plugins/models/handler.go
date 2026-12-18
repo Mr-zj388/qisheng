@@ -17,6 +17,8 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+const imageHandleTimeout = 5 * time.Second
+
 type handler struct {
 	modelsv1.UnimplementedModelServiceServer
 	service *service
@@ -99,11 +101,22 @@ func (h *handler) streamChat(stream modelsv1.ModelService_ChatServer, input *mod
 		// 即使转授到一半失败或下游已取消，也在返回终态之前主动回收所有已签发的子句柄。
 		defer h.service.revokeImages(children)
 		for id, parent := range parents {
-			child, err := h.service.storage.DelegateBlobHandle(ctx, &storagev1.DelegateBlobHandleRequest{Handle: parent.GetHandle(), ReaderPluginId: provider.pluginID})
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			// 签发与收到回执之间可能发生取消。先收齐本次回执，登记吊销后再结束。
+			grantCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), imageHandleTimeout)
+			child, err := h.service.storage.DelegateBlobHandle(grantCtx, &storagev1.DelegateBlobHandleRequest{
+				Handle: parent.GetHandle(), ReaderPluginId: provider.pluginID,
+			})
+			stop()
 			if err != nil {
 				return chatError(modelcontext.InvalidAttachment, false)
 			}
 			children[id] = &modelsv1.ImageHandle{Handle: child.GetHandle(), SizeBytes: child.GetSizeBytes(), MimeType: parent.GetMimeType()}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			if child.GetSizeBytes() != parent.GetSizeBytes() {
 				return chatError(modelcontext.InvalidAttachment, false)
 			}
@@ -156,7 +169,7 @@ func (h *handler) streamChat(stream modelsv1.ModelService_ChatServer, input *mod
 }
 
 func (s *service) revokeImages(images map[string]*modelsv1.ImageHandle) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), imageHandleTimeout)
 	defer cancel()
 	for _, image := range images {
 		if _, err := s.storage.RevokeBlobHandle(ctx, &storagev1.RevokeBlobHandleRequest{Handle: image.GetHandle()}); err != nil {
