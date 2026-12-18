@@ -460,6 +460,56 @@
                 "type": "object",
                 "properties": {
                   "config": {
+                    "$ref": "#/$defs/tools",
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "工具与审批",
+                    "const": "tools"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
                     "$ref": "#/$defs/agents",
                     "not": {
                       "anyOf": [
@@ -700,6 +750,9 @@
             },
             "system": {
               "$ref": "#/$defs/system"
+            },
+            "tools": {
+              "$ref": "#/$defs/tools"
             }
           },
           "additionalProperties": false
@@ -946,6 +999,24 @@
       "additionalProperties": false
     },
     "system": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "tools": {
       "type": "object",
       "properties": {
         "enabled": {

@@ -2,7 +2,7 @@
 
 奇胜（qisheng）是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
 
-> **状态** M0、M1、M2 已完成。当前提供八个框架层插件和五个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
+> **状态** M0、M1、M2 已完成。当前提供八个框架层插件和六个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
 
 ## 技术选择
 
@@ -26,14 +26,14 @@
 
 ## 运行形态
 
-内置插件默认在主进程内运行。M2 的 13 个内置插件中，`server` 和 `desktop` 仅在进程内运行，其余 11 个可分别切换到独立子进程。桌面窗口加载本机 HTTP 来源。
+内置插件默认在主进程内运行。当前 14 个内置插件中，`server` 和 `desktop` 仅在进程内运行，其余 12 个可分别切换到独立子进程。桌面窗口加载本机 HTTP 来源。
 
 ```mermaid
 flowchart LR
     subgraph Main["主进程 qishengw.exe（桌面版）或 qisheng.exe（headless）"]
         Kernel["内核"]
         FW["框架层插件<br/>storage · server · auth · secrets<br/>shell · system · egress · desktop"]
-        Biz["业务层插件<br/>conversations · agents · models · llmapi · projects"]
+        Biz["业务层插件<br/>conversations · agents · models · llmapi · tools · projects"]
     end
     Host["进程外插件宿主"]
     Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
@@ -46,7 +46,7 @@ flowchart LR
     Biz -- "llmapi 经出网 SDK 发出 HTTP 请求" --> Upstream
 ```
 
-- `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的十二个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
+- `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的十三个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
 - 同一份代码构建两个可执行文件。控制台版 `qisheng.exe` 提供 `serve`、`status`、`open`、`version` 和帮助，`serve` 默认加载 `headless`。GUI 子系统的 `qishengw.exe` 加载 `desktop`（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
 - 组合文件可设置 `mode: out_of_process`，用户可在 `<数据目录>/config.yaml` 按插件 ID 覆盖，重启后生效。将 `server` 或 `desktop` 设为进程外会在启动前报错。发布版 `qishengw.exe` 从自身目录启动 `qisheng.exe plugin-host --plugin <id>`，控制台版及开发、端到端测试构建用自身执行同一隐藏命令。
 - `storage` 的内部配置要求 `dataDir` 非空，由入口注入持有实例锁的数据目录。两种运行方式都用 `host.Config` 读取，公开的 `config.schema.json` 不暴露此字段。
@@ -134,7 +134,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 双运行方式的测试在 `TestMain` 调用 `plugintest.RunHelperMain` 登记工厂，并将 `plugintest.WithHelper(name, fixture)` 的返回值传给 `Start` 或 `Launch`。两种模式的父进程都通过工厂和 JSON 夹具构造插件以读取清单，工厂应避免不可逆的副作用。设置 `QISHENG_PLUGIN_MODE=out_of_process` 时，辅助进程复用当前测试二进制，由同一工厂和夹具重建插件，内核沿用进程外运行时及进程树清理机制。直接传入的插件留在测试进程内，可取得连接供断言使用。框架替身的工厂名为 `plugintest/storage`、`plugintest/secrets` 和 `plugintest/egress`，其中存储替身的夹具传入数据目录字符串，其余传 `nil`。
 
-`task test:plugin-modes` 对独立平台模块、示例外部插件和 11 个支持双运行方式的内置插件分别运行进程内和进程外测试。`cmd/qisheng/integration` 的业务插件集成测试经 HTTP 隧道、gRPC 和 SSE 验证五个业务插件协同，覆盖模型协议扩展点发现、流式回答，以及后台重试在原提问结束后仍以用户身份绕过模型熔断。
+`task test:plugin-modes` 对独立平台模块、示例外部插件和 12 个支持双运行方式的内置插件分别运行进程内和进程外测试。`cmd/qisheng/integration` 的业务插件集成测试经 HTTP 隧道、gRPC 和 SSE 验证五个业务插件协同，覆盖模型协议扩展点发现、流式回答，以及后台重试在原提问结束后仍以用户身份绕过模型熔断。
 
 `task test` 和 `task check` 均包含上述任务。CI 的 Linux `verify` 运行可移植双模式测试。Windows `e2e-go` 还覆盖 `server` 和 `desktop` 的同进程单测及与进程外插件的协同测试，这两个插件自身始终在进程内运行。Linux `race` 单独执行 `task test:race`，只设置进程内模式。
 
@@ -224,10 +224,12 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 工具（tools，M3）
 
-- 职责：工具注册表；工具调用的参数校验与执行；审批的唯一判断点：依据工具分级、目的地、放行规则和审批模式，判断一次调用是允许、需要审批还是拒绝，Agent 运行和 MCP 服务的调用都经过这里（[ADR-0009](adr/0009-egress-by-destination.md)、[ADR-0011](adr/0011-runs-live-in-conversations.md)、[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md)、[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）。
-- 数据：`approval_rules`（放行规则）。审批本身是会话事件日志里的事件，不在本插件另存。
-- 规则：工具按“只读 / 会改动数据 / 危险”分级；外部 MCP 工具的分级取自它声明的标记，未声明的视为可能有破坏性。工具定义声明哪个参数是目的地，仅从本次运行上下文的用户输入和已落盘工具结果（外部内容）中逐字提取的 URL 为已知 URL（严格排除模型产出与压缩摘要，见 ADR-0009）。审批模式决定哪些调用要询问：请求批准询问会改动数据、危险和未知目的地的调用；帮我批准只询问危险和未知目的地的调用；完全访问都不询问。被放行规则覆盖的调用不再询问，但工具/外部 MCP 服务级放行规则不豁免动态目的地校验；无人值守时需要询问的调用一律拒绝。经 MCP 服务的调用按访问令牌的范围判断，不受审批模式影响。
-- 公开入口：`tools.v1.ToolService`（列出、判断、调用）；扩展点 `tools.v1.ToolProvider`（各插件通过它登记工具）。
+- `tools.v1.ToolService` 负责列出工具（`ListTools`）、整批评估（`EvaluateTools`）、逐次复核与执行（`CallTool`）、读取全局默认审批模式和按引用读取工具全文。审批记录只存在会话日志，`tools` 的数据库仅保存全局设置和放行规则。管理规则须单独依赖 `tools.v1.ApprovalRuleService`，且请求者必须是已登录用户。
+- 目录在查询、评估和执行时经 `host.Providers` 重新发现 `tools.v1.ToolProvider`，按内核提供的插件 ID 向 `PluginService.GetPluginManifest` 读取声明，再核对 `Describe` 的实际工具。时间工具 `current_time` 由 `tools` 自身提供，经过相同路径。声明和命名见[开发规范](conventions.md#契约protobuf)。
+- 工具按只读、会改动数据、危险分级，仅显式声明 `concurrency_safe` 的只读工具可并行。请求批准询问会改动数据和危险的调用，帮我批准询问危险调用，完全访问免除风险审批。工具规则按提供方、外部服务 ID 与原始工具名识别，MCP 服务规则按稳定服务 ID 识别。两者只免除风险审批。域名规则只对精确主机名生效，忽略端口，统一大小写、国际化域名与末尾的点。两类规则均适用于无人值守请求。M6 作为 MCP 服务对外提供工具时，调用将按访问令牌的范围判断，不受审批模式影响。
+- 接入工具步进时，会话侧用 `pkg/knownurl.Extract` 从当前分支已完成、已落盘的用户输入与成功工具结果逐字提取 HTTP(S) URL，忽略片段。压缩沿用先前集合，不采信模型回答、思考过程、工具参数、错误或摘要。只向 `tools` 传 `known_urls`，由它按整串判断动态目的地。遇到未放行的未知 URL 时，请求批准和帮我批准两档在交互时询问、无人值守时拒绝。完全访问在交互和无人值守时均直接放行。调用方只在用户批准后按同一 `call_id` 恢复已批准指纹，不能从模型读取指纹。
+- 提供方通过 `ExecuteTool` 双向流接收原始工具名和 JSON 参数，按需分块回传文本，图片句柄经 `storage` 逐跳转授。声明了目的地参数的工具在跨主机跳转前发送目标，收到允许帧后才可继续。遇到审批则结束流，获批后以原调用重走并逐跳核对。拒绝结果只给出原因或目标来源。超过约 12,000 token 的文本由 `sdk/filestore` 按 SHA-256 存储，内联结果保留首尾、截断量与只读引用，`ReadSpill` 以不超过 256 KiB 的帧返回全文。
+- 设置页「工具与审批」经 `GET /api/tools` 查看目录，经 `GET`、`PUT /api/tools/settings` 管理全局默认模式，经 `GET /api/tools/approval-rules` 和 `DELETE /api/tools/approval-rules/{id}` 查看与撤销规则。TCP 写入须同时提供登录会话和控制令牌。审批与恢复边界见 [ADR-0009](adr/0009-egress-by-destination.md)、[ADR-0011](adr/0011-runs-live-in-conversations.md)、[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md) 和 [ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)。
 
 ### 模型服务（models）
 
@@ -331,9 +333,10 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | `llmapi` | `egress.v1.EgressService` | |
 | `agents` | `storage.v1.StorageService`、`models.v1.ModelService` | |
 | `projects` | `storage.v1.StorageService` | |
+| `tools` | `kernel.v1.PluginService`、`storage.v1.StorageService` | `tools.v1.ToolProvider` 扩展点 |
 | `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService` | 可选的 `desktop.v1.DialogService` |
 
-`server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。
+`server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`tools`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。
 
 - `archlint` 禁止平台模块 `sdk/` 导入应用模块的包（含内置插件）。平台内只有 `sdk/kernel` 和 `sdk/plugintest` 及其子包可以导入内核包。平台模块独立构建，不依赖应用模块或 Wails。`pkg/` 只依赖标准库和第三方库，外部测试包还可以导入同目录的被测包。`cmd/qisheng` 可导入插件以登记内置实现。
 - 插件之间只通过 `sdk/gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（archlint 检查；`internal/` 子包由 Go 编译器保证）

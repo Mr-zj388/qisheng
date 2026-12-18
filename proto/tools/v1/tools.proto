@@ -1,0 +1,227 @@
+syntax = "proto3";
+
+package tools.v1;
+
+import "common/v1/approval.proto";
+import "common/v1/conversation_item.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "kernel/v1/service_options.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1;toolsv1";
+
+// 提供方只接受 tools 的执行请求。静态 declaration 仅含 toolNames 字符串数组，
+// mcp 仅含 prefix: mcp__。目录每次按当前运行实例重新读取。
+// buf:lint:ignore SERVICE_SUFFIX
+service ToolProvider {
+  option (kernel.v1.extension_point) = true;
+
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  rpc ExecuteTool(stream ExecuteToolRequest) returns (stream ExecuteToolResponse);
+}
+
+service ToolService {
+  rpc ListTools(ListToolsRequest) returns (ListToolsResponse);
+  // 逐项返回，不执行工具。调用意图、派发与审批决定由会话日志保存。
+  rpc EvaluateTools(EvaluateToolsRequest) returns (EvaluateToolsResponse);
+  // 派发前复核，包含恢复重做。需要审批时结束此次推进，不保持连接。
+  rpc CallTool(CallToolRequest) returns (CallToolResponse);
+  rpc GetDefaultApprovalMode(GetDefaultApprovalModeRequest) returns (GetDefaultApprovalModeResponse);
+  rpc ReadSpill(ReadSpillRequest) returns (stream ReadSpillResponse);
+}
+
+// 仅供需要管理用户放行规则的调用方依赖，执行工具无需此权限。
+service ApprovalRuleService {
+  rpc CreateApprovalRule(CreateApprovalRuleRequest) returns (CreateApprovalRuleResponse);
+  rpc ListApprovalRules(ListApprovalRulesRequest) returns (ListApprovalRulesResponse);
+  rpc DeleteApprovalRule(DeleteApprovalRuleRequest) returns (DeleteApprovalRuleResponse);
+}
+
+enum ToolRiskLevel {
+  TOOL_RISK_LEVEL_UNSPECIFIED = 0;
+  TOOL_RISK_LEVEL_READ_ONLY = 1;
+  TOOL_RISK_LEVEL_WRITE = 2;
+  TOOL_RISK_LEVEL_DANGEROUS = 3;
+}
+
+message ToolDefinition {
+  // Describe 传原名，ListTools 返回供模型使用的唯一名称。
+  string name = 1;
+  string description = 2;
+  google.protobuf.Struct input_schema = 3;
+  ToolRiskLevel risk_level = 4;
+  // 只有显式声明的只读工具可以并行。
+  bool concurrency_safe = 5;
+  // 顶层 HTTP(S) URL 参数名。外部 MCP 工具不声明动态目的地。
+  string destination_parameter = 6;
+  string mcp_server_id = 7;
+  string mcp_server_name = 8;
+  // 由注册表从内核读取。
+  string provider_id = 9;
+}
+
+message DescribeRequest {}
+
+message DescribeResponse {
+  repeated ToolDefinition tools = 1;
+}
+
+message ToolCall {
+  string call_id = 1;
+  string name = 2;
+  // 必须是 JSON 对象。保留模型原文，避免大整数经 Struct 丢失精度。
+  string raw_arguments = 3;
+  // 仅由会话从此调用已落盘的用户批准决定恢复，禁止取自模型。
+  repeated string approved_fingerprints = 4;
+}
+
+message Execution {
+  string call_id = 1;
+  string name = 2;
+  string raw_arguments = 3;
+  string mcp_server_id = 4;
+}
+
+message ExecuteToolRequest {
+  oneof frame {
+    Execution start = 1;
+    // 提供方发出跨主机目的地后必须等到 true 才能继续，否则立即停止。
+    bool destination_allowed = 2;
+  }
+}
+
+message ToolImage {
+  string attachment_id = 1;
+  string media_type = 2;
+  // 通过 storage 逐跳转授给接收者，禁止写入日志。
+  string handle = 3;
+}
+
+message ExecuteToolResponse {
+  oneof frame {
+    // 可分多帧，按序拼接，避免 4 MiB 单消息限制。
+    string text = 1;
+    ToolImage image = 2;
+    string destination = 3;
+  }
+  // 错误文本不能包含未获准的目的地，且不进入已知 URL 集合。
+  bool is_error = 4;
+}
+
+message ListToolsRequest {}
+
+message ListToolsResponse {
+  repeated ToolDefinition tools = 1;
+}
+
+message ApprovalContext {
+  // 未指定时使用全局默认，调用方按运行快照传入生效模式。
+  common.v1.ApprovalMode mode = 1;
+  // 调用方通过 pkg/knownurl 从本次运行已提交的分支日志提取，沿用压缩前集合。
+  // 禁止传入模型自报的 URL、工具调用参数、错误回显或压缩摘要。
+  repeated string known_urls = 2;
+}
+
+enum ApprovalDecision {
+  APPROVAL_DECISION_UNSPECIFIED = 0;
+  APPROVAL_DECISION_ALLOW = 1;
+  APPROVAL_DECISION_REQUIRE_APPROVAL = 2;
+  APPROVAL_DECISION_DENY = 3;
+}
+
+message ToolEvaluation {
+  string call_id = 1;
+  ToolRiskLevel risk_level = 2;
+  bool concurrency_safe = 3;
+  ApprovalDecision decision = 4;
+  string reason = 5;
+  string destination_origin = 6;
+  // 绑定调用、实际工具、风险和目的地。仅供用户批准后随同一次调用重传。
+  string approval_fingerprint = 7;
+  // 参数或工具错误由调用方按 call_id 转为错误结果，其他调用仍可继续。
+  string error_code = 8;
+  string mcp_server_id = 9;
+}
+
+message EvaluateToolsRequest {
+  ApprovalContext context = 1;
+  repeated ToolCall calls = 2;
+}
+
+message EvaluateToolsResponse {
+  repeated ToolEvaluation evaluations = 1;
+}
+
+message CallToolRequest {
+  ApprovalContext context = 1;
+  ToolCall call = 2;
+}
+
+message CallToolResponse {
+  ToolEvaluation evaluation = 1;
+  // 等待审批时无结果。拒绝或无效参数返回 is_error 结果。
+  common.v1.ToolResultItem result = 2;
+  SpillReference spill = 3;
+  repeated ToolImage images = 4;
+}
+
+message GetDefaultApprovalModeRequest {}
+
+message GetDefaultApprovalModeResponse {
+  common.v1.ApprovalMode mode = 1;
+}
+
+message UpdateDefaultApprovalModeRequest {
+  common.v1.ApprovalMode mode = 1;
+}
+
+enum ApprovalRuleScope {
+  APPROVAL_RULE_SCOPE_UNSPECIFIED = 0;
+  APPROVAL_RULE_SCOPE_DOMAIN = 1;
+  APPROVAL_RULE_SCOPE_TOOL = 2;
+  APPROVAL_RULE_SCOPE_MCP_SERVER = 3;
+}
+
+message ApprovalRule {
+  string id = 1;
+  ApprovalRuleScope scope = 2;
+  // 精确主机名、注册名或稳定的 MCP 服务 ID。
+  string target = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message CreateApprovalRuleRequest {
+  ApprovalRuleScope scope = 1;
+  string target = 2;
+}
+
+message CreateApprovalRuleResponse {
+  ApprovalRule rule = 1;
+}
+
+message ListApprovalRulesRequest {}
+
+message ListApprovalRulesResponse {
+  repeated ApprovalRule rules = 1;
+}
+
+message DeleteApprovalRuleRequest {
+  string id = 1;
+}
+
+message DeleteApprovalRuleResponse {}
+
+message SpillReference {
+  string hash = 1;
+  int64 size_bytes = 2;
+  int64 omitted_tokens = 3;
+}
+
+message ReadSpillRequest {
+  string hash = 1;
+}
+
+message ReadSpillResponse {
+  // 依序拼接后解码为 UTF-8。
+  bytes data = 1;
+}

@@ -308,7 +308,7 @@ func assertConsoleStatus(t *testing.T, ctx context.Context, dataDir, origin stri
 		t.Fatal(err)
 	}
 	want := "组合：headless\n版本：" + *consoleVersion + "\nHTTP 端口：" + address.Port() + "\n插件：\n"
-	plugins := []string{"server", "storage", "auth", "secrets", "shell", "system", "egress", "models", "llmapi", "agents", "projects", "conversations"}
+	plugins := []string{"server", "storage", "auth", "secrets", "shell", "system", "egress", "models", "llmapi", "tools", "agents", "projects", "conversations"}
 	for _, id := range plugins {
 		want += "  " + id + "\t运行中\t进程内\n"
 	}

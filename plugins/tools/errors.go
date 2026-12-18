@@ -1,0 +1,23 @@
+package tools
+
+import (
+	"net/http"
+
+	"github.com/Mr-zj388/qisheng/sdk/errs"
+	"google.golang.org/grpc/codes"
+)
+
+var (
+	errSpillCorrupt  = errs.New("TOOL_SPILL_CORRUPT", http.StatusInternalServerError, codes.DataLoss, "工具全文校验失败")
+	errSpillInvalid  = errs.New("TOOL_SPILL_INVALID", http.StatusUnprocessableEntity, codes.InvalidArgument, "工具全文引用无效")
+	errInvalidJSON   = errs.New("INVALID_JSON", http.StatusBadRequest, codes.InvalidArgument, "无法解析工具设置")
+	errModeInvalid   = errs.New("APPROVAL_MODE_INVALID", http.StatusUnprocessableEntity, codes.InvalidArgument, "请选择有效的审批模式")
+	errRouteNotFound = errs.New("NOT_FOUND", http.StatusNotFound, codes.NotFound, "找不到工具接口或前端资源")
+	errRuleInvalid   = errs.New("APPROVAL_RULE_INVALID", http.StatusUnprocessableEntity, codes.InvalidArgument, "请选择有效的主机、工具或 MCP 服务")
+	errRuleNotFound  = errs.New("APPROVAL_RULE_NOT_FOUND", http.StatusNotFound, codes.NotFound, "放行规则不存在")
+	errUserRequired  = errs.New("FORBIDDEN", http.StatusForbidden, codes.PermissionDenied, "工具设置仅允许已登录用户操作")
+	errProtocol      = errs.New("TOOL_PROTOCOL_INVALID", http.StatusBadGateway, codes.FailedPrecondition, "工具提供方返回了未声明的目的地或无效结果")
+	errDeclaration   = errs.New("TOOL_DECLARATION_INVALID", http.StatusConflict, codes.FailedPrecondition, "工具清单声明无效或使用了保留的命名空间")
+	errUndeclared    = errs.New("TOOL_UNDECLARED", http.StatusForbidden, codes.PermissionDenied, "提供方试图注册清单未声明的工具")
+	errConflict      = errs.New("TOOL_NAME_CONFLICT", http.StatusConflict, codes.AlreadyExists, "多个内置工具使用了相同名称")
+)
