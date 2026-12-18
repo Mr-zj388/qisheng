@@ -74,11 +74,14 @@ message HTTPManifest {
 
 message ServiceProvision {
   string service_name = 1;
-  // 以下字段仅用于钩子。同一钩子点按 order 升序调用。
+  // order、failure_policy 和 timeout_ms 仅用于钩子。同一钩子点按 order 升序调用。
   int32 order = 2;
   HookFailurePolicy failure_policy = 3;
   // 省略时使用 5 秒，显式设置为 1 到 60000 毫秒。
   optional int32 timeout_ms = 4;
+  // 扩展点提供方的可选声明。单条 Struct 的 Protobuf 编码最多 64 KiB。
+  // 格式由扩展点拥有方定义并校验，内核只校验大小并透传，不做业务解析。
+  google.protobuf.Struct declaration = 5;
 }
 
 enum HookFailurePolicy {

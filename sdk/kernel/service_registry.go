@@ -19,6 +19,8 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
 
+const maxDeclarationBytes = 64 << 10
+
 var pluginIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]{1,31}$`)
 
 type serviceRegistry struct {
@@ -87,6 +89,9 @@ func validatePluginDeclarations(manifest *kernelv1.Manifest) (pluginDeclarations
 		}
 		if _, exists := provides[name]; exists {
 			return pluginDeclarations{}, fmt.Errorf("重复声明提供服务 %q", name)
+		}
+		if size := proto.Size(provision.GetDeclaration()); size > maxDeclarationBytes {
+			return pluginDeclarations{}, fmt.Errorf("服务 %q 的 declaration 编码为 %d 字节，超过 %d 字节上限", name, size, maxDeclarationBytes)
 		}
 		hook, err := validateHookPolicy(service, provision)
 		if err != nil {

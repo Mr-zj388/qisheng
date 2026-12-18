@@ -112,6 +112,7 @@ func startProcessOutputTest(t *testing.T) (*processRunner, context.Context) {
 	t.Cleanup(cancel)
 	runner := &processRunner{
 		cmd:        exec.Command(exe, "-test.run=^TestProcessRunnerDrainsOutputAfterExit$", "--", "qisheng-test-runner-output"),
+		logger:     slog.Default(),
 		processCtx: ctx,
 	}
 	runner.cmd.Env = append(runner.cmd.Environ(), childrace.Env(t)...)

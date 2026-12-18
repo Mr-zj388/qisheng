@@ -58,7 +58,7 @@ func (k *lifecycle) start(ctx context.Context, p *pluginInstance) {
 		endStart: finishStart, failure: failure, startDone: make(chan struct{}), retryNow: make(chan struct{}, 1),
 	}
 	p.attempt = a
-	k.transition(p, kernelv1.PluginState_PLUGIN_STATE_LOADING, cmp.Or(p.startReason, "必需依赖已就绪"))
+	k.transition(p, kernelv1.PluginState_PLUGIN_STATE_LOADING, cmp.Or(p.startReason, initialLoadingReason))
 	p.startReason = ""
 
 	go func() {

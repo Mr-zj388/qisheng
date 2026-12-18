@@ -60,7 +60,10 @@ func (s *kernelServices) StopKernel(ctx context.Context, _ *kernelv1.StopKernelR
 }
 
 func (s *kernelServices) ListPlugins(context.Context, *kernelv1.ListPluginsRequest) (*kernelv1.ListPluginsResponse, error) {
-	k := s.lifecycle
+	return s.lifecycle.pluginSnapshot(), nil
+}
+
+func (k *lifecycle) pluginSnapshot() *kernelv1.ListPluginsResponse {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	response := &kernelv1.ListPluginsResponse{
@@ -77,7 +80,7 @@ func (s *kernelServices) ListPlugins(context.Context, *kernelv1.ListPluginsReque
 			ExecutionMode: p.executionMode, Protected: p.isProtected(), Critical: p.critical, Pid: p.pid, RestartCount: restarts,
 		})
 	}
-	return response, nil
+	return response
 }
 
 func (s *kernelServices) GetPluginManifest(_ context.Context, req *kernelv1.GetPluginManifestRequest) (*kernelv1.GetPluginManifestResponse, error) {

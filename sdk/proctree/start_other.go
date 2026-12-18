@@ -1,6 +1,6 @@
 //go:build !windows
 
-package kernel
+package proctree
 
 import (
 	"errors"
@@ -16,7 +16,7 @@ func startProcessTree(cmd *exec.Cmd) (func() error, error) {
 	}
 	return func() error {
 		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-			return fmt.Errorf("终止插件进程组: %w", err)
+			return fmt.Errorf("终止子进程组: %w", err)
 		}
 		return nil
 	}, nil

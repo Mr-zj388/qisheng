@@ -134,7 +134,7 @@ func (r *processRuntime) start(ctx context.Context) (startErr error) {
 			cmd.Env = append(os.Environ(), r.command.Env...)
 			cmd.Env = append(cmd.Env, spec.Env...)
 			cmd.Stdin = spec.Stdin
-			r.process = &processRunner{cmd: cmd, processCtx: processCtx, socketDir: socketDir, output: r.output}
+			r.process = &processRunner{cmd: cmd, processCtx: processCtx, socketDir: socketDir, output: r.output, logger: r.host.logger}
 			return r.process, nil
 		},
 		AllowedProtocols: []goplugin.Protocol{goplugin.ProtocolGRPC},

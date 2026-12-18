@@ -20,6 +20,8 @@ const (
 	maximumStartupTimeout = 5 * time.Minute
 	shutdownTimeout       = 10 * time.Second
 	kernelID              = "kernel"
+	initialLoadingReason  = "必需依赖已就绪"
+	runningReason         = "插件已启动"
 )
 
 var errStopKernel = errors.New("收到 StopKernel 请求")
@@ -215,8 +217,8 @@ func (k *lifecycle) handleEvent(ctx context.Context, event attemptEvent) error {
 			err = a.host.publish(a.runtime.connection())
 		}
 		if err == nil {
-			k.transitionWithPID(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, "插件已启动", a.runtime.pid())
-			a.host.logger.Info("插件已启动")
+			k.transitionWithPID(p, kernelv1.PluginState_PLUGIN_STATE_RUNNING, runningReason, a.runtime.pid())
+			a.host.logger.Info(runningReason)
 			return nil
 		}
 		if p.critical {
