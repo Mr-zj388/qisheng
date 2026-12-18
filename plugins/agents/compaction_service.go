@@ -160,7 +160,7 @@ func (h *handler) CompactContext(request *agentsv1.CompactContextRequest, stream
 	}})
 	upstream, err := h.models.Chat(stream.Context(), &modelsv1.ChatRequest{
 		Model: plan.GetModel(), Items: input, SystemPrompt: plan.GetSystemPrompt(),
-		MaxOutputTokens: plan.GetMaxOutputTokens(), Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_COMPACTION,
+		MaxOutputTokens: plan.GetMaxOutputTokens(), Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_COMPACTION, NewUserItemId: "",
 	})
 	if err != nil {
 		return err

@@ -1,0 +1,273 @@
+package llmapi_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
+	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"google.golang.org/protobuf/types/known/structpb"
+)
+
+func startProvider(t *testing.T) modelsv1.ProviderClient {
+	t.Helper()
+	caller := &providerCaller{}
+	options := plugintest.Options{CriticalPluginIDs: []string{"storage", "egress", "llmapi", "providercaller"}}
+	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), plugintest.NewEgress(), plugintest.WithHelper("llmapi", nil), caller); err != nil {
+		t.Fatal(err)
+	}
+	providers, err := caller.host.Providers(modelsv1.Provider_ServiceDesc.ServiceName)
+	if err != nil || len(providers) != 1 {
+		t.Fatalf("发现模型协议提供方：%v，%v", providers, err)
+	}
+	return modelsv1.NewProviderClient(providers[0].Conn)
+}
+
+func providerEvents(t *testing.T, client modelsv1.ProviderClient, req *modelsv1.ProviderChatRequest) []*commonv1.RunEvent {
+	t.Helper()
+	stream, err := client.Chat(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []*commonv1.RunEvent
+	for {
+		resp, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		events = append(events, resp.GetEvent())
+	}
+	if len(events) == 0 || events[len(events)-1].GetRunFinished() == nil {
+		t.Fatal("缺少模型终态")
+	}
+	return events
+}
+
+func TestToolRoundTrip(t *testing.T) {
+	client := startProvider(t)
+	const exact = `{"n":9007199254740993}`
+	const broken = `{"x":`
+	for _, tc := range []struct {
+		protocol                      modelsv1.ModelProtocol
+		frames                        []string
+		tools, choice, history, input string
+	}{
+		{
+			modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS,
+			[]string{
+				`{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"read","arguments":"{\"n\":"}},{"index":1,"id":"b","function":{"name":"read","arguments":"{\"x\""}}]}}]}`,
+				`{"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"arguments":":"}},{"index":0,"function":{"arguments":"9007199254740993}"}}]},"finish_reason":"tool_calls"}]}`,
+				"[DONE]",
+			},
+			`[{"type":"function","function":{"name":"read","description":"读取","parameters":{"type":"object"}}}]`,
+			`{"type":"function","function":{"name":"read"}}`,
+			"messages",
+			`[{"role":"assistant","content":null,"tool_calls":[{"id":"a","type":"function","function":{"name":"read","arguments":"{\"n\":9007199254740993}"}},{"id":"b","type":"function","function":{"name":"read","arguments":"{\"x\":"}}]},{"role":"tool","tool_call_id":"a","content":"成功"},{"role":"tool","tool_call_id":"b","content":"参数错误"}]`,
+		},
+		{
+			modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES,
+			[]string{
+				`{"type":"response.output_item.added","output_index":0,"item":{"id":"fc_a","type":"function_call","call_id":"a","name":"read","arguments":""}}`,
+				`{"type":"response.output_item.added","output_index":1,"item":{"id":"fc_b","type":"function_call","call_id":"b","name":"read","arguments":""}}`,
+				`{"type":"response.function_call_arguments.delta","item_id":"fc_a","delta":"{\"n\":"}`,
+				`{"type":"response.function_call_arguments.delta","item_id":"fc_b","delta":"{\"x\":"}`,
+				`{"type":"response.function_call_arguments.delta","item_id":"fc_a","delta":"9007199254740993}"}`,
+				`{"type":"response.function_call_arguments.done","item_id":"fc_a","arguments":"{\"n\":9007199254740993}"}`,
+				`{"type":"response.output_item.done","output_index":1,"item":{"id":"fc_b","type":"function_call","arguments":"{\"x\":"}}`,
+				`{"type":"response.output_item.done","output_index":0,"item":{"id":"fc_a","type":"function_call","arguments":"{\"n\":9007199254740993}"}}`,
+				`{"type":"response.completed","response":{}}`,
+			},
+			`[{"type":"function","name":"read","description":"读取","parameters":{"type":"object"}}]`,
+			`{"type":"function","name":"read"}`,
+			"input",
+			`[{"id":"fc_a","type":"function_call","call_id":"a","name":"read","arguments":"{\"n\":9007199254740993}"},{"id":"fc_b","type":"function_call","call_id":"b","name":"read","arguments":"{\"x\":"},{"type":"function_call_output","call_id":"a","output":"成功"},{"type":"function_call_output","call_id":"b","output":"参数错误"}]`,
+		},
+		{
+			modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES,
+			[]string{
+				`{"type":"message_start","message":{}}`,
+				`{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"a","name":"read","input":{}}}`,
+				`{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"b","name":"read","input":{}}}`,
+				`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"n\":"}}`,
+				`{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"x\":"}}`,
+				`{"type":"content_block_stop","index":1}`,
+				`{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"9007199254740993}"}}`,
+				`{"type":"content_block_stop","index":0}`,
+				`{"type":"message_delta","delta":{"stop_reason":"tool_use"}}`,
+				`{"type":"message_stop"}`,
+			},
+			`[{"name":"read","description":"读取","input_schema":{"type":"object"}}]`,
+			`{"type":"tool","name":"read"}`,
+			"messages",
+			`[{"role":"assistant","content":[{"type":"tool_use","id":"a","name":"read","input":{"n":9007199254740993}},{"type":"tool_use","id":"b","name":"read","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"text","text":"成功"}]},{"type":"tool_result","tool_use_id":"b","content":[{"type":"text","text":"参数错误"}],"is_error":true}]}]`,
+		},
+		{
+			modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI,
+			[]string{
+				`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"a","name":"read","args":{"n":9007199254740993}},"thoughtSignature":"SGVsbG8="},{"functionCall":{"id":"b","name":"read","args":"{\"x\""}}]}}]}`,
+				`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"b","args":":"}}]},"finishReason":"STOP"}]}`,
+			},
+			`[{"functionDeclarations":[{"name":"read","description":"读取","parametersJsonSchema":{"type":"object"}}]}]`,
+			`{"functionCallingConfig":{"mode":"ANY","allowedFunctionNames":["read"]}}`,
+			"contents",
+			`[{"role":"model","parts":[{"functionCall":{"id":"a","name":"read","args":{"n":9007199254740993}},"thoughtSignature":"SGVsbG8="},{"functionCall":{"id":"b","name":"read","args":{}}}]},{"role":"user","parts":[{"functionResponse":{"id":"a","name":"read","response":{"output":"成功"}}},{"functionResponse":{"id":"b","name":"read","response":{"error":"参数错误"}}}]}]`,
+		},
+	} {
+		t.Run(tc.protocol.String(), func(t *testing.T) {
+			requests := make(chan map[string]any, 2)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				decoder := json.NewDecoder(r.Body)
+				decoder.UseNumber()
+				if err := decoder.Decode(&body); err != nil {
+					t.Error(err)
+					return
+				}
+				requests <- body
+				w.Header().Set("Content-Type", "text/event-stream")
+				for _, frame := range tc.frames {
+					_, _ = fmt.Fprintf(w, "data: %s\n\n", frame)
+				}
+			}))
+			defer upstream.Close()
+			schema, err := structpb.NewStruct(map[string]any{"type": "object"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ref := &commonv1.ModelRef{ModelId: "gemini-3.1-pro"}
+			chat := &modelsv1.ChatRequest{Model: ref, MaxOutputTokens: 100, Tools: []*modelsv1.ToolDefinition{{Name: "read", Description: "读取", InputSchema: schema}},
+				ToolChoice: &modelsv1.ToolChoice{Mode: modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_NAMED, Name: "read"}}
+			req := &modelsv1.ProviderChatRequest{Chat: chat, Model: &modelsv1.Model{Ref: ref, Capabilities: &modelsv1.ModelCapabilities{SupportsTools: true}}, Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{BaseUrl: upstream.URL, Protocol: tc.protocol}}}
+			events := providerEvents(t, client, req)
+			started := map[string]string{}
+			deltas := map[string]string{}
+			var calls []*commonv1.ConversationItem
+			for _, e := range events {
+				if item := e.GetItemStarted(); item.GetToolCall() != nil {
+					started[item.Id] = item.GetToolCall().CallId
+				}
+				if d := e.GetItemDelta(); d.GetToolArgumentsDelta() != "" {
+					if started[d.ItemId] == "" {
+						t.Fatal("参数增量早于工具条目开始")
+					}
+					deltas[d.ItemId] += d.ToolArgumentsDelta
+				}
+				if item := e.GetItemCompleted(); item.GetToolCall() != nil {
+					calls = append(calls, item)
+				}
+			}
+			if len(calls) != 2 || events[len(events)-1].GetRunFinished().GetFinishReason() != commonv1.FinishReason_FINISH_REASON_TOOL_CALLS {
+				t.Fatalf("并行调用失败：%v", events)
+			}
+			if calls[0].GetToolCall().CallId == calls[1].GetToolCall().CallId || calls[0].GetToolCall().Arguments == nil || calls[1].GetToolCall().Arguments != nil {
+				t.Fatalf("调用标识或对象参数异常：%v", calls)
+			}
+			chat.Items = calls
+			for i, want := range []string{exact, broken} {
+				item := calls[i]
+				call := item.GetToolCall()
+				if item.GetStatus() != commonv1.ItemStatus_ITEM_STATUS_COMPLETED || call.Name != "read" || started[item.Id] != call.CallId || call.RawArguments != want || deltas[item.Id] != want {
+					t.Fatalf("增量及原始参数应为 %s，得到 %v", want, events)
+				}
+				result := &commonv1.ToolResultItem{CallId: call.CallId, IsError: i == 1, Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: []string{"成功", "参数错误"}[i]}}}}}
+				chat.Items = append(chat.Items, &commonv1.ConversationItem{Content: &commonv1.ConversationItem_ToolResult{ToolResult: result}})
+			}
+			events = providerEvents(t, client, req)
+			if fail := events[len(events)-1].GetRunFinished().GetError(); fail != nil {
+				t.Fatal(fail)
+			}
+			first, second := <-requests, <-requests
+			checkJSON(t, first["tools"], tc.tools)
+			if tc.protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI {
+				checkJSON(t, first["toolConfig"], tc.choice)
+			} else {
+				checkJSON(t, first["tool_choice"], tc.choice)
+			}
+			checkJSON(t, second[tc.history], tc.input)
+		})
+	}
+}
+
+func checkJSON(t *testing.T, got any, want string) {
+	t.Helper()
+	var expected any
+	decoder := json.NewDecoder(strings.NewReader(want))
+	decoder.UseNumber()
+	if err := decoder.Decode(&expected); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, expected) {
+		data, _ := json.Marshal(got)
+		t.Errorf("请求预期 %s，实际 %s", want, data)
+	}
+}
+
+func TestProviderImageLimitsBeforeRead(t *testing.T) {
+	client := startProvider(t)
+	for _, protocol := range []modelsv1.ModelProtocol{modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS, modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES, modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES, modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI} {
+		t.Run(protocol.String(), func(t *testing.T) {
+			cases := []struct {
+				size  int64
+				count int
+				code  string
+			}{
+				{4<<20 + 1, 1, "MODEL_IMAGE_TOO_LARGE"}, {3 << 20, 7, "MODEL_IMAGES_TOTAL_TOO_LARGE"}, {1, 1, "MODEL_ATTACHMENT_INVALID"},
+			}
+			if protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_ANTHROPIC_MESSAGES {
+				cases[0].size = 4 << 20
+			}
+			if protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_GEMINI {
+				cases[1].count = 5
+			}
+			for _, tc := range cases {
+				msg := &commonv1.MessageItem{Role: commonv1.MessageRole_MESSAGE_ROLE_USER}
+				for range tc.count {
+					msg.Content = append(msg.Content, &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: "file"}}})
+				}
+				chat := &modelsv1.ChatRequest{Model: &commonv1.ModelRef{ModelId: "demo"}, Items: []*commonv1.ConversationItem{{Content: &commonv1.ConversationItem_Message{Message: msg}}}, ImageHandles: map[string]*modelsv1.ImageHandle{"file": {Handle: "无效", MimeType: "image/png", SizeBytes: tc.size}}}
+				req := &modelsv1.ProviderChatRequest{Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{Protocol: protocol}}, Chat: chat}
+				events := providerEvents(t, client, req)
+				if fail := events[len(events)-1].GetRunFinished().GetError(); fail.GetCode() != tc.code || fail.GetRetryable() {
+					t.Errorf("预期 %s，实际 %v", tc.code, fail)
+				}
+			}
+		})
+	}
+}
+
+func TestIncompleteResponsesToolDoesNotLoseArguments(t *testing.T) {
+	client := startProvider(t)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, frame := range []string{
+			`{"type":"response.output_item.added","item":{"id":"fc_a","type":"function_call","call_id":"a","name":"read"}}`,
+			`{"type":"response.function_call_arguments.delta","item_id":"fc_a","delta":"[1,2]"}`,
+			`{"type":"response.output_item.done","item":{"id":"fc_a","type":"function_call","status":"incomplete"}}`,
+			`{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}`,
+		} {
+			_, _ = fmt.Fprintf(w, "data: %s\n\n", frame)
+		}
+	}))
+	defer upstream.Close()
+	req := &modelsv1.ProviderChatRequest{Chat: &modelsv1.ChatRequest{Model: &commonv1.ModelRef{ModelId: "demo"}}, Provider: &modelsv1.ProviderCredentials{Config: &modelsv1.ProviderConfig{BaseUrl: upstream.URL, Protocol: modelsv1.ModelProtocol_MODEL_PROTOCOL_RESPONSES}}}
+	events := providerEvents(t, client, req)
+	for _, e := range events {
+		if item := e.GetItemCompleted(); item != nil {
+			if item.GetIncompleteReason() != commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT || item.GetToolCall().GetRawArguments() != "[1,2]" || item.GetToolCall().GetArguments() != nil {
+				t.Fatalf("截断时保留非对象原文并标记未完成：%v", item)
+			}
+			return
+		}
+	}
+	t.Fatalf("未收到截断条目：%v", events)
+}

@@ -46,6 +46,8 @@ var anthropicOptionsSchema = &structpb.Struct{Fields: map[string]*structpb.Value
 }}
 
 type anthropicRequest struct {
+	Tools        []map[string]any   `json:"tools,omitempty"`
+	ToolChoice   map[string]string  `json:"tool_choice,omitempty"`
 	Model        string             `json:"model"`
 	Messages     []anthropicMessage `json:"messages"`
 	System       string             `json:"system,omitempty"`
@@ -71,11 +73,18 @@ type anthropicMessage struct {
 }
 
 type anthropicContentParam struct {
-	Type      string  `json:"type"`
-	Text      string  `json:"text,omitempty"`
-	Thinking  *string `json:"thinking,omitempty"`
-	Signature *string `json:"signature,omitempty"`
-	Data      string  `json:"data,omitempty"`
+	Source    map[string]string       `json:"source,omitempty"`
+	ID        string                  `json:"id,omitempty"`
+	Name      string                  `json:"name,omitempty"`
+	Input     json.RawMessage         `json:"input,omitempty"`
+	ToolUseID string                  `json:"tool_use_id,omitempty"`
+	Content   []anthropicContentParam `json:"content,omitempty"`
+	IsError   bool                    `json:"is_error,omitempty"`
+	Type      string                  `json:"type"`
+	Text      string                  `json:"text,omitempty"`
+	Thinking  *string                 `json:"thinking,omitempty"`
+	Signature *string                 `json:"signature,omitempty"`
+	Data      string                  `json:"data,omitempty"`
 }
 
 // 思考与加密块共用专有数据字段，类型用来区分两种回传格式。
@@ -105,10 +114,10 @@ func decodeAnthropicThinkingData(data []byte) anthropicThinkingData {
 	return replay
 }
 
-func (h *handler) anthropicMessages(ctx context.Context, request *modelsv1.ProviderChatRequest, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
+func (h *handler) anthropicMessages(ctx context.Context, request chatInput, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
 	provider, chat := request.GetProvider(), request.GetChat()
 	compat := request.GetModel().GetCompatibility()
-	messages, err := anthropicHistory(chat, compat.GetFields()["allowEmptySignature"].GetBoolValue())
+	messages, err := anthropicHistory(request, compat.GetFields()["allowEmptySignature"].GetBoolValue())
 	if err != nil {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 	}
@@ -116,7 +125,26 @@ func (h *handler) anthropicMessages(ctx context.Context, request *modelsv1.Provi
 		Model: chat.GetModel().GetModelId(), System: chat.GetSystemPrompt(),
 		Messages: messages, Stream: true, MaxTokens: chat.GetMaxOutputTokens(),
 	}
-	if input.MaxTokens <= 0 || !applyAnthropicThinking(&input, request) {
+	for _, tool := range chat.GetTools() {
+		definition := map[string]any{"name": tool.GetName(), "description": tool.GetDescription(), "input_schema": toolSchema(tool)}
+		if tool.GetStrict() && request.supports("supportsStrictMode", true) {
+			definition["strict"] = true
+		}
+		input.Tools = append(input.Tools, definition)
+	}
+	if len(input.Tools) > 0 {
+		choice := chat.GetToolChoice()
+		input.ToolChoice = map[string]string{"type": "auto"}
+		switch choice.GetMode() {
+		case modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE:
+			input.ToolChoice["type"] = "none"
+		case modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED:
+			input.ToolChoice["type"] = "any"
+		case modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_NAMED:
+			input.ToolChoice = map[string]string{"type": "tool", "name": choice.GetName()}
+		}
+	}
+	if input.MaxTokens <= 0 || !applyAnthropicThinking(&input, request.ProviderChatRequest) {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 	}
 	body, err := json.Marshal(input)
@@ -246,15 +274,25 @@ func applyAnthropicThinking(input *anthropicRequest, request *modelsv1.ProviderC
 	return true
 }
 
-func anthropicHistory(chat *modelsv1.ChatRequest, allowEmptySignature bool) ([]anthropicMessage, error) {
+func anthropicHistory(request chatInput, allowEmptySignature bool) ([]anthropicMessage, error) {
+	chat := request.GetChat()
 	messages := make([]anthropicMessage, 0, len(chat.GetItems()))
+	toolIDs := make(map[string]string)
 	for _, item := range chat.GetItems() {
-		role, blocks, err := anthropicHistoryItem(item, chat.GetModel(), allowEmptySignature)
+		role, blocks, err := anthropicHistoryItem(item, request, allowEmptySignature)
 		if err != nil {
 			return nil, err
 		}
 		if len(blocks) == 0 {
 			continue
+		}
+		if call := item.GetToolCall(); call != nil {
+			toolIDs[call.GetCallId()] = blocks[0].ID
+		}
+		if result := item.GetToolResult(); result != nil {
+			if id := toolIDs[result.GetCallId()]; id != "" {
+				blocks[0].ToolUseID = id
+			}
 		}
 		// 同一回答的思考和文本条目构成一个 assistant 消息，保留内容顺序。
 		if last := len(messages) - 1; last >= 0 && messages[last].Role == role {
@@ -266,7 +304,8 @@ func anthropicHistory(chat *modelsv1.ChatRequest, allowEmptySignature bool) ([]a
 	return messages, nil
 }
 
-func anthropicHistoryItem(item *commonv1.ConversationItem, model *commonv1.ModelRef, allowEmptySignature bool) (string, []anthropicContentParam, error) {
+func anthropicHistoryItem(item *commonv1.ConversationItem, request chatInput, allowEmptySignature bool) (string, []anthropicContentParam, error) {
+	model := request.GetChat().GetModel()
 	var role string
 	var blocks []anthropicContentParam
 	switch {
@@ -279,16 +318,7 @@ func anthropicHistoryItem(item *commonv1.ConversationItem, model *commonv1.Model
 		default:
 			return "", nil, errAnthropicContent
 		}
-		var content strings.Builder
-		for _, part := range item.GetMessage().GetContent() {
-			if part.GetText() == nil {
-				return "", nil, errAnthropicContent
-			}
-			content.WriteString(part.GetText().GetText())
-		}
-		if text := content.String(); strings.TrimSpace(text) != "" {
-			blocks = append(blocks, anthropicContentParam{Type: "text", Text: text})
-		}
+		return role, anthropicContent(item.GetMessage().GetContent(), request.images), nil
 	case item.GetThinking() != nil:
 		if !proto.Equal(item.GetModel(), model) {
 			return "", nil, nil
@@ -313,8 +343,26 @@ func anthropicHistoryItem(item *commonv1.ConversationItem, model *commonv1.Model
 		} else if hasText {
 			blocks = append(blocks, anthropicContentParam{Type: "text", Text: thinking})
 		}
-	case item.GetToolCall() != nil || item.GetToolResult() != nil:
-		return "", nil, errAnthropicContent
+	case item.GetToolCall() != nil:
+		call := item.GetToolCall()
+		id := replayTool(item, model).callID(call)
+		return "assistant", []anthropicContentParam{{Type: "tool_use", ID: id, Name: call.GetName(), Input: objectArguments(call)}}, nil
+	case item.GetToolResult() != nil:
+		result := item.GetToolResult()
+		return "user", []anthropicContentParam{{Type: "tool_result", ToolUseID: result.GetCallId(), IsError: result.GetIsError(), Content: anthropicContent(result.GetContent(), request.images)}}, nil
 	}
 	return role, blocks, nil
+}
+
+func anthropicContent(parts []*commonv1.MessageContent, images map[string]imageData) []anthropicContentParam {
+	var blocks []anthropicContentParam
+	for _, part := range parts {
+		if ref := part.GetImage(); ref != nil {
+			image := images[ref.GetAttachmentId()]
+			blocks = append(blocks, anthropicContentParam{Type: "image", Source: map[string]string{"type": "base64", "media_type": image.MIME, "data": image.Data}})
+		} else if text := part.GetText().GetText(); strings.TrimSpace(text) != "" {
+			blocks = append(blocks, anthropicContentParam{Type: "text", Text: text})
+		}
+	}
+	return blocks
 }

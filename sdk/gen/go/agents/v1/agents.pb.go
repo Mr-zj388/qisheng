@@ -268,8 +268,10 @@ type AdvanceRunRequest struct {
 	Items           []*v1.ConversationItem `protobuf:"bytes,4,rep,name=items,proto3" json:"items,omitempty"`
 	ThinkingLevel   string                 `protobuf:"bytes,5,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
 	MaxOutputTokens int32                  `protobuf:"varint,6,opt,name=max_output_tokens,json=maxOutputTokens,proto3" json:"max_output_tokens,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// 本次新提问或编辑产生的条目 ID。继续、重新生成与后续步进传空串。
+	NewUserItemId string `protobuf:"bytes,7,opt,name=new_user_item_id,json=newUserItemId,proto3" json:"new_user_item_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AdvanceRunRequest) Reset() {
@@ -342,6 +344,13 @@ func (x *AdvanceRunRequest) GetMaxOutputTokens() int32 {
 		return x.MaxOutputTokens
 	}
 	return 0
+}
+
+func (x *AdvanceRunRequest) GetNewUserItemId() string {
+	if x != nil {
+		return x.NewUserItemId
+	}
+	return ""
 }
 
 type AdvanceRunResponse struct {
@@ -660,14 +669,15 @@ const file_agents_v1_agents_proto_rawDesc = "" +
 	"\x05agent\x18\x01 \x01(\v2\x10.agents.v1.AgentR\x05agent\"W\n" +
 	"\x19UpdateDefaultAgentRequest\x12(\n" +
 	"\rsystem_prompt\x18\x01 \x01(\tH\x00R\fsystemPrompt\x88\x01\x01B\x10\n" +
-	"\x0e_system_prompt\"\x83\x02\n" +
+	"\x0e_system_prompt\"\xac\x02\n" +
 	"\x11AdvanceRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12&\n" +
 	"\x05agent\x18\x02 \x01(\v2\x10.agents.v1.AgentR\x05agent\x12)\n" +
 	"\x05model\x18\x03 \x01(\v2\x13.common.v1.ModelRefR\x05model\x121\n" +
 	"\x05items\x18\x04 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12%\n" +
 	"\x0ethinking_level\x18\x05 \x01(\tR\rthinkingLevel\x12*\n" +
-	"\x11max_output_tokens\x18\x06 \x01(\x05R\x0fmaxOutputTokens\"?\n" +
+	"\x11max_output_tokens\x18\x06 \x01(\x05R\x0fmaxOutputTokens\x12'\n" +
+	"\x10new_user_item_id\x18\a \x01(\tR\rnewUserItemId\"?\n" +
 	"\x12AdvanceRunResponse\x12)\n" +
 	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"\xd7\x03\n" +
 	"\x15PlanCompactionRequest\x12)\n" +

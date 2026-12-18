@@ -52,7 +52,7 @@ enum ModelErrorCode {
 }
 
 message RunError {
-  // 模型失败取 ModelErrorCode 的枚举名称，其他失败取对应的业务错误码。
+  // 上游模型失败取 ModelErrorCode 的枚举名称，本地校验及其他失败取对应的业务错误码。
   string code = 1;
   string message = 2;
   bool retryable = 3;

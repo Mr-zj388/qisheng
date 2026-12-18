@@ -112,6 +112,35 @@ message GetDefaultModelResponse {
   string provider_name = 3;
 }
 
+message ToolDefinition {
+  string name = 1;
+  string description = 2;
+  google.protobuf.Struct input_schema = 3;
+  // 在支持严格模式的服务上请求按 Schema 生成参数。
+  bool strict = 4;
+}
+
+enum ToolChoiceMode {
+  TOOL_CHOICE_MODE_UNSPECIFIED = 0;
+  TOOL_CHOICE_MODE_AUTO = 1;
+  TOOL_CHOICE_MODE_NONE = 2;
+  TOOL_CHOICE_MODE_REQUIRED = 3;
+  TOOL_CHOICE_MODE_NAMED = 4;
+}
+
+message ToolChoice {
+  ToolChoiceMode mode = 1;
+  // 仅 NAMED 填写，须对应本次下发的工具。
+  string name = 2;
+}
+
+// 仅在本次调用内使用。每一跳通过 storage 将只读句柄转授给直接下游，禁止写入日志。
+message ImageHandle {
+  string handle = 1;
+  string mime_type = 2;
+  int64 size_bytes = 3;
+}
+
 message ChatRequest {
   common.v1.ModelRef model = 1;
   repeated common.v1.ConversationItem items = 2;
@@ -119,9 +148,19 @@ message ChatRequest {
   string thinking_level = 4;
   int32 max_output_tokens = 5;
   ChatPurpose purpose = 6;
+  repeated ToolDefinition tools = 7;
+  // 有工具时缺省为 AUTO，不支持工具的模型忽略工具和选择。
+  ToolChoice tool_choice = 8;
+  // 以 attachment_id 索引看图副本。单张最多 4 MiB，所有引用合计最多 20 MiB。
+  map<string, ImageHandle> image_handles = 9;
+  // 本次新用户输入的条目 ID。空串表示全部按历史处理，不根据末条消息推断。
+  string new_user_item_id = 10;
 }
 
 message ChatResponse {
+  // 工具调用按条目发送开始、tool_arguments_delta、完成事件，正常批次以 TOOL_CALLS 结束。
+  // 本地校验通过 run_finished.error.code 返回非重试错误：MODEL_VISION_UNSUPPORTED、
+  // MODEL_IMAGE_TOO_LARGE、MODEL_IMAGES_TOTAL_TOO_LARGE、MODEL_ATTACHMENT_INVALID、MODEL_TOOL_CHOICE_INVALID。
   common.v1.RunEvent event = 1;
 }
 
