@@ -2,9 +2,10 @@ package tools
 
 import (
 	"crypto/sha256"
-	json "encoding/json/v2"
 	"fmt"
 	"slices"
+
+	"github.com/Mr-zj388/qisheng/plugins/tools/internal/arguments"
 
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
@@ -40,11 +41,12 @@ func (p *approvalPolicy) evaluate(call *toolsv1.ToolCall) *toolsv1.ToolEvaluatio
 		return e
 	}
 	d := tool.definition
+	e.ToolSource = tool.source()
 	e.McpServerId = d.GetMcpServerId()
 	e.RiskLevel = d.GetRiskLevel()
 	e.ConcurrencySafe = d.GetConcurrencySafe()
-	var args map[string]any
-	if json.Unmarshal([]byte(call.GetRawArguments()), &args) != nil || args == nil {
+	args, err := arguments.Decode(call.GetRawArguments())
+	if err != nil {
 		e.Decision, e.ErrorCode, e.Reason = deny, "TOOL_ARGUMENTS_INVALID", "工具参数必须是合法的 JSON 对象"
 		return e
 	}

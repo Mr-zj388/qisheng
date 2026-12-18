@@ -12,6 +12,7 @@ import (
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/google/uuid"
 	"golang.org/x/net/idna"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -24,6 +25,13 @@ const (
 type ruleKey struct {
 	scope    toolsv1.ApprovalRuleScope
 	identity string
+}
+
+func (tool registeredTool) source() *toolsv1.ToolSource {
+	return &toolsv1.ToolSource{
+		ProviderId: tool.definition.GetProviderId(), McpServerId: tool.definition.GetMcpServerId(),
+		OriginalName: tool.originalName,
+	}
 }
 
 func (tool registeredTool) ruleKey() ruleKey {
@@ -67,9 +75,14 @@ func (h *handler) CreateApprovalRule(ctx context.Context, req *toolsv1.CreateApp
 			return nil, err
 		}
 		if req.GetScope() == toolRule {
-			if tool, ok := catalog[target]; ok {
-				key = tool.ruleKey()
+			if req.GetToolSource() == nil {
+				return nil, errRuleInvalid
 			}
+			tool, ok := catalog[target]
+			if !ok || !proto.Equal(tool.source(), req.GetToolSource()) {
+				return nil, errRuleSourceChanged
+			}
+			key = tool.ruleKey()
 		} else {
 			for _, tool := range catalog {
 				if tool.definition.GetMcpServerId() == target {

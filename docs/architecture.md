@@ -20,6 +20,7 @@
 | Ant Design | 通过主题变量接入设计变量。会话包使用 Ant Design X 的会话组件和 X Markdown 渲染，随会话前端包构建 |
 | log/slog | 结构化日志使用 Go 标准库。链路追踪和指标计划采用 OpenTelemetry 与 Prometheus |
 | google/jsonschema-go | 由 Go 结构体生成插件的配置结构（JSON Schema）并校验；官方 MCP Go SDK 也使用它 |
+| santhosh-tekuri/jsonschema/v6 | 工具调用参数保留 JSON 数字原文，以有理数校验边界、整数和倍数。工具输入结构仅解析内部引用，不读取本地文件或网络资源 |
 | cobra、Playwright | 命令行子命令；浏览器端到端测试 |
 
 已接入的依赖版本由 Go 模块和 pnpm 锁文件固定。
@@ -224,11 +225,11 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 ### 工具（tools，M3）
 
-- `tools.v1.ToolService` 负责列出工具（`ListTools`）、整批评估（`EvaluateTools`）、逐次复核与执行（`CallTool`）、读取全局默认审批模式和按引用读取工具全文。审批记录只存在会话日志，`tools` 的数据库仅保存全局设置和放行规则。管理规则须单独依赖 `tools.v1.ApprovalRuleService`，且请求者必须是已登录用户。
+- `tools.v1.ToolService` 负责列出工具（`ListTools`）、整批评估（`EvaluateTools`）、逐次复核与执行（`CallTool`）、读取全局默认审批模式和按引用读取工具全文。每批 `call_id` 必须非空且唯一，恢复同一次调用时沿用原 ID。审批记录只存在会话日志，`tools` 的数据库仅保存全局设置和放行规则。管理规则须单独依赖 `tools.v1.ApprovalRuleService`，且请求者必须是已登录用户。
 - 目录在查询、评估和执行时经 `host.Providers` 重新发现 `tools.v1.ToolProvider`，按内核提供的插件 ID 向 `PluginService.GetPluginManifest` 读取声明，再核对 `Describe` 的实际工具。时间工具 `current_time` 由 `tools` 自身提供，经过相同路径。声明和命名见[开发规范](conventions.md#契约protobuf)。
-- 工具按只读、会改动数据、危险分级，仅显式声明 `concurrency_safe` 的只读工具可并行。请求批准询问会改动数据和危险的调用，帮我批准询问危险调用，完全访问免除风险审批。工具规则按提供方、外部服务 ID 与原始工具名识别，MCP 服务规则按稳定服务 ID 识别。两者只免除风险审批。域名规则只对精确主机名生效，忽略端口，统一大小写、国际化域名与末尾的点。两类规则均适用于无人值守请求。M6 作为 MCP 服务对外提供工具时，调用将按访问令牌的范围判断，不受审批模式影响。
+- 工具按只读、会改动数据、危险分级，仅显式声明 `concurrency_safe` 的只读工具可并行。请求批准询问会改动数据和危险的调用，帮我批准询问危险调用，完全访问免除风险审批。`ToolEvaluation.tool_source` 记录提供方、外部服务 ID 与原始工具名。创建工具级放行规则时须在 `CreateApprovalRuleRequest.tool_source` 原样传回审批时的来源。若注册名已指向不同来源，服务返回 `APPROVAL_RULE_SOURCE_CHANGED`，调用方须重新审批。MCP 服务规则按稳定服务 ID 识别。两者只免除风险审批。域名规则只对精确主机名生效，忽略端口，统一大小写、国际化域名与末尾的点。两类规则均适用于无人值守请求。M6 作为 MCP 服务对外提供工具时，调用将按访问令牌的范围判断，不受审批模式影响。
 - 接入工具步进时，会话侧用 `pkg/knownurl.Extract` 从当前分支已完成、已落盘的用户输入与成功工具结果逐字提取 HTTP(S) URL，忽略片段。压缩沿用先前集合，不采信模型回答、思考过程、工具参数、错误或摘要。只向 `tools` 传 `known_urls`，由它按整串判断动态目的地。遇到未放行的未知 URL 时，请求批准和帮我批准两档在交互时询问、无人值守时拒绝。完全访问在交互和无人值守时均直接放行。调用方只在用户批准后按同一 `call_id` 恢复已批准指纹，不能从模型读取指纹。
-- 提供方通过 `ExecuteTool` 双向流接收原始工具名和 JSON 参数，按需分块回传文本，图片句柄经 `storage` 逐跳转授。声明了目的地参数的工具在跨主机跳转前发送目标，收到允许帧后才可继续。遇到审批则结束流，获批后以原调用重走并逐跳核对。拒绝结果只给出原因或目标来源。超过约 12,000 token 的文本由 `sdk/filestore` 按 SHA-256 存储，内联结果保留首尾、截断量与只读引用，`ReadSpill` 以不超过 256 KiB 的帧返回全文。
+- 提供方通过 `ExecuteTool` 双向流接收原始工具名和 JSON 参数，按需分块回传文本，图片句柄经 `storage` 逐跳转授。整批交付前若调用取消、结果流出错或部分转授失败，`tools` 会吊销本次收到的入站句柄，级联收回已转授的子句柄。声明了目的地参数的工具在跨主机跳转前发送目标，收到允许帧后才可继续。遇到审批则结束流，获批后以原调用重走并逐跳核对。拒绝结果只给出原因或目标来源。超过约 12,000 token 的文本由 `sdk/filestore` 按 SHA-256 存储，内联结果保留首尾、截断量与只读引用，`ReadSpill` 以不超过 256 KiB 的帧返回全文。
 - 设置页「工具与审批」经 `GET /api/tools` 查看目录，经 `GET`、`PUT /api/tools/settings` 管理全局默认模式，经 `GET /api/tools/approval-rules` 和 `DELETE /api/tools/approval-rules/{id}` 查看与撤销规则。TCP 写入须同时提供登录会话和控制令牌。审批与恢复边界见 [ADR-0009](adr/0009-egress-by-destination.md)、[ADR-0011](adr/0011-runs-live-in-conversations.md)、[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md) 和 [ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)。
 
 ### 模型服务（models）

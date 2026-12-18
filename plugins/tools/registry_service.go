@@ -4,15 +4,15 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/Mr-zj388/qisheng/plugins/tools/internal/arguments"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
-	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 const (
@@ -20,12 +20,12 @@ const (
 	maxToolName = 64
 )
 
-var staticName = regexp.MustCompile("^[a-z][a-z0-9_]{0,63}$")
+var staticName = regexp.MustCompile("^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
 type registeredTool struct {
 	definition   *toolsv1.ToolDefinition
 	originalName string
-	schema       *jsonschema.Resolved
+	schema       *jsonschema.Schema
 	client       toolsv1.ToolProviderClient
 }
 
@@ -83,12 +83,7 @@ func resolveTool(id string, d *toolsv1.ToolDefinition, client toolsv1.ToolProvid
 	if d.GetInputSchema() == nil {
 		return registeredTool{}, errDeclaration
 	}
-	raw, err := d.GetInputSchema().MarshalJSON()
-	var schema jsonschema.Schema
-	if err != nil || json.Unmarshal(raw, &schema) != nil {
-		return registeredTool{}, errDeclaration
-	}
-	resolved, err := schema.Resolve(nil)
+	resolved, err := arguments.Compile(d.GetInputSchema().AsMap())
 	if err != nil {
 		return registeredTool{}, errDeclaration
 	}
@@ -123,7 +118,11 @@ func declaredNames(manifest *kernelv1.Manifest) (map[string]bool, error) {
 		names := make(map[string]bool)
 		for _, item := range fields["toolNames"].GetListValue().GetValues() {
 			name := item.GetStringValue()
-			if !staticName.MatchString(name) || strings.HasPrefix(name, mcpPrefix) || names[name] {
+			if names[name] || name == "current_time" && manifest.GetId() != "tools" {
+				return nil, errConflict
+			}
+			if len(name) > maxToolName || !staticName.MatchString(name) ||
+				(name != "current_time" && !strings.HasPrefix(name, manifest.GetId()+"_")) {
 				return nil, errDeclaration
 			}
 			names[name] = true

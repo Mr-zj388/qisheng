@@ -67,6 +67,7 @@ message DescribeResponse {
 }
 
 message ToolCall {
+  // 非空且在同一评估批次内唯一，获批后以同一 ID 重入。
   string call_id = 1;
   string name = 2;
   // 必须是 JSON 对象。保留模型原文，避免大整数经 Struct 丢失精度。
@@ -129,6 +130,13 @@ enum ApprovalDecision {
   APPROVAL_DECISION_DENY = 3;
 }
 
+// 工具的稳定来源。原始名称取自提供方，不能用规范化后的展示名替代。
+message ToolSource {
+  string provider_id = 1;
+  string mcp_server_id = 2;
+  string original_name = 3;
+}
+
 message ToolEvaluation {
   string call_id = 1;
   ToolRiskLevel risk_level = 2;
@@ -141,6 +149,8 @@ message ToolEvaluation {
   // 参数或工具错误由调用方按 call_id 转为错误结果，其他调用仍可继续。
   string error_code = 8;
   string mcp_server_id = 9;
+  // 随审批请求保存，按工具始终允许时原样提交。
+  ToolSource tool_source = 10;
 }
 
 message EvaluateToolsRequest {
@@ -193,6 +203,8 @@ message ApprovalRule {
 message CreateApprovalRuleRequest {
   ApprovalRuleScope scope = 1;
   string target = 2;
+  // 工具级规则必填。当前目录中 target 指向不同来源时须重新审批。
+  ToolSource tool_source = 3;
 }
 
 message CreateApprovalRuleResponse {

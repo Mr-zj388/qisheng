@@ -17,7 +17,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file tools/v1/tools.proto.
  */
 export const file_tools_v1_tools: GenFile = /*@__PURE__*/
-  fileDesc("ChR0b29scy92MS90b29scy5wcm90bxIIdG9vbHMudjEijQIKDlRvb2xEZWZpbml0aW9uEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLQoMaW5wdXRfc2NoZW1hGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIrCgpyaXNrX2xldmVsGAQgASgOMhcudG9vbHMudjEuVG9vbFJpc2tMZXZlbBIYChBjb25jdXJyZW5jeV9zYWZlGAUgASgIEh0KFWRlc3RpbmF0aW9uX3BhcmFtZXRlchgGIAEoCRIVCg1tY3Bfc2VydmVyX2lkGAcgASgJEhcKD21jcF9zZXJ2ZXJfbmFtZRgIIAEoCRITCgtwcm92aWRlcl9pZBgJIAEoCSIRCg9EZXNjcmliZVJlcXVlc3QiOwoQRGVzY3JpYmVSZXNwb25zZRInCgV0b29scxgBIAMoCzIYLnRvb2xzLnYxLlRvb2xEZWZpbml0aW9uIl8KCFRvb2xDYWxsEg8KB2NhbGxfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1yYXdfYXJndW1lbnRzGAMgASgJEh0KFWFwcHJvdmVkX2ZpbmdlcnByaW50cxgEIAMoCSJYCglFeGVjdXRpb24SDwoHY2FsbF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhUKDXJhd19hcmd1bWVudHMYAyABKAkSFQoNbWNwX3NlcnZlcl9pZBgEIAEoCSJiChJFeGVjdXRlVG9vbFJlcXVlc3QSJAoFc3RhcnQYASABKAsyEy50b29scy52MS5FeGVjdXRpb25IABIdChNkZXN0aW5hdGlvbl9hbGxvd2VkGAIgASgISABCBwoFZnJhbWUiRgoJVG9vbEltYWdlEhUKDWF0dGFjaG1lbnRfaWQYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCRIOCgZoYW5kbGUYAyABKAkifQoTRXhlY3V0ZVRvb2xSZXNwb25zZRIOCgR0ZXh0GAEgASgJSAASJAoFaW1hZ2UYAiABKAsyEy50b29scy52MS5Ub29sSW1hZ2VIABIVCgtkZXN0aW5hdGlvbhgDIAEoCUgAEhAKCGlzX2Vycm9yGAQgASgIQgcKBWZyYW1lIhIKEExpc3RUb29sc1JlcXVlc3QiPAoRTGlzdFRvb2xzUmVzcG9uc2USJwoFdG9vbHMYASADKAsyGC50b29scy52MS5Ub29sRGVmaW5pdGlvbiJMCg9BcHByb3ZhbENvbnRleHQSJQoEbW9kZRgBIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGUSEgoKa25vd25fdXJscxgCIAMoCSKLAgoOVG9vbEV2YWx1YXRpb24SDwoHY2FsbF9pZBgBIAEoCRIrCgpyaXNrX2xldmVsGAIgASgOMhcudG9vbHMudjEuVG9vbFJpc2tMZXZlbBIYChBjb25jdXJyZW5jeV9zYWZlGAMgASgIEiwKCGRlY2lzaW9uGAQgASgOMhoudG9vbHMudjEuQXBwcm92YWxEZWNpc2lvbhIOCgZyZWFzb24YBSABKAkSGgoSZGVzdGluYXRpb25fb3JpZ2luGAYgASgJEhwKFGFwcHJvdmFsX2ZpbmdlcnByaW50GAcgASgJEhIKCmVycm9yX2NvZGUYCCABKAkSFQoNbWNwX3NlcnZlcl9pZBgJIAEoCSJlChRFdmFsdWF0ZVRvb2xzUmVxdWVzdBIqCgdjb250ZXh0GAEgASgLMhkudG9vbHMudjEuQXBwcm92YWxDb250ZXh0EiEKBWNhbGxzGAIgAygLMhIudG9vbHMudjEuVG9vbENhbGwiRgoVRXZhbHVhdGVUb29sc1Jlc3BvbnNlEi0KC2V2YWx1YXRpb25zGAEgAygLMhgudG9vbHMudjEuVG9vbEV2YWx1YXRpb24iXwoPQ2FsbFRvb2xSZXF1ZXN0EioKB2NvbnRleHQYASABKAsyGS50b29scy52MS5BcHByb3ZhbENvbnRleHQSIAoEY2FsbBgCIAEoCzISLnRvb2xzLnYxLlRvb2xDYWxsIrkBChBDYWxsVG9vbFJlc3BvbnNlEiwKCmV2YWx1YXRpb24YASABKAsyGC50b29scy52MS5Ub29sRXZhbHVhdGlvbhIpCgZyZXN1bHQYAiABKAsyGS5jb21tb24udjEuVG9vbFJlc3VsdEl0ZW0SJwoFc3BpbGwYAyABKAsyGC50b29scy52MS5TcGlsbFJlZmVyZW5jZRIjCgZpbWFnZXMYBCADKAsyEy50b29scy52MS5Ub29sSW1hZ2UiHwodR2V0RGVmYXVsdEFwcHJvdmFsTW9kZVJlcXVlc3QiRwoeR2V0RGVmYXVsdEFwcHJvdmFsTW9kZVJlc3BvbnNlEiUKBG1vZGUYASABKA4yFy5jb21tb24udjEuQXBwcm92YWxNb2RlIkkKIFVwZGF0ZURlZmF1bHRBcHByb3ZhbE1vZGVSZXF1ZXN0EiUKBG1vZGUYASABKA4yFy5jb21tb24udjEuQXBwcm92YWxNb2RlIoYBCgxBcHByb3ZhbFJ1bGUSCgoCaWQYASABKAkSKgoFc2NvcGUYAiABKA4yGy50b29scy52MS5BcHByb3ZhbFJ1bGVTY29wZRIOCgZ0YXJnZXQYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiVwoZQ3JlYXRlQXBwcm92YWxSdWxlUmVxdWVzdBIqCgVzY29wZRgBIAEoDjIbLnRvb2xzLnYxLkFwcHJvdmFsUnVsZVNjb3BlEg4KBnRhcmdldBgCIAEoCSJCChpDcmVhdGVBcHByb3ZhbFJ1bGVSZXNwb25zZRIkCgRydWxlGAEgASgLMhYudG9vbHMudjEuQXBwcm92YWxSdWxlIhoKGExpc3RBcHByb3ZhbFJ1bGVzUmVxdWVzdCJCChlMaXN0QXBwcm92YWxSdWxlc1Jlc3BvbnNlEiUKBXJ1bGVzGAEgAygLMhYudG9vbHMudjEuQXBwcm92YWxSdWxlIicKGURlbGV0ZUFwcHJvdmFsUnVsZVJlcXVlc3QSCgoCaWQYASABKAkiHAoaRGVsZXRlQXBwcm92YWxSdWxlUmVzcG9uc2UiSgoOU3BpbGxSZWZlcmVuY2USDAoEaGFzaBgBIAEoCRISCgpzaXplX2J5dGVzGAIgASgDEhYKDm9taXR0ZWRfdG9rZW5zGAMgASgDIiAKEFJlYWRTcGlsbFJlcXVlc3QSDAoEaGFzaBgBIAEoCSIhChFSZWFkU3BpbGxSZXNwb25zZRIMCgRkYXRhGAEgASgMKokBCg1Ub29sUmlza0xldmVsEh8KG1RPT0xfUklTS19MRVZFTF9VTlNQRUNJRklFRBAAEh0KGVRPT0xfUklTS19MRVZFTF9SRUFEX09OTFkQARIZChVUT09MX1JJU0tfTEVWRUxfV1JJVEUQAhIdChlUT09MX1JJU0tfTEVWRUxfREFOR0VST1VTEAMqlgEKEEFwcHJvdmFsRGVjaXNpb24SIQodQVBQUk9WQUxfREVDSVNJT05fVU5TUEVDSUZJRUQQABIbChdBUFBST1ZBTF9ERUNJU0lPTl9BTExPVxABEiYKIkFQUFJPVkFMX0RFQ0lTSU9OX1JFUVVJUkVfQVBQUk9WQUwQAhIaChZBUFBST1ZBTF9ERUNJU0lPTl9ERU5ZEAMqmgEKEUFwcHJvdmFsUnVsZVNjb3BlEiMKH0FQUFJPVkFMX1JVTEVfU0NPUEVfVU5TUEVDSUZJRUQQABIeChpBUFBST1ZBTF9SVUxFX1NDT1BFX0RPTUFJThABEhwKGEFQUFJPVkFMX1JVTEVfU0NPUEVfVE9PTBACEiIKHkFQUFJPVkFMX1JVTEVfU0NPUEVfTUNQX1NFUlZFUhADMqcBCgxUb29sUHJvdmlkZXISQQoIRGVzY3JpYmUSGS50b29scy52MS5EZXNjcmliZVJlcXVlc3QaGi50b29scy52MS5EZXNjcmliZVJlc3BvbnNlEk4KC0V4ZWN1dGVUb29sEhwudG9vbHMudjEuRXhlY3V0ZVRvb2xSZXF1ZXN0Gh0udG9vbHMudjEuRXhlY3V0ZVRvb2xSZXNwb25zZSgBMAEaBIC1GAEynQMKC1Rvb2xTZXJ2aWNlEkQKCUxpc3RUb29scxIaLnRvb2xzLnYxLkxpc3RUb29sc1JlcXVlc3QaGy50b29scy52MS5MaXN0VG9vbHNSZXNwb25zZRJQCg1FdmFsdWF0ZVRvb2xzEh4udG9vbHMudjEuRXZhbHVhdGVUb29sc1JlcXVlc3QaHy50b29scy52MS5FdmFsdWF0ZVRvb2xzUmVzcG9uc2USQQoIQ2FsbFRvb2wSGS50b29scy52MS5DYWxsVG9vbFJlcXVlc3QaGi50b29scy52MS5DYWxsVG9vbFJlc3BvbnNlEmsKFkdldERlZmF1bHRBcHByb3ZhbE1vZGUSJy50b29scy52MS5HZXREZWZhdWx0QXBwcm92YWxNb2RlUmVxdWVzdBooLnRvb2xzLnYxLkdldERlZmF1bHRBcHByb3ZhbE1vZGVSZXNwb25zZRJGCglSZWFkU3BpbGwSGi50b29scy52MS5SZWFkU3BpbGxSZXF1ZXN0GhsudG9vbHMudjEuUmVhZFNwaWxsUmVzcG9uc2UwATK1AgoTQXBwcm92YWxSdWxlU2VydmljZRJfChJDcmVhdGVBcHByb3ZhbFJ1bGUSIy50b29scy52MS5DcmVhdGVBcHByb3ZhbFJ1bGVSZXF1ZXN0GiQudG9vbHMudjEuQ3JlYXRlQXBwcm92YWxSdWxlUmVzcG9uc2USXAoRTGlzdEFwcHJvdmFsUnVsZXMSIi50b29scy52MS5MaXN0QXBwcm92YWxSdWxlc1JlcXVlc3QaIy50b29scy52MS5MaXN0QXBwcm92YWxSdWxlc1Jlc3BvbnNlEl8KEkRlbGV0ZUFwcHJvdmFsUnVsZRIjLnRvb2xzLnYxLkRlbGV0ZUFwcHJvdmFsUnVsZVJlcXVlc3QaJC50b29scy52MS5EZWxldGVBcHByb3ZhbFJ1bGVSZXNwb25zZUI5WjdnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby90b29scy92MTt0b29sc3YxYgZwcm90bzM", [file_common_v1_approval, file_common_v1_conversation_item, file_google_protobuf_struct, file_google_protobuf_timestamp, file_kernel_v1_service_options]);
+  fileDesc("ChR0b29scy92MS90b29scy5wcm90bxIIdG9vbHMudjEijQIKDlRvb2xEZWZpbml0aW9uEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLQoMaW5wdXRfc2NoZW1hGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIrCgpyaXNrX2xldmVsGAQgASgOMhcudG9vbHMudjEuVG9vbFJpc2tMZXZlbBIYChBjb25jdXJyZW5jeV9zYWZlGAUgASgIEh0KFWRlc3RpbmF0aW9uX3BhcmFtZXRlchgGIAEoCRIVCg1tY3Bfc2VydmVyX2lkGAcgASgJEhcKD21jcF9zZXJ2ZXJfbmFtZRgIIAEoCRITCgtwcm92aWRlcl9pZBgJIAEoCSIRCg9EZXNjcmliZVJlcXVlc3QiOwoQRGVzY3JpYmVSZXNwb25zZRInCgV0b29scxgBIAMoCzIYLnRvb2xzLnYxLlRvb2xEZWZpbml0aW9uIl8KCFRvb2xDYWxsEg8KB2NhbGxfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1yYXdfYXJndW1lbnRzGAMgASgJEh0KFWFwcHJvdmVkX2ZpbmdlcnByaW50cxgEIAMoCSJYCglFeGVjdXRpb24SDwoHY2FsbF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhUKDXJhd19hcmd1bWVudHMYAyABKAkSFQoNbWNwX3NlcnZlcl9pZBgEIAEoCSJiChJFeGVjdXRlVG9vbFJlcXVlc3QSJAoFc3RhcnQYASABKAsyEy50b29scy52MS5FeGVjdXRpb25IABIdChNkZXN0aW5hdGlvbl9hbGxvd2VkGAIgASgISABCBwoFZnJhbWUiRgoJVG9vbEltYWdlEhUKDWF0dGFjaG1lbnRfaWQYASABKAkSEgoKbWVkaWFfdHlwZRgCIAEoCRIOCgZoYW5kbGUYAyABKAkifQoTRXhlY3V0ZVRvb2xSZXNwb25zZRIOCgR0ZXh0GAEgASgJSAASJAoFaW1hZ2UYAiABKAsyEy50b29scy52MS5Ub29sSW1hZ2VIABIVCgtkZXN0aW5hdGlvbhgDIAEoCUgAEhAKCGlzX2Vycm9yGAQgASgIQgcKBWZyYW1lIhIKEExpc3RUb29sc1JlcXVlc3QiPAoRTGlzdFRvb2xzUmVzcG9uc2USJwoFdG9vbHMYASADKAsyGC50b29scy52MS5Ub29sRGVmaW5pdGlvbiJMCg9BcHByb3ZhbENvbnRleHQSJQoEbW9kZRgBIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGUSEgoKa25vd25fdXJscxgCIAMoCSJPCgpUb29sU291cmNlEhMKC3Byb3ZpZGVyX2lkGAEgASgJEhUKDW1jcF9zZXJ2ZXJfaWQYAiABKAkSFQoNb3JpZ2luYWxfbmFtZRgDIAEoCSK2AgoOVG9vbEV2YWx1YXRpb24SDwoHY2FsbF9pZBgBIAEoCRIrCgpyaXNrX2xldmVsGAIgASgOMhcudG9vbHMudjEuVG9vbFJpc2tMZXZlbBIYChBjb25jdXJyZW5jeV9zYWZlGAMgASgIEiwKCGRlY2lzaW9uGAQgASgOMhoudG9vbHMudjEuQXBwcm92YWxEZWNpc2lvbhIOCgZyZWFzb24YBSABKAkSGgoSZGVzdGluYXRpb25fb3JpZ2luGAYgASgJEhwKFGFwcHJvdmFsX2ZpbmdlcnByaW50GAcgASgJEhIKCmVycm9yX2NvZGUYCCABKAkSFQoNbWNwX3NlcnZlcl9pZBgJIAEoCRIpCgt0b29sX3NvdXJjZRgKIAEoCzIULnRvb2xzLnYxLlRvb2xTb3VyY2UiZQoURXZhbHVhdGVUb29sc1JlcXVlc3QSKgoHY29udGV4dBgBIAEoCzIZLnRvb2xzLnYxLkFwcHJvdmFsQ29udGV4dBIhCgVjYWxscxgCIAMoCzISLnRvb2xzLnYxLlRvb2xDYWxsIkYKFUV2YWx1YXRlVG9vbHNSZXNwb25zZRItCgtldmFsdWF0aW9ucxgBIAMoCzIYLnRvb2xzLnYxLlRvb2xFdmFsdWF0aW9uIl8KD0NhbGxUb29sUmVxdWVzdBIqCgdjb250ZXh0GAEgASgLMhkudG9vbHMudjEuQXBwcm92YWxDb250ZXh0EiAKBGNhbGwYAiABKAsyEi50b29scy52MS5Ub29sQ2FsbCK5AQoQQ2FsbFRvb2xSZXNwb25zZRIsCgpldmFsdWF0aW9uGAEgASgLMhgudG9vbHMudjEuVG9vbEV2YWx1YXRpb24SKQoGcmVzdWx0GAIgASgLMhkuY29tbW9uLnYxLlRvb2xSZXN1bHRJdGVtEicKBXNwaWxsGAMgASgLMhgudG9vbHMudjEuU3BpbGxSZWZlcmVuY2USIwoGaW1hZ2VzGAQgAygLMhMudG9vbHMudjEuVG9vbEltYWdlIh8KHUdldERlZmF1bHRBcHByb3ZhbE1vZGVSZXF1ZXN0IkcKHkdldERlZmF1bHRBcHByb3ZhbE1vZGVSZXNwb25zZRIlCgRtb2RlGAEgASgOMhcuY29tbW9uLnYxLkFwcHJvdmFsTW9kZSJJCiBVcGRhdGVEZWZhdWx0QXBwcm92YWxNb2RlUmVxdWVzdBIlCgRtb2RlGAEgASgOMhcuY29tbW9uLnYxLkFwcHJvdmFsTW9kZSKGAQoMQXBwcm92YWxSdWxlEgoKAmlkGAEgASgJEioKBXNjb3BlGAIgASgOMhsudG9vbHMudjEuQXBwcm92YWxSdWxlU2NvcGUSDgoGdGFyZ2V0GAMgASgJEi4KCmNyZWF0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIoIBChlDcmVhdGVBcHByb3ZhbFJ1bGVSZXF1ZXN0EioKBXNjb3BlGAEgASgOMhsudG9vbHMudjEuQXBwcm92YWxSdWxlU2NvcGUSDgoGdGFyZ2V0GAIgASgJEikKC3Rvb2xfc291cmNlGAMgASgLMhQudG9vbHMudjEuVG9vbFNvdXJjZSJCChpDcmVhdGVBcHByb3ZhbFJ1bGVSZXNwb25zZRIkCgRydWxlGAEgASgLMhYudG9vbHMudjEuQXBwcm92YWxSdWxlIhoKGExpc3RBcHByb3ZhbFJ1bGVzUmVxdWVzdCJCChlMaXN0QXBwcm92YWxSdWxlc1Jlc3BvbnNlEiUKBXJ1bGVzGAEgAygLMhYudG9vbHMudjEuQXBwcm92YWxSdWxlIicKGURlbGV0ZUFwcHJvdmFsUnVsZVJlcXVlc3QSCgoCaWQYASABKAkiHAoaRGVsZXRlQXBwcm92YWxSdWxlUmVzcG9uc2UiSgoOU3BpbGxSZWZlcmVuY2USDAoEaGFzaBgBIAEoCRISCgpzaXplX2J5dGVzGAIgASgDEhYKDm9taXR0ZWRfdG9rZW5zGAMgASgDIiAKEFJlYWRTcGlsbFJlcXVlc3QSDAoEaGFzaBgBIAEoCSIhChFSZWFkU3BpbGxSZXNwb25zZRIMCgRkYXRhGAEgASgMKokBCg1Ub29sUmlza0xldmVsEh8KG1RPT0xfUklTS19MRVZFTF9VTlNQRUNJRklFRBAAEh0KGVRPT0xfUklTS19MRVZFTF9SRUFEX09OTFkQARIZChVUT09MX1JJU0tfTEVWRUxfV1JJVEUQAhIdChlUT09MX1JJU0tfTEVWRUxfREFOR0VST1VTEAMqlgEKEEFwcHJvdmFsRGVjaXNpb24SIQodQVBQUk9WQUxfREVDSVNJT05fVU5TUEVDSUZJRUQQABIbChdBUFBST1ZBTF9ERUNJU0lPTl9BTExPVxABEiYKIkFQUFJPVkFMX0RFQ0lTSU9OX1JFUVVJUkVfQVBQUk9WQUwQAhIaChZBUFBST1ZBTF9ERUNJU0lPTl9ERU5ZEAMqmgEKEUFwcHJvdmFsUnVsZVNjb3BlEiMKH0FQUFJPVkFMX1JVTEVfU0NPUEVfVU5TUEVDSUZJRUQQABIeChpBUFBST1ZBTF9SVUxFX1NDT1BFX0RPTUFJThABEhwKGEFQUFJPVkFMX1JVTEVfU0NPUEVfVE9PTBACEiIKHkFQUFJPVkFMX1JVTEVfU0NPUEVfTUNQX1NFUlZFUhADMqcBCgxUb29sUHJvdmlkZXISQQoIRGVzY3JpYmUSGS50b29scy52MS5EZXNjcmliZVJlcXVlc3QaGi50b29scy52MS5EZXNjcmliZVJlc3BvbnNlEk4KC0V4ZWN1dGVUb29sEhwudG9vbHMudjEuRXhlY3V0ZVRvb2xSZXF1ZXN0Gh0udG9vbHMudjEuRXhlY3V0ZVRvb2xSZXNwb25zZSgBMAEaBIC1GAEynQMKC1Rvb2xTZXJ2aWNlEkQKCUxpc3RUb29scxIaLnRvb2xzLnYxLkxpc3RUb29sc1JlcXVlc3QaGy50b29scy52MS5MaXN0VG9vbHNSZXNwb25zZRJQCg1FdmFsdWF0ZVRvb2xzEh4udG9vbHMudjEuRXZhbHVhdGVUb29sc1JlcXVlc3QaHy50b29scy52MS5FdmFsdWF0ZVRvb2xzUmVzcG9uc2USQQoIQ2FsbFRvb2wSGS50b29scy52MS5DYWxsVG9vbFJlcXVlc3QaGi50b29scy52MS5DYWxsVG9vbFJlc3BvbnNlEmsKFkdldERlZmF1bHRBcHByb3ZhbE1vZGUSJy50b29scy52MS5HZXREZWZhdWx0QXBwcm92YWxNb2RlUmVxdWVzdBooLnRvb2xzLnYxLkdldERlZmF1bHRBcHByb3ZhbE1vZGVSZXNwb25zZRJGCglSZWFkU3BpbGwSGi50b29scy52MS5SZWFkU3BpbGxSZXF1ZXN0GhsudG9vbHMudjEuUmVhZFNwaWxsUmVzcG9uc2UwATK1AgoTQXBwcm92YWxSdWxlU2VydmljZRJfChJDcmVhdGVBcHByb3ZhbFJ1bGUSIy50b29scy52MS5DcmVhdGVBcHByb3ZhbFJ1bGVSZXF1ZXN0GiQudG9vbHMudjEuQ3JlYXRlQXBwcm92YWxSdWxlUmVzcG9uc2USXAoRTGlzdEFwcHJvdmFsUnVsZXMSIi50b29scy52MS5MaXN0QXBwcm92YWxSdWxlc1JlcXVlc3QaIy50b29scy52MS5MaXN0QXBwcm92YWxSdWxlc1Jlc3BvbnNlEl8KEkRlbGV0ZUFwcHJvdmFsUnVsZRIjLnRvb2xzLnYxLkRlbGV0ZUFwcHJvdmFsUnVsZVJlcXVlc3QaJC50b29scy52MS5EZWxldGVBcHByb3ZhbFJ1bGVSZXNwb25zZUI5WjdnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby90b29scy92MTt0b29sc3YxYgZwcm90bzM", [file_common_v1_approval, file_common_v1_conversation_item, file_google_protobuf_struct, file_google_protobuf_timestamp, file_kernel_v1_service_options]);
 
 /**
  * @generated from message tools.v1.ToolDefinition
@@ -193,6 +193,8 @@ export const DescribeResponseSchema: GenMessage<DescribeResponse, {jsonType: Des
  */
 export type ToolCall = Message<"tools.v1.ToolCall"> & {
   /**
+   * 非空且在同一评估批次内唯一，获批后以同一 ID 重入。
+   *
    * @generated from field: string call_id = 1;
    */
   callId: string;
@@ -222,6 +224,8 @@ export type ToolCall = Message<"tools.v1.ToolCall"> & {
  */
 export type ToolCallJson = {
   /**
+   * 非空且在同一评估批次内唯一，获批后以同一 ID 重入。
+   *
    * @generated from field: string call_id = 1;
    */
   callId?: string;
@@ -576,6 +580,57 @@ export const ApprovalContextSchema: GenMessage<ApprovalContext, {jsonType: Appro
   messageDesc(file_tools_v1_tools, 10);
 
 /**
+ * 工具的稳定来源。原始名称取自提供方，不能用规范化后的展示名替代。
+ *
+ * @generated from message tools.v1.ToolSource
+ */
+export type ToolSource = Message<"tools.v1.ToolSource"> & {
+  /**
+   * @generated from field: string provider_id = 1;
+   */
+  providerId: string;
+
+  /**
+   * @generated from field: string mcp_server_id = 2;
+   */
+  mcpServerId: string;
+
+  /**
+   * @generated from field: string original_name = 3;
+   */
+  originalName: string;
+};
+
+/**
+ * 工具的稳定来源。原始名称取自提供方，不能用规范化后的展示名替代。
+ *
+ * @generated from message tools.v1.ToolSource
+ */
+export type ToolSourceJson = {
+  /**
+   * @generated from field: string provider_id = 1;
+   */
+  providerId?: string;
+
+  /**
+   * @generated from field: string mcp_server_id = 2;
+   */
+  mcpServerId?: string;
+
+  /**
+   * @generated from field: string original_name = 3;
+   */
+  originalName?: string;
+};
+
+/**
+ * Describes the message tools.v1.ToolSource.
+ * Use `create(ToolSourceSchema)` to create a new message.
+ */
+export const ToolSourceSchema: GenMessage<ToolSource, {jsonType: ToolSourceJson}> = /*@__PURE__*/
+  messageDesc(file_tools_v1_tools, 11);
+
+/**
  * @generated from message tools.v1.ToolEvaluation
  */
 export type ToolEvaluation = Message<"tools.v1.ToolEvaluation"> & {
@@ -627,6 +682,13 @@ export type ToolEvaluation = Message<"tools.v1.ToolEvaluation"> & {
    * @generated from field: string mcp_server_id = 9;
    */
   mcpServerId: string;
+
+  /**
+   * 随审批请求保存，按工具始终允许时原样提交。
+   *
+   * @generated from field: tools.v1.ToolSource tool_source = 10;
+   */
+  toolSource?: ToolSource | undefined;
 };
 
 /**
@@ -681,6 +743,13 @@ export type ToolEvaluationJson = {
    * @generated from field: string mcp_server_id = 9;
    */
   mcpServerId?: string;
+
+  /**
+   * 随审批请求保存，按工具始终允许时原样提交。
+   *
+   * @generated from field: tools.v1.ToolSource tool_source = 10;
+   */
+  toolSource?: ToolSourceJson;
 };
 
 /**
@@ -688,7 +757,7 @@ export type ToolEvaluationJson = {
  * Use `create(ToolEvaluationSchema)` to create a new message.
  */
 export const ToolEvaluationSchema: GenMessage<ToolEvaluation, {jsonType: ToolEvaluationJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 11);
+  messageDesc(file_tools_v1_tools, 12);
 
 /**
  * @generated from message tools.v1.EvaluateToolsRequest
@@ -725,7 +794,7 @@ export type EvaluateToolsRequestJson = {
  * Use `create(EvaluateToolsRequestSchema)` to create a new message.
  */
 export const EvaluateToolsRequestSchema: GenMessage<EvaluateToolsRequest, {jsonType: EvaluateToolsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 12);
+  messageDesc(file_tools_v1_tools, 13);
 
 /**
  * @generated from message tools.v1.EvaluateToolsResponse
@@ -752,7 +821,7 @@ export type EvaluateToolsResponseJson = {
  * Use `create(EvaluateToolsResponseSchema)` to create a new message.
  */
 export const EvaluateToolsResponseSchema: GenMessage<EvaluateToolsResponse, {jsonType: EvaluateToolsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 13);
+  messageDesc(file_tools_v1_tools, 14);
 
 /**
  * @generated from message tools.v1.CallToolRequest
@@ -789,7 +858,7 @@ export type CallToolRequestJson = {
  * Use `create(CallToolRequestSchema)` to create a new message.
  */
 export const CallToolRequestSchema: GenMessage<CallToolRequest, {jsonType: CallToolRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 14);
+  messageDesc(file_tools_v1_tools, 15);
 
 /**
  * @generated from message tools.v1.CallToolResponse
@@ -850,7 +919,7 @@ export type CallToolResponseJson = {
  * Use `create(CallToolResponseSchema)` to create a new message.
  */
 export const CallToolResponseSchema: GenMessage<CallToolResponse, {jsonType: CallToolResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 15);
+  messageDesc(file_tools_v1_tools, 16);
 
 /**
  * @generated from message tools.v1.GetDefaultApprovalModeRequest
@@ -869,7 +938,7 @@ export type GetDefaultApprovalModeRequestJson = {
  * Use `create(GetDefaultApprovalModeRequestSchema)` to create a new message.
  */
 export const GetDefaultApprovalModeRequestSchema: GenMessage<GetDefaultApprovalModeRequest, {jsonType: GetDefaultApprovalModeRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 16);
+  messageDesc(file_tools_v1_tools, 17);
 
 /**
  * @generated from message tools.v1.GetDefaultApprovalModeResponse
@@ -896,7 +965,7 @@ export type GetDefaultApprovalModeResponseJson = {
  * Use `create(GetDefaultApprovalModeResponseSchema)` to create a new message.
  */
 export const GetDefaultApprovalModeResponseSchema: GenMessage<GetDefaultApprovalModeResponse, {jsonType: GetDefaultApprovalModeResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 17);
+  messageDesc(file_tools_v1_tools, 18);
 
 /**
  * @generated from message tools.v1.UpdateDefaultApprovalModeRequest
@@ -923,7 +992,7 @@ export type UpdateDefaultApprovalModeRequestJson = {
  * Use `create(UpdateDefaultApprovalModeRequestSchema)` to create a new message.
  */
 export const UpdateDefaultApprovalModeRequestSchema: GenMessage<UpdateDefaultApprovalModeRequest, {jsonType: UpdateDefaultApprovalModeRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 18);
+  messageDesc(file_tools_v1_tools, 19);
 
 /**
  * @generated from message tools.v1.ApprovalRule
@@ -984,7 +1053,7 @@ export type ApprovalRuleJson = {
  * Use `create(ApprovalRuleSchema)` to create a new message.
  */
 export const ApprovalRuleSchema: GenMessage<ApprovalRule, {jsonType: ApprovalRuleJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 19);
+  messageDesc(file_tools_v1_tools, 20);
 
 /**
  * @generated from message tools.v1.CreateApprovalRuleRequest
@@ -999,6 +1068,13 @@ export type CreateApprovalRuleRequest = Message<"tools.v1.CreateApprovalRuleRequ
    * @generated from field: string target = 2;
    */
   target: string;
+
+  /**
+   * 工具级规则必填。当前目录中 target 指向不同来源时须重新审批。
+   *
+   * @generated from field: tools.v1.ToolSource tool_source = 3;
+   */
+  toolSource?: ToolSource | undefined;
 };
 
 /**
@@ -1014,6 +1090,13 @@ export type CreateApprovalRuleRequestJson = {
    * @generated from field: string target = 2;
    */
   target?: string;
+
+  /**
+   * 工具级规则必填。当前目录中 target 指向不同来源时须重新审批。
+   *
+   * @generated from field: tools.v1.ToolSource tool_source = 3;
+   */
+  toolSource?: ToolSourceJson;
 };
 
 /**
@@ -1021,7 +1104,7 @@ export type CreateApprovalRuleRequestJson = {
  * Use `create(CreateApprovalRuleRequestSchema)` to create a new message.
  */
 export const CreateApprovalRuleRequestSchema: GenMessage<CreateApprovalRuleRequest, {jsonType: CreateApprovalRuleRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 20);
+  messageDesc(file_tools_v1_tools, 21);
 
 /**
  * @generated from message tools.v1.CreateApprovalRuleResponse
@@ -1048,7 +1131,7 @@ export type CreateApprovalRuleResponseJson = {
  * Use `create(CreateApprovalRuleResponseSchema)` to create a new message.
  */
 export const CreateApprovalRuleResponseSchema: GenMessage<CreateApprovalRuleResponse, {jsonType: CreateApprovalRuleResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 21);
+  messageDesc(file_tools_v1_tools, 22);
 
 /**
  * @generated from message tools.v1.ListApprovalRulesRequest
@@ -1067,7 +1150,7 @@ export type ListApprovalRulesRequestJson = {
  * Use `create(ListApprovalRulesRequestSchema)` to create a new message.
  */
 export const ListApprovalRulesRequestSchema: GenMessage<ListApprovalRulesRequest, {jsonType: ListApprovalRulesRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 22);
+  messageDesc(file_tools_v1_tools, 23);
 
 /**
  * @generated from message tools.v1.ListApprovalRulesResponse
@@ -1094,7 +1177,7 @@ export type ListApprovalRulesResponseJson = {
  * Use `create(ListApprovalRulesResponseSchema)` to create a new message.
  */
 export const ListApprovalRulesResponseSchema: GenMessage<ListApprovalRulesResponse, {jsonType: ListApprovalRulesResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 23);
+  messageDesc(file_tools_v1_tools, 24);
 
 /**
  * @generated from message tools.v1.DeleteApprovalRuleRequest
@@ -1121,7 +1204,7 @@ export type DeleteApprovalRuleRequestJson = {
  * Use `create(DeleteApprovalRuleRequestSchema)` to create a new message.
  */
 export const DeleteApprovalRuleRequestSchema: GenMessage<DeleteApprovalRuleRequest, {jsonType: DeleteApprovalRuleRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 24);
+  messageDesc(file_tools_v1_tools, 25);
 
 /**
  * @generated from message tools.v1.DeleteApprovalRuleResponse
@@ -1140,7 +1223,7 @@ export type DeleteApprovalRuleResponseJson = {
  * Use `create(DeleteApprovalRuleResponseSchema)` to create a new message.
  */
 export const DeleteApprovalRuleResponseSchema: GenMessage<DeleteApprovalRuleResponse, {jsonType: DeleteApprovalRuleResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 25);
+  messageDesc(file_tools_v1_tools, 26);
 
 /**
  * @generated from message tools.v1.SpillReference
@@ -1187,7 +1270,7 @@ export type SpillReferenceJson = {
  * Use `create(SpillReferenceSchema)` to create a new message.
  */
 export const SpillReferenceSchema: GenMessage<SpillReference, {jsonType: SpillReferenceJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 26);
+  messageDesc(file_tools_v1_tools, 27);
 
 /**
  * @generated from message tools.v1.ReadSpillRequest
@@ -1214,7 +1297,7 @@ export type ReadSpillRequestJson = {
  * Use `create(ReadSpillRequestSchema)` to create a new message.
  */
 export const ReadSpillRequestSchema: GenMessage<ReadSpillRequest, {jsonType: ReadSpillRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 27);
+  messageDesc(file_tools_v1_tools, 28);
 
 /**
  * @generated from message tools.v1.ReadSpillResponse
@@ -1245,7 +1328,7 @@ export type ReadSpillResponseJson = {
  * Use `create(ReadSpillResponseSchema)` to create a new message.
  */
 export const ReadSpillResponseSchema: GenMessage<ReadSpillResponse, {jsonType: ReadSpillResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 28);
+  messageDesc(file_tools_v1_tools, 29);
 
 /**
  * @generated from enum tools.v1.ToolRiskLevel

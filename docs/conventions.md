@@ -133,7 +133,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - 事件主题为 `<插件>.<实体>.<动作过去式>`，如 `knowledge.document.ingested`，对应的消息为 `DocumentIngested`。发布方使用本插件 ID 作前缀，后两段以小写字母开头，可含小写字母、数字和下划线。
 - 扩展点提供方可在清单的 `provides` 条目中填写 `declaration`（`google.protobuf.Struct`）。单条声明的 Protobuf 编码最多 64 KiB。内核在加载插件前按清单、依赖和配置阶段的实际状态记录，预留正常首启的加载、运行记录及进程外 PID，若 `ListPlugins` 快照的编码上界超过 4 MiB 则拒绝启动。扩展点拥有方定义声明格式，声明依赖 `kernel.v1.PluginService` 后按提供方插件 ID 调用 `GetPluginManifest`，按 `service_name` 找到对应条目并自行校验。内核原样传递，保留未设置和空对象的区别。
 - 钩子契约同时设置 `option (kernel.v1.extension_point) = true` 和 `option (kernel.v1.hook) = true`。处理方在对应的 `provides` 条目填写 `order`、`failure_policy` 和 `timeout_ms`。`order` 升序，相同时按插件 ID 排列。超时省略时为 5 秒，显式值的范围为 1–60000 毫秒。失败策略默认继续，可设为 `HOOK_FAILURE_POLICY_BLOCK`。
-- `tools.v1.ToolProvider` 的 `declaration` 只接受一种声明。静态插件列出精确名称，如 `{"toolNames":["web_search","web_fetch"]}`。命名使用小写下划线并以插件名开头，时间工具沿用 `current_time`。名称最多 64 个字符，静态重名或使用保留前缀会导致注册失败。
+- `tools.v1.ToolProvider` 的 `declaration` 只接受一种声明。静态插件列出精确名称，如 `{"toolNames":["web_search","web_fetch"]}`。名称以插件 ID 和下划线开头，后续各段只含小写字母与数字，以单个下划线分隔，不允许空段。仅 `tools` 的内置时间工具例外，沿用 `current_time`。名称最多 64 个字符，静态重名或使用保留前缀会导致注册失败。
 - 只有插件 ID `mcp` 可以声明 `{"prefix":"mcp__"}`。它在 `Describe` 中提供原始工具名、稳定的服务 ID、服务名、按标记映射的分级和并行声明。注册表生成 `mcp__<服务>__<工具>`，将 ASCII 字母、数字、下划线之外的字符替换为下划线，过长或规范化冲突时附上取自服务 ID 和原名的 12 位 SHA-256 十六进制后缀，总长不超过 64。重复、撞保留名或仍然冲突的项跳过并记录警告。提供方执行前应核对 `sdk.CallerID` 为 `tools`。
 
 ### 前端

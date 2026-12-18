@@ -375,9 +375,10 @@ func (x *DescribeResponse) GetTools() []*ToolDefinition {
 }
 
 type ToolCall struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	CallId string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Name   string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 非空且在同一评估批次内唯一，获批后以同一 ID 重入。
+	CallId string `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	Name   string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// 必须是 JSON 对象。保留模型原文，避免大整数经 Struct 丢失精度。
 	RawArguments string `protobuf:"bytes,3,opt,name=raw_arguments,json=rawArguments,proto3" json:"raw_arguments,omitempty"`
 	// 仅由会话从此调用已落盘的用户批准决定恢复，禁止取自模型。
@@ -899,6 +900,67 @@ func (x *ApprovalContext) GetKnownUrls() []string {
 	return nil
 }
 
+// 工具的稳定来源。原始名称取自提供方，不能用规范化后的展示名替代。
+type ToolSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProviderId    string                 `protobuf:"bytes,1,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	McpServerId   string                 `protobuf:"bytes,2,opt,name=mcp_server_id,json=mcpServerId,proto3" json:"mcp_server_id,omitempty"`
+	OriginalName  string                 `protobuf:"bytes,3,opt,name=original_name,json=originalName,proto3" json:"original_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolSource) Reset() {
+	*x = ToolSource{}
+	mi := &file_tools_v1_tools_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolSource) ProtoMessage() {}
+
+func (x *ToolSource) ProtoReflect() protoreflect.Message {
+	mi := &file_tools_v1_tools_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolSource.ProtoReflect.Descriptor instead.
+func (*ToolSource) Descriptor() ([]byte, []int) {
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ToolSource) GetProviderId() string {
+	if x != nil {
+		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *ToolSource) GetMcpServerId() string {
+	if x != nil {
+		return x.McpServerId
+	}
+	return ""
+}
+
+func (x *ToolSource) GetOriginalName() string {
+	if x != nil {
+		return x.OriginalName
+	}
+	return ""
+}
+
 type ToolEvaluation struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	CallId            string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
@@ -910,15 +972,17 @@ type ToolEvaluation struct {
 	// 绑定调用、实际工具、风险和目的地。仅供用户批准后随同一次调用重传。
 	ApprovalFingerprint string `protobuf:"bytes,7,opt,name=approval_fingerprint,json=approvalFingerprint,proto3" json:"approval_fingerprint,omitempty"`
 	// 参数或工具错误由调用方按 call_id 转为错误结果，其他调用仍可继续。
-	ErrorCode     string `protobuf:"bytes,8,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
-	McpServerId   string `protobuf:"bytes,9,opt,name=mcp_server_id,json=mcpServerId,proto3" json:"mcp_server_id,omitempty"`
+	ErrorCode   string `protobuf:"bytes,8,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	McpServerId string `protobuf:"bytes,9,opt,name=mcp_server_id,json=mcpServerId,proto3" json:"mcp_server_id,omitempty"`
+	// 随审批请求保存，按工具始终允许时原样提交。
+	ToolSource    *ToolSource `protobuf:"bytes,10,opt,name=tool_source,json=toolSource,proto3" json:"tool_source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ToolEvaluation) Reset() {
 	*x = ToolEvaluation{}
-	mi := &file_tools_v1_tools_proto_msgTypes[11]
+	mi := &file_tools_v1_tools_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -930,7 +994,7 @@ func (x *ToolEvaluation) String() string {
 func (*ToolEvaluation) ProtoMessage() {}
 
 func (x *ToolEvaluation) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[11]
+	mi := &file_tools_v1_tools_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -943,7 +1007,7 @@ func (x *ToolEvaluation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolEvaluation.ProtoReflect.Descriptor instead.
 func (*ToolEvaluation) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{11}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ToolEvaluation) GetCallId() string {
@@ -1009,6 +1073,13 @@ func (x *ToolEvaluation) GetMcpServerId() string {
 	return ""
 }
 
+func (x *ToolEvaluation) GetToolSource() *ToolSource {
+	if x != nil {
+		return x.ToolSource
+	}
+	return nil
+}
+
 type EvaluateToolsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Context       *ApprovalContext       `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -1019,7 +1090,7 @@ type EvaluateToolsRequest struct {
 
 func (x *EvaluateToolsRequest) Reset() {
 	*x = EvaluateToolsRequest{}
-	mi := &file_tools_v1_tools_proto_msgTypes[12]
+	mi := &file_tools_v1_tools_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1031,7 +1102,7 @@ func (x *EvaluateToolsRequest) String() string {
 func (*EvaluateToolsRequest) ProtoMessage() {}
 
 func (x *EvaluateToolsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[12]
+	mi := &file_tools_v1_tools_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1044,7 +1115,7 @@ func (x *EvaluateToolsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EvaluateToolsRequest.ProtoReflect.Descriptor instead.
 func (*EvaluateToolsRequest) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{12}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *EvaluateToolsRequest) GetContext() *ApprovalContext {
@@ -1070,7 +1141,7 @@ type EvaluateToolsResponse struct {
 
 func (x *EvaluateToolsResponse) Reset() {
 	*x = EvaluateToolsResponse{}
-	mi := &file_tools_v1_tools_proto_msgTypes[13]
+	mi := &file_tools_v1_tools_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1153,7 @@ func (x *EvaluateToolsResponse) String() string {
 func (*EvaluateToolsResponse) ProtoMessage() {}
 
 func (x *EvaluateToolsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[13]
+	mi := &file_tools_v1_tools_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1166,7 @@ func (x *EvaluateToolsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EvaluateToolsResponse.ProtoReflect.Descriptor instead.
 func (*EvaluateToolsResponse) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{13}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *EvaluateToolsResponse) GetEvaluations() []*ToolEvaluation {
@@ -1115,7 +1186,7 @@ type CallToolRequest struct {
 
 func (x *CallToolRequest) Reset() {
 	*x = CallToolRequest{}
-	mi := &file_tools_v1_tools_proto_msgTypes[14]
+	mi := &file_tools_v1_tools_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1127,7 +1198,7 @@ func (x *CallToolRequest) String() string {
 func (*CallToolRequest) ProtoMessage() {}
 
 func (x *CallToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[14]
+	mi := &file_tools_v1_tools_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1140,7 +1211,7 @@ func (x *CallToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallToolRequest.ProtoReflect.Descriptor instead.
 func (*CallToolRequest) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{14}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CallToolRequest) GetContext() *ApprovalContext {
@@ -1170,7 +1241,7 @@ type CallToolResponse struct {
 
 func (x *CallToolResponse) Reset() {
 	*x = CallToolResponse{}
-	mi := &file_tools_v1_tools_proto_msgTypes[15]
+	mi := &file_tools_v1_tools_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1182,7 +1253,7 @@ func (x *CallToolResponse) String() string {
 func (*CallToolResponse) ProtoMessage() {}
 
 func (x *CallToolResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[15]
+	mi := &file_tools_v1_tools_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1195,7 +1266,7 @@ func (x *CallToolResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallToolResponse.ProtoReflect.Descriptor instead.
 func (*CallToolResponse) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{15}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CallToolResponse) GetEvaluation() *ToolEvaluation {
@@ -1234,7 +1305,7 @@ type GetDefaultApprovalModeRequest struct {
 
 func (x *GetDefaultApprovalModeRequest) Reset() {
 	*x = GetDefaultApprovalModeRequest{}
-	mi := &file_tools_v1_tools_proto_msgTypes[16]
+	mi := &file_tools_v1_tools_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1246,7 +1317,7 @@ func (x *GetDefaultApprovalModeRequest) String() string {
 func (*GetDefaultApprovalModeRequest) ProtoMessage() {}
 
 func (x *GetDefaultApprovalModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[16]
+	mi := &file_tools_v1_tools_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1259,7 +1330,7 @@ func (x *GetDefaultApprovalModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDefaultApprovalModeRequest.ProtoReflect.Descriptor instead.
 func (*GetDefaultApprovalModeRequest) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{16}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{17}
 }
 
 type GetDefaultApprovalModeResponse struct {
@@ -1271,7 +1342,7 @@ type GetDefaultApprovalModeResponse struct {
 
 func (x *GetDefaultApprovalModeResponse) Reset() {
 	*x = GetDefaultApprovalModeResponse{}
-	mi := &file_tools_v1_tools_proto_msgTypes[17]
+	mi := &file_tools_v1_tools_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1283,7 +1354,7 @@ func (x *GetDefaultApprovalModeResponse) String() string {
 func (*GetDefaultApprovalModeResponse) ProtoMessage() {}
 
 func (x *GetDefaultApprovalModeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[17]
+	mi := &file_tools_v1_tools_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1296,7 +1367,7 @@ func (x *GetDefaultApprovalModeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDefaultApprovalModeResponse.ProtoReflect.Descriptor instead.
 func (*GetDefaultApprovalModeResponse) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{17}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetDefaultApprovalModeResponse) GetMode() v1.ApprovalMode {
@@ -1315,7 +1386,7 @@ type UpdateDefaultApprovalModeRequest struct {
 
 func (x *UpdateDefaultApprovalModeRequest) Reset() {
 	*x = UpdateDefaultApprovalModeRequest{}
-	mi := &file_tools_v1_tools_proto_msgTypes[18]
+	mi := &file_tools_v1_tools_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1327,7 +1398,7 @@ func (x *UpdateDefaultApprovalModeRequest) String() string {
 func (*UpdateDefaultApprovalModeRequest) ProtoMessage() {}
 
 func (x *UpdateDefaultApprovalModeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[18]
+	mi := &file_tools_v1_tools_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1340,7 +1411,7 @@ func (x *UpdateDefaultApprovalModeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDefaultApprovalModeRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDefaultApprovalModeRequest) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{18}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdateDefaultApprovalModeRequest) GetMode() v1.ApprovalMode {
@@ -1363,7 +1434,7 @@ type ApprovalRule struct {
 
 func (x *ApprovalRule) Reset() {
 	*x = ApprovalRule{}
-	mi := &file_tools_v1_tools_proto_msgTypes[19]
+	mi := &file_tools_v1_tools_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1375,7 +1446,7 @@ func (x *ApprovalRule) String() string {
 func (*ApprovalRule) ProtoMessage() {}
 
 func (x *ApprovalRule) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[19]
+	mi := &file_tools_v1_tools_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1388,7 +1459,7 @@ func (x *ApprovalRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalRule.ProtoReflect.Descriptor instead.
 func (*ApprovalRule) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{19}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ApprovalRule) GetId() string {
@@ -1420,16 +1491,18 @@ func (x *ApprovalRule) GetCreatedAt() *timestamppb.Timestamp {
 }
 
 type CreateApprovalRuleRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Scope         ApprovalRuleScope      `protobuf:"varint,1,opt,name=scope,proto3,enum=tools.v1.ApprovalRuleScope" json:"scope,omitempty"`
-	Target        string                 `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Scope  ApprovalRuleScope      `protobuf:"varint,1,opt,name=scope,proto3,enum=tools.v1.ApprovalRuleScope" json:"scope,omitempty"`
+	Target string                 `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
+	// 工具级规则必填。当前目录中 target 指向不同来源时须重新审批。
+	ToolSource    *ToolSource `protobuf:"bytes,3,opt,name=tool_source,json=toolSource,proto3" json:"tool_source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateApprovalRuleRequest) Reset() {
 	*x = CreateApprovalRuleRequest{}
-	mi := &file_tools_v1_tools_proto_msgTypes[20]
+	mi := &file_tools_v1_tools_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1441,7 +1514,7 @@ func (x *CreateApprovalRuleRequest) String() string {
 func (*CreateApprovalRuleRequest) ProtoMessage() {}
 
 func (x *CreateApprovalRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[20]
+	mi := &file_tools_v1_tools_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1454,7 +1527,7 @@ func (x *CreateApprovalRuleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateApprovalRuleRequest.ProtoReflect.Descriptor instead.
 func (*CreateApprovalRuleRequest) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{20}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CreateApprovalRuleRequest) GetScope() ApprovalRuleScope {
@@ -1471,6 +1544,13 @@ func (x *CreateApprovalRuleRequest) GetTarget() string {
 	return ""
 }
 
+func (x *CreateApprovalRuleRequest) GetToolSource() *ToolSource {
+	if x != nil {
+		return x.ToolSource
+	}
+	return nil
+}
+
 type CreateApprovalRuleResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Rule          *ApprovalRule          `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
@@ -1480,7 +1560,7 @@ type CreateApprovalRuleResponse struct {
 
 func (x *CreateApprovalRuleResponse) Reset() {
 	*x = CreateApprovalRuleResponse{}
-	mi := &file_tools_v1_tools_proto_msgTypes[21]
+	mi := &file_tools_v1_tools_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1492,7 +1572,7 @@ func (x *CreateApprovalRuleResponse) String() string {
 func (*CreateApprovalRuleResponse) ProtoMessage() {}
 
 func (x *CreateApprovalRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[21]
+	mi := &file_tools_v1_tools_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1505,7 +1585,7 @@ func (x *CreateApprovalRuleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateApprovalRuleResponse.ProtoReflect.Descriptor instead.
 func (*CreateApprovalRuleResponse) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{21}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CreateApprovalRuleResponse) GetRule() *ApprovalRule {
@@ -1523,7 +1603,7 @@ type ListApprovalRulesRequest struct {
 
 func (x *ListApprovalRulesRequest) Reset() {
 	*x = ListApprovalRulesRequest{}
-	mi := &file_tools_v1_tools_proto_msgTypes[22]
+	mi := &file_tools_v1_tools_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1535,7 +1615,7 @@ func (x *ListApprovalRulesRequest) String() string {
 func (*ListApprovalRulesRequest) ProtoMessage() {}
 
 func (x *ListApprovalRulesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[22]
+	mi := &file_tools_v1_tools_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1548,7 +1628,7 @@ func (x *ListApprovalRulesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalRulesRequest.ProtoReflect.Descriptor instead.
 func (*ListApprovalRulesRequest) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{22}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{23}
 }
 
 type ListApprovalRulesResponse struct {
@@ -1560,7 +1640,7 @@ type ListApprovalRulesResponse struct {
 
 func (x *ListApprovalRulesResponse) Reset() {
 	*x = ListApprovalRulesResponse{}
-	mi := &file_tools_v1_tools_proto_msgTypes[23]
+	mi := &file_tools_v1_tools_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1572,7 +1652,7 @@ func (x *ListApprovalRulesResponse) String() string {
 func (*ListApprovalRulesResponse) ProtoMessage() {}
 
 func (x *ListApprovalRulesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[23]
+	mi := &file_tools_v1_tools_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1585,7 +1665,7 @@ func (x *ListApprovalRulesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalRulesResponse.ProtoReflect.Descriptor instead.
 func (*ListApprovalRulesResponse) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{23}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListApprovalRulesResponse) GetRules() []*ApprovalRule {
@@ -1604,7 +1684,7 @@ type DeleteApprovalRuleRequest struct {
 
 func (x *DeleteApprovalRuleRequest) Reset() {
 	*x = DeleteApprovalRuleRequest{}
-	mi := &file_tools_v1_tools_proto_msgTypes[24]
+	mi := &file_tools_v1_tools_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1616,7 +1696,7 @@ func (x *DeleteApprovalRuleRequest) String() string {
 func (*DeleteApprovalRuleRequest) ProtoMessage() {}
 
 func (x *DeleteApprovalRuleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[24]
+	mi := &file_tools_v1_tools_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1629,7 +1709,7 @@ func (x *DeleteApprovalRuleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteApprovalRuleRequest.ProtoReflect.Descriptor instead.
 func (*DeleteApprovalRuleRequest) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{24}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *DeleteApprovalRuleRequest) GetId() string {
@@ -1647,7 +1727,7 @@ type DeleteApprovalRuleResponse struct {
 
 func (x *DeleteApprovalRuleResponse) Reset() {
 	*x = DeleteApprovalRuleResponse{}
-	mi := &file_tools_v1_tools_proto_msgTypes[25]
+	mi := &file_tools_v1_tools_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1659,7 +1739,7 @@ func (x *DeleteApprovalRuleResponse) String() string {
 func (*DeleteApprovalRuleResponse) ProtoMessage() {}
 
 func (x *DeleteApprovalRuleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[25]
+	mi := &file_tools_v1_tools_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1672,7 +1752,7 @@ func (x *DeleteApprovalRuleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteApprovalRuleResponse.ProtoReflect.Descriptor instead.
 func (*DeleteApprovalRuleResponse) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{25}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{26}
 }
 
 type SpillReference struct {
@@ -1686,7 +1766,7 @@ type SpillReference struct {
 
 func (x *SpillReference) Reset() {
 	*x = SpillReference{}
-	mi := &file_tools_v1_tools_proto_msgTypes[26]
+	mi := &file_tools_v1_tools_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1698,7 +1778,7 @@ func (x *SpillReference) String() string {
 func (*SpillReference) ProtoMessage() {}
 
 func (x *SpillReference) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[26]
+	mi := &file_tools_v1_tools_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1711,7 +1791,7 @@ func (x *SpillReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpillReference.ProtoReflect.Descriptor instead.
 func (*SpillReference) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{26}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SpillReference) GetHash() string {
@@ -1744,7 +1824,7 @@ type ReadSpillRequest struct {
 
 func (x *ReadSpillRequest) Reset() {
 	*x = ReadSpillRequest{}
-	mi := &file_tools_v1_tools_proto_msgTypes[27]
+	mi := &file_tools_v1_tools_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1756,7 +1836,7 @@ func (x *ReadSpillRequest) String() string {
 func (*ReadSpillRequest) ProtoMessage() {}
 
 func (x *ReadSpillRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[27]
+	mi := &file_tools_v1_tools_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1769,7 +1849,7 @@ func (x *ReadSpillRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSpillRequest.ProtoReflect.Descriptor instead.
 func (*ReadSpillRequest) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{27}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ReadSpillRequest) GetHash() string {
@@ -1789,7 +1869,7 @@ type ReadSpillResponse struct {
 
 func (x *ReadSpillResponse) Reset() {
 	*x = ReadSpillResponse{}
-	mi := &file_tools_v1_tools_proto_msgTypes[28]
+	mi := &file_tools_v1_tools_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1801,7 +1881,7 @@ func (x *ReadSpillResponse) String() string {
 func (*ReadSpillResponse) ProtoMessage() {}
 
 func (x *ReadSpillResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_tools_v1_tools_proto_msgTypes[28]
+	mi := &file_tools_v1_tools_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1814,7 +1894,7 @@ func (x *ReadSpillResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadSpillResponse.ProtoReflect.Descriptor instead.
 func (*ReadSpillResponse) Descriptor() ([]byte, []int) {
-	return file_tools_v1_tools_proto_rawDescGZIP(), []int{28}
+	return file_tools_v1_tools_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ReadSpillResponse) GetData() []byte {
@@ -1875,7 +1955,13 @@ const file_tools_v1_tools_proto_rawDesc = "" +
 	"\x0fApprovalContext\x12+\n" +
 	"\x04mode\x18\x01 \x01(\x0e2\x17.common.v1.ApprovalModeR\x04mode\x12\x1d\n" +
 	"\n" +
-	"known_urls\x18\x02 \x03(\tR\tknownUrls\"\x81\x03\n" +
+	"known_urls\x18\x02 \x03(\tR\tknownUrls\"v\n" +
+	"\n" +
+	"ToolSource\x12\x1f\n" +
+	"\vprovider_id\x18\x01 \x01(\tR\n" +
+	"providerId\x12\"\n" +
+	"\rmcp_server_id\x18\x02 \x01(\tR\vmcpServerId\x12#\n" +
+	"\roriginal_name\x18\x03 \x01(\tR\foriginalName\"\xb8\x03\n" +
 	"\x0eToolEvaluation\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x126\n" +
 	"\n" +
@@ -1887,7 +1973,10 @@ const file_tools_v1_tools_proto_rawDesc = "" +
 	"\x14approval_fingerprint\x18\a \x01(\tR\x13approvalFingerprint\x12\x1d\n" +
 	"\n" +
 	"error_code\x18\b \x01(\tR\terrorCode\x12\"\n" +
-	"\rmcp_server_id\x18\t \x01(\tR\vmcpServerId\"u\n" +
+	"\rmcp_server_id\x18\t \x01(\tR\vmcpServerId\x125\n" +
+	"\vtool_source\x18\n" +
+	" \x01(\v2\x14.tools.v1.ToolSourceR\n" +
+	"toolSource\"u\n" +
 	"\x14EvaluateToolsRequest\x123\n" +
 	"\acontext\x18\x01 \x01(\v2\x19.tools.v1.ApprovalContextR\acontext\x12(\n" +
 	"\x05calls\x18\x02 \x03(\v2\x12.tools.v1.ToolCallR\x05calls\"S\n" +
@@ -1913,10 +2002,12 @@ const file_tools_v1_tools_proto_rawDesc = "" +
 	"\x05scope\x18\x02 \x01(\x0e2\x1b.tools.v1.ApprovalRuleScopeR\x05scope\x12\x16\n" +
 	"\x06target\x18\x03 \x01(\tR\x06target\x129\n" +
 	"\n" +
-	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"f\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x9d\x01\n" +
 	"\x19CreateApprovalRuleRequest\x121\n" +
 	"\x05scope\x18\x01 \x01(\x0e2\x1b.tools.v1.ApprovalRuleScopeR\x05scope\x12\x16\n" +
-	"\x06target\x18\x02 \x01(\tR\x06target\"H\n" +
+	"\x06target\x18\x02 \x01(\tR\x06target\x125\n" +
+	"\vtool_source\x18\x03 \x01(\v2\x14.tools.v1.ToolSourceR\n" +
+	"toolSource\"H\n" +
 	"\x1aCreateApprovalRuleResponse\x12*\n" +
 	"\x04rule\x18\x01 \x01(\v2\x16.tools.v1.ApprovalRuleR\x04rule\"\x1a\n" +
 	"\x18ListApprovalRulesRequest\"I\n" +
@@ -1976,7 +2067,7 @@ func file_tools_v1_tools_proto_rawDescGZIP() []byte {
 }
 
 var file_tools_v1_tools_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_tools_v1_tools_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_tools_v1_tools_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
 var file_tools_v1_tools_proto_goTypes = []any{
 	(ToolRiskLevel)(0),                       // 0: tools.v1.ToolRiskLevel
 	(ApprovalDecision)(0),                    // 1: tools.v1.ApprovalDecision
@@ -1992,80 +2083,83 @@ var file_tools_v1_tools_proto_goTypes = []any{
 	(*ListToolsRequest)(nil),                 // 11: tools.v1.ListToolsRequest
 	(*ListToolsResponse)(nil),                // 12: tools.v1.ListToolsResponse
 	(*ApprovalContext)(nil),                  // 13: tools.v1.ApprovalContext
-	(*ToolEvaluation)(nil),                   // 14: tools.v1.ToolEvaluation
-	(*EvaluateToolsRequest)(nil),             // 15: tools.v1.EvaluateToolsRequest
-	(*EvaluateToolsResponse)(nil),            // 16: tools.v1.EvaluateToolsResponse
-	(*CallToolRequest)(nil),                  // 17: tools.v1.CallToolRequest
-	(*CallToolResponse)(nil),                 // 18: tools.v1.CallToolResponse
-	(*GetDefaultApprovalModeRequest)(nil),    // 19: tools.v1.GetDefaultApprovalModeRequest
-	(*GetDefaultApprovalModeResponse)(nil),   // 20: tools.v1.GetDefaultApprovalModeResponse
-	(*UpdateDefaultApprovalModeRequest)(nil), // 21: tools.v1.UpdateDefaultApprovalModeRequest
-	(*ApprovalRule)(nil),                     // 22: tools.v1.ApprovalRule
-	(*CreateApprovalRuleRequest)(nil),        // 23: tools.v1.CreateApprovalRuleRequest
-	(*CreateApprovalRuleResponse)(nil),       // 24: tools.v1.CreateApprovalRuleResponse
-	(*ListApprovalRulesRequest)(nil),         // 25: tools.v1.ListApprovalRulesRequest
-	(*ListApprovalRulesResponse)(nil),        // 26: tools.v1.ListApprovalRulesResponse
-	(*DeleteApprovalRuleRequest)(nil),        // 27: tools.v1.DeleteApprovalRuleRequest
-	(*DeleteApprovalRuleResponse)(nil),       // 28: tools.v1.DeleteApprovalRuleResponse
-	(*SpillReference)(nil),                   // 29: tools.v1.SpillReference
-	(*ReadSpillRequest)(nil),                 // 30: tools.v1.ReadSpillRequest
-	(*ReadSpillResponse)(nil),                // 31: tools.v1.ReadSpillResponse
-	(*structpb.Struct)(nil),                  // 32: google.protobuf.Struct
-	(v1.ApprovalMode)(0),                     // 33: common.v1.ApprovalMode
-	(*v1.ToolResultItem)(nil),                // 34: common.v1.ToolResultItem
-	(*timestamppb.Timestamp)(nil),            // 35: google.protobuf.Timestamp
+	(*ToolSource)(nil),                       // 14: tools.v1.ToolSource
+	(*ToolEvaluation)(nil),                   // 15: tools.v1.ToolEvaluation
+	(*EvaluateToolsRequest)(nil),             // 16: tools.v1.EvaluateToolsRequest
+	(*EvaluateToolsResponse)(nil),            // 17: tools.v1.EvaluateToolsResponse
+	(*CallToolRequest)(nil),                  // 18: tools.v1.CallToolRequest
+	(*CallToolResponse)(nil),                 // 19: tools.v1.CallToolResponse
+	(*GetDefaultApprovalModeRequest)(nil),    // 20: tools.v1.GetDefaultApprovalModeRequest
+	(*GetDefaultApprovalModeResponse)(nil),   // 21: tools.v1.GetDefaultApprovalModeResponse
+	(*UpdateDefaultApprovalModeRequest)(nil), // 22: tools.v1.UpdateDefaultApprovalModeRequest
+	(*ApprovalRule)(nil),                     // 23: tools.v1.ApprovalRule
+	(*CreateApprovalRuleRequest)(nil),        // 24: tools.v1.CreateApprovalRuleRequest
+	(*CreateApprovalRuleResponse)(nil),       // 25: tools.v1.CreateApprovalRuleResponse
+	(*ListApprovalRulesRequest)(nil),         // 26: tools.v1.ListApprovalRulesRequest
+	(*ListApprovalRulesResponse)(nil),        // 27: tools.v1.ListApprovalRulesResponse
+	(*DeleteApprovalRuleRequest)(nil),        // 28: tools.v1.DeleteApprovalRuleRequest
+	(*DeleteApprovalRuleResponse)(nil),       // 29: tools.v1.DeleteApprovalRuleResponse
+	(*SpillReference)(nil),                   // 30: tools.v1.SpillReference
+	(*ReadSpillRequest)(nil),                 // 31: tools.v1.ReadSpillRequest
+	(*ReadSpillResponse)(nil),                // 32: tools.v1.ReadSpillResponse
+	(*structpb.Struct)(nil),                  // 33: google.protobuf.Struct
+	(v1.ApprovalMode)(0),                     // 34: common.v1.ApprovalMode
+	(*v1.ToolResultItem)(nil),                // 35: common.v1.ToolResultItem
+	(*timestamppb.Timestamp)(nil),            // 36: google.protobuf.Timestamp
 }
 var file_tools_v1_tools_proto_depIdxs = []int32{
-	32, // 0: tools.v1.ToolDefinition.input_schema:type_name -> google.protobuf.Struct
+	33, // 0: tools.v1.ToolDefinition.input_schema:type_name -> google.protobuf.Struct
 	0,  // 1: tools.v1.ToolDefinition.risk_level:type_name -> tools.v1.ToolRiskLevel
 	3,  // 2: tools.v1.DescribeResponse.tools:type_name -> tools.v1.ToolDefinition
 	7,  // 3: tools.v1.ExecuteToolRequest.start:type_name -> tools.v1.Execution
 	9,  // 4: tools.v1.ExecuteToolResponse.image:type_name -> tools.v1.ToolImage
 	3,  // 5: tools.v1.ListToolsResponse.tools:type_name -> tools.v1.ToolDefinition
-	33, // 6: tools.v1.ApprovalContext.mode:type_name -> common.v1.ApprovalMode
+	34, // 6: tools.v1.ApprovalContext.mode:type_name -> common.v1.ApprovalMode
 	0,  // 7: tools.v1.ToolEvaluation.risk_level:type_name -> tools.v1.ToolRiskLevel
 	1,  // 8: tools.v1.ToolEvaluation.decision:type_name -> tools.v1.ApprovalDecision
-	13, // 9: tools.v1.EvaluateToolsRequest.context:type_name -> tools.v1.ApprovalContext
-	6,  // 10: tools.v1.EvaluateToolsRequest.calls:type_name -> tools.v1.ToolCall
-	14, // 11: tools.v1.EvaluateToolsResponse.evaluations:type_name -> tools.v1.ToolEvaluation
-	13, // 12: tools.v1.CallToolRequest.context:type_name -> tools.v1.ApprovalContext
-	6,  // 13: tools.v1.CallToolRequest.call:type_name -> tools.v1.ToolCall
-	14, // 14: tools.v1.CallToolResponse.evaluation:type_name -> tools.v1.ToolEvaluation
-	34, // 15: tools.v1.CallToolResponse.result:type_name -> common.v1.ToolResultItem
-	29, // 16: tools.v1.CallToolResponse.spill:type_name -> tools.v1.SpillReference
-	9,  // 17: tools.v1.CallToolResponse.images:type_name -> tools.v1.ToolImage
-	33, // 18: tools.v1.GetDefaultApprovalModeResponse.mode:type_name -> common.v1.ApprovalMode
-	33, // 19: tools.v1.UpdateDefaultApprovalModeRequest.mode:type_name -> common.v1.ApprovalMode
-	2,  // 20: tools.v1.ApprovalRule.scope:type_name -> tools.v1.ApprovalRuleScope
-	35, // 21: tools.v1.ApprovalRule.created_at:type_name -> google.protobuf.Timestamp
-	2,  // 22: tools.v1.CreateApprovalRuleRequest.scope:type_name -> tools.v1.ApprovalRuleScope
-	22, // 23: tools.v1.CreateApprovalRuleResponse.rule:type_name -> tools.v1.ApprovalRule
-	22, // 24: tools.v1.ListApprovalRulesResponse.rules:type_name -> tools.v1.ApprovalRule
-	4,  // 25: tools.v1.ToolProvider.Describe:input_type -> tools.v1.DescribeRequest
-	8,  // 26: tools.v1.ToolProvider.ExecuteTool:input_type -> tools.v1.ExecuteToolRequest
-	11, // 27: tools.v1.ToolService.ListTools:input_type -> tools.v1.ListToolsRequest
-	15, // 28: tools.v1.ToolService.EvaluateTools:input_type -> tools.v1.EvaluateToolsRequest
-	17, // 29: tools.v1.ToolService.CallTool:input_type -> tools.v1.CallToolRequest
-	19, // 30: tools.v1.ToolService.GetDefaultApprovalMode:input_type -> tools.v1.GetDefaultApprovalModeRequest
-	30, // 31: tools.v1.ToolService.ReadSpill:input_type -> tools.v1.ReadSpillRequest
-	23, // 32: tools.v1.ApprovalRuleService.CreateApprovalRule:input_type -> tools.v1.CreateApprovalRuleRequest
-	25, // 33: tools.v1.ApprovalRuleService.ListApprovalRules:input_type -> tools.v1.ListApprovalRulesRequest
-	27, // 34: tools.v1.ApprovalRuleService.DeleteApprovalRule:input_type -> tools.v1.DeleteApprovalRuleRequest
-	5,  // 35: tools.v1.ToolProvider.Describe:output_type -> tools.v1.DescribeResponse
-	10, // 36: tools.v1.ToolProvider.ExecuteTool:output_type -> tools.v1.ExecuteToolResponse
-	12, // 37: tools.v1.ToolService.ListTools:output_type -> tools.v1.ListToolsResponse
-	16, // 38: tools.v1.ToolService.EvaluateTools:output_type -> tools.v1.EvaluateToolsResponse
-	18, // 39: tools.v1.ToolService.CallTool:output_type -> tools.v1.CallToolResponse
-	20, // 40: tools.v1.ToolService.GetDefaultApprovalMode:output_type -> tools.v1.GetDefaultApprovalModeResponse
-	31, // 41: tools.v1.ToolService.ReadSpill:output_type -> tools.v1.ReadSpillResponse
-	24, // 42: tools.v1.ApprovalRuleService.CreateApprovalRule:output_type -> tools.v1.CreateApprovalRuleResponse
-	26, // 43: tools.v1.ApprovalRuleService.ListApprovalRules:output_type -> tools.v1.ListApprovalRulesResponse
-	28, // 44: tools.v1.ApprovalRuleService.DeleteApprovalRule:output_type -> tools.v1.DeleteApprovalRuleResponse
-	35, // [35:45] is the sub-list for method output_type
-	25, // [25:35] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	14, // 9: tools.v1.ToolEvaluation.tool_source:type_name -> tools.v1.ToolSource
+	13, // 10: tools.v1.EvaluateToolsRequest.context:type_name -> tools.v1.ApprovalContext
+	6,  // 11: tools.v1.EvaluateToolsRequest.calls:type_name -> tools.v1.ToolCall
+	15, // 12: tools.v1.EvaluateToolsResponse.evaluations:type_name -> tools.v1.ToolEvaluation
+	13, // 13: tools.v1.CallToolRequest.context:type_name -> tools.v1.ApprovalContext
+	6,  // 14: tools.v1.CallToolRequest.call:type_name -> tools.v1.ToolCall
+	15, // 15: tools.v1.CallToolResponse.evaluation:type_name -> tools.v1.ToolEvaluation
+	35, // 16: tools.v1.CallToolResponse.result:type_name -> common.v1.ToolResultItem
+	30, // 17: tools.v1.CallToolResponse.spill:type_name -> tools.v1.SpillReference
+	9,  // 18: tools.v1.CallToolResponse.images:type_name -> tools.v1.ToolImage
+	34, // 19: tools.v1.GetDefaultApprovalModeResponse.mode:type_name -> common.v1.ApprovalMode
+	34, // 20: tools.v1.UpdateDefaultApprovalModeRequest.mode:type_name -> common.v1.ApprovalMode
+	2,  // 21: tools.v1.ApprovalRule.scope:type_name -> tools.v1.ApprovalRuleScope
+	36, // 22: tools.v1.ApprovalRule.created_at:type_name -> google.protobuf.Timestamp
+	2,  // 23: tools.v1.CreateApprovalRuleRequest.scope:type_name -> tools.v1.ApprovalRuleScope
+	14, // 24: tools.v1.CreateApprovalRuleRequest.tool_source:type_name -> tools.v1.ToolSource
+	23, // 25: tools.v1.CreateApprovalRuleResponse.rule:type_name -> tools.v1.ApprovalRule
+	23, // 26: tools.v1.ListApprovalRulesResponse.rules:type_name -> tools.v1.ApprovalRule
+	4,  // 27: tools.v1.ToolProvider.Describe:input_type -> tools.v1.DescribeRequest
+	8,  // 28: tools.v1.ToolProvider.ExecuteTool:input_type -> tools.v1.ExecuteToolRequest
+	11, // 29: tools.v1.ToolService.ListTools:input_type -> tools.v1.ListToolsRequest
+	16, // 30: tools.v1.ToolService.EvaluateTools:input_type -> tools.v1.EvaluateToolsRequest
+	18, // 31: tools.v1.ToolService.CallTool:input_type -> tools.v1.CallToolRequest
+	20, // 32: tools.v1.ToolService.GetDefaultApprovalMode:input_type -> tools.v1.GetDefaultApprovalModeRequest
+	31, // 33: tools.v1.ToolService.ReadSpill:input_type -> tools.v1.ReadSpillRequest
+	24, // 34: tools.v1.ApprovalRuleService.CreateApprovalRule:input_type -> tools.v1.CreateApprovalRuleRequest
+	26, // 35: tools.v1.ApprovalRuleService.ListApprovalRules:input_type -> tools.v1.ListApprovalRulesRequest
+	28, // 36: tools.v1.ApprovalRuleService.DeleteApprovalRule:input_type -> tools.v1.DeleteApprovalRuleRequest
+	5,  // 37: tools.v1.ToolProvider.Describe:output_type -> tools.v1.DescribeResponse
+	10, // 38: tools.v1.ToolProvider.ExecuteTool:output_type -> tools.v1.ExecuteToolResponse
+	12, // 39: tools.v1.ToolService.ListTools:output_type -> tools.v1.ListToolsResponse
+	17, // 40: tools.v1.ToolService.EvaluateTools:output_type -> tools.v1.EvaluateToolsResponse
+	19, // 41: tools.v1.ToolService.CallTool:output_type -> tools.v1.CallToolResponse
+	21, // 42: tools.v1.ToolService.GetDefaultApprovalMode:output_type -> tools.v1.GetDefaultApprovalModeResponse
+	32, // 43: tools.v1.ToolService.ReadSpill:output_type -> tools.v1.ReadSpillResponse
+	25, // 44: tools.v1.ApprovalRuleService.CreateApprovalRule:output_type -> tools.v1.CreateApprovalRuleResponse
+	27, // 45: tools.v1.ApprovalRuleService.ListApprovalRules:output_type -> tools.v1.ListApprovalRulesResponse
+	29, // 46: tools.v1.ApprovalRuleService.DeleteApprovalRule:output_type -> tools.v1.DeleteApprovalRuleResponse
+	37, // [37:47] is the sub-list for method output_type
+	27, // [27:37] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_tools_v1_tools_proto_init() }
@@ -2088,7 +2182,7 @@ func file_tools_v1_tools_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tools_v1_tools_proto_rawDesc), len(file_tools_v1_tools_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   29,
+			NumMessages:   30,
 			NumExtensions: 0,
 			NumServices:   3,
 		},

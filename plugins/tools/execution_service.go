@@ -33,6 +33,16 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	}
 	var text strings.Builder
 	var images []*toolsv1.ToolImage
+	// 调用方拿到整批结果前，入站句柄仍由 tools 负责。吊销父授权会同时回收已转授的子句柄。
+	var inbound []string
+	defer func() {
+		cleanup := context.WithoutCancel(ctx)
+		for _, handle := range inbound {
+			if _, err := h.storage.RevokeBlobHandle(cleanup, &storagev1.RevokeBlobHandleRequest{Handle: handle}); err != nil {
+				h.host.Logger().ErrorContext(cleanup, "回收工具图片句柄失败", "error", err)
+			}
+		}
+	}()
 	result := &commonv1.ToolResultItem{CallId: call.GetCallId()}
 	for {
 		frame, err := stream.Recv()
@@ -57,10 +67,15 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 		case *toolsv1.ExecuteToolResponse_Text:
 			text.WriteString(frame.GetText())
 		case *toolsv1.ExecuteToolResponse_Image:
-			if frame.GetImage().GetAttachmentId() == "" || frame.GetImage().GetHandle() == "" {
+			image := target.Image
+			if image.GetHandle() == "" {
 				return nil, errProtocol
 			}
-			images = append(images, frame.GetImage())
+			inbound = append(inbound, image.GetHandle())
+			if image.GetAttachmentId() == "" {
+				return nil, errProtocol
+			}
+			images = append(images, image)
 		default:
 			return nil, errProtocol
 		}
@@ -74,6 +89,9 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 		result.Content = textContent(inline)
 	}
 	for _, image := range images {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		delegated, err := h.storage.DelegateBlobHandle(ctx, &storagev1.DelegateBlobHandleRequest{Handle: image.GetHandle(), ReaderPluginId: sdk.CallerID(ctx)})
 		if err != nil {
 			return nil, fmt.Errorf("转授工具图片句柄: %w", err)
@@ -82,5 +100,9 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 		ref := &commonv1.ImageReference{AttachmentId: image.GetAttachmentId()}
 		result.Content = append(result.Content, &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: ref}})
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	inbound = nil
 	return &toolsv1.CallToolResponse{Evaluation: e, Result: result, Images: images, Spill: spill}, nil
 }

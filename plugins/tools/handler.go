@@ -67,7 +67,26 @@ func (h *handler) policy(ctx context.Context, run *toolsv1.ApprovalContext) (*ap
 	}, nil
 }
 
+// 调用 ID 只在当前批次去重，跨次推进须允许同一调用获批后重入。
+func assertCallIDs(calls ...*toolsv1.ToolCall) error {
+	seen := make(map[string]bool, len(calls))
+	for _, call := range calls {
+		id := call.GetCallId()
+		if strings.TrimSpace(id) == "" {
+			return errCallIDRequired
+		}
+		if seen[id] {
+			return errCallIDDuplicate
+		}
+		seen[id] = true
+	}
+	return nil
+}
+
 func (h *handler) EvaluateTools(ctx context.Context, req *toolsv1.EvaluateToolsRequest) (*toolsv1.EvaluateToolsResponse, error) {
+	if err := assertCallIDs(req.GetCalls()...); err != nil {
+		return nil, err
+	}
 	policy, err := h.policy(ctx, req.GetContext())
 	if err != nil {
 		return nil, err
@@ -80,6 +99,9 @@ func (h *handler) EvaluateTools(ctx context.Context, req *toolsv1.EvaluateToolsR
 }
 
 func (h *handler) CallTool(ctx context.Context, req *toolsv1.CallToolRequest) (*toolsv1.CallToolResponse, error) {
+	if err := assertCallIDs(req.GetCall()); err != nil {
+		return nil, err
+	}
 	policy, err := h.policy(ctx, req.GetContext())
 	if err != nil {
 		return nil, err

@@ -1,9 +1,14 @@
 package tools_test
 
 import (
+	"context"
 	"io"
 	"strings"
 	"testing"
+	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/Mr-zj388/qisheng/sdk/filestore"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
@@ -18,24 +23,7 @@ func TestImageResult(t *testing.T) {
 	}
 	client := start(t, t.TempDir(), p)
 	ctx := t.Context()
-	conn, err := p.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner := storagev1.NewStorageServiceClient(conn)
-	paths, err := owner.GetPaths(ctx, &storagev1.GetPathsRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	files, err := filestore.Open(paths.GetFilesDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = files.Close() }()
-	hash, err := files.Put(strings.NewReader("图片内容"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	owner, hash := imageOwner(t, p)
 	issued, err := owner.IssueBlobHandle(ctx, &storagev1.IssueBlobHandleRequest{Hash: hash, ReaderPluginId: "tools"})
 	if err != nil {
 		t.Fatal(err)
@@ -59,5 +47,102 @@ func TestImageResult(t *testing.T) {
 	}
 	if _, err := stream.Recv(); err != io.EOF {
 		t.Fatal(err)
+	}
+}
+
+func imageOwner(t *testing.T, p *provider) (storagev1.StorageServiceClient, string) {
+	t.Helper()
+	ctx := t.Context()
+	conn, err := p.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := storagev1.NewStorageServiceClient(conn)
+	paths, err := owner.GetPaths(ctx, &storagev1.GetPathsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := filestore.Open(paths.GetFilesDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = files.Close() }()
+	hash, err := files.Put(strings.NewReader("图片内容"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return owner, hash
+}
+
+func TestFailedImagesReturnQuota(t *testing.T) {
+	const ownerLimit = 1024
+	for _, tc := range []struct {
+		name string
+		want codes.Code
+	}{
+		{"第二张转授失败", codes.ResourceExhausted},
+		{"结果流异常", codes.Aborted},
+		{"调用取消", codes.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := web()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var images []*toolsv1.ToolImage
+			p.run = func(stream toolsv1.ToolProvider_ExecuteToolServer, _ *toolsv1.Execution) error {
+				for _, image := range images {
+					if err := stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Image{Image: image}}); err != nil {
+						return err
+					}
+				}
+				if tc.want == codes.ResourceExhausted {
+					return nil
+				}
+				// 收到复核确认时，tools 已收齐前面两帧，取消不会抢在图片到达前。
+				if err := stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Destination{Destination: secretURL}}); err != nil {
+					return err
+				}
+				if _, err := stream.Recv(); err != nil {
+					return err
+				}
+				if tc.want == codes.Canceled {
+					cancel()
+					<-stream.Context().Done()
+					return stream.Context().Err()
+				}
+				return status.Error(codes.Aborted, "提供方中断")
+			}
+			client := start(t, t.TempDir(), p)
+			owner, hash := imageOwner(t, p)
+			issue := func() (*storagev1.IssueBlobHandleResponse, error) {
+				return owner.IssueBlobHandle(t.Context(), &storagev1.IssueBlobHandleRequest{Hash: hash, ReaderPluginId: "tools"})
+			}
+			// 仅余一个可转授名额。第一张能成功，第二张恰好耗尽额度。
+			for i := 0; i < ownerLimit-1; i++ {
+				grant, err := issue()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if i < 2 {
+					images = append(images, &toolsv1.ToolImage{AttachmentId: []string{"a", "b"}[i], Handle: grant.GetHandle(), MediaType: "image/png"})
+				}
+			}
+			_, err := client.CallTool(ctx, &toolsv1.CallToolRequest{Call: fetch(secretURL), Context: &toolsv1.ApprovalContext{KnownUrls: []string{secretURL}}})
+			if status.Code(err) != tc.want {
+				t.Fatalf("期待 %s，实际 %v", tc.want, err)
+			}
+			// 两个入站授权及可能产生的子句柄均须失效。取消时客户端可先于服务端清理返回。
+			deadline := time.Now().Add(3 * time.Second)
+			for i := 0; i < 3; i++ {
+				_, err := issue()
+				for tc.want == codes.Canceled && status.Code(err) == codes.ResourceExhausted && time.Now().Before(deadline) {
+					time.Sleep(10 * time.Millisecond)
+					_, err = issue()
+				}
+				if err != nil {
+					t.Fatalf("失败后仅恢复 %d/3 个名额：%v", i, err)
+				}
+			}
+		})
 	}
 }

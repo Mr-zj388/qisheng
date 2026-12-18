@@ -14,6 +14,15 @@ const (
 	server   = toolsv1.ApprovalRuleScope_APPROVAL_RULE_SCOPE_MCP_SERVER
 )
 
+func evaluatedRule(t *testing.T, client *observer, c *toolsv1.ToolCall) *toolsv1.CreateApprovalRuleRequest {
+	t.Helper()
+	batch, err := client.EvaluateTools(client.user(t), &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{c}})
+	if err != nil || len(batch.GetEvaluations()) != 1 || batch.GetEvaluations()[0].GetDecision() != wait {
+		t.Fatal(batch, err)
+	}
+	return &toolsv1.CreateApprovalRuleRequest{Scope: specific, Target: c.GetName(), ToolSource: batch.GetEvaluations()[0].GetToolSource()}
+}
+
 func TestPersistentApprovalRules(t *testing.T) {
 	dir := t.TempDir()
 	startup := func(t *testing.T) *observer {
@@ -26,7 +35,11 @@ func TestPersistentApprovalRules(t *testing.T) {
 		client := startup(t)
 		user := client.user(t)
 		for _, rule := range []*toolsv1.CreateApprovalRuleRequest{
-			{Scope: domain, Target: "BÜCHER.DE."}, {Scope: specific, Target: "demo_write"}, {Scope: server, Target: "server-id"}, {Scope: specific, Target: "web_fetch"}, {Scope: domain, Target: "127.0.0.1"},
+			{Scope: domain, Target: "BÜCHER.DE."},
+			evaluatedRule(t, client, call("demo_write")),
+			{Scope: server, Target: "server-id"},
+			evaluatedRule(t, client, fetch(secretURL)),
+			{Scope: domain, Target: "127.0.0.1"},
 		} {
 			if _, err := client.CreateApprovalRule(t.Context(), rule); status.Code(err) != codes.PermissionDenied {
 				t.Fatalf("非用户写入 %v", err)
@@ -90,7 +103,7 @@ func TestMCPToolRuleBindsOriginalIdentity(t *testing.T) {
 	user := client.user(t)
 	name := "mcp__my_server__do_it"
 	req := &toolsv1.CallToolRequest{Call: call(name)}
-	if _, err := client.CreateApprovalRule(user, &toolsv1.CreateApprovalRuleRequest{Scope: specific, Target: name}); err != nil {
+	if _, err := client.CreateApprovalRule(user, evaluatedRule(t, client, req.Call)); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -105,5 +118,28 @@ func TestMCPToolRuleBindsOriginalIdentity(t *testing.T) {
 		if err != nil || response.GetEvaluation().GetDecision() != tc.want {
 			t.Fatal(response, err)
 		}
+	}
+}
+
+func TestRuleRejectsChangedSourceDuringApproval(t *testing.T) {
+	tool := external("do-it")
+	tool.RiskLevel = toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_DANGEROUS
+	client := start(t, t.TempDir(), mcp(tool))
+	user := client.user(t)
+	c := call("mcp__my_server__do_it")
+	rule := evaluatedRule(t, client, c)
+	if rule.GetToolSource().GetProviderId() != "mcp" || rule.GetToolSource().GetMcpServerId() != "server-id" || rule.GetToolSource().GetOriginalName() != "do-it" {
+		t.Fatal(rule)
+	}
+	if _, err := client.CreateApprovalRule(user, &toolsv1.CreateApprovalRuleRequest{Scope: specific, Target: c.GetName()}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("不得仅按展示名放行，得到 %v", err)
+	}
+	tool.Name = "do.it"
+	if _, err := client.CreateApprovalRule(user, rule); status.Code(err) != codes.FailedPrecondition {
+		t.Errorf("审批时的工具已被替换，创建规则应拒绝，得到 %v", err)
+	}
+	result, err := client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: c})
+	if err != nil || result.GetEvaluation().GetDecision() != deny {
+		t.Fatalf("替换工具不应获自动放行 %v，%v", result, err)
 	}
 }

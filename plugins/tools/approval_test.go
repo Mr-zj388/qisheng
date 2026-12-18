@@ -5,6 +5,11 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/structpb"
+
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 )
@@ -30,7 +35,7 @@ func actions() *provider {
 }
 
 func call(name string) *toolsv1.ToolCall {
-	return &toolsv1.ToolCall{CallId: name + "-1", Name: name, RawArguments: "{}"}
+	return &toolsv1.ToolCall{CallId: uuid.NewString(), Name: name, RawArguments: "{}"}
 }
 
 func TestRiskAndApproval(t *testing.T) {
@@ -98,5 +103,90 @@ func TestToolArguments(t *testing.T) {
 	result, err := client.CallTool(t.Context(), req)
 	if err != nil || result.GetResult().GetContent()[0].GetText().GetText() != "demo_read "+req.Call.RawArguments {
 		t.Fatal(result, err)
+	}
+}
+
+func TestCallIDs(t *testing.T) {
+	client := start(t, t.TempDir(), actions())
+	user := client.user(t)
+	for _, id := range []string{"", " \t"} {
+		c := call("demo_danger")
+		c.CallId = id
+		if _, err := client.EvaluateTools(user, &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{c}}); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("评估未拒绝空调用 ID，得到 %v", err)
+		}
+		if _, err := client.CallTool(user, &toolsv1.CallToolRequest{Call: c, Context: &toolsv1.ApprovalContext{Mode: full}}); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("派发未拒绝空调用 ID，得到 %v", err)
+		}
+	}
+	first, second := call("demo_danger"), call("demo_danger")
+	second.CallId = first.CallId
+	if _, err := client.EvaluateTools(user, &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{first, second}}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("批内重复调用 ID 应被拒绝，得到 %v", err)
+	}
+	second.CallId = "other-call"
+	batch, err := client.EvaluateTools(user, &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{first, second}})
+	if err != nil || len(batch.GetEvaluations()) != 2 {
+		t.Fatal(batch, err)
+	}
+	second.ApprovedFingerprints = []string{batch.GetEvaluations()[0].GetApprovalFingerprint()}
+	response, err := client.CallTool(user, &toolsv1.CallToolRequest{Call: second})
+	if err != nil || response.GetEvaluation().GetDecision() != wait {
+		t.Fatal("不可在另一调用复用指纹", response, err)
+	}
+}
+
+func TestExactNumericConstraints(t *testing.T) {
+	d := definition("demo_numbers")
+	schema, err := structpb.NewStruct(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"max":      map[string]any{"maximum": 9007199254740992},
+			"min":      map[string]any{"minimum": -9007199254740992},
+			"below":    map[string]any{"exclusiveMaximum": 9007199254740992},
+			"above":    map[string]any{"exclusiveMinimum": 9007199254740992},
+			"even":     map[string]any{"multipleOf": 2},
+			"fraction": map[string]any{"multipleOf": 0.1},
+			"items":    map[string]any{"type": "array", "items": map[string]any{"type": "integer"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.InputSchema = schema
+	client := start(t, t.TempDir(), static("demo", d))
+	for _, tc := range []struct {
+		raw   string
+		valid bool
+	}{
+		{`{"max":9007199254740993}`, false},
+		{`{"min":-9007199254740993}`, false},
+		{`{"even":9007199254740993}`, false},
+		{`{"fraction":0.30000000000000001}`, false},
+		{`{"items":[9007199254740992.1]}`, false},
+		{`{"items":[1e-333]}`, false},
+		{`{"max":9007199254740992,"min":-9007199254740992,"even":9007199254740994}`, true},
+		{`{"below":9007199254740991.9,"above":9007199254740993}`, true},
+		{`{"fraction":0.3,"items":[9007199254740993,1.2e2]}`, true},
+	} {
+		c := call("demo_numbers")
+		c.RawArguments = tc.raw
+		req := &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{c}}
+		batch, err := client.EvaluateTools(t.Context(), req)
+		if err != nil || len(batch.GetEvaluations()) != 1 {
+			t.Fatal(batch, err)
+		}
+		response, err := client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: c})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range []*toolsv1.ToolEvaluation{batch.GetEvaluations()[0], response.GetEvaluation()} {
+			if tc.valid && e.GetDecision() != allow || !tc.valid && (e.GetDecision() != deny || e.GetErrorCode() != "TOOL_ARGUMENTS_INVALID") {
+				t.Errorf("%s 判定错误 %v", tc.raw, e)
+			}
+		}
+		if response.GetResult().GetIsError() == tc.valid {
+			t.Errorf("%s 执行结果错误 %v", tc.raw, response.GetResult())
+		}
 	}
 }

@@ -74,6 +74,11 @@ func TestManifestAtRegistration(t *testing.T) {
 		declaration map[string]any
 		tool, code  string
 	}{
+		{"跨插件名称", map[string]any{"toolNames": []any{"web_fetch"}}, "web_fetch", "TOOL_DECLARATION_INVALID"},
+		{"不完整插件前缀", map[string]any{"toolNames": []any{"demo2_fetch"}}, "demo2_fetch", "TOOL_DECLARATION_INVALID"},
+		{"连续下划线", map[string]any{"toolNames": []any{"demo__bad"}}, "demo__bad", "TOOL_DECLARATION_INVALID"},
+		{"结尾下划线", map[string]any{"toolNames": []any{"demo_bad_"}}, "demo_bad_", "TOOL_DECLARATION_INVALID"},
+		{"空分段", map[string]any{"toolNames": []any{"demo__bad_"}}, "demo__bad_", "TOOL_DECLARATION_INVALID"},
 		{"缺少声明", nil, "demo_test", "TOOL_DECLARATION_INVALID"},
 		{"越权", map[string]any{"toolNames": []any{"demo_test"}}, "demo_test_extra", "TOOL_UNDECLARED"},
 		{"伪造前缀", map[string]any{"prefix": "mcp__"}, "mcp__foo__bar", "TOOL_DECLARATION_INVALID"},
