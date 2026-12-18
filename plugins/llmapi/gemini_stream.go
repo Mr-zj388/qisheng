@@ -15,9 +15,14 @@ import (
 
 type geminiChunk struct {
 	Candidates []struct {
-		Index        int           `json:"index"`
-		Content      geminiContent `json:"content"`
-		FinishReason string        `json:"finishReason"`
+		Index   int `json:"index"`
+		Content struct {
+			Parts []struct {
+				geminiTextPart
+				Call *geminiFunctionCall `json:"functionCall"`
+			} `json:"parts"`
+		} `json:"content"`
+		FinishReason string `json:"finishReason"`
 	} `json:"candidates"`
 	PromptFeedback struct {
 		BlockReason string `json:"blockReason"`
@@ -38,7 +43,7 @@ type geminiOutput struct {
 	thought bool
 	signed  bool
 	text    strings.Builder
-	parts   []geminiPart
+	parts   []geminiTextPart
 }
 
 func readGeminiStream(ctx context.Context, response *http.Response, model *commonv1.ModelRef, timer *time.Timer, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
@@ -138,9 +143,9 @@ func readGeminiStream(ctx context.Context, response *http.Response, model *commo
 					}
 				}
 				output := outputs[len(outputs)-1]
-				output.parts = append(output.parts, part)
+				output.parts = append(output.parts, part.geminiTextPart)
 				output.signed = output.signed || part.Signature != ""
-				data, err := json.Marshal(part)
+				data, err := json.Marshal(part.geminiTextPart)
 				if err != nil {
 					return nil, err
 				}

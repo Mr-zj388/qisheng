@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"google.golang.org/protobuf/proto"
@@ -146,6 +147,12 @@ func (h *handler) anthropicMessages(ctx context.Context, request chatInput, send
 	}
 	if input.MaxTokens <= 0 || !applyAnthropicThinking(&input, request.ProviderChatRequest) {
 		return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
+	}
+	choice := input.ToolChoice["type"]
+	if input.Thinking != nil && input.Thinking.Type == "enabled" && (choice == "any" || choice == "tool") {
+		return inputFailure(&modelcontext.InputError{
+			Code: "MODEL_TOOL_CHOICE_INVALID", Message: "Anthropic 手动开启思考时不能强制调用工具，请改为自动选择或关闭思考",
+		}), nil
 	}
 	body, err := json.Marshal(input)
 	if err != nil {

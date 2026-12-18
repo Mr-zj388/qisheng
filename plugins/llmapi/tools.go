@@ -114,9 +114,9 @@ func (request chatInput) supports(key string, fallback bool) bool {
 }
 
 // 无参数工具也要给要求输入对象的上游发送有效的 Schema。
-func toolSchema(tool *modelsv1.ToolDefinition) any {
+func toolSchema(tool *modelsv1.ToolDefinition) map[string]any {
 	if schema := tool.GetInputSchema(); schema != nil {
-		return schema
+		return schema.AsMap()
 	}
 	return map[string]any{"type": "object", "properties": map[string]any{}}
 }
@@ -124,10 +124,16 @@ func toolSchema(tool *modelsv1.ToolDefinition) any {
 func openAITools(request chatInput, nested bool) ([]any, any) {
 	chat := request.GetChat()
 	var tools []any
+	supportsStrict := request.supports("supportsStrictMode", true)
 	for _, tool := range chat.GetTools() {
-		def := map[string]any{"name": tool.GetName(), "description": tool.GetDescription(), "parameters": toolSchema(tool)}
-		if tool.GetStrict() && request.supports("supportsStrictMode", true) {
-			def["strict"] = true
+		parameters := toolSchema(tool)
+		if supportsStrict && tool.GetStrict() && tool.GetInputSchema() == nil {
+			parameters["additionalProperties"] = false
+		}
+		def := map[string]any{"name": tool.GetName(), "description": tool.GetDescription(), "parameters": parameters}
+		// Responses 省略 strict 可能开启严格模式，普通工具也要显式传 false。
+		if supportsStrict && (!nested || tool.GetStrict()) {
+			def["strict"] = tool.GetStrict()
 		}
 		if nested {
 			def = map[string]any{"type": "function", "function": def}

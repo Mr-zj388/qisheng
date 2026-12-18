@@ -63,9 +63,9 @@ type responsesReasoningItem struct {
 }
 
 type responsesOutputItem struct {
-	CallID    string `json:"call_id"`
-	Name      string `json:"name"`
-	Arguments string `json:"arguments"`
+	CallID    string  `json:"call_id"`
+	Name      string  `json:"name"`
+	Arguments *string `json:"arguments"`
 	responsesReasoningItem
 	Status  string          `json:"status"`
 	Content []responsesPart `json:"content"`
@@ -73,7 +73,7 @@ type responsesOutputItem struct {
 
 type responsesEvent struct {
 	OutputIndex  int                  `json:"output_index"`
-	Arguments    string               `json:"arguments"`
+	Arguments    *string              `json:"arguments"`
 	Type         string               `json:"type"`
 	Code         string               `json:"code"`
 	Item         *responsesOutputItem `json:"item"`
@@ -233,10 +233,11 @@ func (h *handler) chatResponses(ctx context.Context, request chatInput, send fun
 }
 
 type responsesPendingItem struct {
-	tool         *streamedTool
-	id           string
-	kind         string
-	summaryIndex int
+	tool          *streamedTool
+	argumentsDone bool
+	id            string
+	kind          string
+	summaryIndex  int
 }
 
 func readResponsesStream(ctx context.Context, body io.Reader, model *commonv1.ModelRef, timer *time.Timer, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
@@ -279,7 +280,11 @@ stream:
 					break stream
 				}
 				tool := &streamedTool{model: model, index: event.OutputIndex, name: item.Name, replay: toolReplay{ItemID: item.ID, ToolCallID: item.CallID}}
-				if err := tool.appendArguments(item.Arguments, send); err != nil {
+				var initial string
+				if item.Arguments != nil {
+					initial = *item.Arguments
+				}
+				if err := tool.appendArguments(initial, send); err != nil {
 					return nil, err
 				}
 				pending[item.ID] = &responsesPendingItem{kind: item.Type, tool: tool}
@@ -304,11 +309,18 @@ stream:
 			if started == nil || started.tool == nil {
 				break stream
 			}
+			delta := event.Delta
 			if event.Type == "response.function_call_arguments.done" {
-				if err := started.tool.finishArguments(event.Arguments, send); err != nil {
-					return nil, err
+				var valid bool
+				delta, valid = started.argumentSuffix(event.Arguments)
+				if !valid {
+					break stream
 				}
-			} else if err := started.tool.appendArguments(event.Delta, send); err != nil {
+				started.argumentsDone = started.argumentsDone || event.Arguments != nil
+			} else if started.argumentsDone {
+				break stream
+			}
+			if err := started.tool.appendArguments(delta, send); err != nil {
 				return nil, err
 			}
 		case "response.output_text.delta", "response.refusal.delta", "response.reasoning_summary_text.delta":
@@ -348,7 +360,11 @@ stream:
 			}
 			delete(pending, item.ID)
 			if started.tool != nil {
-				if err := started.tool.finishArguments(item.Arguments, send); err != nil {
+				suffix, valid := started.argumentSuffix(item.Arguments)
+				if !valid {
+					break stream
+				}
+				if err := started.tool.appendArguments(suffix, send); err != nil {
 					return nil, err
 				}
 				if item.Status == "incomplete" {
@@ -438,12 +454,13 @@ stream:
 	return transportFailure(ctx, scanner.Err(), hasOutput), nil
 }
 
-// 完成帧可能携带全部参数，也可能只在增量帧中提供参数。
-func (tool *streamedTool) finishArguments(full string, send func(*commonv1.RunEvent) error) error {
-	if suffix, ok := strings.CutPrefix(full, tool.arguments.String()); ok && suffix != "" {
-		return tool.appendArguments(suffix, send)
+// 完成帧可省略参数或补齐尚未发出的后缀，不能改写已发增量或先前确认的完整参数。
+func (item *responsesPendingItem) argumentSuffix(full *string) (string, bool) {
+	if full == nil {
+		return "", true
 	}
-	return nil
+	suffix, ok := strings.CutPrefix(*full, item.tool.arguments.String())
+	return suffix, ok && (!item.argumentsDone || suffix == "")
 }
 
 func responsesItem(id string, model *commonv1.ModelRef, kind, text string) *commonv1.ConversationItem {
