@@ -596,3 +596,20 @@ func assertRPCError(t *testing.T, err error, code string, grpcCode codes.Code, h
 	t.Fatalf("gRPC 状态缺少业务错误码 %q：%v", code, st)
 	return errs.Error{}
 }
+
+func TestExtensionProviderCanCallItself(t *testing.T) {
+	var host sdk.Host
+	startTestPlugins(t, testPlugin{id: "self", provides: []string{extensionService}, dependencies: []string{extensionService}, start: func(_ context.Context, h sdk.Host) error {
+		host = h
+		testv1.RegisterProbeExtensionServiceServer(h, extension{id: "self"})
+		return nil
+	}})
+	providers, err := host.Providers(extensionService)
+	if err != nil || len(providers) != 1 || providers[0].PluginID != "self" {
+		t.Fatalf("启动后应发现自身：%v，%v", providers, err)
+	}
+	resp, err := testv1.NewProbeExtensionServiceClient(providers[0].Conn).Inspect(t.Context(), &testv1.InspectRequest{})
+	if err != nil || resp.GetProviderId() != "self" || resp.GetCallerId() != "self" {
+		t.Fatalf("调用自身扩展点：%v，%v", resp, err)
+	}
+}

@@ -17,6 +17,7 @@ plugins:
   - id: egress
   - id: models
   - id: llmapi
+  - id: tools
   - id: agents
   - id: projects
   - id: conversations

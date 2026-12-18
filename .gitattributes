@@ -2,6 +2,8 @@
 *.go text eol=lf
 *.proto text eol=lf
 *.ts text eol=lf
+# protoc-gen-es 固定输出末尾空行，生成物须与 task gen 逐字节一致。
+gen/ts/proto/**/*_pb.ts whitespace=-blank-at-eof
 *.tsx text eol=lf
 *.mjs text eol=lf
 *.json text eol=lf

@@ -97,6 +97,7 @@ test("进入设置页才加载插件，按清单渲染分区并隔离渲染失�
     "测试故障设置",
     "测试缺失导出",
     "第二个插件的设置",
+    "工具与审批",
   ]);
   const general = page.getByRole("region", { name: "测试常规设置" });
   const failing = page.getByRole("region", { name: "测试故障设置" });

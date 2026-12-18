@@ -450,6 +450,31 @@ importers:
         specifier: 8.4.1
         version: 8.4.1(@types/node@22.20.7)
 
+  plugins/tools/web:
+    dependencies:
+      '@qisheng/proto':
+        specifier: workspace:*
+        version: link:../../../gen/ts
+    devDependencies:
+      '@qisheng/ui-sdk':
+        specifier: 'catalog:'
+        version: link:../../../web/packages/ui-sdk
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      antd:
+        specifier: 'catalog:'
+        version: 6.7.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      vite:
+        specifier: 8.4.1
+        version: 8.4.1(@types/node@22.20.7)
+
   web/packages/ui-sdk:
     dependencies:
       '@bufbuild/protobuf':
