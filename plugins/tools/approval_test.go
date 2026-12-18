@@ -3,6 +3,7 @@ package tools_test
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -159,6 +160,11 @@ func TestExactNumericConstraints(t *testing.T) {
 		raw   string
 		valid bool
 	}{
+		// 未约束的属性也必须在参数解码时限制数值规模。
+		{`{"n":1e1000000}`, false},
+		{`{"n":1e-1000000}`, false},
+		{`{"n":` + strings.Repeat("9", 129) + `}`, false},
+		{`{"n":-2.5E+3,"items":[9007199254740993]}`, true},
 		{`{"max":9007199254740993}`, false},
 		{`{"min":-9007199254740993}`, false},
 		{`{"even":9007199254740993}`, false},

@@ -51,3 +51,35 @@ func TestNoExternalSchemaLoader(t *testing.T) {
 		t.Fatal("不能加载工具目录以外的资源")
 	}
 }
+
+func TestNumberLimits(t *testing.T) {
+	for _, tc := range []struct {
+		number string
+		valid  bool
+	}{
+		{"1e1000000", false}, {"1e-1000000", false},
+		{"1E+1001", false}, {"-1E-1001", false},
+		{"1e99999999999999999999999", false},
+		{strings.Repeat("9", 129), false},
+		{"0." + strings.Repeat("1", 127), false},
+		{strings.Repeat("9", 128), true},
+		{"1e1000", true}, {"-1E-1000", true}, {"1E+0001000", true},
+		{"9007199254740993", true}, {"-1.25e+3", true},
+	} {
+		_, err := arguments.Decode(`{"nested":[` + tc.number + `]}`)
+		if (err == nil) != tc.valid {
+			t.Errorf("%s 期待通过=%v，错误 %v", tc.number, tc.valid, err)
+		}
+	}
+}
+
+func BenchmarkDecodeLargeExponent(b *testing.B) {
+	for _, number := range []string{"1e1000000", "1e-1000000"} {
+		b.Run(number, func(b *testing.B) {
+			input := `{"n":` + number + `}`
+			for b.Loop() {
+				_, _ = arguments.Decode(input)
+			}
+		})
+	}
+}

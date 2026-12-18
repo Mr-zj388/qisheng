@@ -6,9 +6,15 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
-	"math/big"
+	"strconv"
+	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+const (
+	maxNumberLength = 128
+	maxAbsExponent  = 1000
 )
 
 // Compile 只允许单份工具定义内的引用，不加载本机文件或网络资源。
@@ -22,21 +28,27 @@ func Compile(input map[string]any) (*jsonschema.Schema, error) {
 	return compiler.Compile(location)
 }
 
-// v2 默认把 any 中的数值转换为 float64。保留原始字面量供校验器用有理数比较，
-// 超出 big.Rat 可表示范围的指数直接拒绝，避免约束判断失真。
+// 解码器已校验 JSON 数字语法。先限制原文和指数，避免校验器展开巨大的有理数，
+// 再以 json.Number 保留精度，避免 any 默认转换为 float64。
 var exactNumbers = jsonv2.WithUnmarshalers(jsonv2.UnmarshalFromFunc(func(dec *jsontext.Decoder, dest *any) error {
 	if dec.PeekKind() != jsontext.KindNumber {
 		return errors.ErrUnsupported
 	}
-	token, err := dec.ReadToken()
+	raw, err := dec.ReadValue()
 	if err != nil {
 		return err
 	}
-	raw := token.String()
-	if _, ok := new(big.Rat).SetString(raw); !ok {
-		return errors.New("工具参数数值超出可校验范围")
+	if len(raw) > maxNumberLength {
+		return errors.New("工具参数数字过长")
 	}
-	*dest = json.Number(raw)
+	number := string(raw)
+	if i := strings.IndexAny(number, "eE"); i >= 0 {
+		exp, err := strconv.Atoi(number[i+1:])
+		if err != nil || exp < -maxAbsExponent || exp > maxAbsExponent {
+			return errors.New("工具参数数字的指数超出可校验范围")
+		}
+	}
+	*dest = json.Number(number)
 	return nil
 }))
 
