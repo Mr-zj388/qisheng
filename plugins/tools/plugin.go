@@ -16,7 +16,6 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"github.com/Mr-zj388/qisheng/sdk/storage"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -77,11 +76,8 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		return fmt.Errorf("打开工具文件目录: %w", err)
 	}
 	host.Defer(files.Close)
-	handles := storage.NewClient(rpc, host.Logger(), storage.WithDelegateCode(func(err error) uint32 {
-		return uint32(status.Code(err))
-	}))
 	h := &handler{
-		storage: handles, files: files,
+		storage: storage.NewClient(rpc, host.Logger()), files: files,
 		db: db, host: host, plugins: kernelv1.NewPluginServiceClient(conn),
 	}
 	httpx.RegisterRouteProvider(host, h)

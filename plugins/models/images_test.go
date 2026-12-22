@@ -12,6 +12,7 @@ import (
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -20,7 +21,7 @@ import (
 
 type imageProvider struct {
 	modelCaptureProvider
-	storage  storagev1.StorageServiceClient
+	storage  *storage.Client
 	requests chan *modelsv1.ChatRequest
 }
 
@@ -35,7 +36,7 @@ func (p *imageProvider) Start(_ context.Context, host sdk.Host) error {
 	if err != nil {
 		return err
 	}
-	p.storage = storagev1.NewStorageServiceClient(conn)
+	p.storage = storage.NewClient(storagev1.NewStorageServiceClient(conn), host.Logger())
 	modelsv1.RegisterProviderServer(host, p)
 	return nil
 }
@@ -100,10 +101,7 @@ func TestImageDelegationLifetime(t *testing.T) {
 			}
 			deadline := time.Now().Add(5 * time.Second)
 			for {
-				read, err := provider.storage.ReadBlob(t.Context(), &storagev1.ReadBlobRequest{Handle: child.Handle})
-				if err == nil {
-					_, err = read.Recv()
-				}
+				_, err := provider.storage.ReadBytes(t.Context(), child.Handle, child.SizeBytes)
 				if status.Code(err) == codes.PermissionDenied {
 					break
 				}

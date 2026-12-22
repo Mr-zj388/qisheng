@@ -1,4 +1,5 @@
 // Package storage 提供跨插件只读文件句柄的签发、转授、回收与完整读取。
+// 存储服务的错误仅保留状态码与固定操作文案，可用 status.Code(err) 判断。
 package storage
 
 import (
@@ -13,20 +14,13 @@ import (
 
 // Client 通过存储服务操作只读文件句柄，可供多个 goroutine 共用。
 type Client struct {
-	rpc          storagev1.StorageServiceClient
-	logger       *slog.Logger
-	timeout      time.Duration
-	delegateCode func(error) uint32
+	rpc     storagev1.StorageServiceClient
+	logger  *slog.Logger
+	timeout time.Duration
 }
 
 // Option 配置新建的客户端。
 type Option func(*Client)
-
-// WithDelegateCode 供需要向上游报告转授状态的插件提取 gRPC 数字状态码。
-// 提取函数不得记录或保留原始错误。客户端只把数字写入 DelegateError。
-func WithDelegateCode(code func(error) uint32) Option {
-	return func(c *Client) { c.delegateCode = code }
-}
 
 // WithTimeout 设置单次签发、单次转授和整批吊销的超时，非正值沿用默认值。
 // 文件读取的时限由调用方通过上下文控制。
@@ -90,13 +84,15 @@ func (c *Client) ReadToStore(ctx context.Context, handle string, store BlobPutSt
 	return hash, reader.size, nil
 }
 
+const readFailure = "读取只读文件失败"
+
 func (c *Client) open(ctx context.Context, handle string, maxBytes int64) (*blobReader, error) {
 	if maxBytes < 0 {
 		return nil, ErrTooLarge
 	}
 	stream, err := c.rpc.ReadBlob(ctx, &storagev1.ReadBlobRequest{Handle: handle})
 	if err != nil {
-		return nil, cmp.Or(ctx.Err(), errRead)
+		return nil, cmp.Or(ctx.Err(), redact(err, readFailure))
 	}
 	return &blobReader{stream: stream, limit: maxBytes}, nil
 }
@@ -115,9 +111,10 @@ func (r *blobReader) Read(p []byte) (int, error) {
 	for len(r.data) == 0 {
 		frame, err := r.stream.Recv()
 		if err != nil {
-			r.err = errRead
 			if err == io.EOF {
 				r.err = io.EOF
+			} else {
+				r.err = redact(err, readFailure)
 			}
 			return 0, r.err
 		}

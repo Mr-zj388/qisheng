@@ -11,6 +11,7 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 )
 
 type plugin struct{ version string }
@@ -37,6 +38,8 @@ func (p *plugin) Start(_ context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("取得图片存储服务: %w", err)
 	}
-	modelsv1.RegisterProviderServer(host, &handler{client: client, storage: storagev1.NewStorageServiceClient(conn)})
+	modelsv1.RegisterProviderServer(host, &handler{
+		client: client, storage: storage.NewClient(storagev1.NewStorageServiceClient(conn), host.Logger()),
+	})
 	return nil
 }

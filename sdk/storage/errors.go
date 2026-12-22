@@ -1,21 +1,30 @@
 package storage
 
-import "errors"
+import (
+	"errors"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
 
 // ErrTooLarge 表示文件内容超过调用方指定的字节上限。
 var ErrTooLarge = errors.New("文件超过读取上限")
 
-// DelegateError 仅保留 WithDelegateCode 提取的非零转授失败状态码。
-type DelegateError uint32
-
-// Error 返回固定文案，不携带底层消息、详情或错误链。
-func (DelegateError) Error() string { return errDelegate.Error() }
-
-// 远端错误可能回显句柄，不能直接写入日志或包装后交给调用方。
 var (
-	errRead          = errors.New("读取只读文件失败")
-	errIssue         = errors.New("签发只读文件句柄失败")
-	errDelegate      = errors.New("转授只读文件句柄失败")
 	errMissingTarget = errors.New("转授需要父句柄和读方插件 ID")
 	errInvalidTTL    = errors.New("句柄有效期必须为零或至少一毫秒")
 )
+
+// 远端错误的消息、详情和错误链都可能回显句柄，只保留状态码与本地固定文案。
+type operationError struct {
+	code    codes.Code
+	message string
+}
+
+func redact(err error, message string) error {
+	return operationError{status.Code(err), message}
+}
+
+func (e operationError) Error() string { return e.message }
+
+func (e operationError) GRPCStatus() *status.Status { return status.New(e.code, e.message) }

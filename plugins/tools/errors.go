@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk/errs"
-	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -31,9 +30,6 @@ var (
 
 // 提供方和存储服务的消息、错误链和 gRPC 详情都可能携带句柄。用状态码和固定文案重建错误。
 func executionError(err error, message string) error {
-	if code, ok := err.(storage.DelegateError); ok && code != 0 {
-		return status.Error(codes.Code(code), message)
-	}
 	if st, ok := status.FromError(err); ok {
 		// 输出超限是调用方需要识别的业务错误，重新生成本地详情，不复制提供方的元数据。
 		for _, detail := range st.Details() {
