@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -191,7 +192,24 @@ func (s *brokenStream) Recv() (*storagev1.ReadBlobResponse, error) {
 
 type failedStore struct{ failure error }
 
-func (s failedStore) Put(io.Reader) (string, error) { return "", s.failure }
+func (s failedStore) Put(src io.Reader) (string, error) {
+	if _, err := io.Copy(io.Discard, src); err != nil {
+		return "", errors.Join(err, s.failure)
+	}
+	return "", s.failure
+}
+
+func TestReadToStoreReturnsLocalError(t *testing.T) {
+	f := setup(t, []byte("附件"))
+	handle := f.issue(t)
+	c := storage.NewClient(f.reader, slog.Default())
+	failure := fmt.Errorf("发布附件: %w", os.ErrPermission)
+	hash, size, err := c.ReadToStore(t.Context(), handle, failedStore{failure}, 100)
+	if err != failure || hash != "" || size != 0 {
+		t.Fatalf("本地存储失败应原样返回错误和空结果，实际错误类型 %T", err)
+	}
+	assertRedacted(t, err, handle)
+}
 
 func TestReadInterruptedAndRedacted(t *testing.T) {
 	f := setup(t, []byte("附件"))
@@ -202,7 +220,8 @@ func TestReadInterruptedAndRedacted(t *testing.T) {
 				assertReadFailed(t, brokenRPC{f.reader, failOpen, failure}, handle, 100, nil, other)
 			}
 			var log bytes.Buffer
-			c := storage.NewClient(f.reader, slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			// 读流失败时，即使 Put 同时返回其他错误，也不能泄露底层详情。
+			c := storage.NewClient(brokenRPC{StorageServiceClient: f.reader, failure: failure}, slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 			_, _, err := c.ReadToStore(t.Context(), handle, failedStore{failure}, 100)
 			assertRedacted(t, err, handle, other)
 			if strings.Contains(log.String(), handle) || strings.Contains(log.String(), other) {

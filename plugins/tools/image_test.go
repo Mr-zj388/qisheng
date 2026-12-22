@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -128,12 +129,20 @@ func TestFailedImages(t *testing.T) {
 			if status.Code(err) != tc.want || len(result.GetImages()) != 0 {
 				t.Fatalf("期待 %s，实际 %v", tc.want, err)
 			}
-			// 外层取消可能先于服务端结束。同步失败时，重试不能复用上次返回的图片。
-			if tc.want != codes.Canceled {
-				req.Call.CallId = "retry"
-				if _, err := client.CallTool(ctx, req); status.Code(err) != codes.PermissionDenied {
+			// 调用方取消可能先于服务端回收完成，使用独立上下文重试。同步失败必须立即失效。
+			retryCtx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+			defer stop()
+			retry := &toolsv1.CallToolRequest{Call: fetch(secretURL), Context: req.GetContext()}
+			retry.Call.CallId = "retry"
+			for {
+				_, err := client.CallTool(retryCtx, retry)
+				if status.Code(err) == codes.PermissionDenied {
+					break
+				}
+				if tc.want != codes.Canceled || err != nil {
 					t.Fatalf("失败后首张图片仍可转授：%v", err)
 				}
+				time.Sleep(10 * time.Millisecond)
 			}
 		})
 	}

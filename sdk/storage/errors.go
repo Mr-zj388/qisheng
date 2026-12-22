@@ -11,10 +11,9 @@ type DelegateError uint32
 // Error 返回固定文案，不携带底层消息、详情或错误链。
 func (DelegateError) Error() string { return errDelegate.Error() }
 
-// 传输和存储错误可能回显句柄，不能直接写入日志或包装后交给调用方。
+// 远端错误可能回显句柄，不能直接写入日志或包装后交给调用方。
 var (
 	errRead          = errors.New("读取只读文件失败")
-	errStore         = errors.New("保存只读文件失败")
 	errIssue         = errors.New("签发只读文件句柄失败")
 	errDelegate      = errors.New("转授只读文件句柄失败")
 	errMissingTarget = errors.New("转授需要父句柄和读方插件 ID")

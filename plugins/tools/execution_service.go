@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"io"
 
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -57,7 +58,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 			}
 		case *toolsv1.ExecuteToolResponse_Text:
 			if err := text.write(target.Text); err != nil {
-				return nil, executionError(err, "写入工具结果失败")
+				return nil, fmt.Errorf("写入工具结果: %w", err)
 			}
 		case *toolsv1.ExecuteToolResponse_Image:
 			image := target.Image
@@ -89,7 +90,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	}
 	inline, spill, err := text.finish()
 	if err != nil {
-		return nil, executionError(err, "保存工具全文失败")
+		return nil, err
 	}
 	if inline != "" || len(images) == 0 {
 		result.Content = textContent(inline)

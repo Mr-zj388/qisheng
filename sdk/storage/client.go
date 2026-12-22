@@ -62,12 +62,14 @@ func (c *Client) ReadBytes(ctx context.Context, handle string, maxBytes int64) (
 	return data, nil
 }
 
-// BlobPutStore 将内容按哈希入库。Put 须读到正常 EOF 才发布文件，读取失败则丢弃临时文件。
+// BlobPutStore 将内容按哈希写入本地存储。Put 须读到正常 EOF 才发布文件，读取失败则丢弃临时文件。
+// Put 只接收内容流，本地错误不得包含句柄。
 type BlobPutStore interface {
 	Put(io.Reader) (string, error)
 }
 
 // ReadToStore 按需读取并写入 store，成功后返回内容哈希和实读字节数。超过 maxBytes 返回 ErrTooLarge。
+// 远端读流失败只返回脱敏后的读取错误，本地存储自身的错误原样返回。
 func (c *Client) ReadToStore(ctx context.Context, handle string, store BlobPutStore, maxBytes int64) (string, int64, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -80,7 +82,7 @@ func (c *Client) ReadToStore(ctx context.Context, handle string, store BlobPutSt
 		return "", 0, cmp.Or(ctx.Err(), reader.err)
 	}
 	if err != nil {
-		return "", 0, errStore
+		return "", 0, err
 	}
 	if reader.err != io.EOF {
 		return "", 0, io.ErrUnexpectedEOF
