@@ -2,9 +2,12 @@ package tools
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 var (
@@ -24,3 +27,13 @@ var (
 	errUndeclared        = errs.New("TOOL_UNDECLARED", http.StatusForbidden, codes.PermissionDenied, "提供方试图注册清单未声明的工具")
 	errConflict          = errs.New("TOOL_NAME_CONFLICT", http.StatusConflict, codes.AlreadyExists, "多个内置工具使用了相同名称")
 )
+
+// 提供方可能在流错误中回显已经发送的图片句柄。此时只保留状态码。
+func redactImageError(err error, images []*toolsv1.ToolImage) error {
+	for _, image := range images {
+		if strings.Contains(err.Error(), image.GetHandle()) {
+			return status.Error(status.Code(err), "工具图片传输失败")
+		}
+	}
+	return err
+}
