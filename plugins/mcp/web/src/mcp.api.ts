@@ -1,7 +1,8 @@
 import {
   ListServersResponseSchema,
   ServerSchema,
-  type SaveServerRequestJson,
+  type CreateServerRequestJson,
+  type UpdateServerRequestJson,
 } from "@qisheng/proto/mcp/v1/mcp_pb";
 import { request } from "@qisheng/ui-sdk";
 
@@ -12,7 +13,10 @@ export function listServers(signal: AbortSignal) {
   return request(path, ListServersResponseSchema, { signal });
 }
 
-function save(method: string, settings: SaveServerRequestJson) {
+function json(
+  method: "POST" | "PUT",
+  settings: CreateServerRequestJson | UpdateServerRequestJson,
+) {
   return {
     method,
     requireControlToken: true,
@@ -21,12 +25,12 @@ function save(method: string, settings: SaveServerRequestJson) {
   };
 }
 
-export function createServer(settings: SaveServerRequestJson) {
-  return request(path, ServerSchema, save("POST", settings));
+export function createServer(settings: CreateServerRequestJson) {
+  return request(path, ServerSchema, json("POST", settings));
 }
 
-export function updateServer(id: string, settings: SaveServerRequestJson) {
-  return request(serverPath(id), null, save("PUT", settings));
+export function updateServer(id: string, settings: UpdateServerRequestJson) {
+  return request(serverPath(id), null, json("PUT", settings));
 }
 
 export function deleteServer(id: string) {

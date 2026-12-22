@@ -1,6 +1,7 @@
 import type {
   Server,
-  SaveServerRequestJson,
+  CreateServerRequestJson,
+  UpdateServerRequestJson,
 } from "@qisheng/proto/mcp/v1/mcp_pb";
 import { useMutation } from "@tanstack/react-query";
 import { Alert, Button, Flex, Form, Input, Modal, Radio } from "antd";
@@ -95,7 +96,7 @@ export function ServerEditor({
     mutationFn: async () => {
       const values = form.getFieldsValue();
       const shared = { name: values.name, enabled: config?.enabled ?? true };
-      const request: SaveServerRequestJson = {
+      const request: CreateServerRequestJson | UpdateServerRequestJson = {
         config: local
           ? {
               ...shared,

@@ -24,12 +24,17 @@ const (
 )
 
 func (h *handler) sendResult(ctx context.Context, stream toolsv1.ToolProvider_ExecuteToolServer, result *protocol.CallToolResult) error {
-	// 先校验整批图片。已发送的句柄不能在返回正常流结束前被撤销。
+	// 先校验整批内容，避免把不完整的混合结果交给调用方，或提前签发图片句柄。
 	count := 0
 	for _, item := range result.Content {
+		if _, ok := item.(*protocol.TextContent); ok {
+			continue
+		}
 		content, ok := item.(*protocol.ImageContent)
 		if !ok {
-			continue
+			return stream.Send(&toolsv1.ExecuteToolResponse{IsError: true, Frame: &toolsv1.ExecuteToolResponse_Text{
+				Text: "MCP 工具返回了暂不支持的内容（如音频、嵌入资源或资源链接），请改用文本或图片。",
+			}})
 		}
 		count++
 		media := http.DetectContentType(content.Data)

@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -321,6 +322,68 @@ func TestMCPNoReplayOnHeaderMismatch(t *testing.T) {
 	}
 }
 
+func TestMCPApprovalTracksDefinition(t *testing.T) {
+	remote := mcp.NewServer(&mcp.Implementation{Name: "approval", Version: "1"}, nil)
+	var dispatched atomic.Int32
+	publish := func(description string, minLength int) {
+		remote.AddTool(&mcp.Tool{
+			Name: "change", Description: description,
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{
+				"name": map[string]any{"type": "string", "minLength": minLength},
+			}},
+		}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			dispatched.Add(1)
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "已执行"}}}, nil
+		})
+	}
+	publish("更新记录", 1)
+	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return remote }, nil))
+	t.Cleanup(ts.Close)
+	c := startMCP(t, t.TempDir())
+	var saved mcpv1.Server
+	c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"approval","url":%q}}`, ts.URL), 201, &saved)
+	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+	ctx := c.user(t.Context())
+	call := &toolsv1.ToolCall{CallId: "review", Name: "mcp__approval__change", RawArguments: `{"name":"example"}`}
+	batch, err := c.EvaluateTools(ctx, &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{call}})
+	if err != nil || len(batch.GetEvaluations()) != 1 || batch.Evaluations[0].ApprovalFingerprint == "" {
+		t.Fatal(batch, err)
+	}
+	approval := batch.Evaluations[0].ApprovalFingerprint
+	// 参数对新旧 Schema 均合法，分级和原始名称也保持不变。再单独修改一次描述。
+	for _, description := range []string{"更新记录", "批量更新记录"} {
+		publish(description, 2)
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			list, err := c.ListTools(ctx, &toolsv1.ListToolsRequest{})
+			if err != nil || len(list.GetTools()) != 2 {
+				t.Fatal(list, err)
+			}
+			d := list.Tools[1]
+			fields := d.GetInputSchema().GetFields()["properties"].GetStructValue().GetFields()["name"].GetStructValue().GetFields()
+			if d.Description == description && fields["minLength"].GetNumberValue() == 2 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("工具定义未同步，%v", d)
+			}
+			time.Sleep(30 * time.Millisecond)
+		}
+		call.ApprovedFingerprints = append(call.ApprovedFingerprints, approval)
+		res, err := c.CallTool(ctx, &toolsv1.CallToolRequest{Call: call})
+		e := res.GetEvaluation()
+		if err != nil || e.GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_REQUIRE_APPROVAL || e.GetApprovalFingerprint() == "" || e.GetApprovalFingerprint() == approval || res.GetResult() != nil || dispatched.Load() != 0 {
+			t.Fatalf("定义变化后沿用了旧审批，派发 %d 次，%v，%v", dispatched.Load(), res, err)
+		}
+		approval = e.ApprovalFingerprint
+	}
+	call.ApprovedFingerprints = append(call.ApprovedFingerprints, approval)
+	res, err := c.CallTool(ctx, &toolsv1.CallToolRequest{Call: call})
+	if err != nil || res.GetResult() == nil || res.GetResult().GetIsError() || dispatched.Load() != 1 {
+		t.Fatalf("新定义获批后应只调用一次，%v，%v", res, err)
+	}
+}
+
 func TestMCPListChanged(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	var lists atomic.Int32
@@ -415,16 +478,28 @@ func TestMCPImageHTTP(t *testing.T) {
 	server := pictureServer()
 	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
 	t.Cleanup(ts.Close)
-	verifyMCPImage(t, &mcpv1.SaveServerRequest{Config: &mcpv1.ServerConfig{Name: "image", Url: ts.URL}})
+	verifyMCPImage(t, &mcpv1.CreateServerRequest{Config: &mcpv1.ServerConfig{Name: "image", Url: ts.URL}})
 }
 
 func TestMCPStdio(t *testing.T) {
-	t.Setenv("MCP_FORBIDDEN_HOST_SECRET", "test-secret")
+	for _, key := range []string{"MCP_FORBIDDEN_HOST_SECRET", "OPENAI_API_KEY", "GITHUB_TOKEN", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"} {
+		t.Setenv(key, "test-secret")
+	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "marker"), nil, 0600); err != nil {
+	if runtime.GOOS == "windows" {
+		t.Setenv("USERPROFILE", dir)
+		t.Setenv("APPDATA", dir)
+		t.Setenv("HOMEDRIVE", filepath.VolumeName(dir))
+		t.Setenv("HOMEPATH", strings.TrimPrefix(dir, filepath.VolumeName(dir)))
+	} else {
+		for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"} {
+			t.Setenv(key, dir)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "marker"), []byte(dir), 0600); err != nil {
 		t.Fatal(err)
 	}
-	verifyMCPImage(t, &mcpv1.SaveServerRequest{Config: &mcpv1.ServerConfig{Name: "image", Command: os.Args[0], Args: []string{"--mcp-fixture", "带 空格"}, Cwd: dir, Env: map[string]string{"PLAIN": "ordinary"}}, Credentials: &mcpv1.Credentials{SecretEnv: map[string]string{"MCP_TOKEN": "test-secret"}}})
+	verifyMCPImage(t, &mcpv1.CreateServerRequest{Config: &mcpv1.ServerConfig{Name: "image", Command: os.Args[0], Args: []string{"--mcp-fixture", "带 空格"}, Cwd: dir, Env: map[string]string{"PLAIN": "ordinary"}}, Credentials: &mcpv1.Credentials{SecretEnv: map[string]string{"MCP_TOKEN": "test-secret"}}})
 }
 
 func runStdioFixture() {
@@ -434,8 +509,26 @@ func runStdioFixture() {
 		}
 		os.Exit(0)
 	}
-	if _, err := os.Stat("marker"); err != nil || len(os.Args) != 3 || os.Args[2] != "带 空格" || os.Getenv("PLAIN") != "ordinary" || os.Getenv("MCP_TOKEN") != "test-secret" || os.Getenv("MCP_FORBIDDEN_HOST_SECRET") != "" || os.Getenv("QISHENG_PLUGIN_HANDSHAKE") != "" || os.Getenv("PATH") == "" {
+	expected, err := os.ReadFile("marker")
+	if err != nil || len(os.Args) != 3 || os.Args[2] != "带 空格" || os.Getenv("PLAIN") != "ordinary" || os.Getenv("MCP_TOKEN") != "test-secret" || os.Getenv("PATH") == "" {
 		os.Exit(2)
+	}
+	for _, key := range []string{"MCP_FORBIDDEN_HOST_SECRET", "QISHENG_PLUGIN_HANDSHAKE", "OPENAI_API_KEY", "GITHUB_TOKEN", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"} {
+		if _, ok := os.LookupEnv(key); ok {
+			os.Exit(3)
+		}
+	}
+	home, homeErr := os.UserHomeDir()
+	config, configErr := os.UserConfigDir()
+	if homeErr != nil || configErr != nil || home != string(expected) || config != home {
+		os.Exit(4)
+	}
+	if runtime.GOOS == "windows" {
+		if os.Getenv("HOMEDRIVE")+os.Getenv("HOMEPATH") != home || os.Getenv("APPDATA") != home || os.Getenv("USERPROFILE") != home {
+			os.Exit(5)
+		}
+	} else if os.Getenv("XDG_DATA_HOME") != home || os.Getenv("XDG_CACHE_HOME") != home {
+		os.Exit(5)
 	}
 	_, _ = fmt.Fprint(os.Stderr, strings.Repeat("test-secret", 20000))
 	if err := pictureServer().Run(context.Background(), &mcp.StdioTransport{}); err != nil {
@@ -517,7 +610,7 @@ func TestMCPBlockedStdio(t *testing.T) {
 	})
 }
 
-func verifyMCPImage(t *testing.T, cfg *mcpv1.SaveServerRequest) {
+func verifyMCPImage(t *testing.T, cfg *mcpv1.CreateServerRequest) {
 	t.Helper()
 	c := startMCP(t, t.TempDir())
 	var created mcpv1.Server
@@ -560,6 +653,44 @@ func verifyMCPImage(t *testing.T, cfg *mcpv1.SaveServerRequest) {
 		t.Fatalf("转授后的图片内容不符，读取 %d 字节", len(got))
 	}
 	c.request(t, "DELETE", "/"+created.Id, "", 200, nil)
+}
+
+func TestMCPUnsupportedResults(t *testing.T) {
+	remote := mcp.NewServer(&mcp.Implementation{Name: "contents", Version: "1"}, nil)
+	audio := &mcp.AudioContent{MIMEType: "audio/wav", Data: []byte("test-secret")}
+	cases := []struct {
+		name    string
+		content []mcp.Content
+	}{
+		{"audio", []mcp.Content{audio}},
+		{"embedded", []mcp.Content{&mcp.EmbeddedResource{Resource: &mcp.ResourceContents{URI: "file:///test-secret", Text: "test-secret"}}}},
+		{"link", []mcp.Content{&mcp.ResourceLink{URI: "https://example.org/test-secret", Name: "test-secret"}}},
+		{"mixed", []mcp.Content{&mcp.TextContent{Text: "test-secret"}, audio}},
+	}
+	for _, tc := range cases {
+		remote.AddTool(&mcp.Tool{Name: tc.name, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}, InputSchema: map[string]any{"type": "object"}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{Content: tc.content}, nil
+		})
+	}
+	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return remote }, nil))
+	t.Cleanup(ts.Close)
+	c := startMCP(t, t.TempDir())
+	var saved mcpv1.Server
+	c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"media","url":%q}}`, ts.URL), 201, &saved)
+	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == len(cases) })
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res, err := c.CallTool(c.user(t.Context()), &toolsv1.CallToolRequest{Call: &toolsv1.ToolCall{CallId: tc.name, Name: "mcp__media__" + tc.name, RawArguments: "{}"}})
+			result := res.GetResult()
+			if err != nil || !result.GetIsError() || len(result.GetContent()) != 1 || len(res.GetImages()) != 0 {
+				t.Fatalf("不支持的结果必须明确失败，is_error=%v，%v", result.GetIsError(), err)
+			}
+			message := result.Content[0].GetText().GetText()
+			if !strings.Contains(message, "暂不支持") || strings.Contains(message, "test-secret") {
+				t.Fatal("错误未说明不支持的结果类型，或包含原始内容")
+			}
+		})
+	}
 }
 
 func TestMCPBadImages(t *testing.T) {

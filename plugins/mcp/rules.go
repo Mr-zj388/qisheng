@@ -14,10 +14,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func validateSettings(req *mcpv1.SaveServerRequest) error {
-	c := req.GetConfig()
+// 规范化配置并返回写入密钥服务的凭据。nil 表示保留已有凭据，空对象表示清除。
+func validateSettings(c *mcpv1.ServerConfig, auth *mcpv1.Credentials) (*mcpv1.Credentials, error) {
 	if c == nil || strings.TrimSpace(c.GetName()) == "" {
-		return errConfig
+		return nil, errConfig
 	}
 	c.Name = strings.TrimSpace(c.Name)
 	c.Url = strings.TrimSpace(c.Url)
@@ -25,40 +25,38 @@ func validateSettings(req *mcpv1.SaveServerRequest) error {
 	if c.Enabled == nil {
 		c.Enabled = proto.Bool(true)
 	}
-	auth := req.GetCredentials()
 	if auth.GetQuery() != "" {
-		return errCredentials
+		return nil, errCredentials
 	}
 	if c.Url == "" {
 		if c.Command == "" || strings.ContainsRune(c.Command, 0) || strings.ContainsRune(c.Cwd, 0) {
-			return errConfig
+			return nil, errConfig
 		}
 		for _, arg := range c.Args {
 			if strings.ContainsRune(arg, 0) {
-				return errConfig
+				return nil, errConfig
 			}
 		}
 		if auth.GetToken() != "" || len(auth.GetHeaders()) > 0 {
-			return errCredentials
+			return nil, errCredentials
 		}
 		for _, env := range []map[string]string{c.Env, auth.GetSecretEnv()} {
 			for k, v := range env {
 				if k == "" || strings.ContainsAny(k, "=\x00") || strings.ContainsRune(v, 0) {
-					return errConfig
+					return nil, errConfig
 				}
 			}
 		}
-		return nil
+		return auth, nil
 	}
 	u, err := url.Parse(c.Url)
 	if err != nil || canonicalOrigin(u) == "" || strings.Contains(c.Url, "#") ||
 		c.Command != "" || len(c.Args) != 0 || c.Cwd != "" || len(c.Env) != 0 || len(auth.GetSecretEnv()) != 0 {
-		return errConfig
+		return nil, errConfig
 	}
 	if u.RawQuery != "" {
 		if auth == nil {
 			auth = &mcpv1.Credentials{}
-			req.Credentials = auth
 		}
 		auth.Query = u.RawQuery
 	}
@@ -66,21 +64,21 @@ func validateSettings(req *mcpv1.SaveServerRequest) error {
 	u.ForceQuery = false
 	c.Url = u.String()
 	if strings.ContainsAny(auth.GetToken(), " \t") || !httpguts.ValidHeaderFieldValue(auth.GetToken()) {
-		return errCredentials
+		return nil, errCredentials
 	}
 	seen := map[string]bool{"Authorization": auth.GetToken() != ""}
 	for k, v := range auth.GetHeaders() {
 		name := http.CanonicalHeaderKey(k)
 		if !httpguts.ValidHeaderFieldName(k) || !httpguts.ValidHeaderFieldValue(v) || seen[name] || strings.HasPrefix(name, "Mcp-") {
-			return errCredentials
+			return nil, errCredentials
 		}
 		switch name {
 		case "Host", "Accept", "Content-Type", "Content-Length", "Transfer-Encoding", "Connection", "Proxy-Authorization", "Upgrade", "Trailer":
-			return errCredentials
+			return nil, errCredentials
 		}
 		seen[name] = true
 	}
-	return nil
+	return auth, nil
 }
 
 // 与 HTTP 出网一致，域名先按 IDNA 转码，再比较 ASCII。空串表示无效地址。

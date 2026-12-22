@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/sys/windows"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // 使用真正的 MCP 服务，再派生一个不会响应关闭输入的孙进程。
@@ -79,7 +79,7 @@ func TestMCPProcessTree(t *testing.T) {
 			for _, action := range []string{"停用服务", "删除", "停用插件", "强杀主进程"} {
 				work := t.TempDir()
 				cfg := &mcpv1.ServerConfig{Name: "tree", Command: os.Args[0], Args: []string{"-test.run=^TestMCPProcessFixture$"}, Cwd: work, Env: map[string]string{"MCP_TEST_ROLE": "server"}}
-				data, err := protojson.Marshal(&mcpv1.SaveServerRequest{Config: cfg})
+				data, err := protojson.Marshal(&mcpv1.CreateServerRequest{Config: cfg})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -113,7 +113,12 @@ func TestMCPProcessTree(t *testing.T) {
 				handles := []windows.Handle{observePluginHost(t, pid), observePluginHost(t, grand)}
 				switch action {
 				case "停用服务":
-					api.json("PUT", path+"/"+saved.Id, strings.Replace(string(data), `"name":`, `"enabled":false,"name":`, 1), 200, nil)
+					cfg.Enabled = proto.Bool(false)
+					update, err := protojson.Marshal(&mcpv1.UpdateServerRequest{Config: cfg})
+					if err != nil {
+						t.Fatal(err)
+					}
+					api.json("PUT", path+"/"+saved.Id, string(update), 200, nil)
 				case "删除":
 					api.json("DELETE", path+"/"+saved.Id, "", 200, nil)
 				case "停用插件":

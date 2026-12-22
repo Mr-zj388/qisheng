@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mcp/v1/mcp.proto.
  */
 export const file_mcp_v1_mcp: GenFile = /*@__PURE__*/
-  fileDesc("ChBtY3AvdjEvbWNwLnByb3RvEgZtY3AudjEizwEKDFNlcnZlckNvbmZpZxIMCgRuYW1lGAEgASgJEhQKB2VuYWJsZWQYAiABKAhIAIgBARIPCgdjb21tYW5kGAMgASgJEgwKBGFyZ3MYBCADKAkSCwoDdXJsGAUgASgJEgsKA2N3ZBgGIAEoCRIqCgNlbnYYByADKAsyHS5tY3AudjEuU2VydmVyQ29uZmlnLkVudkVudHJ5GioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCCgoIX2VuYWJsZWQi+AEKC0NyZWRlbnRpYWxzEg0KBXRva2VuGAEgASgJEjEKB2hlYWRlcnMYAiADKAsyIC5tY3AudjEuQ3JlZGVudGlhbHMuSGVhZGVyc0VudHJ5EjYKCnNlY3JldF9lbnYYAyADKAsyIi5tY3AudjEuQ3JlZGVudGlhbHMuU2VjcmV0RW52RW50cnkSDQoFcXVlcnkYBCABKAkaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMAoOU2VjcmV0RW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJjChFTYXZlU2VydmVyUmVxdWVzdBIkCgZjb25maWcYASABKAsyFC5tY3AudjEuU2VydmVyQ29uZmlnEigKC2NyZWRlbnRpYWxzGAIgASgLMhMubWNwLnYxLkNyZWRlbnRpYWxzIkgKC1Rvb2xQcmV2aWV3EgwKBG5hbWUYASABKAkSKwoKcmlza19sZXZlbBgCIAEoDjIXLnRvb2xzLnYxLlRvb2xSaXNrTGV2ZWwirgEKBlNlcnZlchIKCgJpZBgBIAEoCRIkCgZjb25maWcYAiABKAsyFC5tY3AudjEuU2VydmVyQ29uZmlnEhcKD2hhc19jcmVkZW50aWFscxgDIAEoCBImCgVzdGF0ZRgEIAEoDjIXLm1jcC52MS5Db25uZWN0aW9uU3RhdGUSDQoFZXJyb3IYBSABKAkSIgoFdG9vbHMYBiADKAsyEy5tY3AudjEuVG9vbFByZXZpZXciNAoTTGlzdFNlcnZlcnNSZXNwb25zZRIdCgVpdGVtcxgBIAMoCzIOLm1jcC52MS5TZXJ2ZXIqsAEKD0Nvbm5lY3Rpb25TdGF0ZRIgChxDT05ORUNUSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZQ09OTkVDVElPTl9TVEFURV9ESVNBQkxFRBABEh8KG0NPTk5FQ1RJT05fU1RBVEVfQ09OTkVDVElORxACEh4KGkNPTk5FQ1RJT05fU1RBVEVfQ09OTkVDVEVEEAMSGwoXQ09OTkVDVElPTl9TVEFURV9GQUlMRUQQBEI1WjNnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9tY3AvdjE7bWNwdjFiBnByb3RvMw", [file_tools_v1_tools]);
+  fileDesc("ChBtY3AvdjEvbWNwLnByb3RvEgZtY3AudjEizwEKDFNlcnZlckNvbmZpZxIMCgRuYW1lGAEgASgJEhQKB2VuYWJsZWQYAiABKAhIAIgBARIPCgdjb21tYW5kGAMgASgJEgwKBGFyZ3MYBCADKAkSCwoDdXJsGAUgASgJEgsKA2N3ZBgGIAEoCRIqCgNlbnYYByADKAsyHS5tY3AudjEuU2VydmVyQ29uZmlnLkVudkVudHJ5GioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCCgoIX2VuYWJsZWQi+AEKC0NyZWRlbnRpYWxzEg0KBXRva2VuGAEgASgJEjEKB2hlYWRlcnMYAiADKAsyIC5tY3AudjEuQ3JlZGVudGlhbHMuSGVhZGVyc0VudHJ5EjYKCnNlY3JldF9lbnYYAyADKAsyIi5tY3AudjEuQ3JlZGVudGlhbHMuU2VjcmV0RW52RW50cnkSDQoFcXVlcnkYBCABKAkaLgoMSGVhZGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMAoOU2VjcmV0RW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJlChNDcmVhdGVTZXJ2ZXJSZXF1ZXN0EiQKBmNvbmZpZxgBIAEoCzIULm1jcC52MS5TZXJ2ZXJDb25maWcSKAoLY3JlZGVudGlhbHMYAiABKAsyEy5tY3AudjEuQ3JlZGVudGlhbHMiZQoTVXBkYXRlU2VydmVyUmVxdWVzdBIkCgZjb25maWcYASABKAsyFC5tY3AudjEuU2VydmVyQ29uZmlnEigKC2NyZWRlbnRpYWxzGAIgASgLMhMubWNwLnYxLkNyZWRlbnRpYWxzIkgKC1Rvb2xQcmV2aWV3EgwKBG5hbWUYASABKAkSKwoKcmlza19sZXZlbBgCIAEoDjIXLnRvb2xzLnYxLlRvb2xSaXNrTGV2ZWwirgEKBlNlcnZlchIKCgJpZBgBIAEoCRIkCgZjb25maWcYAiABKAsyFC5tY3AudjEuU2VydmVyQ29uZmlnEhcKD2hhc19jcmVkZW50aWFscxgDIAEoCBImCgVzdGF0ZRgEIAEoDjIXLm1jcC52MS5Db25uZWN0aW9uU3RhdGUSDQoFZXJyb3IYBSABKAkSIgoFdG9vbHMYBiADKAsyEy5tY3AudjEuVG9vbFByZXZpZXciNAoTTGlzdFNlcnZlcnNSZXNwb25zZRIdCgVpdGVtcxgBIAMoCzIOLm1jcC52MS5TZXJ2ZXIqsAEKD0Nvbm5lY3Rpb25TdGF0ZRIgChxDT05ORUNUSU9OX1NUQVRFX1VOU1BFQ0lGSUVEEAASHQoZQ09OTkVDVElPTl9TVEFURV9ESVNBQkxFRBABEh8KG0NPTk5FQ1RJT05fU1RBVEVfQ09OTkVDVElORxACEh4KGkNPTk5FQ1RJT05fU1RBVEVfQ09OTkVDVEVEEAMSGwoXQ09OTkVDVElPTl9TVEFURV9GQUlMRUQQBEI1WjNnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9tY3AvdjE7bWNwdjFiBnByb3RvMw", [file_tools_v1_tools]);
 
 /**
  * 设置页读写的非敏感配置。command（stdio）和 url（Streamable HTTP）二选一。
@@ -171,9 +171,9 @@ export const CredentialsSchema: GenMessage<Credentials, {jsonType: CredentialsJs
   messageDesc(file_mcp_v1_mcp, 1);
 
 /**
- * @generated from message mcp.v1.SaveServerRequest
+ * @generated from message mcp.v1.CreateServerRequest
  */
-export type SaveServerRequest = Message<"mcp.v1.SaveServerRequest"> & {
+export type CreateServerRequest = Message<"mcp.v1.CreateServerRequest"> & {
   /**
    * @generated from field: mcp.v1.ServerConfig config = 1;
    */
@@ -186,9 +186,9 @@ export type SaveServerRequest = Message<"mcp.v1.SaveServerRequest"> & {
 };
 
 /**
- * @generated from message mcp.v1.SaveServerRequest
+ * @generated from message mcp.v1.CreateServerRequest
  */
-export type SaveServerRequestJson = {
+export type CreateServerRequestJson = {
   /**
    * @generated from field: mcp.v1.ServerConfig config = 1;
    */
@@ -201,11 +201,48 @@ export type SaveServerRequestJson = {
 };
 
 /**
- * Describes the message mcp.v1.SaveServerRequest.
- * Use `create(SaveServerRequestSchema)` to create a new message.
+ * Describes the message mcp.v1.CreateServerRequest.
+ * Use `create(CreateServerRequestSchema)` to create a new message.
  */
-export const SaveServerRequestSchema: GenMessage<SaveServerRequest, {jsonType: SaveServerRequestJson}> = /*@__PURE__*/
+export const CreateServerRequestSchema: GenMessage<CreateServerRequest, {jsonType: CreateServerRequestJson}> = /*@__PURE__*/
   messageDesc(file_mcp_v1_mcp, 2);
+
+/**
+ * @generated from message mcp.v1.UpdateServerRequest
+ */
+export type UpdateServerRequest = Message<"mcp.v1.UpdateServerRequest"> & {
+  /**
+   * @generated from field: mcp.v1.ServerConfig config = 1;
+   */
+  config?: ServerConfig | undefined;
+
+  /**
+   * @generated from field: mcp.v1.Credentials credentials = 2;
+   */
+  credentials?: Credentials | undefined;
+};
+
+/**
+ * @generated from message mcp.v1.UpdateServerRequest
+ */
+export type UpdateServerRequestJson = {
+  /**
+   * @generated from field: mcp.v1.ServerConfig config = 1;
+   */
+  config?: ServerConfigJson;
+
+  /**
+   * @generated from field: mcp.v1.Credentials credentials = 2;
+   */
+  credentials?: CredentialsJson;
+};
+
+/**
+ * Describes the message mcp.v1.UpdateServerRequest.
+ * Use `create(UpdateServerRequestSchema)` to create a new message.
+ */
+export const UpdateServerRequestSchema: GenMessage<UpdateServerRequest, {jsonType: UpdateServerRequestJson}> = /*@__PURE__*/
+  messageDesc(file_mcp_v1_mcp, 3);
 
 /**
  * @generated from message mcp.v1.ToolPreview
@@ -242,7 +279,7 @@ export type ToolPreviewJson = {
  * Use `create(ToolPreviewSchema)` to create a new message.
  */
 export const ToolPreviewSchema: GenMessage<ToolPreview, {jsonType: ToolPreviewJson}> = /*@__PURE__*/
-  messageDesc(file_mcp_v1_mcp, 3);
+  messageDesc(file_mcp_v1_mcp, 4);
 
 /**
  * @generated from message mcp.v1.Server
@@ -319,7 +356,7 @@ export type ServerJson = {
  * Use `create(ServerSchema)` to create a new message.
  */
 export const ServerSchema: GenMessage<Server, {jsonType: ServerJson}> = /*@__PURE__*/
-  messageDesc(file_mcp_v1_mcp, 4);
+  messageDesc(file_mcp_v1_mcp, 5);
 
 /**
  * @generated from message mcp.v1.ListServersResponse
@@ -346,7 +383,7 @@ export type ListServersResponseJson = {
  * Use `create(ListServersResponseSchema)` to create a new message.
  */
 export const ListServersResponseSchema: GenMessage<ListServersResponse, {jsonType: ListServersResponseJson}> = /*@__PURE__*/
-  messageDesc(file_mcp_v1_mcp, 5);
+  messageDesc(file_mcp_v1_mcp, 6);
 
 /**
  * @generated from enum mcp.v1.ConnectionState

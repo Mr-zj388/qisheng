@@ -146,77 +146,106 @@ func (h *handler) writeCredentials(ctx context.Context, key string, previous, va
 	return err
 }
 
-// 空 ID 表示创建，空请求表示删除。凭据变更后若写库失败，恢复旧凭据。
-func (h *handler) save(ctx context.Context, id string, req *mcpv1.SaveServerRequest) (*mcpv1.Server, error) {
-	h.writes.Lock()
-	defer h.writes.Unlock()
-	if err := ctx.Err(); err != nil {
+func (h *handler) createServer(ctx context.Context, req *mcpv1.CreateServerRequest) (*mcpv1.Server, error) {
+	auth, err := validateSettings(req.Config, req.Credentials)
+	if err != nil {
 		return nil, err
 	}
-	var old *mcpv1.Server
-	if id == "" {
-		uid, err := uuid.NewV7()
-		if err != nil {
-			return nil, fmt.Errorf("生成 MCP 服务 ID: %w", err)
-		}
-		id = uid.String()
-	} else {
-		prev := h.servers[id]
-		if prev == nil {
-			return nil, errServerMissing
-		}
-		old = prev.info
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, fmt.Errorf("生成 MCP 服务 ID: %w", err)
 	}
-	var next *mcpv1.Server
-	has := old.GetHasCredentials()
-	if req != nil {
-		if has && req.Credentials == nil && credentialOrigin(old.Config.Url) != credentialOrigin(req.Config.Url) {
-			return nil, errCredentials
-		}
-		next = &mcpv1.Server{Id: id, Config: req.Config, HasCredentials: has}
+	s := &mcpv1.Server{Id: id.String(), Config: req.Config, HasCredentials: proto.Size(auth) > 0}
+	h.writes.Lock()
+	defer h.writes.Unlock()
+	if err := h.commitSettings(ctx, s, auth, insertServer); err != nil {
+		return nil, err
 	}
-	var before, after []byte
-	// 写入一旦开始就完成提交或补偿，客户端断连不打断其中一次 RPC。
+	h.replace(s.Id, s)
+	return s, nil
+}
+
+func (h *handler) updateServer(ctx context.Context, id string, req *mcpv1.UpdateServerRequest) error {
+	auth, err := validateSettings(req.Config, req.Credentials)
+	if err != nil {
+		return err
+	}
+	h.writes.Lock()
+	defer h.writes.Unlock()
+	old := h.servers[id]
+	if old == nil {
+		return errServerMissing
+	}
+	has := old.info.HasCredentials
+	if auth != nil {
+		has = proto.Size(auth) > 0
+	} else if has && credentialOrigin(old.info.Config.Url) != credentialOrigin(req.Config.Url) {
+		return errCredentials
+	}
+	s := &mcpv1.Server{Id: id, Config: req.Config, HasCredentials: has}
+	if err := h.commitSettings(ctx, s, auth, updateServer); err != nil {
+		return err
+	}
+	h.replace(id, s)
+	return nil
+}
+
+func (h *handler) deleteServer(ctx context.Context, id string) error {
+	h.writes.Lock()
+	defer h.writes.Unlock()
+	old := h.servers[id]
+	if old == nil {
+		return errServerMissing
+	}
+	if err := h.commitSettings(ctx, old.info, &mcpv1.Credentials{}, deleteServer); err != nil {
+		return err
+	}
+	h.replace(id, nil)
+	return nil
+}
+
+// 调用方持有 writes。写入开始后即使客户端断连也要完成提交，写库失败时恢复原凭据。
+func (h *handler) commitSettings(ctx context.Context, s *mcpv1.Server, auth *mcpv1.Credentials, write func(context.Context, *sqlite.DB, *mcpv1.Server) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	retained, release := h.host.RetainRequester(ctx, 2*settingsWriteTimeout)
 	defer release()
 	writeCtx, cancel := context.WithTimeout(retained, settingsWriteTimeout)
 	defer cancel()
-	key := credentialKey(id)
-	if req == nil || req.Credentials != nil {
-		if old != nil {
+	key := credentialKey(s.Id)
+	var before, after []byte
+	if auth != nil {
+		if h.servers[s.Id] != nil {
 			previous, err := h.secrets.GetSecret(writeCtx, &secretsv1.GetSecretRequest{Name: key})
 			if err != nil && status.Code(err) != codes.NotFound {
-				return nil, fmt.Errorf("读取 MCP 凭据: %w", err)
+				return fmt.Errorf("读取 MCP 凭据: %w", err)
 			}
 			before = previous.GetValue()
 		}
-		if proto.Size(req.GetCredentials()) > 0 {
-			data, err := json.Marshal(storedCredentials{Origin: credentialOrigin(req.Config.Url), Auth: req.Credentials})
+		if proto.Size(auth) > 0 {
+			data, err := json.Marshal(storedCredentials{Origin: credentialOrigin(s.Config.Url), Auth: auth})
 			if err != nil {
-				return nil, fmt.Errorf("编码 MCP 凭据: %w", err)
+				return fmt.Errorf("编码 MCP 凭据: %w", err)
 			}
 			after = data
-		}
-		if next != nil {
-			next.HasCredentials = len(after) > 0
 		}
 	}
 	change := len(before) > 0 || len(after) > 0
 	if change {
 		if err := h.writeCredentials(writeCtx, key, before, after); err != nil {
-			return nil, fmt.Errorf("保存 MCP 凭据: %w", err)
+			return fmt.Errorf("保存 MCP 凭据: %w", err)
 		}
 	}
-	if err := saveServer(writeCtx, h.db, id, next); err != nil {
+	if err := write(writeCtx, h.db, s); err != nil {
 		if change {
 			cleanup, stop := context.WithTimeout(retained, settingsWriteTimeout)
 			defer stop()
 			err = errors.Join(err, h.writeCredentials(cleanup, key, after, before))
 		}
-		return nil, fmt.Errorf("保存 MCP 服务: %w", err)
+		return fmt.Errorf("写入 MCP 服务: %w", err)
 	}
-	h.replace(id, next)
-	return next, nil
+	return nil
 }
 
 func credentialKey(id string) string { return "mcp/" + id + "/credentials" }

@@ -84,6 +84,9 @@ func (p *approvalPolicy) require(call *toolsv1.ToolCall, e *toolsv1.ToolEvaluati
 		call.GetCallId(), call.GetName(), call.GetRawArguments(),
 		tool.definition.GetProviderId(), e.GetMcpServerId(), tool.originalName, e.GetRiskLevel().String(), destination,
 	}
+	if tool.definitionHash != "" {
+		fields = append(fields, tool.definitionHash)
+	}
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%q", fields))))
 	if slices.Contains(call.GetApprovedFingerprints(), fingerprint) {
 		return

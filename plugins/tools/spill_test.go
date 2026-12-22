@@ -171,6 +171,29 @@ func TestSpillFailureReturnsInternalError(t *testing.T) {
 	}
 }
 
+func TestCallToolRejectsOversizedOutput(t *testing.T) {
+	dir := t.TempDir()
+	p := mcp(external("large"))
+	p.run = func(stream toolsv1.ToolProvider_ExecuteToolServer, _ *toolsv1.Execution) error {
+		frame := &toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Text{Text: strings.Repeat("x", 1<<20)}}
+		for range 64 {
+			if err := stream.Send(frame); err != nil {
+				return err
+			}
+		}
+		return stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Text{Text: "!"}})
+	}
+	client := start(t, dir, p)
+	_, err := client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: call("mcp__my_server__large")})
+	if app, ok := errs.FromGRPC(err); !ok || app.Code != "TOOL_OUTPUT_TOO_LARGE" || app.GRPCCode != codes.ResourceExhausted || app.HTTPStatus != 502 {
+		t.Fatalf("64 MiB 加一字节应返回受控超限错误，得到 %v", err)
+	}
+	files, err := os.ReadDir(filepath.Join(dir, "plugins", "tools", "files"))
+	if err != nil || len(files) != 0 {
+		t.Fatalf("超限后不应保留全文或临时文件，%v，%v", files, err)
+	}
+}
+
 func TestCallToolPreservesOutputTooLarge(t *testing.T) {
 	const handle = "private-blob-handle"
 	st, err := status.New(codes.ResourceExhausted, "输出过大 "+handle).WithDetails(&errdetails.ErrorInfo{
@@ -181,7 +204,11 @@ func TestCallToolPreservesOutputTooLarge(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := static("demo", definition("demo_text"))
-	p.run = func(toolsv1.ToolProvider_ExecuteToolServer, *toolsv1.Execution) error {
+	p.run = func(_ toolsv1.ToolProvider_ExecuteToolServer, start *toolsv1.Execution) error {
+		if start.CallId == "wrong-status" {
+			// 提供方的状态和元数据都不能覆盖本地超限错误的约定。
+			return errs.New("TOOL_OUTPUT_TOO_LARGE", 400, codes.InvalidArgument, handle)
+		}
 		return st.Err()
 	}
 	client := start(t, t.TempDir(), p)
@@ -197,6 +224,12 @@ func TestCallToolPreservesOutputTooLarge(t *testing.T) {
 	info, ok := got.Details()[0].(*errdetails.ErrorInfo)
 	if !ok || len(info.GetMetadata()) != 1 || info.GetMetadata()["http_status"] != "502" {
 		t.Fatal("工具输出超限错误透传了提供方元数据")
+	}
+	mismatched := call("demo_text")
+	mismatched.CallId = "wrong-status"
+	_, err = client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: mismatched})
+	if app, ok := errs.FromGRPC(err); !ok || app.Code != "TOOL_OUTPUT_TOO_LARGE" || app.GRPCCode != codes.ResourceExhausted || app.HTTPStatus != 502 || strings.Contains(app.Message, handle) {
+		t.Fatalf("提供方的状态不应覆盖本地超限错误，得到 %v", err)
 	}
 }
 

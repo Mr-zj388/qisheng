@@ -241,7 +241,7 @@ func (x *Credentials) GetQuery() string {
 	return ""
 }
 
-type SaveServerRequest struct {
+type CreateServerRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Config        *ServerConfig          `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
 	Credentials   *Credentials           `protobuf:"bytes,2,opt,name=credentials,proto3" json:"credentials,omitempty"`
@@ -249,20 +249,20 @@ type SaveServerRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SaveServerRequest) Reset() {
-	*x = SaveServerRequest{}
+func (x *CreateServerRequest) Reset() {
+	*x = CreateServerRequest{}
 	mi := &file_mcp_v1_mcp_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SaveServerRequest) String() string {
+func (x *CreateServerRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SaveServerRequest) ProtoMessage() {}
+func (*CreateServerRequest) ProtoMessage() {}
 
-func (x *SaveServerRequest) ProtoReflect() protoreflect.Message {
+func (x *CreateServerRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_mcp_v1_mcp_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -274,19 +274,71 @@ func (x *SaveServerRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SaveServerRequest.ProtoReflect.Descriptor instead.
-func (*SaveServerRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use CreateServerRequest.ProtoReflect.Descriptor instead.
+func (*CreateServerRequest) Descriptor() ([]byte, []int) {
 	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *SaveServerRequest) GetConfig() *ServerConfig {
+func (x *CreateServerRequest) GetConfig() *ServerConfig {
 	if x != nil {
 		return x.Config
 	}
 	return nil
 }
 
-func (x *SaveServerRequest) GetCredentials() *Credentials {
+func (x *CreateServerRequest) GetCredentials() *Credentials {
+	if x != nil {
+		return x.Credentials
+	}
+	return nil
+}
+
+type UpdateServerRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Config        *ServerConfig          `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
+	Credentials   *Credentials           `protobuf:"bytes,2,opt,name=credentials,proto3" json:"credentials,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateServerRequest) Reset() {
+	*x = UpdateServerRequest{}
+	mi := &file_mcp_v1_mcp_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateServerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateServerRequest) ProtoMessage() {}
+
+func (x *UpdateServerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mcp_v1_mcp_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateServerRequest.ProtoReflect.Descriptor instead.
+func (*UpdateServerRequest) Descriptor() ([]byte, []int) {
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *UpdateServerRequest) GetConfig() *ServerConfig {
+	if x != nil {
+		return x.Config
+	}
+	return nil
+}
+
+func (x *UpdateServerRequest) GetCredentials() *Credentials {
 	if x != nil {
 		return x.Credentials
 	}
@@ -303,7 +355,7 @@ type ToolPreview struct {
 
 func (x *ToolPreview) Reset() {
 	*x = ToolPreview{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[3]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -315,7 +367,7 @@ func (x *ToolPreview) String() string {
 func (*ToolPreview) ProtoMessage() {}
 
 func (x *ToolPreview) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[3]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -328,7 +380,7 @@ func (x *ToolPreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolPreview.ProtoReflect.Descriptor instead.
 func (*ToolPreview) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{3}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ToolPreview) GetName() string {
@@ -359,7 +411,7 @@ type Server struct {
 
 func (x *Server) Reset() {
 	*x = Server{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[4]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -371,7 +423,7 @@ func (x *Server) String() string {
 func (*Server) ProtoMessage() {}
 
 func (x *Server) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[4]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -384,7 +436,7 @@ func (x *Server) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server.ProtoReflect.Descriptor instead.
 func (*Server) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{4}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Server) GetId() string {
@@ -438,7 +490,7 @@ type ListServersResponse struct {
 
 func (x *ListServersResponse) Reset() {
 	*x = ListServersResponse{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[5]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -450,7 +502,7 @@ func (x *ListServersResponse) String() string {
 func (*ListServersResponse) ProtoMessage() {}
 
 func (x *ListServersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[5]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -463,7 +515,7 @@ func (x *ListServersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListServersResponse.ProtoReflect.Descriptor instead.
 func (*ListServersResponse) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{5}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListServersResponse) GetItems() []*Server {
@@ -502,8 +554,11 @@ const file_mcp_v1_mcp_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a<\n" +
 	"\x0eSecretEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"x\n" +
-	"\x11SaveServerRequest\x12,\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"z\n" +
+	"\x13CreateServerRequest\x12,\n" +
+	"\x06config\x18\x01 \x01(\v2\x14.mcp.v1.ServerConfigR\x06config\x125\n" +
+	"\vcredentials\x18\x02 \x01(\v2\x13.mcp.v1.CredentialsR\vcredentials\"z\n" +
+	"\x13UpdateServerRequest\x12,\n" +
 	"\x06config\x18\x01 \x01(\v2\x14.mcp.v1.ServerConfigR\x06config\x125\n" +
 	"\vcredentials\x18\x02 \x01(\v2\x13.mcp.v1.CredentialsR\vcredentials\"Y\n" +
 	"\vToolPreview\x12\x12\n" +
@@ -539,36 +594,39 @@ func file_mcp_v1_mcp_proto_rawDescGZIP() []byte {
 }
 
 var file_mcp_v1_mcp_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_mcp_v1_mcp_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_mcp_v1_mcp_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_mcp_v1_mcp_proto_goTypes = []any{
 	(ConnectionState)(0),        // 0: mcp.v1.ConnectionState
 	(*ServerConfig)(nil),        // 1: mcp.v1.ServerConfig
 	(*Credentials)(nil),         // 2: mcp.v1.Credentials
-	(*SaveServerRequest)(nil),   // 3: mcp.v1.SaveServerRequest
-	(*ToolPreview)(nil),         // 4: mcp.v1.ToolPreview
-	(*Server)(nil),              // 5: mcp.v1.Server
-	(*ListServersResponse)(nil), // 6: mcp.v1.ListServersResponse
-	nil,                         // 7: mcp.v1.ServerConfig.EnvEntry
-	nil,                         // 8: mcp.v1.Credentials.HeadersEntry
-	nil,                         // 9: mcp.v1.Credentials.SecretEnvEntry
-	(v1.ToolRiskLevel)(0),       // 10: tools.v1.ToolRiskLevel
+	(*CreateServerRequest)(nil), // 3: mcp.v1.CreateServerRequest
+	(*UpdateServerRequest)(nil), // 4: mcp.v1.UpdateServerRequest
+	(*ToolPreview)(nil),         // 5: mcp.v1.ToolPreview
+	(*Server)(nil),              // 6: mcp.v1.Server
+	(*ListServersResponse)(nil), // 7: mcp.v1.ListServersResponse
+	nil,                         // 8: mcp.v1.ServerConfig.EnvEntry
+	nil,                         // 9: mcp.v1.Credentials.HeadersEntry
+	nil,                         // 10: mcp.v1.Credentials.SecretEnvEntry
+	(v1.ToolRiskLevel)(0),       // 11: tools.v1.ToolRiskLevel
 }
 var file_mcp_v1_mcp_proto_depIdxs = []int32{
-	7,  // 0: mcp.v1.ServerConfig.env:type_name -> mcp.v1.ServerConfig.EnvEntry
-	8,  // 1: mcp.v1.Credentials.headers:type_name -> mcp.v1.Credentials.HeadersEntry
-	9,  // 2: mcp.v1.Credentials.secret_env:type_name -> mcp.v1.Credentials.SecretEnvEntry
-	1,  // 3: mcp.v1.SaveServerRequest.config:type_name -> mcp.v1.ServerConfig
-	2,  // 4: mcp.v1.SaveServerRequest.credentials:type_name -> mcp.v1.Credentials
-	10, // 5: mcp.v1.ToolPreview.risk_level:type_name -> tools.v1.ToolRiskLevel
-	1,  // 6: mcp.v1.Server.config:type_name -> mcp.v1.ServerConfig
-	0,  // 7: mcp.v1.Server.state:type_name -> mcp.v1.ConnectionState
-	4,  // 8: mcp.v1.Server.tools:type_name -> mcp.v1.ToolPreview
-	5,  // 9: mcp.v1.ListServersResponse.items:type_name -> mcp.v1.Server
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	8,  // 0: mcp.v1.ServerConfig.env:type_name -> mcp.v1.ServerConfig.EnvEntry
+	9,  // 1: mcp.v1.Credentials.headers:type_name -> mcp.v1.Credentials.HeadersEntry
+	10, // 2: mcp.v1.Credentials.secret_env:type_name -> mcp.v1.Credentials.SecretEnvEntry
+	1,  // 3: mcp.v1.CreateServerRequest.config:type_name -> mcp.v1.ServerConfig
+	2,  // 4: mcp.v1.CreateServerRequest.credentials:type_name -> mcp.v1.Credentials
+	1,  // 5: mcp.v1.UpdateServerRequest.config:type_name -> mcp.v1.ServerConfig
+	2,  // 6: mcp.v1.UpdateServerRequest.credentials:type_name -> mcp.v1.Credentials
+	11, // 7: mcp.v1.ToolPreview.risk_level:type_name -> tools.v1.ToolRiskLevel
+	1,  // 8: mcp.v1.Server.config:type_name -> mcp.v1.ServerConfig
+	0,  // 9: mcp.v1.Server.state:type_name -> mcp.v1.ConnectionState
+	5,  // 10: mcp.v1.Server.tools:type_name -> mcp.v1.ToolPreview
+	6,  // 11: mcp.v1.ListServersResponse.items:type_name -> mcp.v1.Server
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_mcp_v1_mcp_proto_init() }
@@ -583,7 +641,7 @@ func file_mcp_v1_mcp_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mcp_v1_mcp_proto_rawDesc), len(file_mcp_v1_mcp_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

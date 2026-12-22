@@ -45,9 +45,12 @@ func (c *stdioConnection) Write(ctx context.Context, msg jsonrpc.Message) error 
 
 // 不把插件宿主的握手变量、代理凭据等环境交给外部程序。
 func commandEnv(env, secretEnv map[string]string) []string {
-	names := []string{"PATH", "HOME", "TMPDIR", "LANG", "USER"}
+	names := []string{"PATH", "HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "TMPDIR", "LANG", "USER"}
 	if runtime.GOOS == "windows" {
-		names = []string{"PATH", "SYSTEMROOT", "TEMP", "TMP", "SYSTEMDRIVE", "LOCALAPPDATA", "COMSPEC"}
+		names = []string{
+			"USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH",
+			"ProgramFiles", "ProgramData", "SystemDrive", "TEMP", "TMP", "SYSTEMROOT", "COMSPEC", "PATH",
+		}
 	}
 	vars := make([]string, 0, len(names)+len(env)+len(secretEnv))
 	for _, name := range names {

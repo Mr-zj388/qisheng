@@ -34,8 +34,8 @@ func executionError(err error, message string) error {
 	if st, ok := status.FromError(err); ok {
 		// 输出超限是调用方需要识别的业务错误，重新生成本地详情，不复制提供方的元数据。
 		for _, detail := range st.Details() {
-			if info, ok := detail.(*errdetails.ErrorInfo); ok && info.GetReason() == "TOOL_OUTPUT_TOO_LARGE" {
-				return errs.New(info.GetReason(), http.StatusBadGateway, st.Code(), "单次工具文本输出过大")
+			if info, ok := detail.(*errdetails.ErrorInfo); ok && info.GetReason() == errOutputTooLarge.Code {
+				return errOutputTooLarge
 			}
 		}
 		// 进程外 Protobuf 对非法字符串只返回 Unknown，保留已有的编码错误标识。

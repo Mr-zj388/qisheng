@@ -58,34 +58,33 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
 		return nil
 	}
-	create := path == serversPath && r.Method == "POST"
+	if path == serversPath && r.Method == "POST" {
+		var req mcpv1.CreateServerRequest
+		if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxSettingsBytes), &req); err != nil {
+			return errInvalidJSON
+		}
+		created, err := h.createServer(ctx, &req)
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Location", serversPath+"/"+created.GetId())
+		return httpx.WriteJSON(w, http.StatusCreated, created)
+	}
 	suffix, ok := strings.CutPrefix(path, serversPath+"/")
 	id, action, sub := strings.Cut(suffix, "/")
-	if create {
-		id = ""
-	} else if !ok || id == "" {
+	if !ok || id == "" {
 		return errNotFound
 	}
 	var err error
 	switch {
-	case create || !sub && r.Method == "PUT":
-		var req mcpv1.SaveServerRequest
+	case !sub && r.Method == "PUT":
+		var req mcpv1.UpdateServerRequest
 		if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxSettingsBytes), &req); err != nil {
 			return errInvalidJSON
 		}
-		if err := validateSettings(&req); err != nil {
-			return err
-		}
-		saved, err := h.save(ctx, id, &req)
-		if err != nil {
-			return err
-		}
-		if create {
-			w.Header().Set("Location", serversPath+"/"+saved.GetId())
-			return httpx.WriteJSON(w, http.StatusCreated, saved)
-		}
+		err = h.updateServer(ctx, id, &req)
 	case !sub && r.Method == "DELETE":
-		_, err = h.save(ctx, id, nil)
+		err = h.deleteServer(ctx, id)
 	case sub && action == "reconnect" && r.Method == "POST":
 		err = h.reconnect(id)
 	default:

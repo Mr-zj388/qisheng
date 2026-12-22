@@ -30,17 +30,26 @@ func findServers(ctx context.Context, db *sqlite.DB) ([]*mcpv1.Server, error) {
 	return servers, rows.Err()
 }
 
-func saveServer(ctx context.Context, db *sqlite.DB, id string, s *mcpv1.Server) error {
-	if s == nil {
-		_, err := db.Write.ExecContext(ctx, "DELETE FROM mcp_servers WHERE id=?", id)
-		return err
-	}
+func insertServer(ctx context.Context, db *sqlite.DB, s *mcpv1.Server) error {
 	// 仅编码非敏感配置，凭据只交给密钥服务。
 	data, err := proto.Marshal(s.GetConfig())
 	if err != nil {
 		return fmt.Errorf("编码 MCP 配置: %w", err)
 	}
-	_, err = db.Write.ExecContext(ctx, `INSERT INTO mcp_servers (id,config,is_credential_set) VALUES(?,?,?)
- ON CONFLICT(id) DO UPDATE SET config=excluded.config, is_credential_set=excluded.is_credential_set`, id, data, s.GetHasCredentials())
+	_, err = db.Write.ExecContext(ctx, "INSERT INTO mcp_servers (id,config,is_credential_set) VALUES(?,?,?)", s.Id, data, s.HasCredentials)
+	return err
+}
+
+func updateServer(ctx context.Context, db *sqlite.DB, s *mcpv1.Server) error {
+	data, err := proto.Marshal(s.GetConfig())
+	if err != nil {
+		return fmt.Errorf("编码 MCP 配置: %w", err)
+	}
+	_, err = db.Write.ExecContext(ctx, "UPDATE mcp_servers SET config=?,is_credential_set=? WHERE id=?", data, s.HasCredentials, s.Id)
+	return err
+}
+
+func deleteServer(ctx context.Context, db *sqlite.DB, s *mcpv1.Server) error {
+	_, err := db.Write.ExecContext(ctx, "DELETE FROM mcp_servers WHERE id=?", s.Id)
 	return err
 }

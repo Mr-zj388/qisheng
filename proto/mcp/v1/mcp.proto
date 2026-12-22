@@ -26,7 +26,12 @@ message Credentials {
   string query = 4;
 }
 
-message SaveServerRequest {
+message CreateServerRequest {
+  ServerConfig config = 1;
+  Credentials credentials = 2;
+}
+
+message UpdateServerRequest {
   ServerConfig config = 1;
   Credentials credentials = 2;
 }
