@@ -63,14 +63,14 @@ func (c *mcpCaller) Start(_ context.Context, host sdk.Host) error {
 }
 func startMCP(t *testing.T, dir string) *mcpCaller {
 	t.Helper()
-	return startMCPWith(t, plugintest.NewStorage(dir), plugintest.NewSecrets())
+	return startMCPWith(t, plugintest.NewStorage(dir), plugintest.NewSecrets(), plugintest.WithHelper("mcp", nil))
 }
 
-func startMCPWith(t *testing.T, storage, secrets sdk.Plugin) *mcpCaller {
+func startMCPWith(t *testing.T, storage, secrets, provider sdk.Plugin) *mcpCaller {
 	t.Helper()
 	c := &mcpCaller{}
 	opts := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "egress", "tools", "mcp", "server"}}
-	if err := plugintest.Start(t, opts, storage, secrets, plugintest.NewEgress(), plugintest.WithHelper("tools", nil), plugintest.WithHelper("mcp", nil), c); err != nil {
+	if err := plugintest.Start(t, opts, storage, secrets, plugintest.NewEgress(), plugintest.WithHelper("tools", nil), provider, c); err != nil {
 		t.Fatal(err)
 	}
 	providers, err := c.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)

@@ -2,7 +2,10 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -193,8 +196,19 @@ func (h *handler) syncTools(s *server, session *protocol.ClientSession) bool {
 				level = toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_WRITE
 			}
 		}
-		defs = append(defs, &toolsv1.ToolDefinition{Name: t.Name, Description: t.Description, InputSchema: schema,
-			RiskLevel: level, ConcurrencySafe: level == toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_READ_ONLY, McpServerId: s.info.Id, McpServerName: s.info.Config.Name})
+		d := &toolsv1.ToolDefinition{Name: t.Name, Description: t.Description, InputSchema: schema,
+			RiskLevel: level, ConcurrencySafe: level == toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_READ_ONLY, McpServerId: s.info.Id, McpServerName: s.info.Config.Name}
+		// 分级映射会丢掉 title、openWorldHint 等信息。原始定义与映射结果一同参与版本计算。
+		encoded, err := json.Marshal(struct {
+			Tool       *protocol.Tool
+			Definition *toolsv1.ToolDefinition
+		}{t, d})
+		if err != nil {
+			h.logger.WarnContext(ctx, "跳过无法编码的 MCP 工具定义", "server_id", s.info.Id)
+			continue
+		}
+		d.McpDefinitionVersion = fmt.Sprintf("%x", sha256.Sum256(encoded))
+		defs = append(defs, d)
 		previews = append(previews, &mcpv1.ToolPreview{Name: t.Name, RiskLevel: level})
 	}
 	h.mu.Lock()

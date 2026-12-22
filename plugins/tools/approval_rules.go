@@ -60,6 +60,14 @@ func (p *approvalPolicy) evaluate(call *toolsv1.ToolCall) *toolsv1.ToolEvaluatio
 			return e
 		}
 	}
+	// 带一次批准重入的 MCP 调用先核验当前定义。改为只读或命中放行规则也不能沿用旧批准。
+	if d.GetMcpServerId() != "" && len(call.GetApprovedFingerprints()) > 0 {
+		p.require(call, e, "")
+		if e.Decision == requireApproval {
+			e.Reason = "MCP 工具调用或定义已变化，请重新批准"
+		}
+		return e
+	}
 	if p.rules[tool.ruleKey()] || p.rules[ruleKey{serverRule, d.GetMcpServerId()}] {
 		return e
 	}

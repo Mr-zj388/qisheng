@@ -92,7 +92,7 @@ func TestMCPCredentialCommit(t *testing.T) {
 			t.Cleanup(old.Close)
 			next := httptest.NewServer(handler)
 			t.Cleanup(next.Close)
-			c := startMCPWith(t, plugintest.NewStorage(t.TempDir()), secrets)
+			c := startMCPWith(t, plugintest.NewStorage(t.TempDir()), secrets, plugintest.WithHelper("mcp", nil))
 			var saved mcpv1.Server
 			initial := fmt.Sprintf(`{"config":{"name":"one","url":%q},"credentials":{"token":"old-secret"}}`, old.URL)
 			change := fmt.Sprintf(`{"config":{"name":"two","url":%q},"credentials":{"token":"new-secret"}}`, next.URL+"?test-secret")
@@ -193,7 +193,7 @@ func TestMCPCancelDuringImageGrant(t *testing.T) {
 	remote := pictureServer()
 	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return remote }, nil))
 	t.Cleanup(ts.Close)
-	c := startMCPWith(t, p, plugintest.NewSecrets())
+	c := startMCPWith(t, p, plugintest.NewSecrets(), plugintest.WithHelper("mcp", nil))
 	var saved mcpv1.Server
 	c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"photo","url":%q}}`, ts.URL), 201, &saved)
 	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })

@@ -40,9 +40,16 @@ func (h *handler) ExecuteTool(stream toolsv1.ToolProvider_ExecuteToolServer) err
 	call := frame.GetStart()
 	h.mu.RLock()
 	s := h.servers[call.GetMcpServerId()]
-	if s == nil || s.ctx.Err() != nil || s.session == nil || !slices.ContainsFunc(s.tools, func(d *toolsv1.ToolDefinition) bool { return d.Name == call.GetName() }) {
+	if s == nil || s.ctx.Err() != nil || s.session == nil {
 		h.mu.RUnlock()
 		return status.Error(codes.NotFound, "MCP 工具已不可用")
+	}
+	// 与目录发布共用锁，在同一份快照上核对原名和评估版本并取得会话。
+	if call.GetMcpDefinitionVersion() == "" || !slices.ContainsFunc(s.tools, func(d *toolsv1.ToolDefinition) bool {
+		return d.Name == call.GetName() && d.McpDefinitionVersion == call.GetMcpDefinitionVersion()
+	}) {
+		h.mu.RUnlock()
+		return errDefinitionChanged
 	}
 	session := s.session
 	h.mu.RUnlock()

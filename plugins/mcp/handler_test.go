@@ -23,7 +23,7 @@ type executionStream struct {
 
 func (s *executionStream) Context() context.Context { return s.ctx }
 func (s *executionStream) Recv() (*toolsv1.ExecuteToolRequest, error) {
-	return &toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: &toolsv1.Execution{Name: "slow", McpServerId: "local", RawArguments: "{}"}}}, nil
+	return &toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: &toolsv1.Execution{Name: "slow", McpServerId: "local", McpDefinitionVersion: "current", RawArguments: "{}"}}}, nil
 }
 func (s *executionStream) Send(frame *toolsv1.ExecuteToolResponse) error {
 	s.result = frame
@@ -78,7 +78,7 @@ func TestExecuteToolTimeout(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = session.Close() }()
-		h.servers = map[string]*server{"local": {ctx: ctx, session: session, tools: []*toolsv1.ToolDefinition{{Name: "slow"}}}}
+		h.servers = map[string]*server{"local": {ctx: ctx, session: session, tools: []*toolsv1.ToolDefinition{{Name: "slow", McpDefinitionVersion: "current"}}}}
 		stream.ctx = metadata.NewIncomingContext(ctx, metadata.Pairs(sdk.IdentityCallerIDKey, "tools"))
 		start := time.Now()
 		if err := h.ExecuteTool(stream); err != nil || !stream.result.GetIsError() || stream.result.GetText() != "MCP 工具调用超时" || time.Since(start) != time.Minute {

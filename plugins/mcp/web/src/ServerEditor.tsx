@@ -91,7 +91,7 @@ export function ServerEditor({
   const local = Form.useWatch("transport", form) === "stdio";
   const auth = Form.useWatch("auth", form);
   const url = Form.useWatch("url", form);
-  const save = useMutation({
+  const createOrUpdateServer = useMutation({
     gcTime: 0,
     mutationFn: async () => {
       const values = form.getFieldsValue();
@@ -128,15 +128,15 @@ export function ServerEditor({
       title={server ? "编辑 MCP 服务" : "添加 MCP 服务"}
       onCancel={onClose}
       footer={null}
-      closable={!save.isPending}
+      closable={!createOrUpdateServer.isPending}
       maskClosable={false}
-      keyboard={!save.isPending}
+      keyboard={!createOrUpdateServer.isPending}
     >
       <Form<Fields>
         name="mcp-server"
         layout="vertical"
         form={form}
-        disabled={save.isPending}
+        disabled={createOrUpdateServer.isPending}
         initialValues={{
           name: config?.name,
           transport: config?.command ? "stdio" : "http",
@@ -150,7 +150,7 @@ export function ServerEditor({
           })),
           auth: server?.hasCredentials ? "keep" : "replace",
         }}
-        onFinish={() => save.mutate()}
+        onFinish={() => createOrUpdateServer.mutate()}
       >
         <Form.Item
           name="name"
@@ -249,12 +249,20 @@ export function ServerEditor({
             )}
           </>
         )}
-        {save.error && (
-          <Alert showIcon type="error" title={save.error.message} />
+        {createOrUpdateServer.error && (
+          <Alert
+            showIcon
+            type="error"
+            title={createOrUpdateServer.error.message}
+          />
         )}
         <Flex justify="end" gap="small">
           <Button onClick={onClose}>取消</Button>
-          <Button loading={save.isPending} type="primary" htmlType="submit">
+          <Button
+            loading={createOrUpdateServer.isPending}
+            type="primary"
+            htmlType="submit"
+          >
             保存服务
           </Button>
         </Flex>

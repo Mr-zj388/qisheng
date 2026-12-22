@@ -42,6 +42,7 @@ func TestMain(m *testing.M) {
 		"exa":           func(json.RawMessage) (sdk.Plugin, error) { return exa.New("0.0.0"), nil },
 		"llmapi":        func(json.RawMessage) (sdk.Plugin, error) { return llmapi.New("0.0.0"), nil },
 		"mcp":           func(json.RawMessage) (sdk.Plugin, error) { return mcp.New("0.0.0"), nil },
+		"mcp-paused":    newPausedMCP,
 		"models":        func(json.RawMessage) (sdk.Plugin, error) { return models.New("0.0.0"), nil },
 		"projects":      func(json.RawMessage) (sdk.Plugin, error) { return projects.New("0.0.0"), nil },
 		"tools":         func(json.RawMessage) (sdk.Plugin, error) { return tools.New("0.0.0"), nil },
