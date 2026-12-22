@@ -223,6 +223,8 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 					strings.Contains(log, `"msg":"插件已启动","plugin_id":"egress"`) &&
 					strings.Contains(log, `"msg":"插件已启动","plugin_id":"llmapi"`) &&
 					strings.Contains(log, `"msg":"插件已启动","plugin_id":"tools"`) &&
+					strings.Contains(log, `"msg":"插件已启动","plugin_id":"web"`) &&
+					strings.Contains(log, `"msg":"插件已启动","plugin_id":"exa"`) &&
 					strings.Contains(log, `"msg":"插件已启动","plugin_id":"conversations"`) {
 					break
 				}
@@ -356,8 +358,8 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 	for _, match := range stops {
 		order[log[match[2]:match[3]]] = match[0]
 	}
-	if activation < 0 || len(stops) != 15 || len(order) != 15 {
-		t.Fatalf("已有桌面进程应收到激活请求并停止全部十四个插件和内核服务：%s", log)
+	if activation < 0 || len(stops) != 17 || len(order) != 17 {
+		t.Fatalf("已有桌面进程应收到激活请求并停止全部十六个插件和内核服务：%s", log)
 	}
 	for _, edge := range [][2]string{
 		{"desktop", "server"}, {"desktop", "shell"}, {"desktop", "auth"},
@@ -366,6 +368,7 @@ func TestDesktopActivationAndShutdown(t *testing.T) {
 		{"conversations", "agents"}, {"conversations", "storage"}, {"agents", "models"}, {"agents", "storage"},
 		{"conversations", "projects"}, {"conversations", "desktop"}, {"projects", "storage"}, {"tools", "storage"},
 		{"models", "secrets"}, {"models", "storage"}, {"llmapi", "egress"},
+		{"web", "egress"}, {"exa", "egress"}, {"exa", "secrets"},
 	} {
 		if order[edge[0]] <= activation || order[edge[1]] <= order[edge[0]] {
 			t.Errorf("应在收到激活后先停止 %s，再停止 %s：%s", edge[0], edge[1], log)

@@ -15,9 +15,12 @@ import (
 	"github.com/Mr-zj388/qisheng/internal/modeltest"
 	"github.com/Mr-zj388/qisheng/plugins/agents"
 	"github.com/Mr-zj388/qisheng/plugins/conversations"
+	"github.com/Mr-zj388/qisheng/plugins/exa"
 	"github.com/Mr-zj388/qisheng/plugins/llmapi"
 	"github.com/Mr-zj388/qisheng/plugins/models"
 	"github.com/Mr-zj388/qisheng/plugins/projects"
+	"github.com/Mr-zj388/qisheng/plugins/tools"
+	"github.com/Mr-zj388/qisheng/plugins/web"
 	"github.com/Mr-zj388/qisheng/sdk"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
@@ -31,9 +34,12 @@ func TestMain(m *testing.M) {
 	plugintest.RunHelperMain(m, map[string]plugintest.HelperFactory{
 		"agents":        func(json.RawMessage) (sdk.Plugin, error) { return agents.New("0.0.0"), nil },
 		"conversations": func(json.RawMessage) (sdk.Plugin, error) { return conversations.New("0.0.0"), nil },
+		"exa":           func(json.RawMessage) (sdk.Plugin, error) { return exa.New("0.0.0"), nil },
 		"llmapi":        func(json.RawMessage) (sdk.Plugin, error) { return llmapi.New("0.0.0"), nil },
 		"models":        func(json.RawMessage) (sdk.Plugin, error) { return models.New("0.0.0"), nil },
 		"projects":      func(json.RawMessage) (sdk.Plugin, error) { return projects.New("0.0.0"), nil },
+		"tools":         func(json.RawMessage) (sdk.Plugin, error) { return tools.New("0.0.0"), nil },
+		"web":           func(json.RawMessage) (sdk.Plugin, error) { return web.New("0.0.0"), nil },
 	})
 }
 

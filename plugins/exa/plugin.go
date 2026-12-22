@@ -1,0 +1,102 @@
+// Package exa 通过 Exa 的 Streamable HTTP MCP 接口提供网页搜索。
+package exa
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+
+	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/egress"
+	egressv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/egress/v1"
+	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
+	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
+	webv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/web/v1"
+	"github.com/Mr-zj388/qisheng/sdk/httpx"
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+const defaultEndpoint = "https://mcp.exa.ai/mcp"
+const apiKeyName = "api_key"
+
+type plugin struct{ version string }
+type config struct {
+	Endpoint string `json:"endpoint,omitempty" jsonschema:"Exa MCP 端点，默认为 https://mcp.exa.ai/mcp"`
+}
+
+// New 创建默认免密钥的 Exa 网页搜索提供方。
+func New(version string) sdk.Plugin { return &plugin{version} }
+
+func (p *plugin) Manifest() *kernelv1.Manifest {
+	schema, err := jsonschema.For[config](nil)
+	if err != nil {
+		panic(err)
+	}
+	settings, err := sdk.ConfigSchema(schema)
+	if err != nil {
+		panic(err)
+	}
+	return &kernelv1.Manifest{Id: "exa", Version: p.version, DisplayName: "Exa", Description: "通过 Exa 搜索互联网", ConfigSchema: settings,
+		Http:         &kernelv1.HTTPManifest{Enabled: true, ControlTokenPathPrefixes: []string{"/api/exa/"}},
+		Permissions:  &kernelv1.Permissions{SecretNames: []string{apiKeyName}},
+		Provides:     []*kernelv1.ServiceProvision{{ServiceName: webv1.WebSearchProvider_ServiceDesc.ServiceName}, {ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
+		Dependencies: []*kernelv1.ServiceDependency{{ServiceName: egressv1.EgressService_ServiceDesc.ServiceName}, {ServiceName: secretsv1.SecretService_ServiceDesc.ServiceName}},
+	}
+}
+
+type handler struct {
+	webv1.UnimplementedWebSearchProviderServer
+	endpoint string
+	secrets  secretsv1.SecretServiceClient
+	host     sdk.Host
+	client   *http.Client
+	mcp      *mcp.Client
+	mu       sync.Mutex
+	session  *searchSession
+}
+
+func (p *plugin) Start(_ context.Context, host sdk.Host) error {
+	var cfg config
+	if err := host.Config(&cfg); err != nil {
+		return fmt.Errorf("读取 Exa 配置: %w", err)
+	}
+	if cfg.Endpoint == "" {
+		cfg.Endpoint = defaultEndpoint
+	}
+	u, err := url.Parse(cfg.Endpoint)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || strings.ContainsAny(cfg.Endpoint, "?#") {
+		return errors.New("请填写无凭据、查询串和片段的 HTTP 或 HTTPS 网址作为 Exa 端点")
+	}
+	client, err := egress.NewClient(host)
+	if err != nil {
+		return fmt.Errorf("创建 Exa 客户端: %w", err)
+	}
+	conn, err := host.Dependency(secretsv1.SecretService_ServiceDesc.ServiceName)
+	if err != nil {
+		return fmt.Errorf("取得 Exa 密钥服务: %w", err)
+	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	h := &handler{host: host, secrets: secretsv1.NewSecretServiceClient(conn), endpoint: cfg.Endpoint, client: client, mcp: mcp.NewClient(&mcp.Implementation{Name: "qisheng", Version: p.version}, nil)}
+	host.Defer(func() error {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.session != nil {
+			// 卸载时宿主会取消出网依赖，远端 DELETE 可能已无法送达。
+			if err := h.session.Close(); err != nil && !errors.Is(err, context.Canceled) && status.Code(err) != codes.Canceled {
+				host.Logger().Warn("关闭 Exa 远端会话失败")
+			}
+		}
+		return nil
+	})
+	webv1.RegisterWebSearchProviderServer(host, h)
+	httpx.RegisterRouteProvider(host, h)
+	return nil
+}

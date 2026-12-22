@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package web.v1;
+
+import "kernel/v1/service_options.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/web/v1;webv1";
+
+// 网页搜索提供方由 web 选择。搜索失败应返回可展示、不含凭据的业务错误。
+// buf:lint:ignore SERVICE_SUFFIX
+service WebSearchProvider {
+  option (kernel.v1.extension_point) = true;
+
+  rpc Search(SearchRequest) returns (SearchResponse);
+}
+
+message SearchRequest {
+  // 不得为空或只含空白。
+  string query = 1;
+}
+
+message SearchResponse {
+  repeated SearchResult results = 1;
+  // 提供方无法结构化时的通用原文兜底。
+  string raw_text = 2;
+}
+
+message SearchResult {
+  string title = 1;
+  // 保留上游完整网址，供会话从已落盘工具结果逐字提取。
+  string url = 2;
+  string highlights = 3;
+}

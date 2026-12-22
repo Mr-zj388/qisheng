@@ -22,6 +22,7 @@ var pluginLayers = map[string]pluginLayer{
 	"conversations": business,
 	"desktop":       framework,
 	"egress":        framework,
+	"exa":           business,
 	"llmapi":        business,
 	"models":        business,
 	"projects":      business,
@@ -31,6 +32,7 @@ var pluginLayers = map[string]pluginLayer{
 	"storage":       framework,
 	"system":        framework,
 	"tools":         business,
+	"web":           business,
 }
 
 // checkPluginLayers 直接检查一级目录，以覆盖 Go 包加载器看不到的目录。
