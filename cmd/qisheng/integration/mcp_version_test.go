@@ -56,31 +56,58 @@ func (p pausedMCP) ExecuteTool(stream toolsv1.ToolProvider_ExecuteToolServer) er
 }
 
 func TestMCPRejectsStaleExecution(t *testing.T) {
+	for _, change := range []string{"定义更新", "同址重连", "切换地址", "同会话刷新"} {
+		t.Run(change, func(t *testing.T) { checkExecutionVersion(t, change) })
+	}
+}
+
+func checkExecutionVersion(t *testing.T, change string) {
 	gate, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = gate.Close() }()
-	remote := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
-	var dispatched atomic.Int32
-	publish := func(description string, minLength int) {
-		remote.AddTool(&mcp.Tool{Name: "change", Description: description, InputSchema: map[string]any{
-			"type": "object", "properties": map[string]any{"name": map[string]any{"type": "string", "minLength": minLength}},
-		}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			dispatched.Add(1)
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "不应执行"}}}, nil
-		})
+	var callsA, callsB atomic.Int32
+	serve := func(calls *atomic.Int32) (string, func(string, string, int)) {
+		remote := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+		publish := func(name, description string, minLength int) {
+			remote.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: map[string]any{
+				"type": "object", "properties": map[string]any{"name": map[string]any{"type": "string", "minLength": minLength}},
+			}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				calls.Add(1)
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ok"}}}, nil
+			})
+		}
+		publish("change", "旧定义", 1)
+		ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return remote }, nil))
+		t.Cleanup(ts.Close)
+		return ts.URL, publish
 	}
-	publish("旧定义", 1)
-	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return remote }, nil))
-	t.Cleanup(ts.Close)
+	addrA, publish := serve(&callsA)
+	addrB, _ := serve(&callsB)
 	c := startMCPWith(t, plugintest.NewStorage(t.TempDir()), plugintest.NewSecrets(), plugintest.WithHelper("mcp-paused", gate.Addr().String()))
 	var saved mcpv1.Server
-	c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"gate","url":%q}}`, ts.URL), 201, &saved)
-	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+	const config = `{"config":{"name":"gate","url":%q}}`
+	c.request(t, "POST", "", fmt.Sprintf(config, addrA), 201, &saved)
+	ready := func(s *mcpv1.Server) bool { return len(s.Tools) == 1 }
+	c.waitServer(t, saved.Id, ready)
 	ctx, cancel := context.WithTimeout(c.user(t.Context()), 20*time.Second)
 	defer cancel()
 	call := &toolsv1.ToolCall{CallId: "window", Name: "mcp__gate__change", RawArguments: `{"name":"example"}`}
+	version := func() string {
+		list, err := c.ListTools(ctx, &toolsv1.ListToolsRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range list.Tools {
+			if d.Name == call.Name && d.McpServerId == saved.Id && d.McpDefinitionVersion != "" {
+				return d.McpDefinitionVersion
+			}
+		}
+		t.Fatal("找不到当前服务的工具版本")
+		return ""
+	}
+	before := version()
 	evaluate := func() *toolsv1.ToolEvaluation {
 		batch, err := c.EvaluateTools(ctx, &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{call}})
 		if err != nil || len(batch.GetEvaluations()) != 1 {
@@ -108,18 +135,35 @@ func TestMCPRejectsStaleExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	// 进入 ExecuteTool 表明 CallTool 已按旧定义完成复核。确认新定义已要求重审后，才继续原请求。
-	publish("新定义", 2)
-	for {
-		e := evaluate()
-		if e.Decision == toolsv1.ApprovalDecision_APPROVAL_DECISION_REQUIRE_APPROVAL && e.ApprovalFingerprint != "" && e.ApprovalFingerprint != original {
-			break
+	// 进入 ExecuteTool 表明 CallTool 已按旧定义完成复核。等变更完成再放行原请求。
+	switch change {
+	case "定义更新":
+		publish("change", "新定义", 2)
+		for {
+			e := evaluate()
+			if e.Decision == toolsv1.ApprovalDecision_APPROVAL_DECISION_REQUIRE_APPROVAL && e.ApprovalFingerprint != "" && e.ApprovalFingerprint != original {
+				break
+			}
+			select {
+			case <-done:
+				t.Fatalf("未等到定义更新，调用已返回 %v，%v", res, callErr)
+			case <-time.After(30 * time.Millisecond):
+			}
 		}
-		select {
-		case <-done:
-			t.Fatalf("未等到定义更新，调用已返回 %v，%v", res, callErr)
-		case <-time.After(30 * time.Millisecond):
-		}
+	case "同址重连":
+		c.request(t, "POST", "/"+saved.Id+"/reconnect", "", 200, nil)
+		c.waitServer(t, saved.Id, ready)
+	case "切换地址":
+		c.request(t, "PUT", "/"+saved.Id, fmt.Sprintf(config, addrB), 200, nil)
+		c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return ready(s) && s.Config.Url == addrB })
+	case "同会话刷新":
+		// 用另一项的出现确认通知已同步，避免在防抖期内读取旧目录。
+		publish("marker", "同步标记", 1)
+		c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 2 })
+	}
+	after := version()
+	if change == "同会话刷新" && after != before {
+		t.Fatal("未重连且定义未变时不应改变版本")
 	}
 	if _, err = conn.Write([]byte{1}); err != nil {
 		t.Fatal(err)
@@ -130,8 +174,17 @@ func TestMCPRejectsStaleExecution(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	e := res.GetEvaluation()
-	if callErr != nil || e.GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_DENY || e.GetErrorCode() != "TOOL_DEFINITION_CHANGED" || !res.GetResult().GetIsError() || dispatched.Load() != 0 {
-		t.Fatalf("执行前版本失效应拒绝派发，实际派发 %d 次，%v，%v", dispatched.Load(), res, callErr)
+	if change == "同会话刷新" {
+		if callErr != nil || e.GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_ALLOW || res.GetResult() == nil || res.Result.IsError || callsA.Load() != 1 || callsB.Load() != 0 {
+			t.Fatalf("原会话应只执行一次，A=%d，B=%d，%v，%v", callsA.Load(), callsB.Load(), res, callErr)
+		}
+		return
+	}
+	if callErr != nil || e.GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_DENY || e.GetErrorCode() != "TOOL_DEFINITION_CHANGED" || !res.GetResult().GetIsError() || callsA.Load() != 0 || callsB.Load() != 0 || before == after {
+		t.Fatalf("执行前版本失效应拒绝派发，实际 A=%d，B=%d，%v，%v", callsA.Load(), callsB.Load(), res, callErr)
+	}
+	if current := evaluate(); current.Decision != toolsv1.ApprovalDecision_APPROVAL_DECISION_REQUIRE_APPROVAL || current.ApprovalFingerprint == "" || current.ApprovalFingerprint == original {
+		t.Fatalf("旧批准不得用于新版本，%v", current)
 	}
 }
 
