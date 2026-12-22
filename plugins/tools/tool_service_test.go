@@ -18,7 +18,8 @@ import (
 
 func TestMain(m *testing.M) {
 	plugintest.RunHelperMain(m, map[string]plugintest.HelperFactory{
-		"tools": func(json.RawMessage) (sdk.Plugin, error) { return tools.New("0.0.0"), nil },
+		"tools":           func(json.RawMessage) (sdk.Plugin, error) { return tools.New("0.0.0"), nil },
+		"cancel-on-spill": func(json.RawMessage) (sdk.Plugin, error) { return tools.NewCancelOnSpillPlugin(), nil },
 	})
 }
 

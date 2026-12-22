@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk"
-	"github.com/Mr-zj388/qisheng/sdk/filestore"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
@@ -17,7 +16,7 @@ import (
 
 type handler struct {
 	toolsv1.UnimplementedToolServiceServer
-	files   *filestore.Store
+	files   spillStore
 	storage storagev1.StorageServiceClient
 	toolsv1.UnimplementedApprovalRuleServiceServer
 	db      *sqlite.DB

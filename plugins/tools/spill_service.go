@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"unicode/utf8"
 
 	"github.com/Mr-zj388/qisheng/sdk/errs"
@@ -40,9 +41,15 @@ func textUnits(text string) int {
 	return units
 }
 
+type spillStore interface {
+	Put(io.Reader) (string, error)
+	Verify(string) error
+	Open(string) (*os.File, error)
+}
+
 // 超出内联预算后通过同步管道写入文件存储，内存只保留首尾窗口。
 type toolOutput struct {
-	files       *filestore.Store
+	files       spillStore
 	head, tail  []byte
 	units, size int64
 	writer      *io.PipeWriter
