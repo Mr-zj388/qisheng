@@ -121,8 +121,8 @@ func TestVisionToolRoundTrip(t *testing.T) {
 					t.Fatalf("无法读取用户消息：%v", err)
 				}
 				parts := messages[0].Content
-				if len(parts) != 4 || parts[0].Text != "看图" || parts[1].Text != " \t" || parts[2].Type != "image" || parts[3].Text != "\n " {
-					t.Fatalf("图片两侧的空白文本应原样保留，空串应省略：%v", parts)
+				if len(parts) != 2 || parts[0].Type != "text" || parts[0].Text != "看图 \t" || parts[1].Type != "image" {
+					t.Fatalf("图片前的空白应并入原文，图片后的孤立空白应省略：%v", parts)
 				}
 			}
 			var history []json.RawMessage

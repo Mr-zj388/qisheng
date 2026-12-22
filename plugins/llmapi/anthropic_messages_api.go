@@ -363,13 +363,32 @@ func anthropicHistoryItem(item *commonv1.ConversationItem, request chatInput, al
 
 func anthropicContent(parts []*commonv1.MessageContent, images map[string]imageData) []anthropicContentParam {
 	var blocks []anthropicContentParam
+	// 空白只能并入同侧的相邻文本，不能作为独立块或跨过图片。
+	var text strings.Builder
+	hasText := false
+	flushText := func() {
+		if hasText {
+			blocks = append(blocks, anthropicContentParam{Type: "text", Text: text.String()})
+		}
+		text.Reset()
+		hasText = false
+	}
 	for _, part := range parts {
 		if ref := part.GetImage(); ref != nil {
+			flushText()
 			image := images[ref.GetAttachmentId()]
 			blocks = append(blocks, anthropicContentParam{Type: "image", Source: map[string]string{"type": "base64", "media_type": image.MIME, "data": image.Data}})
-		} else if text := part.GetText().GetText(); text != "" {
-			blocks = append(blocks, anthropicContentParam{Type: "text", Text: text})
+			continue
 		}
+		value := part.GetText().GetText()
+		if strings.TrimSpace(value) != "" {
+			if hasText {
+				flushText()
+			}
+			hasText = true
+		}
+		text.WriteString(value)
 	}
+	flushText()
 	return blocks
 }

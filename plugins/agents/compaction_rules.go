@@ -104,11 +104,42 @@ func selectCompactionPrefix(items []*commonv1.ConversationItem, retainTokens int
 		if items[i].GetThinking() == nil && !interruptions[items[i].GetId()] {
 			retainTokens -= estimateItemTokens(items[i])
 			if retainTokens <= 0 {
-				return i
+				return alignToolBatch(items, i)
 			}
 		}
 	}
 	return 0
+}
+
+// 同一批调用可以交错返回结果。只有待配对的调用全部结束，才允许从下一批开始保留。
+func alignToolBatch(items []*commonv1.ConversationItem, cut int) int {
+	start := 0
+	pending := make(map[string]bool)
+	for i, item := range items {
+		if i == cut && len(pending) > 0 {
+			return start
+		}
+		// 连续的助手文字与思考可能和随后的调用组成同一条上游消息。
+		if item.GetThinking() != nil || item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT {
+			continue
+		}
+		if i >= cut {
+			if item.GetToolCall() != nil {
+				return start
+			}
+			break
+		}
+		if call := item.GetToolCall(); call != nil {
+			pending[call.GetCallId()] = true
+		}
+		if result := item.GetToolResult(); result != nil {
+			delete(pending, result.GetCallId())
+		}
+		if len(pending) == 0 {
+			start = i + 1
+		}
+	}
+	return cut
 }
 
 func summaryBudget(items []*commonv1.ConversationItem, systemPrompt string, budget int64) int64 {
