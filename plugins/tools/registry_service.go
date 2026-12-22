@@ -53,15 +53,17 @@ func (h *handler) catalog(ctx context.Context) (map[string]registeredTool, error
 		}
 		for _, d := range response.GetTools() {
 			tool, err := resolveTool(provider.PluginID, d, client)
-			if err != nil {
-				return nil, err
-			}
 			if provider.PluginID == "mcp" {
-				if d.GetDestinationParameter() != "" || d.GetMcpServerId() == "" || d.GetMcpServerName() == "" || d.GetName() == "" {
-					return nil, errDeclaration
+				if err != nil || d.GetDestinationParameter() != "" || strings.TrimSpace(d.GetMcpServerId()) == "" ||
+					strings.TrimSpace(d.GetMcpServerName()) == "" || strings.TrimSpace(d.GetName()) == "" {
+					h.host.Logger().WarnContext(ctx, "跳过定义或输入结构无效的外部工具", "server_id", d.GetMcpServerId(), "name", d.GetName())
+					continue
 				}
 				external = append(external, tool)
 				continue
+			}
+			if err != nil {
+				return nil, err
 			}
 			if d.GetMcpServerId() != "" || d.GetMcpServerName() != "" {
 				return nil, errDeclaration

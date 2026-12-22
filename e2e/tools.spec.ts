@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import type { ListToolsResponseJson } from "../gen/ts/proto/tools/v1/tools_pb";
 import { test } from "./console.fixture";
 import { issueLoginToken } from "./login.fixture";
 
@@ -48,7 +49,9 @@ test("工具分级与默认审批模式在刷新后保留，写入需要控制�
   expect((await save).status()).toBe(200);
   await page.reload();
   await expect(section.getByRole("radio", { name: "完全访问" })).toBeChecked();
-  await expect(section.getByText(/危险工具/)).toBeVisible();
+  await expect(
+    section.getByText(/危险工具.*交互会话.*无人值守自动化.*直接放行未知网址/),
+  ).toBeVisible();
   const reset = page.waitForResponse(
     (r) => r.url().endsWith(settings) && r.request().method() === "PUT",
   );
@@ -57,7 +60,19 @@ test("工具分级与默认审批模式在刷新后保留，写入需要控制�
   expect(errors).toEqual([]);
 });
 
-test("撤销域名放行规则后从设置页消失", async ({ page }) => {
+test("跳过无效外部工具后仍能查看可用工具、切换模式和撤销规则", async ({
+  page,
+}) => {
+  // tools 已过滤无效条目，设置分区收到其余工具的正常目录。
+  await page.route("**/api/tools", async (route) => {
+    const response = await route.fetch();
+    const body: { data: ListToolsResponseJson } = await response.json();
+    body.data.tools?.push({
+      name: "mcp__my_server__good",
+      riskLevel: "TOOL_RISK_LEVEL_READ_ONLY",
+    });
+    await route.fulfill({ response, json: body });
+  });
   let revoked = false;
   await page.route("**" + rules, (route) =>
     route.fulfill({
@@ -87,6 +102,18 @@ test("撤销域名放行规则后从设置页消失", async ({ page }) => {
   const token = await issueLoginToken(page.request);
   await page.goto("/settings#login=" + token);
   const section = page.getByRole("region", { name: "工具与审批" });
+  await expect(
+    section.getByText("current_time", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    section.getByText("mcp__my_server__good", { exact: true }),
+  ).toBeVisible();
+  const save = page.waitForResponse(
+    (r) => r.url().endsWith(settings) && r.request().method() === "PUT",
+  );
+  await section.getByText("帮我批准", { exact: true }).click();
+  expect((await save).status()).toBe(200);
+  await expect(section.getByRole("radio", { name: "帮我批准" })).toBeChecked();
   await expect(section.getByText("example.test")).toBeVisible();
   await section.getByRole("button", { name: "撤销 example.test" }).click();
   await expect(section.getByText("暂无放行规则")).toBeVisible();

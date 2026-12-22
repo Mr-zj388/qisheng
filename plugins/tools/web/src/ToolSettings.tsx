@@ -110,7 +110,7 @@ export function ToolSettings() {
           <Alert
             showIcon
             type="warning"
-            title="完全访问会自动批准危险工具，请谨慎使用。"
+            title="完全访问会自动批准危险工具。交互会话和无人值守自动化都会直接放行未知网址。"
           />
         )}
         {save.error && (

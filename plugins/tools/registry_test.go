@@ -69,6 +69,16 @@ func static(id string, tools ...*toolsv1.ToolDefinition) *provider {
 }
 
 func TestManifestAtRegistration(t *testing.T) {
+	t.Run("伪造前缀", func(t *testing.T) {
+		// 声明和工具均与真正的 MCP 提供方一致，只改变内核标记的插件身份。
+		p := mcp(external("x"))
+		p.id = "demo"
+		client := start(t, t.TempDir(), p)
+		list, err := client.ListTools(t.Context(), &toolsv1.ListToolsRequest{})
+		if app, ok := errs.FromGRPC(err); !ok || app.Code != "TOOL_DECLARATION_INVALID" {
+			t.Fatalf("非 mcp 插件不能使用 mcp__ 前缀，得到 %v，%v", list, err)
+		}
+	})
 	for _, tc := range []struct {
 		name        string
 		declaration map[string]any
@@ -81,7 +91,6 @@ func TestManifestAtRegistration(t *testing.T) {
 		{"空分段", map[string]any{"toolNames": []any{"demo__bad_"}}, "demo__bad_", "TOOL_DECLARATION_INVALID"},
 		{"缺少声明", nil, "demo_test", "TOOL_DECLARATION_INVALID"},
 		{"越权", map[string]any{"toolNames": []any{"demo_test"}}, "demo_test_extra", "TOOL_UNDECLARED"},
-		{"伪造前缀", map[string]any{"prefix": "mcp__"}, "mcp__foo__bar", "TOOL_DECLARATION_INVALID"},
 		{"静态占用保留名", map[string]any{"toolNames": []any{"mcp__a__b"}}, "mcp__a__b", "TOOL_DECLARATION_INVALID"},
 		{"绕过声明", map[string]any{"toolNames": []any{"demo_test"}, "prefix": "other"}, "demo_test", "TOOL_DECLARATION_INVALID"},
 		{"内置重名", map[string]any{"toolNames": []any{"current_time"}}, "current_time", "TOOL_NAME_CONFLICT"},
@@ -153,5 +162,36 @@ func TestLongExternalServerName(t *testing.T) {
 	name := list.GetTools()[1].GetName()
 	if len(name) > 64 || !regexp.MustCompile("^mcp__[a-z]+__status_[0-9a-f]{12}$").MatchString(name) {
 		t.Fatalf("长服务名截掉了工具名或冲突后缀 %s", name)
+	}
+}
+
+func invalidPatternTool() *toolsv1.ToolDefinition {
+	d := external("invalid_pattern")
+	d.InputSchema, _ = structpb.NewStruct(map[string]any{
+		"type": "object", "properties": map[string]any{"value": map[string]any{"type": "string", "pattern": "^(?!x)"}},
+	})
+	return d
+}
+
+func TestInvalidExternalToolIsIsolated(t *testing.T) {
+	missing := external("missing_id")
+	missing.McpServerId = ""
+	for _, bad := range []*toolsv1.ToolDefinition{invalidPatternTool(), missing, external("mcp__forged")} {
+		t.Run(bad.GetName(), func(t *testing.T) {
+			client := start(t, t.TempDir(), mcp(bad, external("good")))
+			list, err := client.ListTools(t.Context(), &toolsv1.ListToolsRequest{})
+			if err != nil || len(list.GetTools()) != 2 {
+				t.Fatalf("应保留时间工具和可用的外部工具 %v，%v", list, err)
+			}
+			for i, name := range []string{"current_time", "mcp__my_server__good"} {
+				if list.GetTools()[i].GetName() != name {
+					t.Fatal(list)
+				}
+				response, err := client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: call(name)})
+				if err != nil || response.GetResult() == nil || response.GetResult().GetIsError() {
+					t.Fatalf("工具 %s 不能调用 %v，%v", name, response, err)
+				}
+			}
+		})
 	}
 }

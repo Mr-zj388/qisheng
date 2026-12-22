@@ -14,7 +14,7 @@ import (
 func TestSettings(t *testing.T) {
 	dir := t.TempDir()
 	t.Run("设置与撤销", func(t *testing.T) {
-		client := start(t, dir, actions())
+		client := start(t, dir, actions(), mcp(invalidPatternTool(), external("good")))
 		providers, err := client.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
 		if err != nil || len(providers) != 1 {
 			t.Fatalf("未发现设置接口 %v，%v", providers, err)
@@ -33,6 +33,7 @@ func TestSettings(t *testing.T) {
 		user := client.user(t)
 		request(t.Context(), "GET", "/settings", "", 403, "FORBIDDEN")
 		request(user, "GET", "", "", 200, "current_time")
+		request(user, "GET", "", "", 200, "mcp__my_server__good")
 		request(user, "GET", "/settings", "", 200, "APPROVAL_MODE_REQUEST")
 		request(user, "PUT", "/settings", "{}", 422, "APPROVAL_MODE_INVALID")
 		request(user, "PUT", "/settings", "{\"mode\":999}", 422, "APPROVAL_MODE_INVALID")

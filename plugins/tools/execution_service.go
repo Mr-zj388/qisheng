@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
@@ -31,7 +30,8 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: start}}); err != nil {
 		return nil, fmt.Errorf("发送工具调用: %w", err)
 	}
-	var text strings.Builder
+	text := toolOutput{files: h.files}
+	defer text.abort()
 	var images []*toolsv1.ToolImage
 	// 调用方拿到整批结果前，入站句柄仍由 tools 负责。吊销父授权会同时回收已转授的子句柄。
 	var inbound []string
@@ -65,7 +65,9 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 				return nil, fmt.Errorf("确认工具跳转: %w", err)
 			}
 		case *toolsv1.ExecuteToolResponse_Text:
-			text.WriteString(frame.GetText())
+			if err := text.write(target.Text); err != nil {
+				return nil, fmt.Errorf("写入工具结果: %w", err)
+			}
 		case *toolsv1.ExecuteToolResponse_Image:
 			image := target.Image
 			if image.GetHandle() == "" {
@@ -81,13 +83,6 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 		}
 		result.IsError = result.GetIsError() || frame.GetIsError()
 	}
-	inline, spill, err := h.inline(text.String())
-	if err != nil {
-		return nil, err
-	}
-	if inline != "" || len(images) == 0 {
-		result.Content = textContent(inline)
-	}
 	for _, image := range images {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -97,11 +92,20 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 			return nil, fmt.Errorf("转授工具图片句柄: %w", err)
 		}
 		image.Handle = delegated.GetHandle()
-		ref := &commonv1.ImageReference{AttachmentId: image.GetAttachmentId()}
-		result.Content = append(result.Content, &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: ref}})
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	inline, spill, err := text.finish()
+	if err != nil {
+		return nil, err
+	}
+	if inline != "" || len(images) == 0 {
+		result.Content = textContent(inline)
+	}
+	for _, image := range images {
+		ref := &commonv1.ImageReference{AttachmentId: image.GetAttachmentId()}
+		result.Content = append(result.Content, &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: ref}})
 	}
 	inbound = nil
 	return &toolsv1.CallToolResponse{Evaluation: e, Result: result, Images: images, Spill: spill}, nil

@@ -1,11 +1,16 @@
 package tools_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
@@ -31,7 +36,8 @@ func TestSpill(t *testing.T) {
 				text = strings.Repeat("中", 12001)
 			}
 			for len(text) > 0 {
-				size := min(256<<10, len(text))
+				// 小帧跨越内联预算，同时覆盖切换到落盘前的缓冲区与尾部滑动。
+				size := min(16<<10, len(text))
 				for size < len(text) && !utf8.RuneStart(text[size]) {
 					size--
 				}
@@ -52,6 +58,9 @@ func TestSpill(t *testing.T) {
 			}
 			ref := response.GetSpill()
 			if id == "exact" || id == "ascii" {
+				if entries, err := os.ReadDir(filepath.Join(dir, "plugins", "tools", "files")); err != nil || len(entries) != 0 {
+					t.Fatalf("预算内不应写文件 %v，%v", entries, err)
+				}
 				if ref != nil {
 					t.Fatalf("恰在预算内不应截断 %v", ref)
 				}
@@ -102,6 +111,17 @@ func TestSpill(t *testing.T) {
 		if got.String() != full {
 			t.Fatalf("读回 %d 字节", got.Len())
 		}
+		file := filepath.Join(dir, "plugins", "tools", "files", hash[:2], hash)
+		if err := os.WriteFile(file, []byte("损坏的工具全文"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		damaged, err := client.ReadSpill(t.Context(), &toolsv1.ReadSpillRequest{Hash: hash})
+		if err == nil {
+			_, err = damaged.Recv()
+		}
+		if status.Code(err) != codes.DataLoss {
+			t.Fatalf("损坏的全文应返回 DataLoss，得到 %v", err)
+		}
 		for _, bad := range []string{"../../private", strings.Repeat("a", 64)} {
 			s, err := client.ReadSpill(t.Context(), &toolsv1.ReadSpillRequest{Hash: bad})
 			if err == nil {
@@ -112,4 +132,103 @@ func TestSpill(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestInterruptedSpill(t *testing.T) {
+	for _, failure := range []codes.Code{codes.Aborted, codes.Canceled} {
+		t.Run(failure.String(), func(t *testing.T) {
+			dir := t.TempDir()
+			files := filepath.Join(dir, "plugins", "tools", "files")
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			p := web()
+			var started atomic.Bool
+			p.run = func(stream toolsv1.ToolProvider_ExecuteToolServer, _ *toolsv1.Execution) error {
+				for range 8 {
+					frame := &toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Text{Text: strings.Repeat("中", 12000)}}
+					if err := stream.Send(frame); err != nil {
+						return err
+					}
+				}
+				// 已知目标的确认帧保证 tools 已消费前面的正文，这时提供方还没有结束流。
+				if err := stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Destination{Destination: secretURL}}); err != nil {
+					return err
+				}
+				if _, err := stream.Recv(); err != nil {
+					return err
+				}
+				entries, err := os.ReadDir(files)
+				if err != nil {
+					return err
+				}
+				if len(entries) == 1 && !entries[0].IsDir() {
+					// Windows 的目录项长度在写句柄关闭前可能未刷新，直接读文件核对。
+					data, err := os.ReadFile(filepath.Join(files, entries[0].Name()))
+					if err != nil {
+						return err
+					}
+					started.Store(strings.HasPrefix(string(data), strings.Repeat("中", 24000)))
+				}
+				if failure == codes.Canceled {
+					cancel()
+					<-stream.Context().Done()
+					return stream.Context().Err()
+				}
+				return status.Error(codes.Aborted, "提供方中断")
+			}
+			client := start(t, dir, p)
+			_, err := client.CallTool(ctx, &toolsv1.CallToolRequest{Call: fetch(secretURL), Context: &toolsv1.ApprovalContext{KnownUrls: []string{secretURL}}})
+			if status.Code(err) != failure {
+				t.Fatalf("中断应返回 %v，实际 %v", failure, err)
+			}
+			if !started.Load() {
+				t.Error("超出预算后未在流结束前增量写入临时文件")
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				entries, err := os.ReadDir(files)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(entries) == 0 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("中断后仍有文件 %v", entries)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func TestMalformedToolText(t *testing.T) {
+	for _, tc := range []struct{ name, raw, want string }{
+		{"连续非法字节", strings.Repeat("\xff", 12001), strings.Repeat("\uFFFD", 12001)},
+		{"混合多字节文本", "首" + strings.Repeat("a中\xff😀", 6500) + "尾", "首" + strings.Repeat("a中\uFFFD😀", 6500) + "尾"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := static("demo", definition("demo_text"))
+			p.run = func(stream toolsv1.ToolProvider_ExecuteToolServer, _ *toolsv1.Execution) error {
+				return stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Text{Text: tc.raw}})
+			}
+			client := start(t, t.TempDir(), p)
+			result, err := client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: call("demo_text")})
+			if os.Getenv("QISHENG_PLUGIN_MODE") == "out_of_process" {
+				// 进程外的 Protobuf 在传输前就会拒绝非法 string。
+				if err == nil || !strings.Contains(err.Error(), "invalid UTF-8") {
+					t.Fatalf("应在传输时拒绝非法字符：%v", err)
+				}
+				return
+			}
+			if err != nil || result.GetSpill().GetHash() != fmt.Sprintf("%x", sha256.Sum256([]byte(tc.want))) {
+				t.Fatalf("全文未按字节修复 %v，%v", result.GetSpill(), err)
+			}
+			text := result.GetResult().GetContent()[0].GetText().GetText()
+			parts := strings.Split(text, "\n")
+			if len(parts) != 3 || !utf8.ValidString(text) || !strings.Contains(text, "\uFFFD") || !strings.HasPrefix(tc.want, parts[0]) || !strings.HasSuffix(tc.want, parts[2]) {
+				t.Error("截断结果应是合法的 UTF-8 且保留替代字符")
+			}
+		})
+	}
 }
