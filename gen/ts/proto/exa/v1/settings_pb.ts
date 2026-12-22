@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file exa/v1/settings.proto.
  */
 export const file_exa_v1_settings: GenFile = /*@__PURE__*/
-  fileDesc("ChVleGEvdjEvc2V0dGluZ3MucHJvdG8SBmV4YS52MSI8ChNHZXRTZXR0aW5nc1Jlc3BvbnNlEhAKCGVuZHBvaW50GAEgASgJEhMKC2hhc19hcGlfa2V5GAIgASgIIjkKFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIUCgdhcGlfa2V5GAEgASgJSACIAQFCCgoIX2FwaV9rZXlCNVozZ2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28vZXhhL3YxO2V4YXYxYgZwcm90bzM");
+  fileDesc("ChVleGEvdjEvc2V0dGluZ3MucHJvdG8SBmV4YS52MSI8ChNHZXRTZXR0aW5nc1Jlc3BvbnNlEhAKCGVuZHBvaW50GAEgASgJEhMKC2hhc19hcGlfa2V5GAIgASgIIl0KFVVwZGF0ZVNldHRpbmdzUmVxdWVzdBIUCgdhcGlfa2V5GAEgASgJSACIAQESFQoIZW5kcG9pbnQYAiABKAlIAYgBAUIKCghfYXBpX2tleUILCglfZW5kcG9pbnRCNVozZ2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28vZXhhL3YxO2V4YXYxYgZwcm90bzM");
 
 /**
  * @generated from message exa.v1.GetSettingsResponse
@@ -59,6 +59,13 @@ export type UpdateSettingsRequest = Message<"exa.v1.UpdateSettingsRequest"> & {
    * @generated from field: optional string api_key = 1;
    */
   apiKey?: string | undefined;
+
+  /**
+   * 省略保留当前端点，空字符串恢复 Exa 官方默认端点。
+   *
+   * @generated from field: optional string endpoint = 2;
+   */
+  endpoint?: string | undefined;
 };
 
 /**
@@ -71,6 +78,13 @@ export type UpdateSettingsRequestJson = {
    * @generated from field: optional string api_key = 1;
    */
   apiKey?: string;
+
+  /**
+   * 省略保留当前端点，空字符串恢复 Exa 官方默认端点。
+   *
+   * @generated from field: optional string endpoint = 2;
+   */
+  endpoint?: string;
 };
 
 /**

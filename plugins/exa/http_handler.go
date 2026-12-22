@@ -1,10 +1,15 @@
 package exa
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
@@ -17,6 +22,7 @@ import (
 )
 
 const maxSettingsBytes = 4096
+const assetPrefix = "/plugins/exa/assets/"
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -32,11 +38,29 @@ func (h *handler) settings(w http.ResponseWriter, r *http.Request) error {
 	if sdk.CallerID(ctx) != "server" || sdk.Requester(ctx).GetKind() != commonv1.RequesterKind_REQUESTER_KIND_USER {
 		return errForbidden
 	}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, assetPrefix) {
+		name := strings.TrimPrefix(r.URL.Path, assetPrefix)
+		if !fs.ValidPath(name) || name == "." || strings.Contains(name, "/") {
+			return errNotFound
+		}
+		data, err := site.ReadFile("site/dist/assets/" + name)
+		if errors.Is(err, fs.ErrNotExist) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
+		return nil
+	}
 	if r.URL.Path != "/api/exa/settings" {
 		return errNotFound
 	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
+		h.mu.Lock()
+		defer h.mu.Unlock()
 		keys, err := h.secrets.ListSecrets(ctx, &secretsv1.ListSecretsRequest{})
 		if err != nil {
 			return fmt.Errorf("读取 Exa 密钥状态: %w", err)
@@ -47,10 +71,8 @@ func (h *handler) settings(w http.ResponseWriter, r *http.Request) error {
 		if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxSettingsBytes), &req); err != nil {
 			return errInvalidJSON
 		}
-		if req.ApiKey != nil {
-			if err := h.updateKey(ctx, req.GetApiKey()); err != nil {
-				return err
-			}
+		if err := h.updateSettings(ctx, &req); err != nil {
+			return err
 		}
 		return httpx.WriteJSON(w, http.StatusOK, nil)
 	default:
@@ -69,16 +91,71 @@ func (h *handler) readKey(ctx context.Context) (string, error) {
 	return string(key.GetValue()), nil
 }
 
-func (h *handler) updateKey(ctx context.Context, key string) error {
+func (h *handler) updateSettings(ctx context.Context, req *exav1.UpdateSettingsRequest) error {
+	key := req.GetApiKey()
 	if !httpguts.ValidHeaderFieldValue(key) || strings.TrimSpace(key) != key {
 		return errInvalidKey
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	old, err := h.readKey(ctx)
+	endpoint, err := resolveEndpoint(req.GetEndpoint())
 	if err != nil {
 		return err
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// 同时修改端点与密钥时先暂存端点，密钥写入失败则回滚，避免发往错误的端点。
+	const timeout = 10 * time.Second
+	retained, release := h.host.RetainRequester(ctx, 2*timeout)
+	defer release()
+	writeCtx, cancel := context.WithTimeout(retained, timeout)
+	defer cancel()
+	var tx *sql.Tx
+	if req.Endpoint != nil {
+		tx, err = h.db.Write.BeginTx(writeCtx, nil)
+		if err != nil {
+			return fmt.Errorf("开始写入 Exa 设置: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(writeCtx, "INSERT OR REPLACE INTO settings (id, endpoint) VALUES (1, ?)", endpoint); err != nil {
+			return fmt.Errorf("保存 Exa 端点: %w", err)
+		}
+	}
+	var old string
+	if req.ApiKey != nil {
+		old, err = h.readKey(writeCtx)
+		if err != nil {
+			return err
+		}
+		if err := h.writeKey(writeCtx, old, key); err != nil {
+			return err
+		}
+	}
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			recovery, stop := context.WithTimeout(retained, timeout)
+			defer stop()
+			return errors.Join(fmt.Errorf("提交 Exa 设置: %w", err), h.writeKey(recovery, key, old))
+		}
+	}
+	if old == key && (req.Endpoint == nil || h.endpoint == endpoint) {
+		return nil
+	}
+	if req.Endpoint != nil {
+		h.endpoint = endpoint
+	}
+	if h.session != nil {
+		if err := h.session.Close(); err != nil {
+			h.host.Logger().WarnContext(ctx, "关闭旧 Exa 会话失败")
+		}
+		h.session = nil
+	}
+	return nil
+}
+
+func (h *handler) writeKey(ctx context.Context, old, key string) error {
+	var err error
 	switch {
 	case key == old:
 		return nil
@@ -91,12 +168,6 @@ func (h *handler) updateKey(ctx context.Context, key string) error {
 	}
 	if err != nil {
 		return fmt.Errorf("保存 Exa 密钥: %w", err)
-	}
-	if h.session != nil {
-		if err := h.session.Close(); err != nil {
-			h.host.Logger().WarnContext(ctx, "关闭旧 Exa 会话失败")
-		}
-		h.session = nil
 	}
 	return nil
 }

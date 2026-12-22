@@ -43,13 +43,18 @@ func (c *caller) Start(_ context.Context, host sdk.Host) error { c.Host = host; 
 
 func start(t *testing.T, endpoint string) *caller {
 	t.Helper()
+	return startWithStorage(t, endpoint, t.TempDir())
+}
+
+func startWithStorage(t *testing.T, endpoint, dir string) *caller {
+	t.Helper()
 	var cfg yaml.Node
 	if err := cfg.Encode(map[string]string{"endpoint": endpoint}); err != nil {
 		t.Fatal(err)
 	}
 	opts := plugintest.Options{CriticalPluginIDs: []string{"server", "exa", "egress", "secrets"}, ProfileConfig: map[string]yaml.Node{"exa": cfg}}
 	c := &caller{}
-	if err := plugintest.Start(t, opts, plugintest.NewEgress(), plugintest.NewSecrets(), plugintest.WithHelper("exa", nil), c); err != nil {
+	if err := plugintest.Start(t, opts, plugintest.NewStorage(dir), plugintest.NewEgress(), plugintest.NewSecrets(), plugintest.WithHelper("exa", nil), c); err != nil {
 		t.Fatal(err)
 	}
 	providers, err := c.Providers(webv1.WebSearchProvider_ServiceDesc.ServiceName)
@@ -253,9 +258,10 @@ func (c *caller) settings(t *testing.T) func(context.Context, string, string, in
 
 func TestSettings(t *testing.T) {
 	fake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
-	headers := make(chan string, 1)
+	type search struct{ path, key string }
+	requests := make(chan search, 1)
 	fake.call = func(_ http.ResponseWriter, r *http.Request, _ map[string]any) string {
-		headers <- r.Header.Get("x-api-key")
+		requests <- search{r.URL.Path, r.Header.Get("x-api-key")}
 		return "原文"
 	}
 	srv := httptest.NewServer(fake)
@@ -264,8 +270,18 @@ func TestSettings(t *testing.T) {
 	user, request := c.user(t), c.settings(t)
 	request(t.Context(), "PUT", `{"apiKey":"sensitive"}`, 403)
 	request(user, "PUT", `{"apiKey":"sensitive\n"}`, 422)
-	for _, tc := range []struct{ body, key string }{
-		{`{}`, ""}, {`{"apiKey":"sensitive1"}`, "sensitive1"}, {`{}`, "sensitive1"}, {`{"apiKey":"sensitive2"}`, "sensitive2"}, {`{"apiKey":""}`, ""},
+	for _, endpoint := range []string{"http://example.org", "http://localhost.example.org", "https://sensitive@host", "https://host/?key=sensitive", "https://host/#fragment", "file:///tmp"} {
+		body := request(user, "PUT", `{"apiKey":"sensitive","endpoint":"`+endpoint+`"}`, 422)
+		if !strings.Contains(body, "EXA_ENDPOINT_INVALID") {
+			t.Fatal("缺少端点错误码")
+		}
+	}
+	for _, tc := range []struct{ body, path, key string }{
+		{`{}`, "/", ""},
+		{`{"apiKey":"sensitive1"}`, "/", "sensitive1"},
+		{`{"endpoint":"` + srv.URL + `/new"}`, "/new", "sensitive1"},
+		{`{"apiKey":"sensitive2"}`, "/new", "sensitive2"},
+		{`{"apiKey":"","endpoint":"` + srv.URL + `/other"}`, "/other", ""},
 	} {
 		request(user, "PUT", tc.body, 200)
 		settings := request(user, "GET", "", 200)
@@ -275,9 +291,35 @@ func TestSettings(t *testing.T) {
 		if _, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "查询"}); err != nil {
 			t.Fatal(err)
 		}
-		if <-headers != tc.key {
-			t.Fatal("密钥变更未应用到搜索请求")
+		if <-requests != (search{tc.path, tc.key}) {
+			t.Fatal("端点或密钥变更未应用到搜索请求")
 		}
+	}
+	request(user, "PUT", `{"apiKey":"","endpoint":""}`, 200)
+	if settings := request(user, "GET", "", 200); !strings.Contains(settings, "https://mcp.exa.ai/mcp") || strings.Contains(settings, `"hasApiKey":true`) {
+		t.Fatal("未恢复免密钥默认端点")
+	}
+}
+
+func TestEndpointAfterRestart(t *testing.T) {
+	dir := t.TempDir()
+	const configured = "https://configured.example/mcp"
+	for _, tc := range []struct{ name, want, body string }{
+		{"沿用配置", configured, `{"apiKey":"sensitive"}`},
+		{"只改密钥不覆盖配置", configured, `{"endpoint":"https://custom.example/mcp"}`},
+		{"读取已保存端点", "https://custom.example/mcp", `{"endpoint":""}`},
+		{"清空优先于配置", "https://mcp.exa.ai/mcp", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := startWithStorage(t, configured, dir)
+			user, request := c.user(t), c.settings(t)
+			if !strings.Contains(request(user, "GET", "", 200), tc.want) {
+				t.Fatalf("重启后未使用 %s", tc.want)
+			}
+			if tc.body != "" {
+				request(user, "PUT", tc.body, 200)
+			}
+		})
 	}
 }
 
@@ -336,7 +378,7 @@ func TestRejectUnsafeEndpoint(t *testing.T) {
 			t.Fatal(err)
 		}
 		opts := plugintest.Options{CriticalPluginIDs: []string{"exa"}, ProfileConfig: map[string]yaml.Node{"exa": cfg}}
-		if err := plugintest.Start(t, opts, plugintest.NewEgress(), plugintest.NewSecrets(), plugintest.WithHelper("exa", nil)); err == nil || strings.Contains(err.Error(), "secret") {
+		if err := plugintest.Start(t, opts, plugintest.NewStorage(t.TempDir()), plugintest.NewEgress(), plugintest.NewSecrets(), plugintest.WithHelper("exa", nil)); err == nil || strings.Contains(err.Error(), "secret") {
 			t.Errorf("未拒绝无效端点或回显了凭据 %v", err)
 		}
 	}
