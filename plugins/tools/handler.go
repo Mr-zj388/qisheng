@@ -9,15 +9,15 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 )
 
 type handler struct {
 	toolsv1.UnimplementedToolServiceServer
 	files   spillStore
-	storage storagev1.StorageServiceClient
+	storage *storage.Client
 	toolsv1.UnimplementedApprovalRuleServiceServer
 	db      *sqlite.DB
 	host    sdk.Host

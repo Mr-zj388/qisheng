@@ -2,9 +2,13 @@ package tools
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk/errs"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 var (
@@ -24,3 +28,28 @@ var (
 	errUndeclared        = errs.New("TOOL_UNDECLARED", http.StatusForbidden, codes.PermissionDenied, "提供方试图注册清单未声明的工具")
 	errConflict          = errs.New("TOOL_NAME_CONFLICT", http.StatusConflict, codes.AlreadyExists, "多个内置工具使用了相同名称")
 )
+
+// 提供方和存储服务的消息、错误链和 gRPC 详情都可能携带句柄。用状态码和固定文案重建错误。
+func executionError(err error, message string) error {
+	if code, ok := err.(storage.DelegateError); ok && code != 0 {
+		return status.Error(codes.Code(code), message)
+	}
+	if st, ok := status.FromError(err); ok {
+		// 输出超限是调用方需要识别的业务错误，重新生成本地详情，不复制提供方的元数据。
+		for _, detail := range st.Details() {
+			if info, ok := detail.(*errdetails.ErrorInfo); ok && info.GetReason() == "TOOL_OUTPUT_TOO_LARGE" {
+				return errs.New(info.GetReason(), http.StatusBadGateway, st.Code(), "单次工具文本输出过大")
+			}
+		}
+		// 进程外 Protobuf 对非法字符串只返回 Unknown，保留已有的编码错误标识。
+		if st.Code() == codes.Unknown && strings.Contains(st.Message(), "invalid UTF-8") {
+			message = "工具传输包含非法字符（invalid UTF-8）"
+		}
+		return status.Error(st.Code(), message)
+	}
+	code := status.FromContextError(err).Code()
+	if code == codes.Unknown {
+		code = codes.Internal
+	}
+	return status.Error(code, message)
+}

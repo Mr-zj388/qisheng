@@ -7,7 +7,6 @@ import (
 
 	"github.com/Mr-zj388/qisheng/sdk"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 )
 
@@ -21,28 +20,21 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	defer cancel()
 	stream, err := tool.client.ExecuteTool(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("连接工具提供方: %w", err)
+		return nil, executionError(err, "连接工具提供方失败")
 	}
 	start := &toolsv1.Execution{
 		CallId: call.GetCallId(), Name: tool.originalName,
 		RawArguments: call.GetRawArguments(), McpServerId: tool.definition.GetMcpServerId(),
 	}
 	if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: start}}); err != nil {
-		return nil, fmt.Errorf("发送工具调用: %w", err)
+		return nil, executionError(err, "发送工具调用失败")
 	}
 	text := toolOutput{files: h.files}
 	defer text.abort()
 	var images []*toolsv1.ToolImage
 	// 调用方拿到整批结果前，入站句柄仍由 tools 负责。吊销父授权会同时回收已转授的子句柄。
-	var inbound []string
-	defer func() {
-		cleanup := context.WithoutCancel(ctx)
-		for _, handle := range inbound {
-			if _, err := h.storage.RevokeBlobHandle(cleanup, &storagev1.RevokeBlobHandleRequest{Handle: handle}); err != nil {
-				h.host.Logger().ErrorContext(cleanup, "回收工具图片句柄失败", "error", err)
-			}
-		}
-	}()
+	scope := h.storage.NewScope()
+	defer scope.RevokeAll()
 	result := &commonv1.ToolResultItem{CallId: call.GetCallId()}
 	for {
 		frame, err := stream.Recv()
@@ -50,7 +42,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("读取工具结果: %w", err)
+			return nil, executionError(err, "读取工具结果失败")
 		}
 		switch target := frame.GetFrame().(type) {
 		case *toolsv1.ExecuteToolResponse_Destination:
@@ -62,7 +54,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 				return stopped(e), nil
 			}
 			if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_DestinationAllowed{DestinationAllowed: true}}); err != nil {
-				return nil, fmt.Errorf("确认工具跳转: %w", err)
+				return nil, executionError(err, "确认工具跳转失败")
 			}
 		case *toolsv1.ExecuteToolResponse_Text:
 			if err := text.write(target.Text); err != nil {
@@ -73,7 +65,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 			if image.GetHandle() == "" {
 				return nil, errProtocol
 			}
-			inbound = append(inbound, image.GetHandle())
+			scope.Track(image.GetHandle())
 			if image.GetAttachmentId() == "" {
 				return nil, errProtocol
 			}
@@ -87,11 +79,11 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		delegated, err := h.storage.DelegateBlobHandle(ctx, &storagev1.DelegateBlobHandleRequest{Handle: image.GetHandle(), ReaderPluginId: sdk.CallerID(ctx)})
+		delegated, err := scope.Delegate(ctx, image.GetHandle(), sdk.CallerID(ctx), 0)
 		if err != nil {
-			return nil, fmt.Errorf("转授工具图片句柄: %w", err)
+			return nil, executionError(err, "转授工具图片句柄失败")
 		}
-		image.Handle = delegated.GetHandle()
+		image.Handle = delegated.Handle
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -110,6 +102,6 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	inbound = nil
+	scope.Disarm()
 	return &toolsv1.CallToolResponse{Evaluation: e, Result: result, Images: images, Spill: spill}, nil
 }

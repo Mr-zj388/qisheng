@@ -15,6 +15,8 @@ import (
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -65,8 +67,8 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("取得工具存储服务: %w", err)
 	}
-	storage := storagev1.NewStorageServiceClient(storageConn)
-	paths, err := storage.GetPaths(ctx, &storagev1.GetPathsRequest{})
+	rpc := storagev1.NewStorageServiceClient(storageConn)
+	paths, err := rpc.GetPaths(ctx, &storagev1.GetPathsRequest{})
 	if err != nil {
 		return fmt.Errorf("取得工具文件目录: %w", err)
 	}
@@ -75,7 +77,13 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		return fmt.Errorf("打开工具文件目录: %w", err)
 	}
 	host.Defer(files.Close)
-	h := &handler{storage: storage, files: files, db: db, host: host, plugins: kernelv1.NewPluginServiceClient(conn)}
+	handles := storage.NewClient(rpc, host.Logger(), storage.WithDelegateCode(func(err error) uint32 {
+		return uint32(status.Code(err))
+	}))
+	h := &handler{
+		storage: handles, files: files,
+		db: db, host: host, plugins: kernelv1.NewPluginServiceClient(conn),
+	}
 	httpx.RegisterRouteProvider(host, h)
 	toolsv1.RegisterToolServiceServer(host, h)
 	toolsv1.RegisterApprovalRuleServiceServer(host, h)

@@ -1,10 +1,12 @@
 package tools_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +15,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Mr-zj388/qisheng/sdk/errs"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
+	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -132,6 +137,67 @@ func TestSpill(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestSpillFailureReturnsInternalError(t *testing.T) {
+	dir := t.TempDir()
+	text := strings.Repeat("中", 12001)
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
+	p := static("demo", definition("demo_text"))
+	p.run = func(stream toolsv1.ToolProvider_ExecuteToolServer, _ *toolsv1.Execution) error {
+		return stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Text{Text: text}})
+	}
+	var log bytes.Buffer
+	t.Cleanup(func() {
+		if !strings.Contains(log.String(), "保存工具全文") || !strings.Contains(log.String(), "哈希子目录 "+hash[:2]) {
+			t.Error("日志未保留全文落盘失败的具体原因")
+		}
+	})
+	client := &observer{}
+	opts := plugintest.Options{
+		CriticalPluginIDs: []string{"storage", "tools", "server", "demo"},
+		Logger:            slog.New(slog.NewTextHandler(&log, nil)),
+	}
+	if err := plugintest.Start(t, opts, p, plugintest.NewStorage(dir), plugintest.WithHelper("tools", nil), client); err != nil {
+		t.Fatal(err)
+	}
+	// 用普通文件占住全文的哈希子目录，让真实 Put 在读完后无法发布文件。
+	if err := os.WriteFile(filepath.Join(dir, "plugins", "tools", "files", hash[:2]), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: call("demo_text")})
+	if app, ok := errs.FromGRPC(err); !ok || app.Code != "INTERNAL_ERROR" || app.GRPCCode != codes.Internal || strings.Contains(app.Message, "哈希子目录") {
+		t.Errorf("调用方应只收到统一内部错误，得到 %v", err)
+	}
+}
+
+func TestCallToolPreservesOutputTooLarge(t *testing.T) {
+	const handle = "private-blob-handle"
+	st, err := status.New(codes.ResourceExhausted, "输出过大 "+handle).WithDetails(&errdetails.ErrorInfo{
+		Reason: "TOOL_OUTPUT_TOO_LARGE", Domain: "provider",
+		Metadata: map[string]string{"handle": handle, "http_status": "400"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := static("demo", definition("demo_text"))
+	p.run = func(toolsv1.ToolProvider_ExecuteToolServer, *toolsv1.Execution) error {
+		return st.Err()
+	}
+	client := start(t, t.TempDir(), p)
+	_, err = client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: call("demo_text")})
+	app, ok := errs.FromGRPC(err)
+	if !ok || app.Code != "TOOL_OUTPUT_TOO_LARGE" || app.GRPCCode != codes.ResourceExhausted || app.HTTPStatus != 502 {
+		t.Fatal("工具输出超限的业务码或状态丢失")
+	}
+	got := status.Convert(err)
+	if strings.Contains(got.Message(), handle) || len(got.Details()) != 1 {
+		t.Fatal("工具输出超限错误应只保留受控文案和一条业务详情")
+	}
+	info, ok := got.Details()[0].(*errdetails.ErrorInfo)
+	if !ok || len(info.GetMetadata()) != 1 || info.GetMetadata()["http_status"] != "502" {
+		t.Fatal("工具输出超限错误透传了提供方元数据")
+	}
 }
 
 func TestInterruptedSpill(t *testing.T) {
