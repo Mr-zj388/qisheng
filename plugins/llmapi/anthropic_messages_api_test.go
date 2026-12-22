@@ -499,3 +499,104 @@ func anthropicTestSSE(events ...string) *http.Response {
 	}
 	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream.String()))}
 }
+
+func TestAnthropicThinkingToolChoice(t *testing.T) {
+	for _, tc := range []struct {
+		level      string
+		mode       modelsv1.ToolChoiceMode
+		wantChoice string
+	}{
+		{"enabled", modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED, ""},
+		{"high", modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_NAMED, ""},
+		{"enabled", modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO, "auto"},
+		{"enabled", modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE, "none"},
+		{"none", modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED, "any"},
+		{"", modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_NAMED, "tool"},
+	} {
+		t.Run(tc.level+"/"+tc.mode.String(), func(t *testing.T) {
+			req := anthropicTestRequest("https://api.anthropic.com")
+			req.Chat.ThinkingLevel = tc.level
+			req.Chat.Tools = []*modelsv1.ToolDefinition{{Name: "lookup"}}
+			req.Chat.ToolChoice = &modelsv1.ToolChoice{Mode: tc.mode}
+			if tc.mode == modelsv1.ToolChoiceMode_TOOL_CHOICE_MODE_NAMED {
+				req.Chat.ToolChoice.Name = "lookup"
+			}
+			var sent bool
+			client := &http.Client{Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+				sent = true
+				defer func() { _ = r.Body.Close() }()
+				var body struct {
+					Choice struct{ Type string } `json:"tool_choice"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					return nil, err
+				}
+				if tc.wantChoice == "" {
+					return &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody}, nil
+				}
+				if body.Choice.Type != tc.wantChoice {
+					t.Errorf("工具选择应为 %s，实际 %s", tc.wantChoice, body.Choice.Type)
+				}
+				return anthropicTestSSE(`{"type":"message_start"}`, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`, `{"type":"message_stop"}`), nil
+			})}
+			events := runAnthropicTestChat(t, client, req)
+			finish := events[len(events)-1].GetRunFinished()
+			if tc.wantChoice == "" {
+				failure := finish.GetError()
+				if sent || failure.GetCode() != "MODEL_TOOL_CHOICE_INVALID" || failure.GetRetryable() || !strings.Contains(failure.GetMessage(), "思考") {
+					t.Fatalf("应在出网前拒绝强制选择，已发出=%t，终态=%v", sent, finish)
+				}
+			} else if !sent || finish.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+				t.Fatalf("合法组合未成功发送：%v", finish)
+			}
+		})
+	}
+}
+
+func TestAnthropicWhitespaceBlocks(t *testing.T) {
+	text := func(value string) *commonv1.MessageContent {
+		return &commonv1.MessageContent{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: value}}}
+	}
+	request := anthropicTestRequest("http://model.test")
+	request.Chat.Items[0].GetMessage().Content = []*commonv1.MessageContent{text(" \t"), text("甲"), text("\n"), text("乙"), text("　")}
+	request.Chat.Items = append(request.Chat.Items,
+		&commonv1.ConversationItem{Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+			Role: commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT, Content: []*commonv1.MessageContent{text("回答")},
+		}}},
+		&commonv1.ConversationItem{Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+			Role: commonv1.MessageRole_MESSAGE_ROLE_USER, Content: []*commonv1.MessageContent{text("\n\t")},
+		}}},
+	)
+	client := &http.Client{Transport: testTransport(func(r *http.Request) (*http.Response, error) {
+		defer func() { _ = r.Body.Close() }()
+		var body struct {
+			Messages []struct{ Content []struct{ Text string } }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			return nil, err
+		}
+		if len(body.Messages) != 2 {
+			t.Fatalf("孤立纯空白不应单独发送：%v", body)
+		}
+		if len(body.Messages[0].Content) != 2 {
+			t.Fatalf("合并空白时应保留两个有效文本块：%v", body.Messages[0].Content)
+		}
+		for i, want := range []string{" \t甲\n乙　", "回答"} {
+			var got strings.Builder
+			for _, block := range body.Messages[i].Content {
+				if strings.TrimSpace(block.Text) == "" {
+					t.Errorf("不能发送独立的纯空白块 %q", block.Text)
+				}
+				got.WriteString(block.Text)
+			}
+			if got.String() != want {
+				t.Errorf("消息原文应为 %q，得到 %q", want, got.String())
+			}
+		}
+		return anthropicTestSSE(`{"type":"message_start"}`, `{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`, `{"type":"message_stop"}`), nil
+	})}
+	events := runAnthropicTestChat(t, client, request)
+	if failure := events[len(events)-1].GetRunFinished().GetError(); failure != nil {
+		t.Fatal(failure)
+	}
+}

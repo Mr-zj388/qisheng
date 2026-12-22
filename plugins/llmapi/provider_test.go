@@ -48,7 +48,7 @@ func TestProviderDescribesProtocolAndStreamsChat(t *testing.T) {
 	t.Cleanup(upstream.Close)
 	caller := &providerCaller{}
 	options := plugintest.Options{CriticalPluginIDs: []string{"egress", "llmapi", "providercaller"}}
-	if err := plugintest.Start(t, options, plugintest.NewEgress(), plugintest.WithHelper("llmapi", nil), caller); err != nil {
+	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), plugintest.NewEgress(), plugintest.WithHelper("llmapi", nil), caller); err != nil {
 		t.Fatal(err)
 	}
 	providers, err := caller.host.Providers(modelsv1.Provider_ServiceDesc.ServiceName)

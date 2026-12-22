@@ -113,9 +113,11 @@ func (h *handler) PlanCompaction(ctx context.Context, request *agentsv1.PlanComp
 	sourceRef := summaryModel.GetModel().GetRef()
 	sourceRemaining := int64(summaryModel.GetModel().GetCapabilities().GetContextWindowTokens()) -
 		estimateSystemTokens(prompt) - estimateTextTokens(modelcontext.CompactionInstruction) - 2*tokenFramingOverhead
+	// 只有待摘要前缀在 CompactContext 中把图片换成占位文本，保留区仍按原图预留。
+	placeholderTokens := estimateTextTokens(compactionImageText)
 	for _, item := range items[:cut] {
 		if item.GetThinking() == nil || proto.Equal(item.GetModel(), sourceRef) {
-			sourceRemaining -= estimateItemTokens(item)
+			sourceRemaining -= estimateItemTokens(item, placeholderTokens)
 		}
 	}
 	if sourceRemaining <= 0 {
@@ -144,13 +146,31 @@ func (h *handler) CompactContext(request *agentsv1.CompactContextRequest, stream
 		plan.GetInstruction() == "" || plan.GetMaxOutputTokens() <= 0 || len(prefix) == 0 || len(prefix) != len(plan.GetItemIds()) {
 		return status.Error(codes.InvalidArgument, "生成摘要需要已持久化的压缩输入")
 	}
+	input := make([]*commonv1.ConversationItem, 0, len(prefix)+1)
+	lastResult := toolResultPositions(prefix)
 	for i, item := range prefix {
 		if item.GetId() != plan.GetItemIds()[i] {
 			return status.Error(codes.InvalidArgument, "摘要输入与已持久化的条目不一致")
 		}
+		// 只在摘要请求副本里替换未配对的调用和没有附件句柄的图片。
+		if call := item.GetToolCall(); call != nil && lastResult[call.GetCallId()] <= i {
+			message := &commonv1.MessageItem{
+				Role: commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
+				Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{
+					Text: &commonv1.TextContent{Text: "[工具调用：" + call.GetName() + "]"},
+				}}},
+			}
+			item = &commonv1.ConversationItem{Id: item.GetId(), Status: item.GetStatus(), Content: &commonv1.ConversationItem_Message{Message: message}}
+		} else if slices.ContainsFunc(compactionContent(item), func(part *commonv1.MessageContent) bool { return part.GetImage() != nil }) {
+			item = proto.CloneOf(item)
+			for _, part := range compactionContent(item) {
+				if part.GetImage() != nil {
+					part.Content = &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: compactionImageText}}
+				}
+			}
+		}
+		input = append(input, item)
 	}
-	input := make([]*commonv1.ConversationItem, len(prefix), len(prefix)+1)
-	copy(input, prefix)
 	input = append(input, &commonv1.ConversationItem{Content: &commonv1.ConversationItem_Message{
 		Message: &commonv1.MessageItem{Role: commonv1.MessageRole_MESSAGE_ROLE_USER,
 			Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{
@@ -160,7 +180,7 @@ func (h *handler) CompactContext(request *agentsv1.CompactContextRequest, stream
 	}})
 	upstream, err := h.models.Chat(stream.Context(), &modelsv1.ChatRequest{
 		Model: plan.GetModel(), Items: input, SystemPrompt: plan.GetSystemPrompt(),
-		MaxOutputTokens: plan.GetMaxOutputTokens(), Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_COMPACTION,
+		MaxOutputTokens: plan.GetMaxOutputTokens(), Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_COMPACTION, NewUserItemId: "",
 	})
 	if err != nil {
 		return err

@@ -472,6 +472,27 @@ func TestBlobDelegationLimits(t *testing.T) {
 	}
 }
 
+func TestDelegatorRevokesOnlyDirectGrant(t *testing.T) {
+	var leaf storagev1.StorageServiceClient
+	c := startBlobStorage(t, []byte("逐跳回收"), storageConsumer("leaf", &leaf))
+	root := c.issue(t, 0).GetHandle()
+	branch := delegate(t, c.reader, root, "other")
+	child := delegate(t, c.other, branch, "leaf")
+	revoke := &storagev1.RevokeBlobHandleRequest{Handle: child}
+	if _, err := c.reader.RevokeBlobHandle(t.Context(), revoke); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("不能越过直接转授方吊销孙句柄: %v", err)
+	}
+	if readBlobStatus(t, c.other, child) != codes.PermissionDenied {
+		t.Fatal("转授方不能读取子句柄")
+	}
+	if _, err := c.other.RevokeBlobHandle(t.Context(), revoke); err != nil {
+		t.Fatalf("直接转授方应能回收子句柄: %v", err)
+	}
+	if readBlobStatus(t, leaf, child) != codes.PermissionDenied || readBlobStatus(t, c.other, branch) != codes.OK {
+		t.Fatal("回收子句柄须立即失效且不影响父句柄")
+	}
+}
+
 func TestBlobHandleRevokeSubtree(t *testing.T) {
 	var leaf storagev1.StorageServiceClient
 	c := startBlobStorage(t, []byte("分支隔离"), storageConsumer("leaf", &leaf))
@@ -485,7 +506,7 @@ func TestBlobHandleRevokeSubtree(t *testing.T) {
 			t.Fatalf("不允许转回 %s，得到 %v", id, err)
 		}
 	}
-	if _, err := c.other.RevokeBlobHandle(t.Context(), &storagev1.RevokeBlobHandleRequest{Handle: branch}); err != nil {
+	if _, err := c.reader.RevokeBlobHandle(t.Context(), &storagev1.RevokeBlobHandleRequest{Handle: branch}); err != nil {
 		t.Fatal(err)
 	}
 	if readBlobStatus(t, c.other, branch) != codes.PermissionDenied || readBlobStatus(t, leaf, child) != codes.PermissionDenied {

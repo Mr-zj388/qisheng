@@ -181,7 +181,8 @@ func (s *Server) RevokeBlobHandle(ctx context.Context, req *storagev1.RevokeBlob
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if g := s.lookup(req.GetHandle(), live); g != nil {
-		if caller := sdk.CallerID(ctx); caller != g.owner.id && caller != g.reader.id {
+		caller := sdk.CallerID(ctx)
+		if caller != g.owner.id && caller != g.reader.id && (g.parent == nil || caller != g.parent.reader.id) {
 			return nil, errHandleDenied
 		}
 		delete(s.handles, g.token)

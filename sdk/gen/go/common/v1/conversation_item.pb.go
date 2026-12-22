@@ -628,10 +628,12 @@ func (x *ThinkingItem) GetText() string {
 }
 
 type ToolCallItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CallId        string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	Arguments     *structpb.Struct       `protobuf:"bytes,3,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	CallId    string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	Name      string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Arguments *structpb.Struct       `protobuf:"bytes,3,opt,name=arguments,proto3" json:"arguments,omitempty"`
+	// 模型参数原文，校验和回放以此为准。非对象或畸形 JSON 不填 arguments。
+	RawArguments  string `protobuf:"bytes,4,opt,name=raw_arguments,json=rawArguments,proto3" json:"raw_arguments,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -685,6 +687,13 @@ func (x *ToolCallItem) GetArguments() *structpb.Struct {
 		return x.Arguments
 	}
 	return nil
+}
+
+func (x *ToolCallItem) GetRawArguments() string {
+	if x != nil {
+		return x.RawArguments
+	}
+	return ""
 }
 
 type ToolResultItem struct {
@@ -1000,11 +1009,12 @@ const file_common_v1_conversation_item_proto_rawDesc = "" +
 	"\x04role\x18\x01 \x01(\x0e2\x16.common.v1.MessageRoleR\x04role\x123\n" +
 	"\acontent\x18\x02 \x03(\v2\x19.common.v1.MessageContentR\acontent\"\"\n" +
 	"\fThinkingItem\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"r\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\x97\x01\n" +
 	"\fToolCallItem\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x125\n" +
-	"\targuments\x18\x03 \x01(\v2\x17.google.protobuf.StructR\targuments\"y\n" +
+	"\targuments\x18\x03 \x01(\v2\x17.google.protobuf.StructR\targuments\x12#\n" +
+	"\rraw_arguments\x18\x04 \x01(\tR\frawArguments\"y\n" +
 	"\x0eToolResultItem\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x123\n" +
 	"\acontent\x18\x02 \x03(\v2\x19.common.v1.MessageContentR\acontent\x12\x19\n" +

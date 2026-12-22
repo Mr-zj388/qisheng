@@ -2,10 +2,12 @@ package llmapi
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,24 +22,30 @@ type anthropicEvent struct {
 		Usage json.RawMessage `json:"usage"`
 	} `json:"message"`
 	ContentBlock struct {
-		Type      string `json:"type"`
-		Text      string `json:"text"`
-		Thinking  string `json:"thinking"`
-		Signature string `json:"signature"`
-		Data      string `json:"data"`
+		ID        string          `json:"id"`
+		Name      string          `json:"name"`
+		Input     json.RawMessage `json:"input"`
+		Type      string          `json:"type"`
+		Text      string          `json:"text"`
+		Thinking  string          `json:"thinking"`
+		Signature string          `json:"signature"`
+		Data      string          `json:"data"`
 	} `json:"content_block"`
 	Delta struct {
-		Type       string `json:"type"`
-		Text       string `json:"text"`
-		Thinking   string `json:"thinking"`
-		Signature  string `json:"signature"`
-		StopReason string `json:"stop_reason"`
+		PartialJSON string `json:"partial_json"`
+		Type        string `json:"type"`
+		Text        string `json:"text"`
+		Thinking    string `json:"thinking"`
+		Signature   string `json:"signature"`
+		StopReason  string `json:"stop_reason"`
 	} `json:"delta"`
 	Usage json.RawMessage `json:"usage"`
 	Error upstreamError   `json:"error"`
 }
 
 type anthropicBlock struct {
+	tool      *streamedTool
+	input     json.RawMessage
 	kind      string
 	index     int
 	id        string
@@ -57,7 +65,7 @@ func readAnthropicStream(ctx context.Context, response *http.Response, model *co
 	scanner := bufio.NewScanner(response.Body)
 	scanner.Buffer(make([]byte, 4096), maxSSEEventBytes)
 	var frame strings.Builder
-	var block *anthropicBlock
+	active := make(map[int]*anthropicBlock)
 	var blocks []*anthropicBlock
 	var usage *anthropicUsage
 	var finish commonv1.FinishReason
@@ -101,18 +109,23 @@ events:
 			started = true
 			rawUsage = event.Message.Usage
 		case "content_block_start":
-			if !started || block != nil || finish != commonv1.FinishReason_FINISH_REASON_UNSPECIFIED ||
+			if !started || active[event.Index] != nil || finish != commonv1.FinishReason_FINISH_REASON_UNSPECIFIED ||
 				event.Index < 0 || event.ContentBlock.Type == "" {
 				break events
 			}
-			block = &anthropicBlock{kind: event.ContentBlock.Type, index: event.Index, redacted: event.ContentBlock.Data}
+			if event.ContentBlock.Type == "tool_use" && (event.ContentBlock.Name == "" || event.ContentBlock.ID == "") {
+				break events
+			}
+			block := &anthropicBlock{kind: event.ContentBlock.Type, index: event.Index, redacted: event.ContentBlock.Data}
+			active[event.Index] = block
 			emitted, err := block.start(event, model, send)
 			if err != nil {
 				return nil, err
 			}
 			hasOutput = hasOutput || emitted
 		case "content_block_delta":
-			if block == nil || block.index != event.Index {
+			block := active[event.Index]
+			if block == nil {
 				break events
 			}
 			emitted, err := block.delta(event, send)
@@ -121,10 +134,20 @@ events:
 			}
 			hasOutput = hasOutput || emitted
 		case "content_block_stop":
-			if block == nil || block.index != event.Index {
+			block := active[event.Index]
+			if block == nil {
 				break events
 			}
-			if block.id != "" {
+			if block.tool != nil && block.tool.arguments.Len() == 0 {
+				raw := string(block.input)
+				if raw == "" {
+					raw = "{}"
+				}
+				if err := block.tool.appendArguments(raw, send); err != nil {
+					return nil, err
+				}
+			}
+			if block.id != "" || block.tool != nil {
 				if block.signature.Len() > 0 {
 					// 停止或崩溃恢复时，仅回放已收到块结束事件的签名。
 					if err := block.sendReplayDelta(anthropicThinkingData{Type: "thinking"}, send); err != nil {
@@ -133,9 +156,9 @@ events:
 				}
 				blocks = append(blocks, block)
 			}
-			block = nil
+			delete(active, event.Index)
 		case "message_delta":
-			if !started || block != nil {
+			if !started || len(active) != 0 {
 				break events
 			}
 			if event.Delta.StopReason != "" {
@@ -143,7 +166,7 @@ events:
 			}
 			rawUsage = event.Usage
 		case "message_stop":
-			if block != nil || finish == commonv1.FinishReason_FINISH_REASON_UNSPECIFIED {
+			if len(active) != 0 || finish == commonv1.FinishReason_FINISH_REASON_UNSPECIFIED {
 				break events
 			}
 			var tokens *commonv1.TokenUsage
@@ -153,6 +176,7 @@ events:
 					break events
 				}
 			}
+			slices.SortStableFunc(blocks, func(a, b *anthropicBlock) int { return cmp.Compare(a.index, b.index) })
 			for index, finished := range blocks {
 				reason := commonv1.FinishReason_FINISH_REASON_STOP
 				if index == len(blocks)-1 {
@@ -183,6 +207,11 @@ events:
 }
 
 func (b *anthropicBlock) start(event anthropicEvent, model *commonv1.ModelRef, send func(*commonv1.RunEvent) error) (bool, error) {
+	if b.kind == "tool_use" {
+		b.input = event.ContentBlock.Input
+		b.tool = &streamedTool{model: model, name: event.ContentBlock.Name, replay: toolReplay{ToolCallID: event.ContentBlock.ID}}
+		return true, b.tool.appendArguments("", send)
+	}
 	if b.kind != "text" && b.kind != "thinking" && b.kind != "redacted_thinking" {
 		return false, nil
 	}
@@ -219,6 +248,10 @@ func (b *anthropicBlock) start(event anthropicEvent, model *commonv1.ModelRef, s
 
 func (b *anthropicBlock) delta(event anthropicEvent, send func(*commonv1.RunEvent) error) (bool, error) {
 	switch event.Delta.Type {
+	case "input_json_delta":
+		if b.tool != nil {
+			return true, b.tool.appendArguments(event.Delta.PartialJSON, send)
+		}
 	case "text_delta":
 		return b.appendText(event.Delta.Text, "", send)
 	case "thinking_delta":
@@ -248,6 +281,9 @@ func (b *anthropicBlock) appendText(text, thinking string, send func(*commonv1.R
 }
 
 func (b *anthropicBlock) complete(model *commonv1.ModelRef, reason commonv1.FinishReason, send func(*commonv1.RunEvent) error) error {
+	if b.tool != nil {
+		return b.tool.complete(reason, send)
+	}
 	item := assistantItem(b.id, model, b.text.String())
 	if b.kind != "text" {
 		item = thinkingItem(b.id, model, b.text.String())

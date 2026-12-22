@@ -39,7 +39,7 @@ type StorageServiceClient interface {
 	// 当前读方须保证每次仅转授给调用链上相邻一跳（含结果回传方向）。
 	// 存储服务不检查插件依赖关系。转授不得形成环，最多转授 8 次。
 	DelegateBlobHandle(ctx context.Context, in *DelegateBlobHandleRequest, opts ...grpc.CallOption) (*DelegateBlobHandleResponse, error)
-	// 文件拥有方或当前读方可吊销句柄及其全部后代。句柄已失效时也返回成功。
+	// 文件拥有方、当前读方或直接转授方可吊销句柄及其全部后代。句柄已失效时也返回成功。
 	RevokeBlobHandle(ctx context.Context, in *RevokeBlobHandleRequest, opts ...grpc.CallOption) (*RevokeBlobHandleResponse, error)
 	// 仅获授权的读方实例可读。按文件顺序发送，空文件直接结束。
 	// 收到正常流结束才表示校验通过，内容损坏时以 DATA_LOSS 结束。
@@ -125,7 +125,7 @@ type StorageServiceServer interface {
 	// 当前读方须保证每次仅转授给调用链上相邻一跳（含结果回传方向）。
 	// 存储服务不检查插件依赖关系。转授不得形成环，最多转授 8 次。
 	DelegateBlobHandle(context.Context, *DelegateBlobHandleRequest) (*DelegateBlobHandleResponse, error)
-	// 文件拥有方或当前读方可吊销句柄及其全部后代。句柄已失效时也返回成功。
+	// 文件拥有方、当前读方或直接转授方可吊销句柄及其全部后代。句柄已失效时也返回成功。
 	RevokeBlobHandle(context.Context, *RevokeBlobHandleRequest) (*RevokeBlobHandleResponse, error)
 	// 仅获授权的读方实例可读。按文件顺序发送，空文件直接结束。
 	// 收到正常流结束才表示校验通过，内容损坏时以 DATA_LOSS 结束。

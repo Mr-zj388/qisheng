@@ -3,12 +3,14 @@ package llmapi
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +27,8 @@ const (
 )
 
 type responsesRequest struct {
+	Tools           []any               `json:"tools,omitempty"`
+	ToolChoice      any                 `json:"tool_choice,omitempty"`
 	Model           string              `json:"model"`
 	Input           []any               `json:"input"`
 	Instructions    string              `json:"instructions,omitempty"`
@@ -42,7 +46,7 @@ type responsesReasoning struct {
 
 type responsesInputMessage struct {
 	Role    string `json:"role"`
-	Content string `json:"content"`
+	Content any    `json:"content"`
 }
 
 type responsesPart struct {
@@ -59,12 +63,17 @@ type responsesReasoningItem struct {
 }
 
 type responsesOutputItem struct {
+	CallID    string  `json:"call_id"`
+	Name      string  `json:"name"`
+	Arguments *string `json:"arguments"`
 	responsesReasoningItem
 	Status  string          `json:"status"`
 	Content []responsesPart `json:"content"`
 }
 
 type responsesEvent struct {
+	OutputIndex  int                  `json:"output_index"`
+	Arguments    *string              `json:"arguments"`
 	Type         string               `json:"type"`
 	Code         string               `json:"code"`
 	Item         *responsesOutputItem `json:"item"`
@@ -90,7 +99,7 @@ type responsesEvent struct {
 	} `json:"response"`
 }
 
-func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderChatRequest, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
+func (h *handler) chatResponses(ctx context.Context, request chatInput, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
 	provider, chat, model := request.GetProvider(), request.GetChat(), request.GetModel()
 	payload := responsesRequest{
 		Model: chat.GetModel().GetModelId(), Input: make([]any, 0, len(chat.GetItems())),
@@ -114,11 +123,42 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 			payload.Reasoning.Summary = "auto"
 		}
 	}
+	payload.Tools, payload.ToolChoice = openAITools(request, false)
+	toolIDs := make(map[string]string)
 	var pendingReasoning []any
 	for _, item := range chat.GetItems() {
 		switch {
+		case item.GetToolCall() != nil:
+			call := item.GetToolCall()
+			replay := replayTool(item, chat.GetModel())
+			id := replay.callID(call)
+			toolIDs[call.GetCallId()] = id
+			entry := map[string]string{"type": "function_call", "call_id": id, "name": call.GetName(), "arguments": toolArguments(call)}
+			// 仅在本次回放了配对推理时携带上游条目 ID，否则只用 call_id 关联工具结果。
+			if len(pendingReasoning) > 0 && item.GetStatus() == commonv1.ItemStatus_ITEM_STATUS_COMPLETED && proto.Equal(item.GetModel(), chat.GetModel()) {
+				payload.Input = append(payload.Input, pendingReasoning...)
+				if replay.ItemID != "" {
+					entry["id"] = replay.ItemID
+				}
+			}
+			pendingReasoning = pendingReasoning[:0]
+			payload.Input = append(payload.Input, entry)
+		case item.GetToolResult() != nil:
+			result := item.GetToolResult()
+			text, err := openAIContent(result.GetContent(), request.images, true)
+			if err != nil {
+				return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
+			}
+			id := toolIDs[result.GetCallId()]
+			if id == "" {
+				id = result.GetCallId()
+			}
+			payload.Input = append(payload.Input, map[string]any{"type": "function_call_output", "call_id": id, "output": text})
 		case item.GetThinking() != nil:
 			// models 已按服务、模型和服务修订号过滤来源。此处只识别 Responses 的推理条目。
+			if item.GetStatus() != commonv1.ItemStatus_ITEM_STATUS_COMPLETED {
+				continue
+			}
 			var reasoning responsesReasoningItem
 			if data := item.GetProviderData().GetData(); len(data) != 0 &&
 				json.Unmarshal(data, &reasoning) == nil && reasoning.Type == "reasoning" &&
@@ -136,28 +176,25 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 			default:
 				return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 			}
-			var content strings.Builder
-			for _, part := range message.GetContent() {
-				if part.GetText() == nil {
-					return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
-				}
-				content.WriteString(part.GetText().GetText())
+			content, err := openAIContent(message.GetContent(), request.images, true)
+			if err != nil {
+				return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 			}
-			// 日常会话每轮只调用一次模型。只和本轮由上游确认结束的同源回答一起回放推理，
-			// 避免把断流、停止或进程中断留下的推理条目配给下一轮回答。
+			text, _ := content.(string)
+			// 只和本轮由上游确认结束的同源回答一起回放推理。
 			reason := item.GetIncompleteReason()
 			answerEnded := item.GetStatus() == commonv1.ItemStatus_ITEM_STATUS_COMPLETED ||
 				reason == commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT ||
 				reason == commonv1.IncompleteReason_INCOMPLETE_REASON_CONTENT_FILTER
-			if role == "assistant" && answerEnded && strings.TrimSpace(content.String()) != "" &&
+			if role == "assistant" && answerEnded && strings.TrimSpace(text) != "" &&
 				proto.Equal(item.GetModel(), chat.GetModel()) {
 				payload.Input = append(payload.Input, pendingReasoning...)
 			}
 			pendingReasoning = pendingReasoning[:0]
-			if role == "assistant" && content.Len() == 0 {
+			if role == "assistant" && content == "" {
 				continue
 			}
-			payload.Input = append(payload.Input, responsesInputMessage{Role: role, Content: content.String()})
+			payload.Input = append(payload.Input, responsesInputMessage{Role: role, Content: content})
 		default:
 			return modelFailure(commonv1.ModelErrorCode_MODEL_INVALID_REQUEST, false), nil
 		}
@@ -200,9 +237,11 @@ func (h *handler) chatResponses(ctx context.Context, request *modelsv1.ProviderC
 }
 
 type responsesPendingItem struct {
-	id           string
-	kind         string
-	summaryIndex int
+	tool          *streamedTool
+	argumentsDone bool
+	id            string
+	kind          string
+	summaryIndex  int
 }
 
 func readResponsesStream(ctx context.Context, body io.Reader, model *commonv1.ModelRef, timer *time.Timer, send func(*commonv1.RunEvent) error) (*commonv1.RunFinished, error) {
@@ -210,6 +249,8 @@ func readResponsesStream(ctx context.Context, body io.Reader, model *commonv1.Mo
 	scanner.Buffer(make([]byte, 4096), maxResponsesEventBytes)
 	pending := make(map[string]*responsesPendingItem)
 	var incomplete []*commonv1.ConversationItem
+	var tools []*streamedTool
+	var incompleteTool bool
 	var frame strings.Builder
 	hasOutput, hasVisibleAnswer := false, false
 stream:
@@ -238,6 +279,23 @@ stream:
 			if item == nil || item.ID == "" || pending[item.ID] != nil {
 				break stream
 			}
+			if item.Type == "function_call" {
+				if item.CallID == "" || item.Name == "" {
+					break stream
+				}
+				tool := &streamedTool{model: model, index: event.OutputIndex, name: item.Name, replay: toolReplay{ItemID: item.ID, ToolCallID: item.CallID}}
+				var initial string
+				if item.Arguments != nil {
+					initial = *item.Arguments
+				}
+				if err := tool.appendArguments(initial, send); err != nil {
+					return nil, err
+				}
+				pending[item.ID] = &responsesPendingItem{kind: item.Type, tool: tool}
+				tools = append(tools, tool)
+				hasOutput = true
+				continue
+			}
 			if item.Type != "message" && item.Type != "reasoning" {
 				continue
 			}
@@ -250,10 +308,29 @@ stream:
 			if err := send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemStarted{ItemStarted: started}}); err != nil {
 				return nil, err
 			}
+		case "response.function_call_arguments.delta", "response.function_call_arguments.done":
+			started := pending[event.ItemID]
+			if started == nil || started.tool == nil {
+				break stream
+			}
+			delta := event.Delta
+			if event.Type == "response.function_call_arguments.done" {
+				var valid bool
+				delta, valid = started.argumentSuffix(event.Arguments)
+				if !valid {
+					break stream
+				}
+				started.argumentsDone = started.argumentsDone || event.Arguments != nil
+			} else if started.argumentsDone {
+				break stream
+			}
+			if err := started.tool.appendArguments(delta, send); err != nil {
+				return nil, err
+			}
 		case "response.output_text.delta", "response.refusal.delta", "response.reasoning_summary_text.delta":
 			item := pending[event.ItemID]
 			isSummary := event.Type == "response.reasoning_summary_text.delta"
-			if item == nil || (item.kind == "reasoning") != isSummary {
+			if item == nil || item.tool != nil || (item.kind == "reasoning") != isSummary {
 				break stream
 			}
 			if event.Delta == "" {
@@ -278,7 +355,7 @@ stream:
 			if item == nil {
 				break stream
 			}
-			if item.Type != "message" && item.Type != "reasoning" {
+			if item.Type != "function_call" && item.Type != "message" && item.Type != "reasoning" {
 				continue
 			}
 			started := pending[item.ID]
@@ -286,6 +363,19 @@ stream:
 				break stream
 			}
 			delete(pending, item.ID)
+			if started.tool != nil {
+				suffix, valid := started.argumentSuffix(item.Arguments)
+				if !valid {
+					break stream
+				}
+				if err := started.tool.appendArguments(suffix, send); err != nil {
+					return nil, err
+				}
+				if item.Status == "incomplete" {
+					incompleteTool = true
+				}
+				continue
+			}
 			completed, text, err := completeResponsesItem(started.id, model, item)
 			if err != nil {
 				return nil, err
@@ -313,10 +403,11 @@ stream:
 				}
 				return modelFailure(code, hasOutput), nil
 			}
-			if len(pending) != 0 || (event.Type == "response.completed" && len(incomplete) != 0) {
+			if len(pending) != 0 || (event.Type == "response.completed" && (incompleteTool || len(incomplete) != 0)) {
 				break stream
 			}
 			finish := commonv1.FinishReason_FINISH_REASON_STOP
+			slices.SortStableFunc(tools, func(a, b *streamedTool) int { return cmp.Compare(a.index, b.index) })
 			if event.Type == "response.incomplete" {
 				finish = commonv1.FinishReason_FINISH_REASON_OTHER
 				reason := commonv1.IncompleteReason_INCOMPLETE_REASON_MODEL_ERROR
@@ -328,9 +419,21 @@ stream:
 					finish = commonv1.FinishReason_FINISH_REASON_CONTENT_FILTER
 					reason = commonv1.IncompleteReason_INCOMPLETE_REASON_CONTENT_FILTER
 				}
+				for _, tool := range tools {
+					incomplete = append(incomplete, tool.item())
+				}
 				for _, item := range incomplete {
 					item.Status, item.IncompleteReason = commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE, reason
 					if err := send(&commonv1.RunEvent{Event: &commonv1.RunEvent_ItemCompleted{ItemCompleted: item}}); err != nil {
+						return nil, err
+					}
+				}
+			}
+			if len(tools) > 0 && event.Type == "response.completed" {
+				finish = commonv1.FinishReason_FINISH_REASON_TOOL_CALLS
+
+				for _, tool := range tools {
+					if err := tool.complete(finish, send); err != nil {
 						return nil, err
 					}
 				}
@@ -353,6 +456,15 @@ stream:
 		}
 	}
 	return transportFailure(ctx, scanner.Err(), hasOutput), nil
+}
+
+// 完成帧可省略参数或补齐尚未发出的后缀，不能改写已发增量或先前确认的完整参数。
+func (item *responsesPendingItem) argumentSuffix(full *string) (string, bool) {
+	if full == nil {
+		return "", true
+	}
+	suffix, ok := strings.CutPrefix(*full, item.tool.arguments.String())
+	return suffix, ok && (!item.argumentsDone || suffix == "")
 }
 
 func responsesItem(id string, model *commonv1.ModelRef, kind, text string) *commonv1.ConversationItem {

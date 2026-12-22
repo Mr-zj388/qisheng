@@ -16,6 +16,7 @@ import (
 )
 
 type activeRun struct {
+	newUserItemID string
 	id            string
 	model         *commonv1.ModelRef
 	thinkingLevel string
@@ -77,7 +78,9 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	if preparationErr == nil {
 		agent, preparationErr = s.agents.GetDefaultAgent(ctx, &agentsv1.GetDefaultAgentRequest{})
 	}
-	request := &agentsv1.AdvanceRunRequest{RunId: run.id, Model: ref, Agent: agent.GetAgent(), ThinkingLevel: run.thinkingLevel}
+	request := &agentsv1.AdvanceRunRequest{
+		RunId: run.id, Model: ref, Agent: agent.GetAgent(), ThinkingLevel: run.thinkingLevel, NewUserItemId: run.newUserItemID,
+	}
 	start := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_RunStarted{RunStarted: &commonv1.RunStarted{
 		Model: request.Model, AgentId: request.GetAgent().GetId(), SystemPrompt: request.GetAgent().GetSystemPrompt(),
 		ThinkingLevel: request.GetThinkingLevel(), ModelName: configured.GetName(), ProviderName: providerName,

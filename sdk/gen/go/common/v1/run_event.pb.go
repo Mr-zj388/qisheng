@@ -229,7 +229,7 @@ func (ModelErrorCode) EnumDescriptor() ([]byte, []int) {
 
 type RunError struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 模型失败取 ModelErrorCode 的枚举名称，其他失败取对应的业务错误码。
+	// 上游模型失败取 ModelErrorCode 的枚举名称，本地校验及其他失败取对应的业务错误码。
 	Code          string `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
 	Message       string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	Retryable     bool   `protobuf:"varint,3,opt,name=retryable,proto3" json:"retryable,omitempty"`

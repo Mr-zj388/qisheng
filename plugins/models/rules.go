@@ -142,7 +142,7 @@ func validateCompatibility(compatibility *structpb.Struct) error {
 		switch key {
 		case "supportsDeveloperRole", "supportsReasoningEffort", "supportsUsageInStreaming",
 			"supportsFinishReason", "requiresReasoningContentOnAssistantMessages", "requiresThinkingAsText", "supportsMaxOutputTokens",
-			"forceAdaptiveThinking", "allowEmptySignature":
+			"forceAdaptiveThinking", "allowEmptySignature", "supportsToolResultImages", "supportsStrictMode":
 			if _, ok := value.GetKind().(*structpb.Value_BoolValue); !ok {
 				return errInvalidCompatibility
 			}

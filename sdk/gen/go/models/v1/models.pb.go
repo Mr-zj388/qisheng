@@ -131,6 +131,61 @@ func (ChatPurpose) EnumDescriptor() ([]byte, []int) {
 	return file_models_v1_models_proto_rawDescGZIP(), []int{1}
 }
 
+type ToolChoiceMode int32
+
+const (
+	ToolChoiceMode_TOOL_CHOICE_MODE_UNSPECIFIED ToolChoiceMode = 0
+	ToolChoiceMode_TOOL_CHOICE_MODE_AUTO        ToolChoiceMode = 1
+	ToolChoiceMode_TOOL_CHOICE_MODE_NONE        ToolChoiceMode = 2
+	ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED    ToolChoiceMode = 3
+	ToolChoiceMode_TOOL_CHOICE_MODE_NAMED       ToolChoiceMode = 4
+)
+
+// Enum value maps for ToolChoiceMode.
+var (
+	ToolChoiceMode_name = map[int32]string{
+		0: "TOOL_CHOICE_MODE_UNSPECIFIED",
+		1: "TOOL_CHOICE_MODE_AUTO",
+		2: "TOOL_CHOICE_MODE_NONE",
+		3: "TOOL_CHOICE_MODE_REQUIRED",
+		4: "TOOL_CHOICE_MODE_NAMED",
+	}
+	ToolChoiceMode_value = map[string]int32{
+		"TOOL_CHOICE_MODE_UNSPECIFIED": 0,
+		"TOOL_CHOICE_MODE_AUTO":        1,
+		"TOOL_CHOICE_MODE_NONE":        2,
+		"TOOL_CHOICE_MODE_REQUIRED":    3,
+		"TOOL_CHOICE_MODE_NAMED":       4,
+	}
+)
+
+func (x ToolChoiceMode) Enum() *ToolChoiceMode {
+	p := new(ToolChoiceMode)
+	*p = x
+	return p
+}
+
+func (x ToolChoiceMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ToolChoiceMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_models_v1_models_proto_enumTypes[2].Descriptor()
+}
+
+func (ToolChoiceMode) Type() protoreflect.EnumType {
+	return &file_models_v1_models_proto_enumTypes[2]
+}
+
+func (x ToolChoiceMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ToolChoiceMode.Descriptor instead.
+func (ToolChoiceMode) EnumDescriptor() ([]byte, []int) {
+	return file_models_v1_models_proto_rawDescGZIP(), []int{2}
+}
+
 type CircuitState int32
 
 const (
@@ -170,11 +225,11 @@ func (x CircuitState) String() string {
 }
 
 func (CircuitState) Descriptor() protoreflect.EnumDescriptor {
-	return file_models_v1_models_proto_enumTypes[2].Descriptor()
+	return file_models_v1_models_proto_enumTypes[3].Descriptor()
 }
 
 func (CircuitState) Type() protoreflect.EnumType {
-	return &file_models_v1_models_proto_enumTypes[2]
+	return &file_models_v1_models_proto_enumTypes[3]
 }
 
 func (x CircuitState) Number() protoreflect.EnumNumber {
@@ -183,7 +238,7 @@ func (x CircuitState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CircuitState.Descriptor instead.
 func (CircuitState) EnumDescriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{2}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{3}
 }
 
 type ModelCapabilities struct {
@@ -992,6 +1047,189 @@ func (x *GetDefaultModelResponse) GetProviderName() string {
 	return ""
 }
 
+type ToolDefinition struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Name        string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Description string                 `protobuf:"bytes,2,opt,name=description,proto3" json:"description,omitempty"`
+	InputSchema *structpb.Struct       `protobuf:"bytes,3,opt,name=input_schema,json=inputSchema,proto3" json:"input_schema,omitempty"`
+	// 在支持严格模式的服务上请求按 Schema 生成参数。
+	Strict        bool `protobuf:"varint,4,opt,name=strict,proto3" json:"strict,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolDefinition) Reset() {
+	*x = ToolDefinition{}
+	mi := &file_models_v1_models_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolDefinition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolDefinition) ProtoMessage() {}
+
+func (x *ToolDefinition) ProtoReflect() protoreflect.Message {
+	mi := &file_models_v1_models_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolDefinition.ProtoReflect.Descriptor instead.
+func (*ToolDefinition) Descriptor() ([]byte, []int) {
+	return file_models_v1_models_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *ToolDefinition) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *ToolDefinition) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *ToolDefinition) GetInputSchema() *structpb.Struct {
+	if x != nil {
+		return x.InputSchema
+	}
+	return nil
+}
+
+func (x *ToolDefinition) GetStrict() bool {
+	if x != nil {
+		return x.Strict
+	}
+	return false
+}
+
+type ToolChoice struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Mode  ToolChoiceMode         `protobuf:"varint,1,opt,name=mode,proto3,enum=models.v1.ToolChoiceMode" json:"mode,omitempty"`
+	// 仅 NAMED 填写，须对应本次下发的工具。
+	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolChoice) Reset() {
+	*x = ToolChoice{}
+	mi := &file_models_v1_models_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolChoice) ProtoMessage() {}
+
+func (x *ToolChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_models_v1_models_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolChoice.ProtoReflect.Descriptor instead.
+func (*ToolChoice) Descriptor() ([]byte, []int) {
+	return file_models_v1_models_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ToolChoice) GetMode() ToolChoiceMode {
+	if x != nil {
+		return x.Mode
+	}
+	return ToolChoiceMode_TOOL_CHOICE_MODE_UNSPECIFIED
+}
+
+func (x *ToolChoice) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// 仅在本次调用内使用。每一跳通过 storage 将只读句柄转授给直接下游，禁止写入日志。
+type ImageHandle struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Handle        string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
+	MimeType      string                 `protobuf:"bytes,2,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImageHandle) Reset() {
+	*x = ImageHandle{}
+	mi := &file_models_v1_models_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImageHandle) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImageHandle) ProtoMessage() {}
+
+func (x *ImageHandle) ProtoReflect() protoreflect.Message {
+	mi := &file_models_v1_models_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImageHandle.ProtoReflect.Descriptor instead.
+func (*ImageHandle) Descriptor() ([]byte, []int) {
+	return file_models_v1_models_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *ImageHandle) GetHandle() string {
+	if x != nil {
+		return x.Handle
+	}
+	return ""
+}
+
+func (x *ImageHandle) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *ImageHandle) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
 type ChatRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	Model           *v1.ModelRef           `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
@@ -1000,13 +1238,20 @@ type ChatRequest struct {
 	ThinkingLevel   string                 `protobuf:"bytes,4,opt,name=thinking_level,json=thinkingLevel,proto3" json:"thinking_level,omitempty"`
 	MaxOutputTokens int32                  `protobuf:"varint,5,opt,name=max_output_tokens,json=maxOutputTokens,proto3" json:"max_output_tokens,omitempty"`
 	Purpose         ChatPurpose            `protobuf:"varint,6,opt,name=purpose,proto3,enum=models.v1.ChatPurpose" json:"purpose,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	Tools           []*ToolDefinition      `protobuf:"bytes,7,rep,name=tools,proto3" json:"tools,omitempty"`
+	// 有工具时缺省为 AUTO，不支持工具的模型忽略工具和选择。
+	ToolChoice *ToolChoice `protobuf:"bytes,8,opt,name=tool_choice,json=toolChoice,proto3" json:"tool_choice,omitempty"`
+	// 以 attachment_id 索引看图副本。单张最多 4 MiB，所有引用合计最多 20 MiB。
+	ImageHandles map[string]*ImageHandle `protobuf:"bytes,9,rep,name=image_handles,json=imageHandles,proto3" json:"image_handles,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// 本次新用户输入的条目 ID。空串表示全部按历史处理，不根据末条消息推断。
+	NewUserItemId string `protobuf:"bytes,10,opt,name=new_user_item_id,json=newUserItemId,proto3" json:"new_user_item_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChatRequest) Reset() {
 	*x = ChatRequest{}
-	mi := &file_models_v1_models_proto_msgTypes[13]
+	mi := &file_models_v1_models_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1018,7 +1263,7 @@ func (x *ChatRequest) String() string {
 func (*ChatRequest) ProtoMessage() {}
 
 func (x *ChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[13]
+	mi := &file_models_v1_models_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1031,7 +1276,7 @@ func (x *ChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatRequest.ProtoReflect.Descriptor instead.
 func (*ChatRequest) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{13}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ChatRequest) GetModel() *v1.ModelRef {
@@ -1076,16 +1321,47 @@ func (x *ChatRequest) GetPurpose() ChatPurpose {
 	return ChatPurpose_CHAT_PURPOSE_UNSPECIFIED
 }
 
+func (x *ChatRequest) GetTools() []*ToolDefinition {
+	if x != nil {
+		return x.Tools
+	}
+	return nil
+}
+
+func (x *ChatRequest) GetToolChoice() *ToolChoice {
+	if x != nil {
+		return x.ToolChoice
+	}
+	return nil
+}
+
+func (x *ChatRequest) GetImageHandles() map[string]*ImageHandle {
+	if x != nil {
+		return x.ImageHandles
+	}
+	return nil
+}
+
+func (x *ChatRequest) GetNewUserItemId() string {
+	if x != nil {
+		return x.NewUserItemId
+	}
+	return ""
+}
+
 type ChatResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Event         *v1.RunEvent           `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 工具调用按条目发送开始、tool_arguments_delta、完成事件，正常批次以 TOOL_CALLS 结束。
+	// 本地校验通过 run_finished.error.code 返回非重试错误：MODEL_VISION_UNSUPPORTED、
+	// MODEL_IMAGE_TOO_LARGE、MODEL_IMAGES_TOTAL_TOO_LARGE、MODEL_ATTACHMENT_INVALID、MODEL_TOOL_CHOICE_INVALID。
+	Event         *v1.RunEvent `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChatResponse) Reset() {
 	*x = ChatResponse{}
-	mi := &file_models_v1_models_proto_msgTypes[14]
+	mi := &file_models_v1_models_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1097,7 +1373,7 @@ func (x *ChatResponse) String() string {
 func (*ChatResponse) ProtoMessage() {}
 
 func (x *ChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[14]
+	mi := &file_models_v1_models_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1110,7 +1386,7 @@ func (x *ChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatResponse.ProtoReflect.Descriptor instead.
 func (*ChatResponse) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{14}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ChatResponse) GetEvent() *v1.RunEvent {
@@ -1138,7 +1414,7 @@ type CreateProviderRequest struct {
 
 func (x *CreateProviderRequest) Reset() {
 	*x = CreateProviderRequest{}
-	mi := &file_models_v1_models_proto_msgTypes[15]
+	mi := &file_models_v1_models_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1150,7 +1426,7 @@ func (x *CreateProviderRequest) String() string {
 func (*CreateProviderRequest) ProtoMessage() {}
 
 func (x *CreateProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[15]
+	mi := &file_models_v1_models_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1163,7 +1439,7 @@ func (x *CreateProviderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateProviderRequest.ProtoReflect.Descriptor instead.
 func (*CreateProviderRequest) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{15}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CreateProviderRequest) GetName() string {
@@ -1241,7 +1517,7 @@ type CreateProviderResponse struct {
 
 func (x *CreateProviderResponse) Reset() {
 	*x = CreateProviderResponse{}
-	mi := &file_models_v1_models_proto_msgTypes[16]
+	mi := &file_models_v1_models_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1253,7 +1529,7 @@ func (x *CreateProviderResponse) String() string {
 func (*CreateProviderResponse) ProtoMessage() {}
 
 func (x *CreateProviderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[16]
+	mi := &file_models_v1_models_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1266,7 +1542,7 @@ func (x *CreateProviderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateProviderResponse.ProtoReflect.Descriptor instead.
 func (*CreateProviderResponse) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{16}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CreateProviderResponse) GetProvider() *ProviderConfig {
@@ -1311,7 +1587,7 @@ type ProviderSettings struct {
 
 func (x *ProviderSettings) Reset() {
 	*x = ProviderSettings{}
-	mi := &file_models_v1_models_proto_msgTypes[17]
+	mi := &file_models_v1_models_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1323,7 +1599,7 @@ func (x *ProviderSettings) String() string {
 func (*ProviderSettings) ProtoMessage() {}
 
 func (x *ProviderSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[17]
+	mi := &file_models_v1_models_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1336,7 +1612,7 @@ func (x *ProviderSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderSettings.ProtoReflect.Descriptor instead.
 func (*ProviderSettings) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{17}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ProviderSettings) GetProvider() *ProviderConfig {
@@ -1384,7 +1660,7 @@ type ListProvidersResponse struct {
 
 func (x *ListProvidersResponse) Reset() {
 	*x = ListProvidersResponse{}
-	mi := &file_models_v1_models_proto_msgTypes[18]
+	mi := &file_models_v1_models_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1396,7 +1672,7 @@ func (x *ListProvidersResponse) String() string {
 func (*ListProvidersResponse) ProtoMessage() {}
 
 func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[18]
+	mi := &file_models_v1_models_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1409,7 +1685,7 @@ func (x *ListProvidersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProvidersResponse.ProtoReflect.Descriptor instead.
 func (*ListProvidersResponse) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{18}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListProvidersResponse) GetItems() []*ProviderSettings {
@@ -1443,7 +1719,7 @@ type UpdateProviderRequest struct {
 
 func (x *UpdateProviderRequest) Reset() {
 	*x = UpdateProviderRequest{}
-	mi := &file_models_v1_models_proto_msgTypes[19]
+	mi := &file_models_v1_models_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1455,7 +1731,7 @@ func (x *UpdateProviderRequest) String() string {
 func (*UpdateProviderRequest) ProtoMessage() {}
 
 func (x *UpdateProviderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[19]
+	mi := &file_models_v1_models_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1468,7 +1744,7 @@ func (x *UpdateProviderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProviderRequest.ProtoReflect.Descriptor instead.
 func (*UpdateProviderRequest) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{19}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UpdateProviderRequest) GetName() string {
@@ -1529,7 +1805,7 @@ type CreateModelsRequest struct {
 
 func (x *CreateModelsRequest) Reset() {
 	*x = CreateModelsRequest{}
-	mi := &file_models_v1_models_proto_msgTypes[20]
+	mi := &file_models_v1_models_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1541,7 +1817,7 @@ func (x *CreateModelsRequest) String() string {
 func (*CreateModelsRequest) ProtoMessage() {}
 
 func (x *CreateModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[20]
+	mi := &file_models_v1_models_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1554,7 +1830,7 @@ func (x *CreateModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateModelsRequest.ProtoReflect.Descriptor instead.
 func (*CreateModelsRequest) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{20}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CreateModelsRequest) GetModelIds() []string {
@@ -1573,7 +1849,7 @@ type ListModelsResponse struct {
 
 func (x *ListModelsResponse) Reset() {
 	*x = ListModelsResponse{}
-	mi := &file_models_v1_models_proto_msgTypes[21]
+	mi := &file_models_v1_models_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1585,7 +1861,7 @@ func (x *ListModelsResponse) String() string {
 func (*ListModelsResponse) ProtoMessage() {}
 
 func (x *ListModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[21]
+	mi := &file_models_v1_models_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1598,7 +1874,7 @@ func (x *ListModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListModelsResponse) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{21}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListModelsResponse) GetItems() []*Model {
@@ -1622,7 +1898,7 @@ type UpdateModelRequest struct {
 
 func (x *UpdateModelRequest) Reset() {
 	*x = UpdateModelRequest{}
-	mi := &file_models_v1_models_proto_msgTypes[22]
+	mi := &file_models_v1_models_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1634,7 +1910,7 @@ func (x *UpdateModelRequest) String() string {
 func (*UpdateModelRequest) ProtoMessage() {}
 
 func (x *UpdateModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[22]
+	mi := &file_models_v1_models_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1647,7 +1923,7 @@ func (x *UpdateModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateModelRequest.ProtoReflect.Descriptor instead.
 func (*UpdateModelRequest) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{22}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *UpdateModelRequest) GetName() string {
@@ -1701,7 +1977,7 @@ type SetDefaultModelRequest struct {
 
 func (x *SetDefaultModelRequest) Reset() {
 	*x = SetDefaultModelRequest{}
-	mi := &file_models_v1_models_proto_msgTypes[23]
+	mi := &file_models_v1_models_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1713,7 +1989,7 @@ func (x *SetDefaultModelRequest) String() string {
 func (*SetDefaultModelRequest) ProtoMessage() {}
 
 func (x *SetDefaultModelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[23]
+	mi := &file_models_v1_models_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1726,7 +2002,7 @@ func (x *SetDefaultModelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultModelRequest.ProtoReflect.Descriptor instead.
 func (*SetDefaultModelRequest) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{23}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SetDefaultModelRequest) GetRef() *v1.ModelRef {
@@ -1748,7 +2024,7 @@ type ProviderPreset struct {
 
 func (x *ProviderPreset) Reset() {
 	*x = ProviderPreset{}
-	mi := &file_models_v1_models_proto_msgTypes[24]
+	mi := &file_models_v1_models_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1760,7 +2036,7 @@ func (x *ProviderPreset) String() string {
 func (*ProviderPreset) ProtoMessage() {}
 
 func (x *ProviderPreset) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[24]
+	mi := &file_models_v1_models_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1773,7 +2049,7 @@ func (x *ProviderPreset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProviderPreset.ProtoReflect.Descriptor instead.
 func (*ProviderPreset) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{24}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ProviderPreset) GetProvider() *ProviderConfig {
@@ -1813,7 +2089,7 @@ type ListPresetsResponse struct {
 
 func (x *ListPresetsResponse) Reset() {
 	*x = ListPresetsResponse{}
-	mi := &file_models_v1_models_proto_msgTypes[25]
+	mi := &file_models_v1_models_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1825,7 +2101,7 @@ func (x *ListPresetsResponse) String() string {
 func (*ListPresetsResponse) ProtoMessage() {}
 
 func (x *ListPresetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_models_v1_models_proto_msgTypes[25]
+	mi := &file_models_v1_models_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1838,7 +2114,7 @@ func (x *ListPresetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPresetsResponse.ProtoReflect.Descriptor instead.
 func (*ListPresetsResponse) Descriptor() ([]byte, []int) {
-	return file_models_v1_models_proto_rawDescGZIP(), []int{25}
+	return file_models_v1_models_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListPresetsResponse) GetItems() []*ProviderPreset {
@@ -1918,14 +2194,37 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\x17GetDefaultModelResponse\x12&\n" +
 	"\x05model\x18\x01 \x01(\v2\x10.models.v1.ModelR\x05model\x129\n" +
 	"\fretry_policy\x18\x02 \x01(\v2\x16.models.v1.RetryPolicyR\vretryPolicy\x12#\n" +
-	"\rprovider_name\x18\x03 \x01(\tR\fproviderName\"\x95\x02\n" +
+	"\rprovider_name\x18\x03 \x01(\tR\fproviderName\"\x9a\x01\n" +
+	"\x0eToolDefinition\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\x12:\n" +
+	"\finput_schema\x18\x03 \x01(\v2\x17.google.protobuf.StructR\vinputSchema\x12\x16\n" +
+	"\x06strict\x18\x04 \x01(\bR\x06strict\"O\n" +
+	"\n" +
+	"ToolChoice\x12-\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x19.models.v1.ToolChoiceModeR\x04mode\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"a\n" +
+	"\vImageHandle\x12\x16\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x12\x1b\n" +
+	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x03 \x01(\x03R\tsizeBytes\"\xcf\x04\n" +
 	"\vChatRequest\x12)\n" +
 	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12#\n" +
 	"\rsystem_prompt\x18\x03 \x01(\tR\fsystemPrompt\x12%\n" +
 	"\x0ethinking_level\x18\x04 \x01(\tR\rthinkingLevel\x12*\n" +
 	"\x11max_output_tokens\x18\x05 \x01(\x05R\x0fmaxOutputTokens\x120\n" +
-	"\apurpose\x18\x06 \x01(\x0e2\x16.models.v1.ChatPurposeR\apurpose\"9\n" +
+	"\apurpose\x18\x06 \x01(\x0e2\x16.models.v1.ChatPurposeR\apurpose\x12/\n" +
+	"\x05tools\x18\a \x03(\v2\x19.models.v1.ToolDefinitionR\x05tools\x126\n" +
+	"\vtool_choice\x18\b \x01(\v2\x15.models.v1.ToolChoiceR\n" +
+	"toolChoice\x12M\n" +
+	"\rimage_handles\x18\t \x03(\v2(.models.v1.ChatRequest.ImageHandlesEntryR\fimageHandles\x12'\n" +
+	"\x10new_user_item_id\x18\n" +
+	" \x01(\tR\rnewUserItemId\x1aW\n" +
+	"\x11ImageHandlesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.models.v1.ImageHandleR\x05value:\x028\x01\"9\n" +
 	"\fChatResponse\x12)\n" +
 	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"\xc7\x03\n" +
 	"\x15CreateProviderRequest\x12\x12\n" +
@@ -2002,7 +2301,13 @@ const file_models_v1_models_proto_rawDesc = "" +
 	"\x18CHAT_PURPOSE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19CHAT_PURPOSE_CONVERSATION\x10\x01\x12\x16\n" +
 	"\x12CHAT_PURPOSE_TITLE\x10\x02\x12\x1b\n" +
-	"\x17CHAT_PURPOSE_COMPACTION\x10\x03*\x99\x01\n" +
+	"\x17CHAT_PURPOSE_COMPACTION\x10\x03*\xa3\x01\n" +
+	"\x0eToolChoiceMode\x12 \n" +
+	"\x1cTOOL_CHOICE_MODE_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15TOOL_CHOICE_MODE_AUTO\x10\x01\x12\x19\n" +
+	"\x15TOOL_CHOICE_MODE_NONE\x10\x02\x12\x1d\n" +
+	"\x19TOOL_CHOICE_MODE_REQUIRED\x10\x03\x12\x1a\n" +
+	"\x16TOOL_CHOICE_MODE_NAMED\x10\x04*\x99\x01\n" +
 	"\fCircuitState\x12\x1d\n" +
 	"\x19CIRCUIT_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CIRCUIT_STATE_CLOSED\x10\x01\x12\x16\n" +
@@ -2027,104 +2332,115 @@ func file_models_v1_models_proto_rawDescGZIP() []byte {
 	return file_models_v1_models_proto_rawDescData
 }
 
-var file_models_v1_models_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_models_v1_models_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_models_v1_models_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_models_v1_models_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_models_v1_models_proto_goTypes = []any{
 	(ModelProtocol)(0),                // 0: models.v1.ModelProtocol
 	(ChatPurpose)(0),                  // 1: models.v1.ChatPurpose
-	(CircuitState)(0),                 // 2: models.v1.CircuitState
-	(*ModelCapabilities)(nil),         // 3: models.v1.ModelCapabilities
-	(*RetryPolicy)(nil),               // 4: models.v1.RetryPolicy
-	(*ProviderConfig)(nil),            // 5: models.v1.ProviderConfig
-	(*Model)(nil),                     // 6: models.v1.Model
-	(*CapabilityOverrides)(nil),       // 7: models.v1.CapabilityOverrides
-	(*ThinkingLevels)(nil),            // 8: models.v1.ThinkingLevels
-	(*GetModelRequest)(nil),           // 9: models.v1.GetModelRequest
-	(*ListEnabledModelsRequest)(nil),  // 10: models.v1.ListEnabledModelsRequest
-	(*ListEnabledModelsResponse)(nil), // 11: models.v1.ListEnabledModelsResponse
-	(*EnabledModel)(nil),              // 12: models.v1.EnabledModel
-	(*GetModelResponse)(nil),          // 13: models.v1.GetModelResponse
-	(*GetDefaultModelRequest)(nil),    // 14: models.v1.GetDefaultModelRequest
-	(*GetDefaultModelResponse)(nil),   // 15: models.v1.GetDefaultModelResponse
-	(*ChatRequest)(nil),               // 16: models.v1.ChatRequest
-	(*ChatResponse)(nil),              // 17: models.v1.ChatResponse
-	(*CreateProviderRequest)(nil),     // 18: models.v1.CreateProviderRequest
-	(*CreateProviderResponse)(nil),    // 19: models.v1.CreateProviderResponse
-	(*ProviderSettings)(nil),          // 20: models.v1.ProviderSettings
-	(*ListProvidersResponse)(nil),     // 21: models.v1.ListProvidersResponse
-	(*UpdateProviderRequest)(nil),     // 22: models.v1.UpdateProviderRequest
-	(*CreateModelsRequest)(nil),       // 23: models.v1.CreateModelsRequest
-	(*ListModelsResponse)(nil),        // 24: models.v1.ListModelsResponse
-	(*UpdateModelRequest)(nil),        // 25: models.v1.UpdateModelRequest
-	(*SetDefaultModelRequest)(nil),    // 26: models.v1.SetDefaultModelRequest
-	(*ProviderPreset)(nil),            // 27: models.v1.ProviderPreset
-	(*ListPresetsResponse)(nil),       // 28: models.v1.ListPresetsResponse
-	nil,                               // 29: models.v1.ProviderConfig.HeadersEntry
-	nil,                               // 30: models.v1.CreateProviderRequest.HeadersEntry
-	nil,                               // 31: models.v1.UpdateProviderRequest.HeadersEntry
-	(*structpb.Struct)(nil),           // 32: google.protobuf.Struct
-	(*v1.ModelRef)(nil),               // 33: common.v1.ModelRef
-	(*v1.ConversationItem)(nil),       // 34: common.v1.ConversationItem
-	(*v1.RunEvent)(nil),               // 35: common.v1.RunEvent
+	(ToolChoiceMode)(0),               // 2: models.v1.ToolChoiceMode
+	(CircuitState)(0),                 // 3: models.v1.CircuitState
+	(*ModelCapabilities)(nil),         // 4: models.v1.ModelCapabilities
+	(*RetryPolicy)(nil),               // 5: models.v1.RetryPolicy
+	(*ProviderConfig)(nil),            // 6: models.v1.ProviderConfig
+	(*Model)(nil),                     // 7: models.v1.Model
+	(*CapabilityOverrides)(nil),       // 8: models.v1.CapabilityOverrides
+	(*ThinkingLevels)(nil),            // 9: models.v1.ThinkingLevels
+	(*GetModelRequest)(nil),           // 10: models.v1.GetModelRequest
+	(*ListEnabledModelsRequest)(nil),  // 11: models.v1.ListEnabledModelsRequest
+	(*ListEnabledModelsResponse)(nil), // 12: models.v1.ListEnabledModelsResponse
+	(*EnabledModel)(nil),              // 13: models.v1.EnabledModel
+	(*GetModelResponse)(nil),          // 14: models.v1.GetModelResponse
+	(*GetDefaultModelRequest)(nil),    // 15: models.v1.GetDefaultModelRequest
+	(*GetDefaultModelResponse)(nil),   // 16: models.v1.GetDefaultModelResponse
+	(*ToolDefinition)(nil),            // 17: models.v1.ToolDefinition
+	(*ToolChoice)(nil),                // 18: models.v1.ToolChoice
+	(*ImageHandle)(nil),               // 19: models.v1.ImageHandle
+	(*ChatRequest)(nil),               // 20: models.v1.ChatRequest
+	(*ChatResponse)(nil),              // 21: models.v1.ChatResponse
+	(*CreateProviderRequest)(nil),     // 22: models.v1.CreateProviderRequest
+	(*CreateProviderResponse)(nil),    // 23: models.v1.CreateProviderResponse
+	(*ProviderSettings)(nil),          // 24: models.v1.ProviderSettings
+	(*ListProvidersResponse)(nil),     // 25: models.v1.ListProvidersResponse
+	(*UpdateProviderRequest)(nil),     // 26: models.v1.UpdateProviderRequest
+	(*CreateModelsRequest)(nil),       // 27: models.v1.CreateModelsRequest
+	(*ListModelsResponse)(nil),        // 28: models.v1.ListModelsResponse
+	(*UpdateModelRequest)(nil),        // 29: models.v1.UpdateModelRequest
+	(*SetDefaultModelRequest)(nil),    // 30: models.v1.SetDefaultModelRequest
+	(*ProviderPreset)(nil),            // 31: models.v1.ProviderPreset
+	(*ListPresetsResponse)(nil),       // 32: models.v1.ListPresetsResponse
+	nil,                               // 33: models.v1.ProviderConfig.HeadersEntry
+	nil,                               // 34: models.v1.ChatRequest.ImageHandlesEntry
+	nil,                               // 35: models.v1.CreateProviderRequest.HeadersEntry
+	nil,                               // 36: models.v1.UpdateProviderRequest.HeadersEntry
+	(*structpb.Struct)(nil),           // 37: google.protobuf.Struct
+	(*v1.ModelRef)(nil),               // 38: common.v1.ModelRef
+	(*v1.ConversationItem)(nil),       // 39: common.v1.ConversationItem
+	(*v1.RunEvent)(nil),               // 40: common.v1.RunEvent
 }
 var file_models_v1_models_proto_depIdxs = []int32{
 	0,  // 0: models.v1.ProviderConfig.protocol:type_name -> models.v1.ModelProtocol
-	29, // 1: models.v1.ProviderConfig.headers:type_name -> models.v1.ProviderConfig.HeadersEntry
-	32, // 2: models.v1.ProviderConfig.compatibility:type_name -> google.protobuf.Struct
-	4,  // 3: models.v1.ProviderConfig.retry_policy:type_name -> models.v1.RetryPolicy
-	32, // 4: models.v1.ProviderConfig.options:type_name -> google.protobuf.Struct
-	33, // 5: models.v1.Model.ref:type_name -> common.v1.ModelRef
-	3,  // 6: models.v1.Model.capabilities:type_name -> models.v1.ModelCapabilities
-	32, // 7: models.v1.Model.compatibility:type_name -> google.protobuf.Struct
-	3,  // 8: models.v1.Model.base_capabilities:type_name -> models.v1.ModelCapabilities
-	7,  // 9: models.v1.Model.capability_overrides:type_name -> models.v1.CapabilityOverrides
-	8,  // 10: models.v1.CapabilityOverrides.thinking:type_name -> models.v1.ThinkingLevels
-	33, // 11: models.v1.GetModelRequest.ref:type_name -> common.v1.ModelRef
-	12, // 12: models.v1.ListEnabledModelsResponse.items:type_name -> models.v1.EnabledModel
-	33, // 13: models.v1.EnabledModel.ref:type_name -> common.v1.ModelRef
-	6,  // 14: models.v1.GetModelResponse.model:type_name -> models.v1.Model
-	4,  // 15: models.v1.GetModelResponse.retry_policy:type_name -> models.v1.RetryPolicy
-	6,  // 16: models.v1.GetDefaultModelResponse.model:type_name -> models.v1.Model
-	4,  // 17: models.v1.GetDefaultModelResponse.retry_policy:type_name -> models.v1.RetryPolicy
-	33, // 18: models.v1.ChatRequest.model:type_name -> common.v1.ModelRef
-	34, // 19: models.v1.ChatRequest.items:type_name -> common.v1.ConversationItem
-	1,  // 20: models.v1.ChatRequest.purpose:type_name -> models.v1.ChatPurpose
-	35, // 21: models.v1.ChatResponse.event:type_name -> common.v1.RunEvent
-	0,  // 22: models.v1.CreateProviderRequest.protocol:type_name -> models.v1.ModelProtocol
-	30, // 23: models.v1.CreateProviderRequest.headers:type_name -> models.v1.CreateProviderRequest.HeadersEntry
-	32, // 24: models.v1.CreateProviderRequest.compatibility:type_name -> google.protobuf.Struct
-	4,  // 25: models.v1.CreateProviderRequest.retry_policy:type_name -> models.v1.RetryPolicy
-	5,  // 26: models.v1.CreateProviderResponse.provider:type_name -> models.v1.ProviderConfig
-	6,  // 27: models.v1.CreateProviderResponse.model:type_name -> models.v1.Model
-	6,  // 28: models.v1.CreateProviderResponse.models:type_name -> models.v1.Model
-	5,  // 29: models.v1.ProviderSettings.provider:type_name -> models.v1.ProviderConfig
-	6,  // 30: models.v1.ProviderSettings.models:type_name -> models.v1.Model
-	2,  // 31: models.v1.ProviderSettings.circuit_state:type_name -> models.v1.CircuitState
-	20, // 32: models.v1.ListProvidersResponse.items:type_name -> models.v1.ProviderSettings
-	0,  // 33: models.v1.UpdateProviderRequest.protocol:type_name -> models.v1.ModelProtocol
-	31, // 34: models.v1.UpdateProviderRequest.headers:type_name -> models.v1.UpdateProviderRequest.HeadersEntry
-	32, // 35: models.v1.UpdateProviderRequest.compatibility:type_name -> google.protobuf.Struct
-	4,  // 36: models.v1.UpdateProviderRequest.retry_policy:type_name -> models.v1.RetryPolicy
-	6,  // 37: models.v1.ListModelsResponse.items:type_name -> models.v1.Model
-	7,  // 38: models.v1.UpdateModelRequest.capability_overrides:type_name -> models.v1.CapabilityOverrides
-	32, // 39: models.v1.UpdateModelRequest.compatibility:type_name -> google.protobuf.Struct
-	33, // 40: models.v1.SetDefaultModelRequest.ref:type_name -> common.v1.ModelRef
-	5,  // 41: models.v1.ProviderPreset.provider:type_name -> models.v1.ProviderConfig
-	6,  // 42: models.v1.ProviderPreset.models:type_name -> models.v1.Model
-	27, // 43: models.v1.ListPresetsResponse.items:type_name -> models.v1.ProviderPreset
-	14, // 44: models.v1.ModelService.GetDefaultModel:input_type -> models.v1.GetDefaultModelRequest
-	9,  // 45: models.v1.ModelService.GetModel:input_type -> models.v1.GetModelRequest
-	10, // 46: models.v1.ModelService.ListEnabledModels:input_type -> models.v1.ListEnabledModelsRequest
-	16, // 47: models.v1.ModelService.Chat:input_type -> models.v1.ChatRequest
-	15, // 48: models.v1.ModelService.GetDefaultModel:output_type -> models.v1.GetDefaultModelResponse
-	13, // 49: models.v1.ModelService.GetModel:output_type -> models.v1.GetModelResponse
-	11, // 50: models.v1.ModelService.ListEnabledModels:output_type -> models.v1.ListEnabledModelsResponse
-	17, // 51: models.v1.ModelService.Chat:output_type -> models.v1.ChatResponse
-	48, // [48:52] is the sub-list for method output_type
-	44, // [44:48] is the sub-list for method input_type
-	44, // [44:44] is the sub-list for extension type_name
-	44, // [44:44] is the sub-list for extension extendee
-	0,  // [0:44] is the sub-list for field type_name
+	33, // 1: models.v1.ProviderConfig.headers:type_name -> models.v1.ProviderConfig.HeadersEntry
+	37, // 2: models.v1.ProviderConfig.compatibility:type_name -> google.protobuf.Struct
+	5,  // 3: models.v1.ProviderConfig.retry_policy:type_name -> models.v1.RetryPolicy
+	37, // 4: models.v1.ProviderConfig.options:type_name -> google.protobuf.Struct
+	38, // 5: models.v1.Model.ref:type_name -> common.v1.ModelRef
+	4,  // 6: models.v1.Model.capabilities:type_name -> models.v1.ModelCapabilities
+	37, // 7: models.v1.Model.compatibility:type_name -> google.protobuf.Struct
+	4,  // 8: models.v1.Model.base_capabilities:type_name -> models.v1.ModelCapabilities
+	8,  // 9: models.v1.Model.capability_overrides:type_name -> models.v1.CapabilityOverrides
+	9,  // 10: models.v1.CapabilityOverrides.thinking:type_name -> models.v1.ThinkingLevels
+	38, // 11: models.v1.GetModelRequest.ref:type_name -> common.v1.ModelRef
+	13, // 12: models.v1.ListEnabledModelsResponse.items:type_name -> models.v1.EnabledModel
+	38, // 13: models.v1.EnabledModel.ref:type_name -> common.v1.ModelRef
+	7,  // 14: models.v1.GetModelResponse.model:type_name -> models.v1.Model
+	5,  // 15: models.v1.GetModelResponse.retry_policy:type_name -> models.v1.RetryPolicy
+	7,  // 16: models.v1.GetDefaultModelResponse.model:type_name -> models.v1.Model
+	5,  // 17: models.v1.GetDefaultModelResponse.retry_policy:type_name -> models.v1.RetryPolicy
+	37, // 18: models.v1.ToolDefinition.input_schema:type_name -> google.protobuf.Struct
+	2,  // 19: models.v1.ToolChoice.mode:type_name -> models.v1.ToolChoiceMode
+	38, // 20: models.v1.ChatRequest.model:type_name -> common.v1.ModelRef
+	39, // 21: models.v1.ChatRequest.items:type_name -> common.v1.ConversationItem
+	1,  // 22: models.v1.ChatRequest.purpose:type_name -> models.v1.ChatPurpose
+	17, // 23: models.v1.ChatRequest.tools:type_name -> models.v1.ToolDefinition
+	18, // 24: models.v1.ChatRequest.tool_choice:type_name -> models.v1.ToolChoice
+	34, // 25: models.v1.ChatRequest.image_handles:type_name -> models.v1.ChatRequest.ImageHandlesEntry
+	40, // 26: models.v1.ChatResponse.event:type_name -> common.v1.RunEvent
+	0,  // 27: models.v1.CreateProviderRequest.protocol:type_name -> models.v1.ModelProtocol
+	35, // 28: models.v1.CreateProviderRequest.headers:type_name -> models.v1.CreateProviderRequest.HeadersEntry
+	37, // 29: models.v1.CreateProviderRequest.compatibility:type_name -> google.protobuf.Struct
+	5,  // 30: models.v1.CreateProviderRequest.retry_policy:type_name -> models.v1.RetryPolicy
+	6,  // 31: models.v1.CreateProviderResponse.provider:type_name -> models.v1.ProviderConfig
+	7,  // 32: models.v1.CreateProviderResponse.model:type_name -> models.v1.Model
+	7,  // 33: models.v1.CreateProviderResponse.models:type_name -> models.v1.Model
+	6,  // 34: models.v1.ProviderSettings.provider:type_name -> models.v1.ProviderConfig
+	7,  // 35: models.v1.ProviderSettings.models:type_name -> models.v1.Model
+	3,  // 36: models.v1.ProviderSettings.circuit_state:type_name -> models.v1.CircuitState
+	24, // 37: models.v1.ListProvidersResponse.items:type_name -> models.v1.ProviderSettings
+	0,  // 38: models.v1.UpdateProviderRequest.protocol:type_name -> models.v1.ModelProtocol
+	36, // 39: models.v1.UpdateProviderRequest.headers:type_name -> models.v1.UpdateProviderRequest.HeadersEntry
+	37, // 40: models.v1.UpdateProviderRequest.compatibility:type_name -> google.protobuf.Struct
+	5,  // 41: models.v1.UpdateProviderRequest.retry_policy:type_name -> models.v1.RetryPolicy
+	7,  // 42: models.v1.ListModelsResponse.items:type_name -> models.v1.Model
+	8,  // 43: models.v1.UpdateModelRequest.capability_overrides:type_name -> models.v1.CapabilityOverrides
+	37, // 44: models.v1.UpdateModelRequest.compatibility:type_name -> google.protobuf.Struct
+	38, // 45: models.v1.SetDefaultModelRequest.ref:type_name -> common.v1.ModelRef
+	6,  // 46: models.v1.ProviderPreset.provider:type_name -> models.v1.ProviderConfig
+	7,  // 47: models.v1.ProviderPreset.models:type_name -> models.v1.Model
+	31, // 48: models.v1.ListPresetsResponse.items:type_name -> models.v1.ProviderPreset
+	19, // 49: models.v1.ChatRequest.ImageHandlesEntry.value:type_name -> models.v1.ImageHandle
+	15, // 50: models.v1.ModelService.GetDefaultModel:input_type -> models.v1.GetDefaultModelRequest
+	10, // 51: models.v1.ModelService.GetModel:input_type -> models.v1.GetModelRequest
+	11, // 52: models.v1.ModelService.ListEnabledModels:input_type -> models.v1.ListEnabledModelsRequest
+	20, // 53: models.v1.ModelService.Chat:input_type -> models.v1.ChatRequest
+	16, // 54: models.v1.ModelService.GetDefaultModel:output_type -> models.v1.GetDefaultModelResponse
+	14, // 55: models.v1.ModelService.GetModel:output_type -> models.v1.GetModelResponse
+	12, // 56: models.v1.ModelService.ListEnabledModels:output_type -> models.v1.ListEnabledModelsResponse
+	21, // 57: models.v1.ModelService.Chat:output_type -> models.v1.ChatResponse
+	54, // [54:58] is the sub-list for method output_type
+	50, // [50:54] is the sub-list for method input_type
+	50, // [50:50] is the sub-list for extension type_name
+	50, // [50:50] is the sub-list for extension extendee
+	0,  // [0:50] is the sub-list for field type_name
 }
 
 func init() { file_models_v1_models_proto_init() }
@@ -2134,14 +2450,14 @@ func file_models_v1_models_proto_init() {
 	}
 	file_models_v1_models_proto_msgTypes[1].OneofWrappers = []any{}
 	file_models_v1_models_proto_msgTypes[4].OneofWrappers = []any{}
-	file_models_v1_models_proto_msgTypes[19].OneofWrappers = []any{}
+	file_models_v1_models_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_models_v1_models_proto_rawDesc), len(file_models_v1_models_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   29,
+			NumEnums:      4,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
