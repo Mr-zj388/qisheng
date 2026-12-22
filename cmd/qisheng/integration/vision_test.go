@@ -149,10 +149,11 @@ func TestCompactImageHistoryWithVisionModel(t *testing.T) {
 	// 从已有 JSONL 恢复会话，末条回答保留原文，其余条目参与压缩。
 	const history = `{"version":1,"id":"meta","sequence":"1","type":"metadata","metadata":{"id":"photos","type":"CONVERSATION_TYPE_GENERAL"}}
 {"version":1,"id":"q","parentId":"meta","sequence":"2","type":"question","runId":"old","question":{"item":{"id":"question","message":{"role":"MESSAGE_ROLE_USER","content":[{"text":{"text":"查看"}},{"image":{"attachmentId":"user-photo"}}]}}}}
-{"version":1,"id":"c","parentId":"q","sequence":"3","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"call","toolCall":{"callId":"a","name":"lookup","rawArguments":"{}"}}}}
-{"version":1,"id":"r","parentId":"c","sequence":"4","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"result","toolResult":{"callId":"a","content":[{"image":{"attachmentId":"tool-photo"}},{"text":{"text":"完成"}}]}}}}
-{"version":1,"id":"a","parentId":"r","sequence":"5","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"answer","message":{"role":"MESSAGE_ROLE_ASSISTANT","content":[{"text":{"text":"原回答"}}]}}}}
-{"version":1,"id":"end","parentId":"a","sequence":"6","type":"run_finished","runId":"old","run":{"runFinished":{"status":"RUN_STATUS_COMPLETED"}}}
+{"version":1,"id":"x","parentId":"q","sequence":"3","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"cut","status":"ITEM_STATUS_INCOMPLETE","incompleteReason":"INCOMPLETE_REASON_OUTPUT_LIMIT","toolCall":{"callId":"x","name":"lookupX","rawArguments":"{\"partial\":"}}}}
+{"version":1,"id":"c","parentId":"x","sequence":"4","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"call","toolCall":{"callId":"a","name":"lookup","rawArguments":"{}"}}}}
+{"version":1,"id":"r","parentId":"c","sequence":"5","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"result","toolResult":{"callId":"a","content":[{"image":{"attachmentId":"tool-photo"}},{"text":{"text":"完成"}}]}}}}
+{"version":1,"id":"a","parentId":"r","sequence":"6","type":"item_completed","runId":"old","run":{"itemCompleted":{"id":"answer","message":{"role":"MESSAGE_ROLE_ASSISTANT","content":[{"text":{"text":"原回答"}}]}}}}
+{"version":1,"id":"end","parentId":"a","sequence":"7","type":"run_finished","runId":"old","run":{"runFinished":{"status":"RUN_STATUS_COMPLETED"}}}
 `
 	dir := t.TempDir()
 	sessions := filepath.Join(dir, "plugins", "conversations", "files", "sessions")
@@ -211,6 +212,9 @@ data: [DONE]
 		time.Sleep(10 * time.Millisecond)
 	}
 	sent := <-requests
+	if !strings.Contains(sent, "[工具调用：lookupX]") || strings.Contains(sent, "partial") || !strings.Contains(sent, `"tool_call_id":"a"`) {
+		t.Fatalf("摘要应替换截断调用并保留完整工具结果：%s", sent)
+	}
 	if !strings.Contains(sent, "查看[图片]") || !strings.Contains(sent, "[图片]完成") || strings.Contains(sent, "image_url") || strings.Contains(sent, "-photo") {
 		t.Fatalf("摘要请求未按原顺序仅发送文字占位：%s", sent)
 	}

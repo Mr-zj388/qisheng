@@ -111,15 +111,20 @@ func selectCompactionPrefix(items []*commonv1.ConversationItem, retainTokens int
 	return 0
 }
 
-// 同一批调用可以交错返回结果。只有待配对的调用全部结束，才允许从下一批开始保留。
-func alignToolBatch(items []*commonv1.ConversationItem, cut int) int {
-	// 输出截断的调用可能没有结果。只有后续确有对应结果时，才需要跨条目保持配对。
+// 输出截断的调用可能没有结果，只有位于调用之后的结果才能与之配对。
+func toolResultPositions(items []*commonv1.ConversationItem) map[string]int {
 	lastResult := make(map[string]int)
 	for i, item := range items {
 		if result := item.GetToolResult(); result != nil {
 			lastResult[result.GetCallId()] = i
 		}
 	}
+	return lastResult
+}
+
+// 同一批调用可以交错返回结果。只有待配对的调用全部结束，才允许从下一批开始保留。
+func alignToolBatch(items []*commonv1.ConversationItem, cut int) int {
+	lastResult := toolResultPositions(items)
 	start := 0
 	pending := make(map[string]bool)
 	for i, item := range items {

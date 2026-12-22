@@ -91,6 +91,23 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 			if w.Code != http.StatusOK {
 				t.Fatal(w.Body.String())
 			}
+			callKey, resultKey := `"type":"tool_use"`, `"type":"tool_result"`
+			if protocol == "GEMINI" {
+				callKey, resultKey = `"functionCall"`, `"functionResponse"`
+			}
+			compact := func(t *testing.T, input *commonv1.CompactionInput, items []*commonv1.ConversationItem) *commonv1.CompactionItem {
+				t.Helper()
+				stream, err := caller.agents.CompactContext(t.Context(), &agentsv1.CompactContextRequest{RunId: "run", Input: input, Items: items[:len(input.ItemIds)]})
+				if err != nil {
+					t.Fatal(err)
+				}
+				response, err := stream.Recv()
+				summary := response.GetEvent().GetContextCompacted()
+				if err != nil || summary.GetSummary() != "摘要" {
+					t.Fatalf("生成摘要失败：%v", err)
+				}
+				return summary
+			}
 			truncated := call("X")
 			truncated.Status = commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE
 			truncated.IncompleteReason = commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT
@@ -122,6 +139,19 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 					input := plan.GetInput()
 					if !slices.Equal(input.RetainedItemIds, tc.retained) || len(input.ItemIds) != len(items)-len(tc.retained) {
 						t.Fatalf("压缩边界错误，摘要 %v，保留 %v", input.ItemIds, input.RetainedItemIds)
+					}
+					compact(t, input, items)
+					body := <-upstreamRequests
+					if !strings.Contains(body, `"text":"[工具调用：lookupX]"`) || strings.Contains(body, `"name":"lookupX"`) {
+						t.Error("无结果的截断调用 X 应仅作为助手文本占位")
+					}
+					// 压力压缩保留 A/B 原文，手动和溢出压缩则应将两对调用和结果一起送去摘要。
+					want := 2
+					if tc.trigger == agentsv1.CompactionTrigger_COMPACTION_TRIGGER_PRESSURE {
+						want = 0
+					}
+					if strings.Count(body, callKey) != want || strings.Count(body, resultKey) != want {
+						t.Errorf("摘要请求期望 %d 对工具调用，实际调用 %d、结果 %d", want, strings.Count(body, callKey), strings.Count(body, resultKey))
 					}
 				})
 			}
@@ -158,15 +188,7 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 					if len(input.RetainedItemIds) != len(items)-3 || input.RetainedItemIds[0] != tc.batch[0].Id {
 						t.Fatalf("保留区应从本批开头开始：%v", input.RetainedItemIds)
 					}
-					stream, err := caller.agents.CompactContext(t.Context(), &agentsv1.CompactContextRequest{RunId: "run", Input: input, Items: items[:len(input.ItemIds)]})
-					if err != nil {
-						t.Fatal(err)
-					}
-					response, err := stream.Recv()
-					summary := response.GetEvent().GetContextCompacted()
-					if err != nil || summary.GetSummary() != "摘要" {
-						t.Fatalf("生成摘要失败：%v", err)
-					}
+					summary := compact(t, input, items)
 					history := []*commonv1.ConversationItem{{Id: "summary", Content: &commonv1.ConversationItem_Compaction{Compaction: summary}}}
 					for _, item := range items {
 						if slices.Contains(summary.RetainedItemIds, item.Id) {
@@ -176,10 +198,6 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 					finished, _ := caller.Chat(t, &modelsv1.ChatRequest{Model: ref, Items: history})
 					if failure := finished.GetError(); failure != nil {
 						t.Fatalf("保留区回放失败：%v", failure)
-					}
-					callKey, resultKey := `"type":"tool_use"`, `"type":"tool_result"`
-					if protocol == "GEMINI" {
-						callKey, resultKey = `"functionCall"`, `"functionResponse"`
 					}
 					for _, count := range []int{1, tc.count} {
 						body := <-upstreamRequests
