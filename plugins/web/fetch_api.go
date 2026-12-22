@@ -21,8 +21,9 @@ import (
 )
 
 const (
-	maxRedirects = 5
-	fetchTimeout = 30 * time.Second
+	maxResponseBytes = 5 << 20
+	maxRedirects     = 5
+	fetchTimeout     = 30 * time.Second
 )
 
 var errTooManyRedirects = fmt.Errorf("网页重定向超过 %d 跳", maxRedirects)
@@ -80,14 +81,14 @@ func (h *handler) fetch(stream toolsv1.ToolProvider_ExecuteToolServer, target st
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return "", fmt.Errorf("网页返回 HTTP %d", res.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, htmltext.MaxInputBytes+1))
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return "", errors.New("网页请求超时")
 		}
 		return "", errors.New("读取网页失败")
 	}
-	if len(body) > htmltext.MaxInputBytes {
+	if len(body) > maxResponseBytes {
 		return "", errors.New("网页响应超过 5 MiB")
 	}
 	if htmltext.IsBinary(body) {
@@ -105,6 +106,9 @@ func (h *handler) fetch(stream toolsv1.ToolProvider_ExecuteToolServer, target st
 		return "", errors.New("不支持二进制或未知格式，请提供 HTML、纯文本、Markdown 或 JSON")
 	}
 	article, err := htmltext.Extract(bytes.NewReader(body), res.Request.URL)
+	if errors.Is(err, htmltext.ErrTooLarge) {
+		return "", htmltext.ErrTooLarge
+	}
 	if err != nil {
 		return "", errors.New("无法抽取网页正文")
 	}

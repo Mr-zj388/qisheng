@@ -166,6 +166,12 @@ func TestWebFetchContent(t *testing.T) {
 		case "/large":
 			w.Header().Set("Content-Type", "text/plain")
 			_, _ = w.Write([]byte(strings.Repeat("a", limit+1)))
+		case "/html-large", "/xhtml-large":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			if r.URL.Path == "/xhtml-large" {
+				w.Header().Set("Content-Type", "application/xhtml+xml")
+			}
+			_, _ = w.Write([]byte(strings.Repeat(" ", 2<<20) + "<p>超过抽取上限</p>"))
 		case "/error":
 			http.Error(w, "不回显响应", http.StatusServiceUnavailable)
 		}
@@ -179,6 +185,7 @@ func TestWebFetchContent(t *testing.T) {
 		{"/text", "原文\n", false}, {"/md", "## 标题\n", false}, {"/json", `{"key":"value"}`, false},
 		{"/binary", "二进制", true}, {"/large", "5 MiB", true}, {"/error", "503", true},
 		{"/png", "二进制", true}, {"/pdf", "二进制", true}, {"/gzip", "二进制", true}, {"/decoded", "5 MiB", true},
+		{"/html-large", "2 MiB", true}, {"/xhtml-large", "2 MiB", true},
 	} {
 		res, err := c.CallTool(t.Context(), fetchRequest(site.URL+tc.path))
 		if err != nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -74,6 +75,10 @@ func (p *plugin) Start(_ context.Context, host sdk.Host) error {
 	u, err := url.Parse(cfg.Endpoint)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || strings.ContainsAny(cfg.Endpoint, "?#") {
 		return errors.New("请填写无凭据、查询串和片段的 HTTP 或 HTTPS 网址作为 Exa 端点")
+	}
+	// 密钥可以在启动后设置，明文 HTTP 仅允许回环地址。
+	if name := u.Hostname(); u.Scheme == "http" && !strings.EqualFold(name, "localhost") && !net.ParseIP(name).IsLoopback() {
+		return errors.New("非回环地址的 Exa 端点必须使用 HTTPS")
 	}
 	client, err := egress.NewClient(host)
 	if err != nil {

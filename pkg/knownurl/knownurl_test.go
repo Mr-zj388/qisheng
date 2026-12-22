@@ -29,6 +29,33 @@ func TestLiteralURLBoundaries(t *testing.T) {
 	}
 }
 
+func TestQuotedAndParenthesizedURLs(t *testing.T) {
+	const a, b = "https://a.com/x", "https://b.com/y"
+	const paper = "https://arxiv.org/abs/1234.5678"
+	for _, tc := range []struct {
+		text string
+		want []string
+	}{
+		{"请打开'https://a.com/x'看看", []string{a}},
+		{"'https://a.com/x', 'https://b.com/y'", []string{a, b}},
+		{"'https://a.com/x'和'https://b.com/y'", []string{a, b}},
+		{"'https://a.com/x''https://b.com/y'", []string{a, b}},
+		{"'https://a.com/x'和'https://b.com/y'，请打开", []string{a, b}},
+		{"(参见 (详情) https://a.com/x)", []string{a}},
+		{"(see https://a.com/x)", []string{a}},
+		{"the paper (available at https://arxiv.org/abs/1234.5678) shows", []string{paper}},
+		{"(见上文) https://a.com/x)", []string{a + ")"}},
+		{"(上一行\nhttps://a.com/x)", []string{a + ")"}},
+		{"(see https://a.com/x(y))", []string{a + "(y)"}},
+		{"(see https://a.com/x) https://b.com/y)", []string{a, b + ")"}},
+	} {
+		got := knownurl.Extract(nil, []knownurl.Entry{{Source: knownurl.User, Text: tc.text, Completed: true, Committed: true}})
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s 提取为 %v，期望 %v", tc.text, got, tc.want)
+		}
+	}
+}
+
 func TestChineseURLBoundaries(t *testing.T) {
 	const article = "http://127.0.0.1:8080/article"
 	const a, b = "http://127.0.0.1:8080/a", "http://127.0.0.1:8080/b"

@@ -28,27 +28,27 @@
 
 ## 运行形态
 
-内置插件默认在主进程内运行。当前 14 个内置插件中，`server` 和 `desktop` 仅在进程内运行，其余 12 个可分别切换到独立子进程。桌面窗口加载本机 HTTP 来源。
+内置插件默认在主进程内运行。当前 16 个内置插件中，`server` 和 `desktop` 仅在进程内运行，其余 14 个可分别切换到独立子进程。桌面窗口加载本机 HTTP 来源。
 
 ```mermaid
 flowchart LR
     subgraph Main["主进程 qishengw.exe（桌面版）或 qisheng.exe（headless）"]
         Kernel["内核"]
         FW["框架层插件<br/>storage · server · auth · secrets<br/>shell · system · egress · desktop"]
-        Biz["业务层插件<br/>conversations · agents · models · llmapi · tools · projects"]
+        Biz["业务层插件<br/>conversations · agents · models · llmapi<br/>tools · web · exa · projects"]
     end
     Host["进程外插件宿主"]
     Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
-    Upstream["模型服务"]
+    Upstream["模型服务、网页与搜索服务"]
     Window -- "HTTP / SSE" --> FW
     Kernel -- "加载" --> FW
     Kernel -- "加载" --> Biz
     Kernel <-->|双向 TLS 与宿主回调| Host
     FW -- "HTTP 隧道" --> Biz
-    Biz -- "llmapi 经出网 SDK 发出 HTTP 请求" --> Upstream
+    Biz -- "llmapi、web 和 exa 经出网 SDK 发出 HTTP 请求" --> Upstream
 ```
 
-- `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的十三个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
+- `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的 15 个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
 - 同一份代码构建两个可执行文件。控制台版 `qisheng.exe` 提供 `serve`、`status`、`open`、`version` 和帮助，`serve` 默认加载 `headless`。GUI 子系统的 `qishengw.exe` 加载 `desktop`（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
 - 组合文件可设置 `mode: out_of_process`，用户可在 `<数据目录>/config.yaml` 按插件 ID 覆盖，重启后生效。将 `server` 或 `desktop` 设为进程外会在启动前报错。发布版 `qishengw.exe` 从自身目录启动 `qisheng.exe plugin-host --plugin <id>`，控制台版及开发、端到端测试构建用自身执行同一隐藏命令。
 - `storage` 的内部配置要求 `dataDir` 非空，由入口注入持有实例锁的数据目录。两种运行方式都用 `host.Config` 读取，公开的 `config.schema.json` 不暴露此字段。
@@ -299,7 +299,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 - `web` 通过 `tools.v1.ToolProvider` 提供只读、可并行的 `web_search` 和 `web_fetch`，只接受 `tools` 派发的执行请求。搜索时按配置从 `host.Providers` 选择 `web.v1.WebSearchProvider`。每条结果的完整网址单独占一行，供会话从已落盘结果提取已知 URL。
 - `web_fetch` 声明 `url` 为目的地参数。请求使用全局出网策略，允许本机与内网地址（[ADR-0023](adr/0023-egress-follows-system-proxy.md)）。请求与读取共用 30 秒，响应体最多 5 MiB，所有重定向合计最多 5 跳。每次协议、规范化主机名或有效端口变化时通过双向流送回目标，收到 `tools` 允许帧才访问，沿用其三档判定及获批后重入流程（[ADR-0009](adr/0009-egress-by-destination.md)）。失败结果不含原始网址或响应体。
-- HTML 经 `pkg/htmltext.Extract` 提取标题与 Markdown。该包只依赖标准库和第三方库，M4 迁入独立 `parser` 插件（[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）。纯文本、Markdown 和 JSON 原样返回，拒绝二进制。工具结果按 UTF-8 字符边界分帧，超长文本由 `tools` 保存。网页剪藏与 `web.v1.WebService` 留到 M5。
+- HTML 经 `pkg/htmltext.Extract` 提取标题与 Markdown，抽取输入最多 2 MiB。该包只依赖标准库和第三方库，M4 迁入独立 `parser` 插件（[ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)）。纯文本、Markdown 和 JSON 原样返回，拒绝二进制。工具结果按 UTF-8 字符边界分帧，超长文本由 `tools` 保存。网页剪藏与 `web.v1.WebService` 留到 M5。
 - 数据：`clips`（剪藏记录）。
 ### 网页搜索提供方（exa，M3）
 

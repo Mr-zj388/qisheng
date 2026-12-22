@@ -101,7 +101,8 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 
 - `web_search` 仅接收非空搜索词 `query`。通过 `plugins.web.searchProvider` 指定网页搜索提供方的插件 ID，默认 `exa`。未就绪时返回错误，不转发给其他提供方。搜索词会发往选定服务。提供方的 `Search` 返回标题、完整 URL 和摘要，无法结构化时返回 `raw_text`。
 - `web_fetch` 仅接收 `url`。初始网址及跨源跳转均由 `tools` 判定。协议、主机名、有效端口任一变化都须复核。主机名统一大小写、国际化域名和末尾的点，HTTP 的默认端口为 80，HTTPS 为 443。
-- `plugins.exa.endpoint` 默认为 `https://mcp.exa.ai/mcp`。覆盖时填写无凭据、查询串及片段的 HTTP(S) 地址。只使用可信端点，已保存的密钥会以 [Exa 支持的 x-api-key 请求头](https://exa.ai/mcp) 发给该端点，客户端不跟随重定向。配置文件不接受密钥。
+- `web_fetch` 的请求、重定向和响应体读取共用 30 秒超时。纯文本、Markdown 和 JSON 最多 5 MiB。HTML 正文抽取在读取完成后同步执行，不计入请求超时，输入最多 2 MiB。超过上限时返回工具错误。
+- `plugins.exa.endpoint` 默认为 `https://mcp.exa.ai/mcp`。覆盖时填写无凭据、查询串及片段的 HTTPS 地址。仅 `localhost` 或回环 IP 地址允许使用 HTTP。只使用可信端点，已保存的密钥会以 [Exa 支持的 x-api-key 请求头](https://exa.ai/mcp) 发给该端点，客户端不跟随重定向。配置文件不接受密钥。
 - `GET /api/exa/settings` 只返回 `endpoint` 和 `hasApiKey`。`PUT /api/exa/settings` 的 `apiKey` 省略保留、空串清除，变更后下次搜索重新建连。接口仅接受 `server` 转发的已登录用户请求，TCP 写入还需控制令牌。密钥只存于 `secrets` 的 `exa` 命名空间，名称为 `api_key`。
 - MCP 工具 `web_search_exa` 必须声明 `query`。仅当 `tools/list` 声明对应字段时才传入 `numResults`（8）和 `objective`（同搜索词）。断线重连一次，403 和 429 不自动重试。
 - 常规测试只访问本地假服务。设置 `QISHENG_EXA_LIVE=1` 后运行 `go test -count=1 -v -run '^TestExaLive$' ./cmd/qisheng/integration`，以独立临时数据目录和默认系统代理策略验证免密钥搜索。
@@ -110,11 +111,11 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 
 按 #154 引入或升级的模块版本核对上游许可文件，含测试与构建依赖。下表省略 GitHub 路径的 `github.com/` 前缀。
 
-| 许可 | 间接依赖 |
+| 许可 | 本次引入或升级的其他模块（含直接依赖与间接依赖） |
 |---|---|
 | [MIT](https://opensource.org/license/mit) | `JohannesKaufmann/dom`、`dlclark/regexp2`、`forPelevin/gomoji`、`go-shiori/dom`、`gogs/chardet`、`golang-jwt/jwt/v5`、`mattn/go-colorable`、`rivo/uniseg`、`rs/zerolog`、`sebdah/goldie/v2`、`segmentio/asm`、`segmentio/encoding`、`sergi/go-diff`、`stretchr/testify`、`wasilibs/go-re2`、`wasilibs/wazero-helpers`、`yosssi/gohtml`、`yuin/goldmark`、`yuin/goldmark/v2` |
-| [BSD-2-Clause](https://opensource.org/license/bsd-2-clause) | `andybalholm/cascadia`、`beevik/etree`、`pmezard/go-difflib` |
-| [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) | `markusmobius/go-dateparser`、`markusmobius/go-py3langid`、`yosida95/uritemplate/v3`、`golang.org/x/` 下的 `mod`、`net`、`oauth2`、`sync`、`sys`、`term`、`text`、`time`、`tools` |
+| [BSD-2-Clause](https://opensource.org/license/bsd-2-clause) | `andybalholm/cascadia`、`beevik/etree` |
+| [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) | `markusmobius/go-dateparser`、`markusmobius/go-py3langid`、`pmezard/go-difflib`、`yosida95/uritemplate/v3`、`golang.org/x/` 下的 `mod`、`net`、`oauth2`、`sync`、`sys`、`term`、`text`、`time`、`tools` |
 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | `markusmobius/go-htmldate`、`tetratelabs/wazero` |
 | 多种许可 | `markusmobius/go-dateutil/v2`（BSD-3-Clause，部分代码另有 Apache-2.0）、`go.yaml.in/yaml/v3`（MIT、Apache-2.0） |
 

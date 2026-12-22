@@ -226,23 +226,18 @@ func TestSearchReconnect(t *testing.T) {
 	}
 }
 
-func TestSettings(t *testing.T) {
-	fake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
-	headers := make(chan string, 1)
-	fake.call = func(_ http.ResponseWriter, r *http.Request, _ map[string]any) string {
-		headers <- r.Header.Get("x-api-key")
-		return "原文"
-	}
-	srv := httptest.NewServer(fake)
-	t.Cleanup(srv.Close)
-	c := start(t, srv.URL)
+func (c *caller) user(t *testing.T) context.Context {
+	return c.WithRequester(t.Context(), &commonv1.Requester{Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: commonv1.ClientKind_CLIENT_KIND_BROWSER})
+}
+
+func (c *caller) settings(t *testing.T) func(context.Context, string, string, int) string {
+	t.Helper()
 	routes, err := c.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
 	if err != nil || len(routes) != 1 {
 		t.Fatalf("没有 Exa 设置接口 %v", err)
 	}
 	handler := httpx.RouteHandler(serverv1.NewRouteProviderClient(routes[0].Conn), c.Logger())
-	user := c.WithRequester(t.Context(), &commonv1.Requester{Kind: commonv1.RequesterKind_REQUESTER_KIND_USER, Client: commonv1.ClientKind_CLIENT_KIND_BROWSER})
-	request := func(ctx context.Context, method, body string, want int) string {
+	return func(ctx context.Context, method, body string, want int) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
 		r := httptest.NewRequestWithContext(ctx, method, "/api/exa/settings", strings.NewReader(body))
@@ -253,6 +248,19 @@ func TestSettings(t *testing.T) {
 		}
 		return rec.Body.String()
 	}
+}
+
+func TestSettings(t *testing.T) {
+	fake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
+	headers := make(chan string, 1)
+	fake.call = func(_ http.ResponseWriter, r *http.Request, _ map[string]any) string {
+		headers <- r.Header.Get("x-api-key")
+		return "原文"
+	}
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	c := start(t, srv.URL)
+	user, request := c.user(t), c.settings(t)
 	request(t.Context(), "PUT", `{"apiKey":"sensitive"}`, 403)
 	request(user, "PUT", `{"apiKey":"sensitive\n"}`, 422)
 	for _, tc := range []struct{ body, key string }{
@@ -272,8 +280,36 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+func TestRejectCrossOriginRedirect(t *testing.T) {
+	var authenticated, leaked atomic.Bool
+	var visits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		visits.Add(1)
+		if r.Header.Get("x-api-key") != "" {
+			leaked.Store(true)
+		}
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(target.Close)
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authenticated.Store(r.Header.Get("x-api-key") == "sensitive")
+		http.Redirect(w, r, target.URL+"/other", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(origin.Close)
+	c := start(t, origin.URL)
+	request := c.settings(t)
+	request(c.user(t), "PUT", `{"apiKey":"sensitive"}`, http.StatusOK)
+	_, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "查询"})
+	if err == nil || !authenticated.Load() || visits.Load() != 0 || leaked.Load() {
+		t.Fatalf("应阻止 307 跳转，首跳已认证 %t，目标请求 %d 次，密钥泄漏 %t，错误 %v", authenticated.Load(), visits.Load(), leaked.Load(), err)
+	}
+}
+
 func TestRejectUnsafeEndpoint(t *testing.T) {
-	for _, endpoint := range []string{"file:///tmp/mcp", "https://key@host/", "https://host/mcp?exaApiKey=secret", "https://host/mcp#fragment", "http://"} {
+	for _, endpoint := range []string{
+		"file:///tmp/mcp", "https://key@host/", "https://host/mcp?exaApiKey=secret", "https://host/mcp#fragment", "http://",
+		"http://example.org/mcp", "http://localhost.example.org/", "http://127.0.0.1.example.org/", "http://192.168.1.1/", "http://[::]/",
+	} {
 		var cfg yaml.Node
 		if err := cfg.Encode(map[string]string{"endpoint": endpoint}); err != nil {
 			t.Fatal(err)
@@ -282,6 +318,12 @@ func TestRejectUnsafeEndpoint(t *testing.T) {
 		if err := plugintest.Start(t, opts, plugintest.NewEgress(), plugintest.NewSecrets(), plugintest.WithHelper("exa", nil)); err == nil || strings.Contains(err.Error(), "secret") {
 			t.Errorf("未拒绝无效端点或回显了凭据 %v", err)
 		}
+	}
+}
+
+func TestAllowedEndpoint(t *testing.T) {
+	for _, endpoint := range []string{"https://example.org/mcp", "http://localhost:7788/mcp", "http://127.0.0.1/mcp", "http://[::1]/mcp"} {
+		t.Run(endpoint, func(t *testing.T) { start(t, endpoint) })
 	}
 }
 

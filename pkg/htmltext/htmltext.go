@@ -14,8 +14,11 @@ import (
 	trafilatura "github.com/markusmobius/go-trafilatura/v2"
 )
 
-// MaxInputBytes 是正文抽取允许的最大输入字节数。
-const MaxInputBytes = 5 << 20
+// MaxInputBytes 限制同步正文抽取的工作量。长文档的处理耗时可能随输入长度呈平方增长。
+const MaxInputBytes = 2 << 20
+
+// ErrTooLarge 表示 HTML 超过允许的抽取上限。
+var ErrTooLarge = errors.New("网页 HTML 超过 2 MiB，无法提取正文")
 
 // IsBinary 按实际内容识别二进制数据，包括未解压的 gzip 流。
 func IsBinary(data []byte) bool {
@@ -30,7 +33,7 @@ type Article struct {
 	Markdown string
 }
 
-// Extract 从未压缩的 HTML 提取正文，用可选的 baseURL 解析相对链接。拒绝超过 5 MiB 的输入和二进制数据。
+// Extract 从未压缩的 HTML 提取正文，用可选的 baseURL 解析相对链接。拒绝超过 2 MiB 的输入和二进制数据。
 func Extract(input io.Reader, baseURL *url.URL) (Article, error) {
 	if input == nil {
 		return Article{}, errors.New("缺少网页输入")
@@ -40,7 +43,7 @@ func Extract(input io.Reader, baseURL *url.URL) (Article, error) {
 		return Article{}, fmt.Errorf("读取网页正文: %w", err)
 	}
 	if len(data) > MaxInputBytes {
-		return Article{}, errors.New("网页正文超过 5 MiB")
+		return Article{}, ErrTooLarge
 	}
 	if IsBinary(data) {
 		return Article{}, errors.New("无法从二进制数据提取网页正文")

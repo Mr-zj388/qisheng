@@ -28,7 +28,13 @@ type Entry struct {
 
 // 行首和正文中的网址都在空白或中文标点处结束，避免把后续指令或另一个网址纳入放行范围。
 // 不解码、拼接或补全 URL，查询串也逐字比较。
-var urlText = regexp.MustCompile("(?i)https?://[^\\s\\v\\x{85}\\p{Z}<>\"\x60，。、；：！？（）【】《》“”‘’「」『』〈〉〔〕…—．［］｛｝＂＇]+")
+const delimiters = "\\s\\v\\x{85}\\p{Z}<>\"\x60，。、；：！？（）【】《》“”‘’「」『』〈〉〔〕…—．［］｛｝＂＇"
+
+// 有起始引号时先在下一个引号处停下，避免把相邻的网址反复扫入同一匹配。
+var urlText = regexp.MustCompile("(?i)'https?://[^'" + delimiters + "]+|https?://[^" + delimiters + "]+")
+
+// 兼容成对单引号内含一个撇号的路径，如 'https://example.org/O'Reilly_Media'。
+var quotedSuffix = regexp.MustCompile("^('[^':" + delimiters + "]+)'(?:$|[" + delimiters + "])")
 
 // Extract 保留同一分支压缩前的集合 previous，追加新增条目中的地址并按首次出现去重。
 // 换分支应从对应分支的日志重建，不能混入另一分支的地址。
@@ -45,20 +51,39 @@ func Extract(previous []string, entries []Entry) []string {
 		if !entry.Committed || !entry.Completed || entry.IsError || (entry.Source != User && entry.Source != ToolResult) {
 			continue
 		}
-		for _, match := range urlText.FindAllStringIndex(entry.Text, -1) {
-			raw := entry.Text[match[0]:match[1]]
-			// 单引号和右括号都是合法路径字符。仅在网址外有配对起始符时去掉结束符，
-			// 避免把搜索结果中独占一行的网址截成另一个可直接访问的地址。
-			if match[0] > 0 {
-				switch entry.Text[match[0]-1] {
-				case '\'':
-					raw = strings.TrimSuffix(raw, "'")
+		open := 0
+		for rest := entry.Text; rest != ""; {
+			match := urlText.FindStringIndex(rest)
+			if match == nil {
+				break
+			}
+			prefix := rest[:match[0]]
+			for _, ch := range prefix {
+				switch ch {
+				case '\n', '\r':
+					open = 0
 				case '(':
-					if strings.Count(raw, ")") > strings.Count(raw, "(") {
-						raw = strings.TrimSuffix(raw, ")")
-					}
+					open++
+				case ')':
+					open = max(0, open-1)
 				}
 			}
+			start, end := match[0], match[1]
+			if rest[start] == '\'' {
+				start++
+				if suffix := quotedSuffix.FindStringSubmatch(rest[end:]); suffix != nil {
+					end += len(suffix[1])
+				}
+			}
+			raw := rest[start:end]
+			if open > 0 && strings.HasSuffix(raw, ")") {
+				extra := strings.Count(raw, ")") - strings.Count(raw, "(")
+				for range min(open, extra) {
+					raw = strings.TrimSuffix(raw, ")")
+				}
+			}
+			// 从网址实际结尾继续，保留外侧括号和紧邻的下一条网址。
+			rest = rest[start+len(raw):]
 			target, _, _ := strings.Cut(raw, "#")
 			parsed, err := url.Parse(target)
 			if err == nil && parsed.Hostname() != "" && parsed.User == nil && !seen[target] {

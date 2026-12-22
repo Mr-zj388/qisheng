@@ -36,6 +36,19 @@ func TestNoContent(t *testing.T) {
 	}
 }
 
+func TestHTMLInputLimit(t *testing.T) {
+	const limit = 2 << 20
+	const prefix, suffix = "<!doctype html><!--", "--><article><p>可提取的正文</p></article>"
+	body := prefix + strings.Repeat("x", limit-len(prefix)-len(suffix)) + suffix
+	article, err := htmltext.Extract(strings.NewReader(body), nil)
+	if err != nil || !strings.Contains(article.Markdown, "可提取的正文") {
+		t.Fatalf("2 MiB 的 HTML 应允许抽取，得到 %v，%v", article, err)
+	}
+	if _, err := htmltext.Extract(strings.NewReader(body+" "), nil); err == nil || !strings.Contains(err.Error(), "2 MiB") {
+		t.Fatalf("超出 2 MiB 应拒绝，得到 %v", err)
+	}
+}
+
 func TestRejectBinaryAndOversizedInput(t *testing.T) {
 	// 大段注释压缩后很小，解压后超过网页上限，剩余正文仍然有效。
 	page := "<!--" + strings.Repeat("x", 5<<20) + "--><article><p>不应提取这段正文。</p></article>"
