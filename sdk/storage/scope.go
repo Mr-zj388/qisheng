@@ -9,6 +9,7 @@ import (
 	"time"
 
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	"google.golang.org/grpc/status"
 )
 
 // Grant 是存储服务授予的短期读取权限，Handle 仅供内存传递，不得记录或持久化。
@@ -45,14 +46,17 @@ func (s *Scope) Issue(ctx context.Context, hash, readerPluginID string, ttl time
 		Hash: hash, ReaderPluginId: readerPluginID, TtlMs: ttl.Milliseconds(),
 	})
 	if err != nil {
-		return Grant{}, cmp.Or(ctx.Err(), callCtx.Err(), errIssue)
+		return Grant{}, cmp.Or(ctx.Err(), callCtx.Err(), redact(err, "签发只读文件句柄失败"))
 	}
 	return s.register(ctx, Grant{Handle: res.GetHandle(), ExpiresAt: res.GetExpiresAt().AsTime(), SizeBytes: res.GetSizeBytes()})
 }
 
 // Delegate 仅将父句柄转授给相邻一跳（调用方向的直接下游，或结果回传方向的直接调用方）。
 // ttl 至少为一毫秒，零值沿用父句柄到期时间。实际到期时间由服务端截短至不晚于父句柄。
-// 转授方应先用 Track 登记入站父句柄，失败时才能凭读方身份级联吊销。
+// 正向转授时直接调用 Delegate，作用域结束时 RevokeAll 仅回收本次转授的子句柄，
+// 上游管理的父句柄仍可供重试复用。
+// 结果回传时先用 Track 登记入站父句柄，再调用 Delegate。整批成功返回前调用 Disarm
+// 交接回收责任，失败时由 RevokeAll 吊销父句柄并级联回收子句柄。
 // 如果内部有界超时到期，服务端已签发但客户端未收到回执，则由句柄 TTL 与根句柄级联吊销兜底。
 func (s *Scope) Delegate(ctx context.Context, parentHandle, readerPluginID string, ttl time.Duration) (Grant, error) {
 	if strings.TrimSpace(parentHandle) == "" || strings.TrimSpace(readerPluginID) == "" {
@@ -67,13 +71,7 @@ func (s *Scope) Delegate(ctx context.Context, parentHandle, readerPluginID strin
 		Handle: parentHandle, ReaderPluginId: readerPluginID, TtlMs: ttl.Milliseconds(),
 	})
 	if err != nil {
-		failure := errDelegate
-		if s.client.delegateCode != nil {
-			if code := s.client.delegateCode(err); code != 0 {
-				failure = DelegateError(code)
-			}
-		}
-		return Grant{}, cmp.Or(ctx.Err(), callCtx.Err(), failure)
+		return Grant{}, cmp.Or(ctx.Err(), callCtx.Err(), redact(err, "转授只读文件句柄失败"))
 	}
 	return s.register(ctx, Grant{Handle: res.GetHandle(), ExpiresAt: res.GetExpiresAt().AsTime(), SizeBytes: res.GetSizeBytes()})
 }
@@ -111,7 +109,7 @@ func (s *Scope) Disarm() {
 	s.take()
 }
 
-// RevokeAll 一次性取出已登记的句柄并主动吊销。重复调用无副作用，失败仅告警。
+// RevokeAll 一次性取出已登记的句柄，按登记顺序逐个吊销。重复调用无副作用，失败仅告警。
 func (s *Scope) RevokeAll() {
 	handles, ctx := s.take()
 	if len(handles) == 0 {
@@ -121,7 +119,7 @@ func (s *Scope) RevokeAll() {
 	defer cancel()
 	for _, handle := range handles {
 		if _, err := s.client.rpc.RevokeBlobHandle(cleanup, &storagev1.RevokeBlobHandleRequest{Handle: handle}); err != nil {
-			s.client.logger.WarnContext(cleanup, "吊销只读文件句柄失败")
+			s.client.logger.WarnContext(cleanup, "吊销只读文件句柄失败", "status", status.Code(err))
 		}
 	}
 }

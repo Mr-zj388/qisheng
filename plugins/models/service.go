@@ -10,14 +10,14 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
 type service struct {
-	storage storagev1.StorageServiceClient
+	storage *storage.Client
 	db      *sqlite.DB
 	secrets secretsv1.SecretServiceClient
 	host    sdk.Host

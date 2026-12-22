@@ -19,6 +19,8 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestMain(m *testing.M) {
@@ -115,7 +117,7 @@ func TestReadDiscardsCorruptBlob(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(f.dir, f.hash[:2], f.hash), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	assertReadFailed(t, f.reader, handle, int64(len(data)), nil)
+	assertReadFailed(t, f.reader, handle, int64(len(data)), status.Error(codes.DataLoss, ""))
 }
 
 func TestReadExceedsLimit(t *testing.T) {
@@ -132,9 +134,19 @@ func assertReadFailed(t *testing.T, rpc storagev1.StorageServiceClient, handle s
 	handles := append(other, handle)
 	var log bytes.Buffer
 	c := storage.NewClient(rpc, slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	check := func(err error) {
+		t.Helper()
+		if want == storage.ErrTooLarge {
+			if !errors.Is(err, storage.ErrTooLarge) {
+				t.Errorf("超过限额应返回 ErrTooLarge，实际错误类型 %T", err)
+			}
+			return
+		}
+		assertStorageError(t, err, status.Code(want), "读取只读文件失败")
+	}
 	data, err := c.ReadBytes(t.Context(), handle, limit)
-	assertRedacted(t, err, handles...)
-	if data != nil || want != nil && !errors.Is(err, want) {
+	check(err)
+	if data != nil {
 		t.Errorf("失败时返回 %d 字节，错误类型 %T", len(data), err)
 	}
 	dir := t.TempDir()
@@ -144,8 +156,8 @@ func assertReadFailed(t *testing.T, rpc storagev1.StorageServiceClient, handle s
 	}
 	defer func() { _ = store.Close() }()
 	hash, size, err := c.ReadToStore(t.Context(), handle, store, limit)
-	assertRedacted(t, err, handles...)
-	if hash != "" || size != 0 || want != nil && !errors.Is(err, want) {
+	check(err)
+	if hash != "" || size != 0 {
 		t.Errorf("失败时返回 %d 字节，错误类型 %T", size, err)
 	}
 	for _, h := range handles {
@@ -208,7 +220,6 @@ func TestReadToStoreReturnsLocalError(t *testing.T) {
 	if err != failure || hash != "" || size != 0 {
 		t.Fatalf("本地存储失败应原样返回错误和空结果，实际错误类型 %T", err)
 	}
-	assertRedacted(t, err, handle)
 }
 
 func TestReadInterruptedAndRedacted(t *testing.T) {
@@ -217,13 +228,13 @@ func TestReadInterruptedAndRedacted(t *testing.T) {
 	for name, failure := range sensitiveFailures(t, handle, other) {
 		t.Run(name, func(t *testing.T) {
 			for _, failOpen := range []bool{true, false} {
-				assertReadFailed(t, brokenRPC{f.reader, failOpen, failure}, handle, 100, nil, other)
+				assertReadFailed(t, brokenRPC{f.reader, failOpen, failure}, handle, 100, failure, other)
 			}
 			var log bytes.Buffer
 			// 读流失败时，即使 Put 同时返回其他错误，也不能泄露底层详情。
 			c := storage.NewClient(brokenRPC{StorageServiceClient: f.reader, failure: failure}, slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 			_, _, err := c.ReadToStore(t.Context(), handle, failedStore{failure}, 100)
-			assertRedacted(t, err, handle, other)
+			assertStorageError(t, err, status.Code(failure), "读取只读文件失败")
 			if strings.Contains(log.String(), handle) || strings.Contains(log.String(), other) {
 				t.Error("存储失败日志泄露句柄")
 			}

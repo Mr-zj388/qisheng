@@ -6,13 +6,13 @@ import (
 
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 )
 
 type handler struct {
 	modelsv1.UnimplementedProviderServer
 	client  *http.Client
-	storage storagev1.StorageServiceClient
+	storage *storage.Client
 }
 
 func (*handler) Describe(context.Context, *modelsv1.DescribeRequest) (*modelsv1.DescribeResponse, error) {

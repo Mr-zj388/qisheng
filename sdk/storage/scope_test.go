@@ -119,8 +119,8 @@ func (e hiddenFailure) Unwrap() error { return e.cause }
 
 func sensitiveFailures(t *testing.T, handle, other string) map[string]error {
 	t.Helper()
-	st, err := status.New(codes.PermissionDenied, "无法访问").WithDetails(&errdetails.ErrorInfo{
-		Reason: "DENIED", Metadata: map[string]string{"handle": handle, "other": other},
+	st, err := status.New(codes.ResourceExhausted, "句柄过多").WithDetails(&errdetails.ErrorInfo{
+		Reason: "LIMIT", Metadata: map[string]string{"handle": handle, "other": other},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -134,21 +134,14 @@ func sensitiveFailures(t *testing.T, handle, other string) map[string]error {
 	}
 }
 
-func assertRedacted(t *testing.T, err error, handles ...string) {
+func assertStorageError(t *testing.T, err error, code codes.Code, message string) {
 	t.Helper()
-	if err == nil {
-		t.Fatal("预期返回脱敏错误")
+	st, ok := status.FromError(err)
+	if !ok || status.Code(err) != code || err.Error() != message || st.Message() != message {
+		t.Errorf("应仅返回 %s 和固定文案 %s，实际状态 %s，错误类型 %T", code, message, status.Code(err), err)
 	}
-	for e := err; e != nil; e = errors.Unwrap(e) {
-		st, _ := status.FromError(e)
-		if len(st.Details()) != 0 {
-			t.Error("错误链保留了底层 gRPC 详情")
-		}
-		for _, h := range handles {
-			if strings.Contains(e.Error(), h) || strings.Contains(st.Message(), h) {
-				t.Error("错误链包含句柄明文")
-			}
-		}
+	if _, joined := err.(interface{ Unwrap() []error }); joined || errors.Unwrap(err) != nil || len(st.Details()) != 0 {
+		t.Error("存储错误不得保留底层错误链或 gRPC 详情")
 	}
 }
 
@@ -160,9 +153,6 @@ func TestScopeRejectsEmptyDelegationAndRedactsFailures(t *testing.T) {
 	var log bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	client := storage.NewClient(rpc, logger)
-	withCode := storage.NewClient(rpc, logger, storage.WithDelegateCode(func(err error) uint32 {
-		return uint32(status.Code(err))
-	})).NewScope()
 	scope := client.NewScope()
 	for _, pair := range [][2]string{{"", f.leaf.id}, {bad, ""}, {" ", f.leaf.id}, {bad, " "}} {
 		if _, err := scope.Delegate(ctx, pair[0], pair[1], 0); err == nil || strings.Contains(err.Error(), bad) {
@@ -180,18 +170,15 @@ func TestScopeRejectsEmptyDelegationAndRedactsFailures(t *testing.T) {
 			scope.Track(bad)
 			scope.Track(good)
 			_, err := scope.Issue(ctx, f.hash, f.reader.id, 0)
-			assertRedacted(t, err, bad, good)
+			code := status.Code(failure)
+			assertStorageError(t, err, code, "签发只读文件句柄失败")
 			_, err = scope.Delegate(ctx, bad, f.leaf.id, 0)
-			assertRedacted(t, err, bad, good)
-			_, err = withCode.Delegate(ctx, bad, f.leaf.id, 0)
-			assertRedacted(t, err, bad, good)
-			if err != storage.DelegateError(status.Code(failure)) {
-				t.Error("转授应只保留数字状态码")
-			}
+			assertStorageError(t, err, code, "转授只读文件句柄失败")
 			scope.RevokeAll()
 			scope.RevokeAll()
-			if strings.Count(log.String(), "level=WARN") != 1 || strings.Contains(log.String(), bad) || strings.Contains(log.String(), good) {
-				t.Error("吊销失败仅应产生一次脱敏警告")
+			if strings.Count(log.String(), "level=WARN") != 1 || !strings.Contains(log.String(), "status="+code.String()) ||
+				strings.Contains(log.String(), bad) || strings.Contains(log.String(), good) {
+				t.Error("吊销失败仅应产生一次带状态码的脱敏警告")
 			}
 		})
 	}
@@ -227,6 +214,47 @@ func (c *cancelRPC) RevokeBlobHandle(ctx context.Context, req *storagev1.RevokeB
 	return c.StorageServiceClient.RevokeBlobHandle(ctx, req, opts...)
 }
 
+func TestScopeForwardDelegate(t *testing.T) {
+	f := setup(t, []byte("附件"))
+	parent := f.issue(t)
+	leaf := storage.NewClient(f.leaf, slog.Default())
+	for _, scenario := range []string{"正常返回", "回执前取消"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			rpc := &cancelRPC{StorageServiceClient: f.reader, cancel: func() {}}
+			if scenario == "回执前取消" {
+				rpc.cancel = cancel
+			}
+			var log bytes.Buffer
+			reader := storage.NewClient(rpc, slog.New(slog.NewTextHandler(&log, nil)))
+			scope := reader.NewScope()
+			// 父句柄由上游管理，不调用 Track。
+			child, err := scope.Delegate(ctx, parent, f.leaf.id, 0)
+			if scenario == "回执前取消" {
+				if !errors.Is(err, context.Canceled) || child.Handle != "" {
+					t.Fatalf("回执前取消应只返回取消错误，得到 %v", err)
+				}
+			} else if err != nil || child.Handle != rpc.granted {
+				t.Fatalf("直接转授失败：%v", err)
+			}
+			if _, err := leaf.ReadBytes(t.Context(), rpc.granted, 6); err != nil {
+				t.Fatalf("回收前子句柄不可读：%v", err)
+			}
+			scope.RevokeAll()
+			if _, err := leaf.ReadBytes(t.Context(), rpc.granted, 6); status.Code(err) != codes.PermissionDenied {
+				t.Errorf("回收后子句柄应失效，得到 %v", err)
+			}
+			if strings.Contains(log.String(), "level=WARN") {
+				t.Error("直接转授方吊销子句柄不应有告警")
+			}
+			if data, err := reader.ReadBytes(t.Context(), parent, 6); err != nil || string(data) != "附件" {
+				t.Errorf("父句柄应仍可供重试读取：%v", err)
+			}
+		})
+	}
+}
+
 func TestScopeCancellationBeforeReceipt(t *testing.T) {
 	f := setup(t, []byte("附件"))
 	for _, op := range []string{"签发", "转授"} {
@@ -238,6 +266,7 @@ func TestScopeCancellationBeforeReceipt(t *testing.T) {
 			reader := f.reader
 			var grant storage.Grant
 			var err error
+			var registered []string
 			if op == "签发" {
 				grant, err = scope.Issue(ctx, f.hash, reader.id, 0)
 			} else {
@@ -245,6 +274,7 @@ func TestScopeCancellationBeforeReceipt(t *testing.T) {
 				reader = f.leaf
 				parent := f.issue(t)
 				scope.Track(parent)
+				registered = append(registered, parent)
 				grant, err = scope.Delegate(ctx, parent, reader.id, 0)
 			}
 			if !errors.Is(err, context.Canceled) || grant.Handle != "" || rpc.granted == "" {
@@ -256,8 +286,8 @@ func TestScopeCancellationBeforeReceipt(t *testing.T) {
 			}
 			scope.RevokeAll()
 			scope.RevokeAll()
-			if !slices.Contains(rpc.revoked, rpc.granted) {
-				t.Error("取消时未登记并回收刚签发的句柄")
+			if !slices.Equal(rpc.revoked, append(registered, rpc.granted)) {
+				t.Error("取消后应按登记顺序各吊销一次")
 			}
 			if _, err := c.ReadBytes(t.Context(), rpc.granted, 6); err == nil {
 				t.Error("取消后句柄仍可读")

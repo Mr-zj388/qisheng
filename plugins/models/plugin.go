@@ -14,6 +14,7 @@ import (
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 )
 
 //go:embed migrations
@@ -55,7 +56,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("取得模型密钥服务: %w", err)
 	}
-	storage, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	storageConn, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
 	if err != nil {
 		return fmt.Errorf("取得文件存储服务: %w", err)
 	}
@@ -63,7 +64,10 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("打开模型数据库: %w", err)
 	}
-	h := &handler{service: &service{db: db, storage: storagev1.NewStorageServiceClient(storage), secrets: secretsv1.NewSecretServiceClient(conn), host: host}}
+	h := &handler{service: &service{
+		db: db, storage: storage.NewClient(storagev1.NewStorageServiceClient(storageConn), host.Logger()),
+		secrets: secretsv1.NewSecretServiceClient(conn), host: host,
+	}}
 	modelsv1.RegisterModelServiceServer(host, h)
 	httpx.RegisterRouteProvider(host, h)
 	return nil

@@ -4,20 +4,16 @@ import (
 	"context"
 	"errors"
 	"io"
-	"time"
 
 	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
-
-const imageHandleTimeout = 5 * time.Second
 
 type handler struct {
 	modelsv1.UnimplementedModelServiceServer
@@ -98,28 +94,18 @@ func (h *handler) streamChat(stream modelsv1.ModelService_ChatServer, input *mod
 	if len(input.Chat.ImageHandles) > 0 {
 		parents := input.Chat.ImageHandles
 		children := make(map[string]*modelsv1.ImageHandle, len(parents))
-		// 即使转授到一半失败或下游已取消，也在返回终态之前主动回收所有已签发的子句柄。
-		defer h.service.revokeImages(children)
+		// 父句柄留给上游重试，返回终态前只回收本次调用转授的子句柄。
+		scope := h.service.storage.NewScope()
+		defer scope.RevokeAll()
 		for id, parent := range parents {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			// 签发与收到回执之间可能发生取消。先收齐本次回执，登记吊销后再结束。
-			grantCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), imageHandleTimeout)
-			child, err := h.service.storage.DelegateBlobHandle(grantCtx, &storagev1.DelegateBlobHandleRequest{
-				Handle: parent.GetHandle(), ReaderPluginId: provider.pluginID,
-			})
-			stop()
-			if err != nil {
+			child, err := scope.Delegate(ctx, parent.GetHandle(), provider.pluginID, 0)
+			if err != nil || child.SizeBytes != parent.GetSizeBytes() {
 				return chatError(modelcontext.InvalidAttachment, false)
 			}
-			children[id] = &modelsv1.ImageHandle{Handle: child.GetHandle(), SizeBytes: child.GetSizeBytes(), MimeType: parent.GetMimeType()}
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			if child.GetSizeBytes() != parent.GetSizeBytes() {
-				return chatError(modelcontext.InvalidAttachment, false)
-			}
+			children[id] = &modelsv1.ImageHandle{Handle: child.Handle, SizeBytes: child.SizeBytes, MimeType: parent.GetMimeType()}
 		}
 		input.Chat.ImageHandles = children
 	}
@@ -164,16 +150,6 @@ func (h *handler) streamChat(stream modelsv1.ModelService_ChatServer, input *mod
 		hasOutput = hasOutput || event.GetItemDelta() != nil || event.GetItemCompleted() != nil
 		if err := stream.Send(&modelsv1.ChatResponse{Event: event}); err != nil {
 			return nil, err
-		}
-	}
-}
-
-func (s *service) revokeImages(images map[string]*modelsv1.ImageHandle) {
-	ctx, cancel := context.WithTimeout(context.Background(), imageHandleTimeout)
-	defer cancel()
-	for _, image := range images {
-		if _, err := s.storage.RevokeBlobHandle(ctx, &storagev1.RevokeBlobHandleRequest{Handle: image.GetHandle()}); err != nil {
-			s.host.Logger().WarnContext(ctx, "吊销提供方图片句柄失败", "status", status.Code(err))
 		}
 	}
 }

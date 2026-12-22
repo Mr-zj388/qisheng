@@ -3,13 +3,11 @@ package llmapi
 import (
 	"context"
 	"encoding/base64"
-	"io"
 	"net/http"
 
 	"github.com/Mr-zj388/qisheng/pkg/modelcontext"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
-	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 )
 
 type chatInput struct {
@@ -79,22 +77,8 @@ func (h *handler) readImages(ctx context.Context, req *modelsv1.ProviderChatRequ
 	}
 	for id, image := range images {
 		handle := req.GetChat().GetImageHandles()[id]
-		stream, err := h.storage.ReadBlob(ctx, &storagev1.ReadBlobRequest{Handle: handle.Handle})
-		if err != nil {
-			return nil, modelcontext.InvalidAttachment
-		}
-		data := make([]byte, 0, handle.SizeBytes)
-		for {
-			chunk, err := stream.Recv()
-			if err == io.EOF {
-				break
-			}
-			if err != nil || len(data)+len(chunk.GetData()) > cap(data) {
-				return nil, modelcontext.InvalidAttachment
-			}
-			data = append(data, chunk.GetData()...)
-		}
-		if int64(len(data)) != handle.SizeBytes || http.DetectContentType(data) != image.MIME {
+		data, err := h.storage.ReadBytes(ctx, handle.Handle, handle.SizeBytes)
+		if err != nil || int64(len(data)) != handle.SizeBytes || http.DetectContentType(data) != image.MIME {
 			return nil, modelcontext.InvalidAttachment
 		}
 		image.Data = base64.StdEncoding.EncodeToString(data)
