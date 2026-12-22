@@ -1,0 +1,27 @@
+{
+  "name": "@qisheng/plugin-mcp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@qisheng/proto": "workspace:*"
+  },
+  "peerDependencies": {
+    "@bufbuild/protobuf": "catalog:",
+    "@qisheng/ui-sdk": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "antd": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@bufbuild/protobuf": "catalog:",
+    "@qisheng/ui-sdk": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@types/react": "catalog:",
+    "antd": "catalog:",
+    "react": "catalog:",
+    "vite": "8.4.1"
+  }
+}

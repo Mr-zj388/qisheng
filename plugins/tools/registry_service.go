@@ -40,6 +40,10 @@ func (h *handler) catalog(ctx context.Context) (map[string]registeredTool, error
 	for _, provider := range providers {
 		manifest, err := h.plugins.GetPluginManifest(ctx, &kernelv1.GetPluginManifestRequest{PluginId: provider.PluginID})
 		if err != nil {
+			if provider.PluginID == "mcp" && ctx.Err() == nil {
+				h.host.Logger().WarnContext(ctx, "读取 MCP 插件清单失败，跳过外部工具")
+				continue
+			}
 			return nil, fmt.Errorf("读取插件 %q 的清单: %w", provider.PluginID, err)
 		}
 		names, err := declaredNames(manifest.GetManifest())
@@ -49,6 +53,10 @@ func (h *handler) catalog(ctx context.Context) (map[string]registeredTool, error
 		client := toolsv1.NewToolProviderClient(provider.Conn)
 		response, err := client.Describe(ctx, &toolsv1.DescribeRequest{})
 		if err != nil {
+			if provider.PluginID == "mcp" && ctx.Err() == nil {
+				h.host.Logger().WarnContext(ctx, "读取 MCP 工具目录失败，跳过外部工具")
+				continue
+			}
 			return nil, fmt.Errorf("读取插件 %q 的工具目录: %w", provider.PluginID, err)
 		}
 		for _, d := range response.GetTools() {

@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package mcp.v1;
+
+import "tools/v1/tools.proto";
+
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/mcp/v1;mcpv1";
+
+// 设置页读写的非敏感配置。command（stdio）和 url（Streamable HTTP）二选一。
+message ServerConfig {
+  string name = 1;
+  optional bool enabled = 2;
+  string command = 3;
+  repeated string args = 4;
+  string url = 5;
+  string cwd = 6;
+  map<string, string> env = 7;
+}
+
+// 只供写入。省略整个消息保留原值，空对象清除，其他情况整体替换。
+message Credentials {
+  string token = 1;
+  map<string, string> headers = 2;
+  map<string, string> secret_env = 3;
+  // 由服务地址提取并加密保存。写入时通过 url 提供。
+  string query = 4;
+}
+
+message SaveServerRequest {
+  ServerConfig config = 1;
+  Credentials credentials = 2;
+}
+
+enum ConnectionState {
+  CONNECTION_STATE_UNSPECIFIED = 0;
+  CONNECTION_STATE_DISABLED = 1;
+  CONNECTION_STATE_CONNECTING = 2;
+  CONNECTION_STATE_CONNECTED = 3;
+  CONNECTION_STATE_FAILED = 4;
+}
+
+message ToolPreview {
+  string name = 1;
+  tools.v1.ToolRiskLevel risk_level = 2;
+}
+
+message Server {
+  string id = 1;
+  ServerConfig config = 2;
+  bool has_credentials = 3;
+  ConnectionState state = 4;
+  string error = 5;
+  repeated ToolPreview tools = 6;
+}
+
+message ListServersResponse {
+  repeated Server items = 1;
+}

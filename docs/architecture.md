@@ -2,7 +2,7 @@
 
 奇胜（qisheng）是以 Agent 为核心、一切皆插件的个人工作台，以 Windows 桌面应用的形式给开发者本人使用。本文记录插件（业务模块）的职责、目录与分层、公开入口、依赖规则和数据归属，不维护逐文件清单。
 
-> **状态** M0、M1、M2 已完成。当前提供八个框架层插件和八个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
+> **状态** M0、M1、M2 已完成。当前提供八个框架层插件和九个业务层插件，支持日常会话及项目分组。后续里程碑见[开发计划](roadmap.md)，需求见[需求说明](requirements.md)，关键决策见 [ADR](adr/)，业务术语见 [CONTEXT.md](../CONTEXT.md)。
 
 ## 技术选择
 
@@ -17,6 +17,7 @@
 | llama.cpp 的 llama-server（Vulkan 构建） | 开发脚本可安装和验证运行时，应用接入后用于本地向量化与重排（[ADR-0003](adr/0003-local-bge-m3-via-llama-cpp.md)） |
 | `go-trafilatura/v2` 和 `html-to-markdown/v2` | 前者抽取 HTML 正文与标题，后者将正文节点转换为 Markdown，保留标题层级和链接。两者均为纯 Go 库 |
 | Exa 的免密钥 MCP 接口与官方 `modelcontextprotocol/go-sdk` | 默认网页搜索提供方。通过 SDK 管理 Streamable HTTP 会话、发现工具参数并解析协议消息，免密钥访问受服务端额度和网络策略限制 |
+| github.com/modelcontextprotocol/go-sdk v1.9.1 | 复用官方 MCP 客户端的协议协商、工具发现、变更通知和调用。标准输入输出通过 `IOTransport` 接管受控管道，HTTP 传输使用工作台的出网客户端 |
 | React + TypeScript + Vite，pnpm workspace | 用户指定前端；每个插件的前端包单独构建，运行时通过 import map 加载；路由用 React Router v7（插件页面在第一次进入时经 `patchRoutesOnNavigation` 补进路由表），服务端状态用 TanStack Query v5 |
 | Ant Design | 通过主题变量接入设计变量。会话包使用 Ant Design X 的会话组件和 X Markdown 渲染，随会话前端包构建 |
 | log/slog | 结构化日志使用 Go 标准库。链路追踪和指标计划采用 OpenTelemetry 与 Prometheus |
@@ -28,27 +29,27 @@
 
 ## 运行形态
 
-内置插件默认在主进程内运行。当前 16 个内置插件中，`server` 和 `desktop` 仅在进程内运行，其余 14 个可分别切换到独立子进程。桌面窗口加载本机 HTTP 来源。
+内置插件默认在主进程内运行。当前 17 个内置插件中，`server` 和 `desktop` 仅在进程内运行，其余 15 个可分别切换到独立子进程。桌面窗口加载本机 HTTP 来源。
 
 ```mermaid
 flowchart LR
     subgraph Main["主进程 qishengw.exe（桌面版）或 qisheng.exe（headless）"]
         Kernel["内核"]
         FW["框架层插件<br/>storage · server · auth · secrets<br/>shell · system · egress · desktop"]
-        Biz["业务层插件<br/>conversations · agents · models · llmapi<br/>tools · web · exa · projects"]
+        Biz["业务层插件<br/>conversations · agents · models · llmapi<br/>tools · web · exa · mcp · projects"]
     end
     Host["进程外插件宿主"]
     Window["Wails 窗口<br/>加载 http://127.0.0.1:端口"]
-    Upstream["模型服务、网页与搜索服务"]
+    Upstream["模型服务、网页、搜索服务与远程 MCP 服务"]
     Window -- "HTTP / SSE" --> FW
     Kernel -- "加载" --> FW
     Kernel -- "加载" --> Biz
     Kernel <-->|双向 TLS 与宿主回调| Host
     FW -- "HTTP 隧道" --> Biz
-    Biz -- "llmapi、web 和 exa 经出网 SDK 发出 HTTP 请求" --> Upstream
+    Biz -- "llmapi、web、exa 和 mcp 经出网 SDK 发出 HTTP 请求" --> Upstream
 ```
 
-- `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的 15 个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
+- `profiles/` 下的组合（profile）显式列出要加载的插件、插件配置和关停策略。`headless` 加载除 `desktop` 外的 16 个插件，提供本机 HTTP 接口和浏览器界面。`desktop` 组合额外加载 `desktop` 插件，启动窗口与托盘。两个组合均设置 `shell.homeRoute: /conversations`，M1 新增的六个插件均为非关键插件，失败后按内核退避规则恢复。
 - 同一份代码构建两个可执行文件。控制台版 `qisheng.exe` 提供 `serve`、`status`、`open`、`version` 和帮助，`serve` 默认加载 `headless`。GUI 子系统的 `qishengw.exe` 加载 `desktop`（[ADR-0018](adr/0018-console-and-gui-executables.md)）。
 - 组合文件可设置 `mode: out_of_process`，用户可在 `<数据目录>/config.yaml` 按插件 ID 覆盖，重启后生效。将 `server` 或 `desktop` 设为进程外会在启动前报错。发布版 `qishengw.exe` 从自身目录启动 `qisheng.exe plugin-host --plugin <id>`，控制台版及开发、端到端测试构建用自身执行同一隐藏命令。
 - `storage` 的内部配置要求 `dataDir` 非空，由入口注入持有实例锁的数据目录。两种运行方式都用 `host.Config` 读取，公开的 `config.schema.json` 不暴露此字段。
@@ -136,7 +137,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 
 双运行方式的测试在 `TestMain` 调用 `plugintest.RunHelperMain` 登记工厂，并将 `plugintest.WithHelper(name, fixture)` 的返回值传给 `Start` 或 `Launch`。两种模式的父进程都通过工厂和 JSON 夹具构造插件以读取清单，工厂应避免不可逆的副作用。设置 `QISHENG_PLUGIN_MODE=out_of_process` 时，辅助进程复用当前测试二进制，由同一工厂和夹具重建插件，内核沿用进程外运行时及进程树清理机制。直接传入的插件留在测试进程内，可取得连接供断言使用。框架替身的工厂名为 `plugintest/storage`、`plugintest/secrets` 和 `plugintest/egress`，其中存储替身的夹具传入数据目录字符串，其余传 `nil`。
 
-`task test:plugin-modes` 对独立平台模块、示例外部插件和 14 个支持双运行方式的内置插件分别运行进程内和进程外测试。`cmd/qisheng/integration` 经 HTTP 隧道、gRPC 和 SSE 验证模型协议扩展点发现、流式回答、后台重试的请求者身份，以及网页搜索、抓取与重定向审批。
+`task test:plugin-modes` 对独立平台模块、示例外部插件和 15 个支持双运行方式的内置插件分别运行进程内和进程外测试。`cmd/qisheng/integration` 经 HTTP 隧道、gRPC 和 SSE 验证模型协议扩展点发现、流式回答、后台重试在原提问结束后仍以用户身份绕过模型熔断、网页搜索、抓取与重定向审批，以及外部 MCP 工具发现、审批与结果回传。
 
 `task test` 和 `task check` 均包含上述任务。CI 的 Linux `verify` 运行可移植双模式测试。Windows `e2e-go` 还覆盖 `server` 和 `desktop` 的同进程单测及与进程外插件的协同测试，这两个插件自身始终在进程内运行。Linux `race` 单独执行 `task test:race`，只设置进程内模式。
 
@@ -313,8 +314,11 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 ### MCP（mcp，M3、M6）
 
 - 职责：作为客户端连接外部 MCP 服务，把它们的工具按声明的标记分级后登记进工具注册表；作为服务端，只把工作台自己的工具开放给外部 AI 客户端：访问令牌限定可调用的工具（默认只读）和可检索的知识库，会改动数据的工具要在创建令牌时明确勾选，调用时不再审批（ADR-0009）。
-- 数据：`mcp_servers`（外部服务的配置）。
-- 公开入口：`qisheng mcp` 子命令（标准输入输出，经本机套接字转发到运行中的实例，ADR-0014）；HTTP 的 `/mcp` 端点留给以后开放远程访问；工具提供方。
+- 数据：`mcp.db` 的 `mcp_servers` 表仅保存稳定 ID、非敏感配置和凭据存在标记。令牌、自定义请求头、URL 查询串和敏感环境变量由 `secrets` 按 `mcp/<服务 ID>/credentials` 整包保存。
+- M3 客户端提供 `tools.v1.ToolProvider` 和设置页「MCP 服务」。每个已启用的服务独立维护连接和内存目录，`Describe` 只返回快照。收到工具变更通知后防抖 300 毫秒，刷新失败保留旧目录，冷却 5 秒后合并处理期间的通知。改配置、重连、停用或删除时收回旧连接。调用按稳定服务 ID 与原名路由，单次超时 60 秒。
+- 本机程序经 `sdk/proctree.Start` 启动，使用独立管道，只继承平台基础变量和用户指定的环境变量。关闭输入后最多等一秒，再停止整棵进程树。远程 Streamable HTTP 经 `sdk/egress.NewClient`，仅跟随同源且保持方法的 307、308 跳转，最多 5 跳。
+- `readOnlyHint=true` 且未声明破坏性时标为只读、可并行。其他工具中仅显式非破坏性归入会改动数据，其余归危险。注册名和审批由 `tools` 决定。文本按 UTF-8 边界拆帧，图片在本插件的 `files/` 临时保存，为 `tools` 签发只读句柄，按同一哈希的最后授权到期时间清理。
+- M6 服务端规划保留 `qisheng mcp` 子命令（标准输入输出，经本机套接字转发到运行中的实例，ADR-0014），HTTP `/mcp` 留待开放远程访问。
 
 ### 运行状态与用量（usage，M6）
 
@@ -347,9 +351,10 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | `tools` | `kernel.v1.PluginService`、`storage.v1.StorageService` | `tools.v1.ToolProvider` 扩展点 |
 | `web` | `egress.v1.EgressService` | `web.v1.WebSearchProvider` 扩展点 |
 | `exa` | `egress.v1.EgressService`、`secrets.v1.SecretService` | |
+| `mcp` | `storage.v1.StorageService`、`secrets.v1.SecretService`、`egress.v1.EgressService` | |
 | `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService` | 可选的 `desktop.v1.DialogService` |
 
-`server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`tools`、`exa`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。`tools.v1.ToolProvider` 由 `tools` 和 `web` 提供。`web.v1.WebSearchProvider` 由 `exa` 提供。
+`server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`tools`、`exa`、`mcp`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。`tools.v1.ToolProvider` 由 `tools`、`web` 和 `mcp` 提供。`web.v1.WebSearchProvider` 由 `exa` 提供。
 
 - `archlint` 禁止平台模块 `sdk/` 导入应用模块的包（含内置插件）。平台内只有 `sdk/kernel` 和 `sdk/plugintest` 及其子包可以导入内核包。平台模块独立构建，不依赖应用模块或 Wails。`pkg/` 只依赖标准库和第三方库，外部测试包还可以导入同目录的被测包。`cmd/qisheng` 可导入插件以登记内置实现。
 - 插件之间只通过 `sdk/gen/go/<插件>/v1` 下的契约调用，不导入其他插件的包。（archlint 检查；`internal/` 子包由 Go 编译器保证）

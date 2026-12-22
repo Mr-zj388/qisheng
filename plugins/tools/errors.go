@@ -11,6 +11,7 @@ import (
 )
 
 var (
+	errOutputTooLarge    = errs.New("TOOL_OUTPUT_TOO_LARGE", http.StatusBadGateway, codes.ResourceExhausted, "单次工具文本输出超过 64 MiB")
 	errCallIDRequired    = errs.New("TOOL_CALL_ID_REQUIRED", http.StatusUnprocessableEntity, codes.InvalidArgument, "工具调用 ID 不能为空")
 	errCallIDDuplicate   = errs.New("TOOL_CALL_ID_DUPLICATE", http.StatusUnprocessableEntity, codes.InvalidArgument, "同一批次中的工具调用 ID 不能重复")
 	errRuleSourceChanged = errs.New("APPROVAL_RULE_SOURCE_CHANGED", http.StatusConflict, codes.FailedPrecondition, "工具来源已变化，请重新审批")

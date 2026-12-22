@@ -13,6 +13,7 @@ import (
 	"github.com/Mr-zj388/qisheng/plugins/egress"
 	"github.com/Mr-zj388/qisheng/plugins/exa"
 	"github.com/Mr-zj388/qisheng/plugins/llmapi"
+	"github.com/Mr-zj388/qisheng/plugins/mcp"
 	"github.com/Mr-zj388/qisheng/plugins/models"
 	"github.com/Mr-zj388/qisheng/plugins/projects"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
@@ -59,7 +60,7 @@ var builtinPlugins = func(dataDir string, instance *datadir.Instance) []sdk.Plug
 		newServer(version, dataDir, instance), storage.New(version),
 		newSecrets(version), newAuth(version, time.Now), shell.New(version), system.New(version),
 		egress.New(version), models.New(version), llmapi.New(version), tools.New(version),
-		web.New(version), exa.New(version), agents.New(version), projects.New(version), conversations.New(version),
+		web.New(version), exa.New(version), mcp.New(version), agents.New(version), projects.New(version), conversations.New(version),
 		desktop.New(version, dataDir),
 	}
 }

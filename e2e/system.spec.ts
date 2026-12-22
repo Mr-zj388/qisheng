@@ -25,6 +25,7 @@ const pluginIDs = [
   "tools",
   "web",
   "exa",
+  "mcp",
   "agents",
   "projects",
   "conversations",
