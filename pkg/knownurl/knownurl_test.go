@@ -11,7 +11,7 @@ func TestLiteralURLBoundaries(t *testing.T) {
 	const book = "https://example.org/wiki/O'Reilly_Media"
 	const goWiki = "https://example.org/wiki/Go_(programming_language)"
 	const trailing = "https://example.org/foo)"
-	const fullWidth = "https://example.org/wiki/语言（专题）"
+	const encoded = "https://example.org/wiki/语言%EF%BC%88专题%EF%BC%89"
 	for _, tc := range []struct {
 		text string
 		want []string
@@ -20,11 +20,35 @@ func TestLiteralURLBoundaries(t *testing.T) {
 		{"查看 " + book + " 和 " + trailing + "。", []string{book, trailing}},
 		{"链接 '" + book + "' 或 [编程语言](" + goWiki + ")。", []string{book, goWiki}},
 		{"(" + trailing + ") 和 (" + goWiki + ")", []string{trailing, goWiki}},
-		{"标题\n" + fullWidth + "\r\n摘要", []string{fullWidth}},
+		{"标题\n" + encoded + "\r\n摘要", []string{encoded}},
 	} {
 		got := knownurl.Extract(nil, []knownurl.Entry{{Source: knownurl.ToolResult, Text: tc.text, Completed: true, Committed: true}})
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s 提取为 %v，期望 %v", tc.text, got, tc.want)
+		}
+	}
+}
+
+func TestChineseURLBoundaries(t *testing.T) {
+	const article = "http://127.0.0.1:8080/article"
+	const a, b = "http://127.0.0.1:8080/a", "http://127.0.0.1:8080/b"
+	for _, tc := range []struct {
+		text string
+		want []string
+	}{
+		{article + "，请总结。", []string{article}},
+		{a + "，" + b, []string{a, b}},
+		{"标题\nhttps://example.org/wiki/语言（专题）\r\n摘要", []string{"https://example.org/wiki/语言"}},
+	} {
+		got := knownurl.Extract(nil, []knownurl.Entry{{Source: knownurl.User, Text: tc.text, Completed: true, Committed: true}})
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s 提取为 %v，期望 %v", tc.text, got, tc.want)
+		}
+	}
+	for _, sep := range "，。、；：！？（）【】《》“”‘’「」『』〈〉〔〕…—．［］｛｝＂＇ \t\r\n\v\u0085　" {
+		got := knownurl.Extract(nil, []knownurl.Entry{{Source: knownurl.ToolResult, Text: "查看 " + a + string(sep) + b, Completed: true, Committed: true}})
+		if !slices.Equal(got, []string{a, b}) {
+			t.Errorf("分隔符 %U 未正确切分网址 %v", sep, got)
 		}
 	}
 }

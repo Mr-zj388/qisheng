@@ -79,6 +79,37 @@ func resultText(t *testing.T, result *commonv1.ToolResultItem) string {
 	return result.GetContent()[0].GetText().GetText()
 }
 
+func TestWebFetchChineseURLBoundaries(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.URL.Path))
+	}))
+	defer site.Close()
+	c := startWeb(t)
+	for _, tc := range []struct {
+		text  string
+		paths []string
+	}{
+		{site.URL + "/article，请总结。", []string{"/article"}},
+		{site.URL + "/a，" + site.URL + "/b", []string{"/a", "/b"}},
+	} {
+		known := knownurl.Extract(nil, []knownurl.Entry{{Source: knownurl.User, Text: tc.text, Completed: true, Committed: true}})
+		for _, path := range tc.paths {
+			req := fetchRequest(site.URL + path)
+			req.Context.KnownUrls = known
+			res, err := c.CallTool(t.Context(), req)
+			if err != nil || res.GetResult().GetIsError() || resultText(t, res.GetResult()) != path {
+				t.Errorf("无人值守未放行 %s，%v，%v", path, res, err)
+			}
+		}
+		req := fetchRequest(tc.text)
+		req.Context.KnownUrls = known
+		res, err := c.CallTool(t.Context(), req)
+		if err != nil || res.GetEvaluation().GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_DENY || !res.GetResult().GetIsError() {
+			t.Errorf("无人值守应拒绝整句 %s，%v，%v", tc.text, res, err)
+		}
+	}
+}
+
 func TestWebFetch(t *testing.T) {
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
