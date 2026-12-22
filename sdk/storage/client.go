@@ -13,13 +13,20 @@ import (
 
 // Client 通过存储服务操作只读文件句柄，可供多个 goroutine 共用。
 type Client struct {
-	rpc     storagev1.StorageServiceClient
-	logger  *slog.Logger
-	timeout time.Duration
+	rpc          storagev1.StorageServiceClient
+	logger       *slog.Logger
+	timeout      time.Duration
+	delegateCode func(error) uint32
 }
 
 // Option 配置新建的客户端。
 type Option func(*Client)
+
+// WithDelegateCode 供需要向上游报告转授状态的插件提取 gRPC 数字状态码。
+// 提取函数不得记录或保留原始错误。客户端只把数字写入 DelegateError。
+func WithDelegateCode(code func(error) uint32) Option {
+	return func(c *Client) { c.delegateCode = code }
+}
 
 // WithTimeout 设置单次签发、单次转授和整批吊销的超时，非正值沿用默认值。
 // 文件读取的时限由调用方通过上下文控制。

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -127,12 +126,15 @@ func TestReadExceedsLimit(t *testing.T) {
 	}
 }
 
-func assertReadFailed(t *testing.T, rpc storagev1.StorageServiceClient, handle string, limit int64, want error) {
+func assertReadFailed(t *testing.T, rpc storagev1.StorageServiceClient, handle string, limit int64, want error, other ...string) {
 	t.Helper()
-	c := storage.NewClient(rpc, slog.Default())
+	handles := append(other, handle)
+	var log bytes.Buffer
+	c := storage.NewClient(rpc, slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	data, err := c.ReadBytes(t.Context(), handle, limit)
-	if err == nil || data != nil || want != nil && !errors.Is(err, want) || strings.Contains(err.Error(), handle) {
-		t.Errorf("失败时返回 %d 字节，错误 %v", len(data), err)
+	assertRedacted(t, err, handles...)
+	if data != nil || want != nil && !errors.Is(err, want) {
+		t.Errorf("失败时返回 %d 字节，错误类型 %T", len(data), err)
 	}
 	dir := t.TempDir()
 	store, err := filestore.Open(dir)
@@ -141,8 +143,14 @@ func assertReadFailed(t *testing.T, rpc storagev1.StorageServiceClient, handle s
 	}
 	defer func() { _ = store.Close() }()
 	hash, size, err := c.ReadToStore(t.Context(), handle, store, limit)
-	if err == nil || hash != "" || size != 0 || want != nil && !errors.Is(err, want) || strings.Contains(err.Error(), handle) {
-		t.Errorf("失败时返回 %s，%d 字节，错误 %v", hash, size, err)
+	assertRedacted(t, err, handles...)
+	if hash != "" || size != 0 || want != nil && !errors.Is(err, want) {
+		t.Errorf("失败时返回 %d 字节，错误类型 %T", size, err)
+	}
+	for _, h := range handles {
+		if strings.Contains(log.String(), h) {
+			t.Error("读取日志泄露句柄")
+		}
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Fatalf("失败后不应发布文件或遗留临时文件，得到 %v，错误 %v", entries, err)
@@ -153,18 +161,18 @@ func assertReadFailed(t *testing.T, rpc storagev1.StorageServiceClient, handle s
 type brokenRPC struct {
 	storagev1.StorageServiceClient
 	failOpen bool
+	failure  error
 }
 
 func (c brokenRPC) ReadBlob(ctx context.Context, req *storagev1.ReadBlobRequest, opts ...grpc.CallOption) (storagev1.StorageService_ReadBlobClient, error) {
-	failure := fmt.Errorf("读取 %s 中断: %w", req.GetHandle(), io.ErrUnexpectedEOF)
 	if c.failOpen {
-		return nil, failure
+		return nil, c.failure
 	}
 	stream, err := c.StorageServiceClient.ReadBlob(ctx, req, opts...)
 	if err != nil {
 		return nil, err
 	}
-	return &brokenStream{StorageService_ReadBlobClient: stream, failure: failure}, nil
+	return &brokenStream{StorageService_ReadBlobClient: stream, failure: c.failure}, nil
 }
 
 type brokenStream struct {
@@ -181,19 +189,25 @@ func (s *brokenStream) Recv() (*storagev1.ReadBlobResponse, error) {
 	return s.StorageService_ReadBlobClient.Recv()
 }
 
-type failedStore string
+type failedStore struct{ failure error }
 
-func (s failedStore) Put(io.Reader) (string, error) { return "", fmt.Errorf("保存 %s 失败", s) }
+func (s failedStore) Put(io.Reader) (string, error) { return "", s.failure }
 
 func TestReadInterruptedAndRedacted(t *testing.T) {
 	f := setup(t, []byte("附件"))
-	handle := f.issue(t)
-	for _, failOpen := range []bool{true, false} {
-		assertReadFailed(t, brokenRPC{f.reader, failOpen}, handle, 100, nil)
-	}
-	c := storage.NewClient(f.reader, slog.Default())
-	_, _, err := c.ReadToStore(t.Context(), handle, failedStore(handle), 100)
-	if err == nil || strings.Contains(err.Error(), handle) {
-		t.Error("存储失败应返回脱敏错误")
+	handle, other := f.issue(t), f.issue(t)
+	for name, failure := range sensitiveFailures(t, handle, other) {
+		t.Run(name, func(t *testing.T) {
+			for _, failOpen := range []bool{true, false} {
+				assertReadFailed(t, brokenRPC{f.reader, failOpen, failure}, handle, 100, nil, other)
+			}
+			var log bytes.Buffer
+			c := storage.NewClient(f.reader, slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})))
+			_, _, err := c.ReadToStore(t.Context(), handle, failedStore{failure}, 100)
+			assertRedacted(t, err, handle, other)
+			if strings.Contains(log.String(), handle) || strings.Contains(log.String(), other) {
+				t.Error("存储失败日志泄露句柄")
+			}
+		})
 	}
 }

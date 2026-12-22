@@ -1,10 +1,15 @@
 package tools_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -76,6 +81,7 @@ func TestFailedImages(t *testing.T) {
 	}{
 		{"第二张转授失败", codes.PermissionDenied},
 		{"结果流异常", codes.Aborted},
+		{"编码错误回显句柄", codes.Unknown},
 		{"调用取消", codes.Canceled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -107,6 +113,9 @@ func TestFailedImages(t *testing.T) {
 					<-stream.Context().Done()
 					return stream.Context().Err()
 				}
+				if tc.want == codes.Unknown {
+					return status.Errorf(codes.Unknown, "invalid UTF-8 %s", handle)
+				}
 				return status.Errorf(codes.Aborted, "提供方中断 %s", handle)
 			}
 			client := start(t, t.TempDir(), p)
@@ -127,6 +136,57 @@ func TestFailedImages(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCallToolDropsImageErrorDetails(t *testing.T) {
+	p := mcp(external("camera"))
+	var first, second string
+	var log bytes.Buffer
+	// 等待内核和辅助进程停止后再检查完整日志。
+	t.Cleanup(func() {
+		if first != "" && strings.Contains(log.String(), first) || second != "" && strings.Contains(log.String(), second) {
+			t.Error("工具日志包含图片句柄")
+		}
+	})
+	p.run = func(stream toolsv1.ToolProvider_ExecuteToolServer, _ *toolsv1.Execution) error {
+		for i, handle := range []string{first, second} {
+			image := &toolsv1.ToolImage{AttachmentId: fmt.Sprintf("photo-%d", i), Handle: handle, MediaType: "image/png"}
+			if err := stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Image{Image: image}}); err != nil {
+				return err
+			}
+		}
+		st, err := status.New(codes.Aborted, "提供方中断").WithDetails(&errdetails.ErrorInfo{
+			Reason: "ABORTED", Metadata: map[string]string{"first": first, "second": second},
+		})
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("调用失败: %w", st.Err())
+	}
+	client := &observer{}
+	opts := plugintest.Options{
+		CriticalPluginIDs: []string{"storage", "tools", "server", "mcp"},
+		Logger:            slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}
+	if err := plugintest.Start(t, opts, p, plugintest.NewStorage(t.TempDir()), plugintest.WithHelper("tools", nil), client); err != nil {
+		t.Fatal(err)
+	}
+	first, second = issueImage(t, p), issueImage(t, p)
+	_, err := client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: call("mcp__my_server__camera")})
+	if status.Code(err) != codes.Aborted {
+		t.Fatalf("调用应保留 Aborted，得到 %s", status.Code(err))
+	}
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		st, _ := status.FromError(e)
+		if len(st.Details()) != 0 {
+			t.Error("CallTool 不应保留提供方的 gRPC 详情")
+		}
+		for _, handle := range []string{first, second} {
+			if strings.Contains(e.Error(), handle) || strings.Contains(st.Message(), handle) {
+				t.Error("CallTool 错误链包含图片句柄")
+			}
+		}
 	}
 }
 

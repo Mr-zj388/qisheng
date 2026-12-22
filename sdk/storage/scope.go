@@ -67,11 +67,13 @@ func (s *Scope) Delegate(ctx context.Context, parentHandle, readerPluginID strin
 		Handle: parentHandle, ReaderPluginId: readerPluginID, TtlMs: ttl.Milliseconds(),
 	})
 	if err != nil {
-		// 保留额度不足等业务状态。传输层若回显父句柄，必须连同原始错误链一起丢弃。
-		if strings.Contains(err.Error(), parentHandle) {
-			err = errDelegate
+		failure := errDelegate
+		if s.client.delegateCode != nil {
+			if code := s.client.delegateCode(err); code != 0 {
+				failure = DelegateError(code)
+			}
 		}
-		return Grant{}, cmp.Or(ctx.Err(), callCtx.Err(), err)
+		return Grant{}, cmp.Or(ctx.Err(), callCtx.Err(), failure)
 	}
 	return s.register(ctx, Grant{Handle: res.GetHandle(), ExpiresAt: res.GetExpiresAt().AsTime(), SizeBytes: res.GetSizeBytes()})
 }

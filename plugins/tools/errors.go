@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/Mr-zj388/qisheng/sdk/errs"
-	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -28,12 +28,21 @@ var (
 	errConflict          = errs.New("TOOL_NAME_CONFLICT", http.StatusConflict, codes.AlreadyExists, "多个内置工具使用了相同名称")
 )
 
-// 提供方可能在流错误中回显已经发送的图片句柄。此时只保留状态码。
-func redactImageError(err error, images []*toolsv1.ToolImage) error {
-	for _, image := range images {
-		if strings.Contains(err.Error(), image.GetHandle()) {
-			return status.Error(status.Code(err), "工具图片传输失败")
-		}
+// 提供方和存储服务的消息、错误链和 gRPC 详情都可能携带句柄。用状态码和固定文案重建错误。
+func executionError(err error, message string) error {
+	if code, ok := err.(storage.DelegateError); ok && code != 0 {
+		return status.Error(codes.Code(code), message)
 	}
-	return err
+	if st, ok := status.FromError(err); ok {
+		// 进程外 Protobuf 对非法字符串只返回 Unknown，保留已有的编码错误标识。
+		if st.Code() == codes.Unknown && strings.Contains(st.Message(), "invalid UTF-8") {
+			message = "工具传输包含非法字符（invalid UTF-8）"
+		}
+		return status.Error(st.Code(), message)
+	}
+	code := status.FromContextError(err).Code()
+	if code == codes.Unknown {
+		code = codes.Internal
+	}
+	return status.Error(code, message)
 }

@@ -2,7 +2,6 @@ package tools
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -20,14 +19,14 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	defer cancel()
 	stream, err := tool.client.ExecuteTool(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("连接工具提供方: %w", err)
+		return nil, executionError(err, "连接工具提供方失败")
 	}
 	start := &toolsv1.Execution{
 		CallId: call.GetCallId(), Name: tool.originalName,
 		RawArguments: call.GetRawArguments(), McpServerId: tool.definition.GetMcpServerId(),
 	}
 	if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: start}}); err != nil {
-		return nil, fmt.Errorf("发送工具调用: %w", err)
+		return nil, executionError(err, "发送工具调用失败")
 	}
 	text := toolOutput{files: h.files}
 	defer text.abort()
@@ -42,7 +41,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("读取工具结果: %w", redactImageError(err, images))
+			return nil, executionError(err, "读取工具结果失败")
 		}
 		switch target := frame.GetFrame().(type) {
 		case *toolsv1.ExecuteToolResponse_Destination:
@@ -54,11 +53,11 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 				return stopped(e), nil
 			}
 			if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_DestinationAllowed{DestinationAllowed: true}}); err != nil {
-				return nil, fmt.Errorf("确认工具跳转: %w", redactImageError(err, images))
+				return nil, executionError(err, "确认工具跳转失败")
 			}
 		case *toolsv1.ExecuteToolResponse_Text:
 			if err := text.write(target.Text); err != nil {
-				return nil, fmt.Errorf("写入工具结果: %w", err)
+				return nil, executionError(err, "写入工具结果失败")
 			}
 		case *toolsv1.ExecuteToolResponse_Image:
 			image := target.Image
@@ -81,7 +80,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 		}
 		delegated, err := scope.Delegate(ctx, image.GetHandle(), sdk.CallerID(ctx), 0)
 		if err != nil {
-			return nil, fmt.Errorf("转授工具图片句柄: %w", err)
+			return nil, executionError(err, "转授工具图片句柄失败")
 		}
 		image.Handle = delegated.Handle
 	}
@@ -90,7 +89,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	}
 	inline, spill, err := text.finish()
 	if err != nil {
-		return nil, err
+		return nil, executionError(err, "保存工具全文失败")
 	}
 	if inline != "" || len(images) == 0 {
 		result.Content = textContent(inline)

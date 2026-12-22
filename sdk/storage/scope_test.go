@@ -15,6 +15,7 @@ import (
 
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/storage"
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -91,22 +92,64 @@ type failingRPC struct {
 	storagev1.StorageServiceClient
 	secret      string
 	delegations int
+	failure     error
 }
 
 func (c *failingRPC) IssueBlobHandle(context.Context, *storagev1.IssueBlobHandleRequest, ...grpc.CallOption) (*storagev1.IssueBlobHandleResponse, error) {
-	return nil, fmt.Errorf("签发失败 %s", c.secret)
+	return nil, c.failure
 }
 
-func (c *failingRPC) DelegateBlobHandle(_ context.Context, req *storagev1.DelegateBlobHandleRequest, _ ...grpc.CallOption) (*storagev1.DelegateBlobHandleResponse, error) {
+func (c *failingRPC) DelegateBlobHandle(context.Context, *storagev1.DelegateBlobHandleRequest, ...grpc.CallOption) (*storagev1.DelegateBlobHandleResponse, error) {
 	c.delegations++
-	return nil, status.Errorf(codes.PermissionDenied, "无法转授 %s", req.GetHandle())
+	return nil, c.failure
 }
 
 func (c *failingRPC) RevokeBlobHandle(ctx context.Context, req *storagev1.RevokeBlobHandleRequest, opts ...grpc.CallOption) (*storagev1.RevokeBlobHandleResponse, error) {
 	if req.GetHandle() == c.secret {
-		return nil, fmt.Errorf("吊销失败 %s", c.secret)
+		return nil, c.failure
 	}
 	return c.StorageServiceClient.RevokeBlobHandle(ctx, req, opts...)
+}
+
+// 外层文案不含敏感内容，只有解包才能发现内部错误。
+type hiddenFailure struct{ cause error }
+
+func (hiddenFailure) Error() string   { return "请求失败" }
+func (e hiddenFailure) Unwrap() error { return e.cause }
+
+func sensitiveFailures(t *testing.T, handle, other string) map[string]error {
+	t.Helper()
+	st, err := status.New(codes.PermissionDenied, "无法访问").WithDetails(&errdetails.ErrorInfo{
+		Reason: "DENIED", Metadata: map[string]string{"handle": handle, "other": other},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]error{
+		"当前句柄":   status.Errorf(codes.PermissionDenied, "拒绝 %s", handle),
+		"同批另一句柄": fmt.Errorf("拒绝 %s", other),
+		"详情":     st.Err(),
+		"内层错误":   hiddenFailure{fmt.Errorf("内部错误: %w", errors.New(handle))},
+		"嵌套详情":   hiddenFailure{fmt.Errorf("内部错误: %w", st.Err())},
+	}
+}
+
+func assertRedacted(t *testing.T, err error, handles ...string) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("预期返回脱敏错误")
+	}
+	for e := err; e != nil; e = errors.Unwrap(e) {
+		st, _ := status.FromError(e)
+		if len(st.Details()) != 0 {
+			t.Error("错误链保留了底层 gRPC 详情")
+		}
+		for _, h := range handles {
+			if strings.Contains(e.Error(), h) || strings.Contains(st.Message(), h) {
+				t.Error("错误链包含句柄明文")
+			}
+		}
+	}
 }
 
 func TestScopeRejectsEmptyDelegationAndRedactsFailures(t *testing.T) {
@@ -115,7 +158,11 @@ func TestScopeRejectsEmptyDelegationAndRedactsFailures(t *testing.T) {
 	bad, good := f.issue(t), f.issue(t)
 	rpc := &failingRPC{StorageServiceClient: f.reader, secret: bad}
 	var log bytes.Buffer
-	client := storage.NewClient(rpc, slog.New(slog.NewTextHandler(&log, nil)))
+	logger := slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	client := storage.NewClient(rpc, logger)
+	withCode := storage.NewClient(rpc, logger, storage.WithDelegateCode(func(err error) uint32 {
+		return uint32(status.Code(err))
+	})).NewScope()
 	scope := client.NewScope()
 	for _, pair := range [][2]string{{"", f.leaf.id}, {bad, ""}, {" ", f.leaf.id}, {bad, " "}} {
 		if _, err := scope.Delegate(ctx, pair[0], pair[1], 0); err == nil || strings.Contains(err.Error(), bad) {
@@ -125,19 +172,28 @@ func TestScopeRejectsEmptyDelegationAndRedactsFailures(t *testing.T) {
 	if rpc.delegations != 0 {
 		t.Error("无效转授不应发送到服务端")
 	}
-	if _, err := scope.Issue(ctx, f.hash, f.reader.id, 0); err == nil || strings.Contains(err.Error(), bad) {
-		t.Error("签发失败应返回脱敏错误")
-	}
-	if _, err := scope.Delegate(ctx, bad, f.leaf.id, 0); err == nil || strings.Contains(err.Error(), bad) {
-		t.Error("转授失败应返回脱敏错误")
-	}
-	scope.Track(bad)
-	scope.Track(bad)
-	scope.Track(good)
-	scope.RevokeAll()
-	scope.RevokeAll()
-	if strings.Count(log.String(), "level=WARN") != 1 || strings.Contains(log.String(), bad) || strings.Contains(log.String(), good) {
-		t.Error("吊销失败仅应产生一次脱敏警告")
+	for name, failure := range sensitiveFailures(t, bad, good) {
+		t.Run(name, func(t *testing.T) {
+			log.Reset()
+			rpc.failure = failure
+			scope.Track(bad)
+			scope.Track(bad)
+			scope.Track(good)
+			_, err := scope.Issue(ctx, f.hash, f.reader.id, 0)
+			assertRedacted(t, err, bad, good)
+			_, err = scope.Delegate(ctx, bad, f.leaf.id, 0)
+			assertRedacted(t, err, bad, good)
+			_, err = withCode.Delegate(ctx, bad, f.leaf.id, 0)
+			assertRedacted(t, err, bad, good)
+			if err != storage.DelegateError(status.Code(failure)) {
+				t.Error("转授应只保留数字状态码")
+			}
+			scope.RevokeAll()
+			scope.RevokeAll()
+			if strings.Count(log.String(), "level=WARN") != 1 || strings.Contains(log.String(), bad) || strings.Contains(log.String(), good) {
+				t.Error("吊销失败仅应产生一次脱敏警告")
+			}
+		})
 	}
 	if _, err := client.ReadBytes(ctx, good, 6); err == nil {
 		t.Error("单次吊销失败不应影响其他句柄")
