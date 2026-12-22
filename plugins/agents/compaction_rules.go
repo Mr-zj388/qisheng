@@ -16,6 +16,9 @@ const (
 	charsPerToken            = 4
 	tokenFramingOverhead     = 4
 	compactionImageText      = "[图片]"
+	// 参照 Claude 标准分辨率单图上限 1,568 个视觉 token 向上取整，按引用次数预留。
+	// 这是常见看图副本的规划值，高分辨率模型的实际用量可能更高。
+	estimatedImageTokens = 1_600
 )
 
 // 沿用 DSH 的四个 UTF-16 代码单元约一个 token，以及角色和内容块的开销。
@@ -37,16 +40,17 @@ func compactionContent(item *commonv1.ConversationItem) []*commonv1.MessageConte
 	return item.GetMessage().GetContent()
 }
 
-func estimateItemTokens(item *commonv1.ConversationItem) int64 {
+func estimateItemTokens(item *commonv1.ConversationItem, imageTokens int64) int64 {
 	tokens := int64(tokenFramingOverhead)
 	switch {
 	case item.GetMessage() != nil, item.GetToolResult() != nil:
 		for _, part := range compactionContent(item) {
-			text := part.GetText().GetText()
+			tokens += tokenFramingOverhead
 			if part.GetImage() != nil {
-				text = compactionImageText
+				tokens += imageTokens
+			} else {
+				tokens += estimateTextTokens(part.GetText().GetText())
 			}
-			tokens += estimateTextTokens(text) + tokenFramingOverhead
 		}
 	case item.GetToolCall() != nil:
 		call := item.GetToolCall()
@@ -91,7 +95,7 @@ func estimateContextTokens(request *agentsv1.PlanCompactionRequest) int64 {
 	}
 	for _, item := range items {
 		if item.GetThinking() == nil || proto.Equal(item.GetModel(), request.GetModel()) {
-			tokens += estimateItemTokens(item)
+			tokens += estimateItemTokens(item, estimatedImageTokens)
 		}
 	}
 	return tokens
@@ -102,7 +106,7 @@ func estimateContextTokens(request *agentsv1.PlanCompactionRequest) int64 {
 func selectCompactionPrefix(items []*commonv1.ConversationItem, retainTokens int64, interruptions map[string]bool) int {
 	for i := len(items) - 1; i > 0; i-- {
 		if items[i].GetThinking() == nil && !interruptions[items[i].GetId()] {
-			retainTokens -= estimateItemTokens(items[i])
+			retainTokens -= estimateItemTokens(items[i], estimatedImageTokens)
 			if retainTokens <= 0 {
 				return alignToolBatch(items, i)
 			}
@@ -160,7 +164,7 @@ func summaryBudget(items []*commonv1.ConversationItem, systemPrompt string, budg
 	remaining := budget - estimateSystemTokens(systemPrompt) - estimateTextTokens(modelcontext.FrameSummary("")) - 2*tokenFramingOverhead
 	for _, item := range items {
 		if item.GetThinking() == nil {
-			remaining -= estimateItemTokens(item)
+			remaining -= estimateItemTokens(item, estimatedImageTokens)
 		}
 	}
 	return remaining

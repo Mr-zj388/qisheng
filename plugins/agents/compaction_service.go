@@ -113,9 +113,11 @@ func (h *handler) PlanCompaction(ctx context.Context, request *agentsv1.PlanComp
 	sourceRef := summaryModel.GetModel().GetRef()
 	sourceRemaining := int64(summaryModel.GetModel().GetCapabilities().GetContextWindowTokens()) -
 		estimateSystemTokens(prompt) - estimateTextTokens(modelcontext.CompactionInstruction) - 2*tokenFramingOverhead
+	// 只有待摘要前缀在 CompactContext 中把图片换成占位文本，保留区仍按原图预留。
+	placeholderTokens := estimateTextTokens(compactionImageText)
 	for _, item := range items[:cut] {
 		if item.GetThinking() == nil || proto.Equal(item.GetModel(), sourceRef) {
-			sourceRemaining -= estimateItemTokens(item)
+			sourceRemaining -= estimateItemTokens(item, placeholderTokens)
 		}
 	}
 	if sourceRemaining <= 0 {

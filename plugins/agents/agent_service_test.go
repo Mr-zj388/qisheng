@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,6 +15,8 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -26,6 +29,7 @@ func TestMain(m *testing.M) {
 
 type agentModel struct {
 	modelsv1.UnimplementedModelServiceServer
+	window int32
 }
 
 func (*agentModel) Manifest() *kernelv1.Manifest {
@@ -40,10 +44,10 @@ func (m *agentModel) Start(_ context.Context, host sdk.Host) error {
 	return nil
 }
 
-func (*agentModel) GetModel(_ context.Context, req *modelsv1.GetModelRequest) (*modelsv1.GetModelResponse, error) {
+func (m *agentModel) GetModel(_ context.Context, req *modelsv1.GetModelRequest) (*modelsv1.GetModelResponse, error) {
 	return &modelsv1.GetModelResponse{Model: &modelsv1.Model{
 		Ref: req.GetRef(), IsEnabled: true,
-		Capabilities: &modelsv1.ModelCapabilities{ContextWindowTokens: 350_000, MaxOutputTokens: 4096},
+		Capabilities: &modelsv1.ModelCapabilities{ContextWindowTokens: m.window, MaxOutputTokens: 4096, SupportsImageInput: true, SupportsTools: true},
 	}}, nil
 }
 
@@ -59,12 +63,7 @@ func (*agentModel) Chat(req *modelsv1.ChatRequest, stream modelsv1.ModelService_
 }
 
 func TestDefaultAgentAdvancesRunWithSnapshot(t *testing.T) {
-	options := plugintest.Options{CriticalPluginIDs: []string{"agents", "storage", "agentmodel", "agentobserver"}}
-	observer := &agentObserver{}
-	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), &agentModel{}, plugintest.WithHelper("agents", nil), observer); err != nil {
-		t.Fatal(err)
-	}
-	client := observer.client
+	client := startAgentClient(t, 350_000)
 	defaultAgent, err := client.GetDefaultAgent(t.Context(), &agentsv1.GetDefaultAgentRequest{})
 	agent := defaultAgent.GetAgent()
 	if err != nil || agent.GetName() != "通用助手" || agent.GetSystemPrompt() == "" {
@@ -116,12 +115,18 @@ func (p *agentObserver) Start(_ context.Context, host sdk.Host) error {
 	return nil
 }
 
-func TestCompactionPressureIncludesToolContent(t *testing.T) {
+func startAgentClient(t *testing.T, window int32) agentsv1.AgentServiceClient {
+	t.Helper()
 	observer := &agentObserver{}
 	options := plugintest.Options{CriticalPluginIDs: []string{"agents", "storage", "agentmodel", "agentobserver"}}
-	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), &agentModel{}, plugintest.WithHelper("agents", nil), observer); err != nil {
+	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), &agentModel{window: window}, plugintest.WithHelper("agents", nil), observer); err != nil {
 		t.Fatal(err)
 	}
+	return observer.client
+}
+
+func TestCompactionPressureIncludesToolContent(t *testing.T) {
+	client := startAgentClient(t, 350_000)
 	ref := &commonv1.ModelRef{ProviderId: "test", ModelId: "demo"}
 	big := strings.Repeat("a", 100_000)
 	legacy, err := structpb.NewStruct(map[string]any{"q": big})
@@ -162,10 +167,87 @@ func TestCompactionPressureIncludesToolContent(t *testing.T) {
 					message("recent", strings.Repeat("x", 221_344)),
 				},
 			}
-			plan, err := observer.client.PlanCompaction(t.Context(), req)
+			plan, err := client.PlanCompaction(t.Context(), req)
 			if err != nil || (plan.GetInput() != nil) != tc.want {
 				t.Fatalf("预期触发压缩=%v，实际计划=%v，错误=%v", tc.want, plan.GetInput() != nil, err)
 			}
 		})
+	}
+}
+
+func TestCompactionPressureCountsOnlyNewImages(t *testing.T) {
+	client := startAgentClient(t, 100_000)
+	ref := &commonv1.ModelRef{ProviderId: "test", ModelId: "vision"}
+	photo := func(id string) *commonv1.MessageContent {
+		return &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: id}}}
+	}
+	message := func(id string, parts ...*commonv1.MessageContent) *commonv1.ConversationItem {
+		return &commonv1.ConversationItem{Id: id, Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
+			Role: commonv1.MessageRole_MESSAGE_ROLE_USER, Content: parts,
+		}}}
+	}
+	// 触发阈值 30,368，保留预算 15,344。前两条已计入用量，新消息两张图和结构开销共 3,212。
+	recent := message("recent", &commonv1.MessageContent{Content: &commonv1.MessageContent_Text{
+		Text: &commonv1.TextContent{Text: strings.Repeat("x", 49_600)},
+	}})
+	for _, tc := range []struct {
+		name     string
+		usage    int32
+		wantPlan bool
+	}{
+		{"差一个 token，不重复计算旧图", 27_155, false},
+		{"两张新图恰好达到阈值", 27_156, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, err := client.PlanCompaction(t.Context(), &agentsv1.PlanCompactionRequest{
+				Model: ref, Trigger: agentsv1.CompactionTrigger_COMPACTION_TRIGGER_PRESSURE,
+				LastAnswer: &commonv1.RunStarted{Model: ref}, LastInputItemCount: 2, LastUsage: &commonv1.TokenUsage{InputTokens: tc.usage},
+				Items: []*commonv1.ConversationItem{message("old", photo("a")), recent, message("new", photo("b"), photo("c"))},
+			})
+			if err != nil || (plan.GetInput() != nil) != tc.wantPlan {
+				t.Fatalf("预期触发压缩=%v，实际计划=%v，错误=%v", tc.wantPlan, plan.GetInput() != nil, err)
+			}
+			if tc.wantPlan && !slices.Equal(plan.GetInput().GetRetainedItemIds(), []string{"recent", "new"}) {
+				t.Fatalf("保留额度没有计入新图：%v", plan)
+			}
+		})
+	}
+}
+
+func TestOverflowBudgetReservesRetainedToolImages(t *testing.T) {
+	client := startAgentClient(t, 8192)
+	photo := &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: "photo"}}}
+	// 待摘要的六张图会换成文字，若按原图计费，单是这部分就超过了摘要模型的窗口。
+	old := &commonv1.MessageItem{Role: commonv1.MessageRole_MESSAGE_ROLE_USER,
+		Content: []*commonv1.MessageContent{photo, photo, photo, photo, photo, photo}}
+	call := &commonv1.ToolCallItem{CallId: "a", Name: "lookup", RawArguments: "{}"}
+	result := &commonv1.ToolResultItem{CallId: "a", Content: []*commonv1.MessageContent{
+		{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: "结果"}}},
+	}}
+	req := &agentsv1.PlanCompactionRequest{
+		Model:   &commonv1.ModelRef{ProviderId: "test", ModelId: "vision"},
+		Trigger: agentsv1.CompactionTrigger_COMPACTION_TRIGGER_OVERFLOW,
+		Items: []*commonv1.ConversationItem{
+			{Id: "old", Content: &commonv1.ConversationItem_Message{Message: old}},
+			{Id: "call", Content: &commonv1.ConversationItem_ToolCall{ToolCall: call}},
+			{Id: "result", Content: &commonv1.ConversationItem_ToolResult{ToolResult: result}},
+		},
+	}
+	plain, err := client.PlanCompaction(t.Context(), req)
+	if err != nil || plain.GetInput() == nil {
+		t.Fatalf("摘要里的图片应按占位文本估算：%v", err)
+	}
+	result.Content = append(result.Content, photo, photo)
+	withImages, err := client.PlanCompaction(t.Context(), req)
+	if err != nil || !slices.Equal(withImages.GetInput().GetRetainedItemIds(), []string{"call", "result"}) {
+		t.Fatalf("保留区应包含完整工具批次：%v，%v", withImages, err)
+	}
+	// 两张保留图片各占 1,600 token，另有每块 4 token 的结构开销。
+	if cost := plain.Input.MaxOutputTokens - withImages.Input.MaxOutputTokens; cost != 3208 {
+		t.Errorf("保留两张图应从摘要输出预算中扣除 3208 token，实际扣除 %d", cost)
+	}
+	result.Content = append(result.Content, photo)
+	if _, err := client.PlanCompaction(t.Context(), req); status.Code(err) != codes.ResourceExhausted {
+		t.Fatalf("保留三张图超过 4096 token 输入预算，应拒绝生成超额计划：%v", err)
 	}
 }
