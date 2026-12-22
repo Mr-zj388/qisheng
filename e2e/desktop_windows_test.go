@@ -119,7 +119,8 @@ func TestDesktopCloseToTray(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
-	cmd, stop := consoleCommand(ctx, t, *desktopPath, "--data-dir", t.TempDir())
+	dataDir := t.TempDir()
+	cmd, stop := consoleCommand(ctx, t, *desktopPath, "--data-dir", dataDir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	process := launchConsole(t, cmd, stop)
 
@@ -184,6 +185,22 @@ func TestDesktopCloseToTray(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("托盘退出后桌面进程未结束")
+	}
+
+	// 主进程退出后 WebView2 仍可能短暂持锁或写入缓存。在原有时限内等本次测试的目录释放。
+	for {
+		err := os.RemoveAll(filepath.Join(dataDir, "webview2"))
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) && !errors.Is(err, windows.ERROR_DIR_NOT_EMPTY) {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("等待 WebView2 释放测试目录超时：%v", err)
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }
 
