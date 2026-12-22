@@ -182,7 +182,7 @@ data: [DONE]
 	caller := &modeltest.Caller{}
 	options := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "egress", "agents", "conversations", "models", "llmapi", "projects", "server"}}
 	if err := plugintest.Start(t, options, plugintest.NewStorage(dir), plugintest.NewSecrets(), plugintest.NewEgress(),
-		plugintest.WithHelper("agents", nil), plugintest.WithHelper("conversations", nil), plugintest.WithHelper("models", nil),
+		plugintest.WithHelper("tools", nil), plugintest.WithHelper("agents", nil), plugintest.WithHelper("conversations", nil), plugintest.WithHelper("models", nil),
 		plugintest.WithHelper("llmapi", nil), plugintest.WithHelper("projects", nil), caller); err != nil {
 		t.Fatal(err)
 	}

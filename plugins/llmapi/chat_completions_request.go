@@ -188,7 +188,7 @@ func chatMessages(request chatInput, reasoningModel bool, compat chatCompatibili
 		message := item.GetMessage()
 		switch {
 		case item.GetThinking() != nil, item.GetToolCall() != nil, message.GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT:
-			if assistant != nil && (len(assistant.text) != 0 || len(assistant.tools) != 0) && item.GetToolCall() == nil {
+			if assistant != nil && len(assistant.text) != 0 && len(assistant.tools) == 0 && item.GetToolCall() == nil {
 				messages = assistant.appendTo(messages, compat)
 				assistant = nil
 			}

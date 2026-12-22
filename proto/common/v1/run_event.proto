@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package common.v1;
 
+import "common/v1/approval.proto";
 import "common/v1/conversation_item.proto";
 import "common/v1/requester.proto";
 
@@ -16,6 +17,7 @@ enum RunStatus {
   RUN_STATUS_FAILED = 5;
   RUN_STATUS_STOPPED = 6;
   RUN_STATUS_INTERRUPTED = 7;
+  RUN_STATUS_WAITING_CONTINUATION = 8;
 }
 
 enum FinishReason {
@@ -79,6 +81,8 @@ message RunStarted {
   bool is_compaction = 8;
   // 手动压缩受理时保存的可信请求者。
   Requester requester = 9;
+  ApprovalMode approval_mode = 10;
+  int32 max_steps = 11;
 }
 
 message RunFinished {

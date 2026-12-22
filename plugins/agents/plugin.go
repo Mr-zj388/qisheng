@@ -12,8 +12,10 @@ import (
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 )
 
 //go:embed migrations
@@ -31,7 +33,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 	const id = "agents"
 	return &kernelv1.Manifest{
 		Id: id, Version: p.version, DisplayName: "智能体", Description: "管理默认智能体并推进运行",
-		Http: &kernelv1.HTTPManifest{Enabled: true},
+		Http: &kernelv1.HTTPManifest{Enabled: true, ControlTokenPathPrefixes: []string{"/api/agents/control/"}},
 		Web: &kernelv1.WebManifest{
 			Entry:    frontend.Entry(id, site),
 			Settings: []*kernelv1.WebSettingsSection{{Id: "agent", Label: "智能体", ExportName: "AgentSettings"}},
@@ -41,6 +43,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 			{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName},
 		},
 		Dependencies: []*kernelv1.ServiceDependency{
+			{ServiceName: toolsv1.ToolService_ServiceDesc.ServiceName},
 			{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
 			{ServiceName: modelsv1.ModelService_ServiceDesc.ServiceName},
 		},
@@ -56,7 +59,15 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("打开智能体数据库: %w", err)
 	}
-	h := &handler{db: db, models: modelsv1.NewModelServiceClient(conn), logger: host.Logger()}
+	tools, err := host.Dependency(toolsv1.ToolService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	blobs, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	h := &handler{db: db, tools: toolsv1.NewToolServiceClient(tools), storage: storage.NewClient(storagev1.NewStorageServiceClient(blobs), host.Logger()), models: modelsv1.NewModelServiceClient(conn), logger: host.Logger()}
 	agentsv1.RegisterAgentServiceServer(host, h)
 	httpx.RegisterRouteProvider(host, h)
 	return nil

@@ -22,9 +22,17 @@ func applyChatCapabilities(chat *modelsv1.ChatRequest, source *modelsv1.ChatRequ
 		chat.Tools, chat.ToolChoice = source.GetTools(), source.GetToolChoice()
 	}
 	chat.ImageHandles = make(map[string]*modelsv1.ImageHandle)
+	// 历史中断或输出截断可能留下孤立调用。与摘要一样仅在请求副本中降级。
+	paired := make(map[string]int)
+	for i, item := range chat.GetItems() {
+		if r := item.GetToolResult(); r != nil {
+			paired[r.GetCallId()] = i
+		}
+	}
 	var total modelcontext.ImageBudget
 	for i, item := range chat.GetItems() {
-		if !caps.GetSupportsTools() && (item.GetToolCall() != nil || item.GetToolResult() != nil) {
+		call := item.GetToolCall()
+		if call != nil && (!caps.GetSupportsTools() || paired[call.GetCallId()] <= i) || !caps.GetSupportsTools() && item.GetToolResult() != nil {
 			message := &commonv1.MessageItem{Role: commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT}
 			if call := item.GetToolCall(); call != nil {
 				message.Content = []*commonv1.MessageContent{textPart("[工具调用：" + call.GetName() + "]")}

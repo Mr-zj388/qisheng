@@ -102,7 +102,7 @@ func estimateContextTokens(request *agentsv1.PlanCompactionRequest) int64 {
 }
 
 // 由末尾往前保留完整条目，越过额度的那条也保留原文。
-// 思考不会跨过压缩点，所以不占保留额度。
+// 活跃工具批次保留对应思考及签名，在摘要预算里一并计入。
 func selectCompactionPrefix(items []*commonv1.ConversationItem, retainTokens int64, interruptions map[string]bool) int {
 	for i := len(items) - 1; i > 0; i-- {
 		if items[i].GetThinking() == nil && !interruptions[items[i].GetId()] {
@@ -160,10 +160,26 @@ func alignToolBatch(items []*commonv1.ConversationItem, cut int) int {
 	return cut
 }
 
+// 末尾仍为工具结果时，最后一条助手消息必须连同思考和签名一起回放。
+func activeToolStart(items []*commonv1.ConversationItem) int {
+	i := len(items)
+	for i > 0 && items[i-1].GetToolResult() != nil {
+		i--
+	}
+	if i == len(items) {
+		return i
+	}
+	for i > 0 && (items[i-1].GetThinking() != nil || items[i-1].GetToolCall() != nil || items[i-1].GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT) {
+		i--
+	}
+	return i
+}
+
 func summaryBudget(items []*commonv1.ConversationItem, systemPrompt string, budget int64) int64 {
 	remaining := budget - estimateSystemTokens(systemPrompt) - estimateTextTokens(modelcontext.FrameSummary("")) - 2*tokenFramingOverhead
-	for _, item := range items {
-		if item.GetThinking() == nil {
+	active := activeToolStart(items)
+	for i, item := range items {
+		if item.GetThinking() == nil || i >= active {
 			remaining -= estimateItemTokens(item, estimatedImageTokens)
 		}
 	}

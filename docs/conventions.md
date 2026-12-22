@@ -229,6 +229,18 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - 日志写入失败时，已受理的会话运行可发送 `run_storage_failed`，携带 `CONVERSATION_STORAGE_FAILED`。通知不分配持久事件序号，页面据此退出等待并显示存储问题。
 - 会话重试使用持久事件 `item_invalidated` 和 `retry_scheduled`。后者记录重试序号、适用上限、等待毫秒数及失败原因。后续增量以最新持久事件的序号作为 SSE ID 的前缀。
 - **SSE 辅助**：用 `httpx.LastEventID(r)` 读取续传位置。先完成鉴权和参数校验，再调用 `httpx.NewSSEWriter(w, r)` 写出流响应头。用 `errors.Is(err, httpx.ErrSSEHead)` 识别已处理的 `HEAD` 请求并直接返回。取得写入器后立即登记 `defer stream.Close()`。`stream.WriteEvent(id, event, message)` 原样写入符合 SSE 单行要求的 ID 和事件类型，用 protojson 编码消息并逐条刷新。写入器设置 `Cache-Control: no-store`，每空闲 15 秒刷新一条注释心跳。处理器用 `stream.Context()` 等待事件，客户端断开时结束处理。流建立后遇到事件源或写入错误时，先显式调用 `stream.Close()` 等待心跳退出，再调用 `httpx.WriteError(w, r, err)` 让隧道中止响应，随后返回。心跳失败的原因可从 `context.Cause(stream.Context())` 取得。
+- 审批模式使用 `common.v1.ApprovalMode`。模板的 `PUT /api/agents/control/default/approval-mode` 接受 `mode`，会话的 `PUT /api/conversations/control/{id}/approval-mode` 接受 `mode` 和 `viewRevision`。显式传 `APPROVAL_MODE_UNSPECIFIED` 清除覆盖。两个 `control/` 前缀的 TCP 写入都需要登录 Cookie 和同一登录会话的控制令牌。
+- 会话详情返回 `approvalMode`（下次运行）、`runApprovalMode`（快照）、`runStatus`、`steps`、`maxSteps`、`pendingApprovals`、`unknownCalls` 和按调用 ID 索引的 `toolActivities`。挂起时使用 `activeRunId`，停止或中断后使用 `lastRunId`。工具活动含运行 ID、派发和完成时间及可选的 `spill`。全文由 `GET /api/conversations/{id}/runs/{runId}/tools/{callId}/spill` 按当前分支引用返回 UTF-8 纯文本，沿用登录 Cookie。
+- `POST /api/conversations/control/{id}/runs/{runId}/{action}` 使用详情的 `viewRevision`，成功返回 202 和原 `runId`、`eventsUrl`，过期视图或运行状态冲突返回 409。请求和响应在 `conversations.v1` 定义，通过既有 HTTP 隧道提供。
+
+  | 动作 | 请求与效果 |
+  | --- | --- |
+  | `approvals` | 在 `WAITING_APPROVAL` 时提交 `decisions` 数组，每项含 `approvalId`、`approved`，始终允许时再传 `scope`（域名、工具或 MCP 服务）。可逐项或一次提交多项，最后一项决定后续跑。目标和来源只取日志中的评估。 |
+  | `resume` | 恢复停止或中断的工具运行。每个结果未知项在 `choices` 中提交 `callId` 与 `action`，取值为 `RECOVERY_ACTION_RETRY` 或 `RECOVERY_ACTION_SKIP`。 |
+  | `extend` | 在 `WAITING_CONTINUATION` 时追加步数。原 `POST /api/conversations/{id}/continue` 仍用于另起运行接着写。若有未闭环的调用，旧入口返回 409 和 `TOOL_RECOVERY_REQUIRED`。 |
+
+- 工具循环持久事件通过会话 SSE 续传，包括 `tool_step_started`、`tool_dispatched`、`approval_requested`、`approval_decided`、`run_paused`、`run_resumed`、`tool_result_unknown`、`tool_recovery_decided`、`approval_mode_changed`。审批请求的 `run.approvalRequested` 关联审批 ID 和调用 ID，`evaluation` 提供风险、原因和目的地来源。详情与 SSE 均省略批准指纹。工具结果沿用 `item_completed`，截断时同一事件带 `spill`。
+
 - **插件之间（gRPC）**：使用 gRPC 标准状态码。项目业务错误的 `google.rpc.ErrorInfo` 详情使用 `qisheng` 域，`reason` 保存业务错误码，`metadata.http_status` 保存 HTTP 状态。`errs.FromGRPC` 从详情还原业务错误，供调用方获取错误码和可展示消息，也供后续 `server` 转换统一响应体。
 - **HTTP 辅助**：插件使用 `sdk/httpx` 的 `DecodeJSON` 和 `WriteJSON` 读写 protojson 数据。在处理器中调用 `WriteError` 并结束处理，隧道会把错误交给 `server` 转换。访问日志记录请求 ID、方法、路径、状态和耗时，省略请求头与查询串。客户端在响应头发出前取消时仅在访问日志记为 499，已经发出响应头时保留实际状态。
 - **安全**：GET、HEAD、OPTIONS 请求不得改动数据。TCP 请求的 Host 必须与实际监听地址一致，采用绝对形式请求目标的请求也拒绝，统一返回 `400 INVALID_HOST`。跨源写请求返回 `403 CROSS_ORIGIN_REQUEST`。由 `net/http` 在进入 HTTP 处理器前拒绝的报文（如完全缺失 Host 头的 HTTP/1.1 请求）使用标准库的协议错误响应。AF_UNIX 不做 Host 和跨源检查。两种监听的应用响应都由 `server` 统一设置安全响应头和 CSP，且不开放 CORS。

@@ -514,8 +514,9 @@ data: {"type":"response.output_text.delta","item_id":"msg_abandoned","delta":"�
 		if err := json.Unmarshal(requests[1].Body, &payload); err != nil {
 			t.Fatal(err)
 		}
-		if len(payload.Input) != 4 || payload.Input[1].EncryptedContent != paired ||
-			payload.Input[2].Role != "assistant" || payload.Input[2].Content != "重试回答" {
+		if len(payload.Input) != 5 || payload.Input[0].Role != "user" || !strings.HasPrefix(payload.Input[0].Content, "当前本地日期与时区：") ||
+			payload.Input[1].Content != "首轮" || payload.Input[2].EncryptedContent != paired ||
+			payload.Input[3].Role != "assistant" || payload.Input[3].Content != "重试回答" {
 			t.Fatalf("后续请求应仅回放与重试回答配对的推理：%s", requests[1].Body)
 		}
 	})

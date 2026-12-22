@@ -38,6 +38,18 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 		return errUserRequired
 	}
 	switch {
+	case r.URL.Path == "/api/agents/control/default/approval-mode":
+		if r.Method != http.MethodPut {
+			return errMethodNotAllowed
+		}
+		var request agentsv1.SetDefaultApprovalModeRequest
+		if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxAgentRequestBytes), &request); err != nil || request.Mode == nil || request.GetMode() < 0 || request.GetMode() > commonv1.ApprovalMode_APPROVAL_MODE_FULL_ACCESS {
+			return errInvalidJSON
+		}
+		if _, err := h.db.Write.ExecContext(ctx, "UPDATE agents SET approval_mode=? WHERE id=?", request.GetMode(), defaultAgentID); err != nil {
+			return err
+		}
+		return httpx.WriteJSON(w, http.StatusOK, nil)
 	case r.URL.Path == defaultAgentPath:
 		w.Header().Set("Cache-Control", "no-store")
 		switch r.Method {

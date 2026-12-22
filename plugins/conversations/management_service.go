@@ -38,7 +38,7 @@ func (s *service) setArchived(ctx context.Context, current *session, archived bo
 		s.scheduleIndex(current)
 		return nil
 	}
-	if current.activeRun != nil {
+	if current.activeRun != nil || current.paused != 0 {
 		return errRunActive
 	}
 

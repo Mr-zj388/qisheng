@@ -156,6 +156,7 @@ func TestHistoryCapabilitiesAndNewQuestion(t *testing.T) {
 		{Content: &commonv1.ConversationItem_ToolCall{ToolCall: &commonv1.ToolCallItem{CallId: "once", Name: "read", RawArguments: "{}"}}},
 		{Content: &commonv1.ConversationItem_ToolResult{ToolResult: &commonv1.ToolResultItem{CallId: "once", IsError: true, Content: q.GetMessage().Content}}},
 		q,
+		{Status: commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE, IncompleteReason: commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT, Content: &commonv1.ConversationItem_ToolCall{ToolCall: &commonv1.ToolCallItem{CallId: "partial", Name: "read", RawArguments: "{"}}},
 	}
 	saved := proto.CloneOf(req)
 	for _, tc := range []struct{ vision, tools bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
@@ -170,6 +171,9 @@ func TestHistoryCapabilitiesAndNewQuestion(t *testing.T) {
 			t.Fatalf("历史消息不应被拒绝：%v", finish)
 		}
 		sent := <-provider.requests
+		if last := sent.Items[3]; last.GetToolCall() != nil || last.GetMessage().GetContent()[0].GetText().GetText() != "[工具调用：read]" {
+			t.Fatalf("回放孤立调用 %v", last)
+		}
 		call, result, question := sent.Items[0], sent.Items[1], sent.Items[2]
 		if tc.tools {
 			if call.GetToolCall().GetRawArguments() != "{}" || !result.GetToolResult().GetIsError() || len(sent.Tools) != 1 || sent.GetToolChoice().GetName() != "read" {

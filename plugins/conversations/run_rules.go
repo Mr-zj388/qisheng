@@ -19,6 +19,14 @@ func canContinue(status commonv1.RunStatus) bool {
 
 func appendContext(items []*commonv1.ConversationItem, record *conversationsv1.ConversationEvent) []*commonv1.ConversationItem {
 	switch {
+	case record.GetRunResumed() != nil && len(items) > 0:
+		last := items[len(items)-1].GetMessage()
+		if last.GetRole() == commonv1.MessageRole_MESSAGE_ROLE_USER && len(last.GetContent()) == 1 {
+			text := last.Content[0].GetText().GetText()
+			if text == interruptedMarker || text == userStoppedMarker {
+				return items[:len(items)-1]
+			}
+		}
 	case record.GetSystemPromptChanged() != nil:
 		// 旧提示词下的思考签名不再适用于新上下文。
 		return slices.DeleteFunc(items, func(item *commonv1.ConversationItem) bool {

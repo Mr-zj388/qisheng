@@ -137,7 +137,7 @@ func (h *handler) serveEventStream(w http.ResponseWriter, r *http.Request, subsc
 func sessionEventForBrowser(record *conversationsv1.ConversationEvent) *conversationsv1.ConversationEvent {
 	run := record.GetRun()
 	items := record.GetItemsSnapshot().GetItems()
-	if run.GetItemStarted().GetProviderData() == nil && run.GetItemCompleted().GetProviderData() == nil &&
+	if record.GetEvaluation() == nil && run.GetItemStarted().GetProviderData() == nil && run.GetItemCompleted().GetProviderData() == nil &&
 		len(run.GetItemDelta().GetProviderDataDelta()) == 0 &&
 		record.GetQuestion().GetItem().GetProviderData() == nil &&
 		!slices.ContainsFunc(items, func(item *commonv1.ConversationItem) bool { return item.GetProviderData() != nil }) {
@@ -146,6 +146,9 @@ func sessionEventForBrowser(record *conversationsv1.ConversationEvent) *conversa
 
 	// 广播和缓冲区共享原始事件，专有数据留给会话日志和模型回放。
 	record = proto.CloneOf(record)
+	if record.Evaluation != nil {
+		record.Evaluation.ApprovalFingerprint = ""
+	}
 	if item := record.GetRun().GetItemStarted(); item != nil {
 		item.ProviderData = nil
 	}

@@ -18,7 +18,9 @@ import (
 	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	projectsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/projects/v1"
+	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -27,6 +29,10 @@ import (
 const logTimeFormat = "2006-01-02T15:04:05.000Z"
 
 type service struct {
+	maxSteps   int32
+	tools      toolsv1.ToolServiceClient
+	rules      toolsv1.ApprovalRuleServiceClient
+	storage    *storage.Client
 	ctx        context.Context
 	host       sdk.Host
 	runTimeout time.Duration
@@ -50,6 +56,8 @@ type service struct {
 }
 
 type session struct {
+	approvalMode      commonv1.ApprovalMode
+	paused            commonv1.RunStatus
 	mu                sync.Mutex
 	writeMu           sync.Mutex
 	indexMu           sync.Mutex
@@ -137,7 +145,7 @@ func (s *service) loadSessions(ctx context.Context) error {
 		replayedSequence := current.sequence
 		current.lockWrite()
 		defer current.unlockWrite()
-		if recovery.id != "" {
+		if recovery.id != "" && current.paused == 0 {
 			if err := s.recoverRun(ctx, current, recovery); err != nil {
 				// 只有日志文件追加失败可隔离，共享检查点数据库的错误仍需上报。
 				if !current.writeFailed {
@@ -184,7 +192,22 @@ func (s *service) loadSessions(ctx context.Context) error {
 	if err := os.MkdirAll(s.archive, 0o700); err != nil {
 		return fmt.Errorf("创建会话归档目录: %w", err)
 	}
-	return filepath.WalkDir(s.archive, load)
+	if err := filepath.WalkDir(s.archive, load); err != nil {
+		return err
+	}
+	// 只在全部日志及索引重建后续跑。自动化没有可供再次批准的交互请求者。
+	for _, c := range s.sessions {
+		if c.state.Metadata.Type != conversationsv1.ConversationType_CONVERSATION_TYPE_AUTOMATION || c.state.DeletedAt != "" || c.selectedBranch().damaged || c.selectedBranch().lastRun.GetStatus() != commonv1.RunStatus_RUN_STATUS_INTERRUPTED {
+			continue
+		}
+		c.lockWrite()
+		err := s.resumeAutomation(ctx, c)
+		c.unlockWrite()
+		if err != nil {
+			s.logger.ErrorContext(ctx, "恢复自动化工具调用失败", "conversation_id", c.state.Metadata.Id, "error", err)
+		}
+	}
+	return nil
 }
 
 func (s *service) createConversation(ctx context.Context, projectID string) (*conversationsv1.Conversation, error) {
@@ -293,8 +316,11 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 		result.ActiveRetry = current.activeRun.retry
 		result.ActiveCompaction = current.activeRun.isCompaction
 	}
+	flow := newToolRun()
+	override := current.approvalMode
 	var modelRunID, answerModelName, answerProviderName string
 	err := s.readBranch(ctx, current, func(record *conversationsv1.ConversationEvent) {
+		flow.apply(record)
 		switch {
 		case record.GetRun().GetRunStarted() != nil && !record.GetRun().GetRunStarted().GetIsCompaction():
 			started := record.GetRun().GetRunStarted()
@@ -339,6 +365,17 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 	if err != nil {
 		return nil, err
 	}
+	flow.describe(result)
+	if s.tools != nil {
+		agent, err := s.agents.GetDefaultAgent(ctx, &agentsv1.GetDefaultAgentRequest{})
+		if err != nil {
+			return nil, err
+		}
+		result.ApprovalMode, err = s.approvalMode(ctx, override, agent.GetAgent())
+		if err != nil {
+			return nil, err
+		}
+	}
 	model, err := s.conversationModel(ctx, ref)
 	if err != nil {
 		s.logger.WarnContext(ctx, "读取会话模型能力失败", "status", status.Code(err))
@@ -371,7 +408,7 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 	if input.viewRevision != "" && input.viewRevision != current.viewRevision {
 		return "", errViewChanged
 	}
-	if current.activeRun != nil {
+	if current.activeRun != nil || current.paused != 0 {
 		return "", errRunActive
 	}
 	if current.selectedBranch().damaged {
@@ -380,6 +417,14 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 	if input.kind == conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
 		if !canContinue(current.selectedBranch().lastRun.GetStatus()) {
 			return "", errCannotContinue
+		}
+		// 旧继续入口会另起一次运行。未闭环的调用只能通过原运行的恢复入口处理。
+		flow := newToolRun()
+		if err := s.readBranch(ctx, current, flow.apply); err != nil {
+			return "", err
+		}
+		if len(flow.pending) != 0 {
+			return "", errToolRecoveryRequired
 		}
 		input.text = continueInstruction
 	}
@@ -439,6 +484,10 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 // 调用方持有写入锁和会话锁，运行只向当前分支追加事件。
 func (s *service) launchRun(ctx context.Context, current *session, run *activeRun,
 	execute func(context.Context, *session, *activeRun) error) {
+	// 自动化即使由用户手动触发也无人值守，不继承入口的交互身份。
+	if current.state.GetMetadata().GetType() == conversationsv1.ConversationType_CONVERSATION_TYPE_AUTOMATION {
+		ctx = s.ctx
+	}
 	// 显式保留请求者与追踪信息。HTTP 断开不影响运行截止时间。
 	retainedCtx, releaseRequester := retainRequester(s.host, ctx, s.runTimeout)
 	runCtx, cancel := context.WithTimeout(retainedCtx, s.runTimeout)
@@ -489,7 +538,7 @@ func (s *service) append(current *session, record *conversationsv1.ConversationE
 		}
 		return err
 	}
-	if run := current.activeRun; run != nil && run.id == record.GetRunId() {
+	if run := current.activeRun; run != nil && run.output != nil && run.id == record.GetRunId() {
 		if completed := record.GetRun().GetItemCompleted(); completed != nil {
 			// 条目一旦可从日志读取，就从未落盘快照移除。旧游标仍可补发缓冲中的增量。
 			run.output.removeItem(completed.GetId())
@@ -557,6 +606,10 @@ func (c *session) apply(record *conversationsv1.ConversationEvent, position jour
 	if record.GetTitleRequested() != nil {
 		return
 	}
+	if mode := record.GetApprovalModeChanged(); mode != nil {
+		c.approvalMode = mode.Mode
+		return
+	}
 	if change := record.GetModelChanged(); change != nil {
 		// 模型绑定是会话设置，保持最近活动时间和分支叶节点。
 		c.model = change.GetModel()
@@ -584,6 +637,7 @@ func (c *session) apply(record *conversationsv1.ConversationEvent, position jour
 	if c.pendingIndex == nil {
 		c.pendingIndex = make(map[string]commonv1.RunStatus)
 	}
+	c.paused = record.GetRunPaused().GetStatus()
 	c.pendingIndex[record.GetRunId()] = status
 }
 
@@ -591,7 +645,9 @@ func runStatus(record *conversationsv1.ConversationEvent) commonv1.RunStatus {
 	switch {
 	case record.GetQuestion() != nil || record.GetRegeneration() != nil:
 		return commonv1.RunStatus_RUN_STATUS_QUEUED
-	case record.GetRun().GetRunStarted() != nil:
+	case record.GetRunPaused() != nil:
+		return record.GetRunPaused().Status
+	case record.GetRun().GetRunStarted() != nil || record.GetRunResumed() != nil:
 		return commonv1.RunStatus_RUN_STATUS_RUNNING
 	default:
 		return record.GetRun().GetRunFinished().GetStatus()

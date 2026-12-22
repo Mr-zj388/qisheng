@@ -57,6 +57,9 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 	if name, ok := strings.CutPrefix(r.URL.Path, assetPrefix); ok {
 		return serveAsset(w, r, name)
 	}
+	if path, ok := strings.CutPrefix(r.URL.Path, controlPrefix); ok {
+		return h.controlHTTP(w, r, path)
+	}
 	if r.URL.Path == conversationsPath {
 		return h.serveCollection(w, r)
 	}
@@ -90,6 +93,20 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 	runPath, hasRun := strings.CutPrefix(action, "runs/")
 	stopID, hasStop := strings.CutSuffix(runPath, "/stop")
 	switch {
+	case hasRun && strings.HasSuffix(runPath, "/spill"):
+		if r.Method != http.MethodGet {
+			return errMethodNotAllowed
+		}
+		runID, callID, ok := strings.Cut(strings.TrimSuffix(runPath, "/spill"), "/tools/")
+		if !ok {
+			return errNotFound
+		}
+		return h.readSpill(r.Context(), current, runID, callID, func(data []byte) error {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			_, err := w.Write(data)
+			return err
+		})
 	case !hasAction:
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:

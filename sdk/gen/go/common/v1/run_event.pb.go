@@ -25,14 +25,15 @@ const (
 type RunStatus int32
 
 const (
-	RunStatus_RUN_STATUS_UNSPECIFIED      RunStatus = 0
-	RunStatus_RUN_STATUS_QUEUED           RunStatus = 1
-	RunStatus_RUN_STATUS_RUNNING          RunStatus = 2
-	RunStatus_RUN_STATUS_WAITING_APPROVAL RunStatus = 3
-	RunStatus_RUN_STATUS_COMPLETED        RunStatus = 4
-	RunStatus_RUN_STATUS_FAILED           RunStatus = 5
-	RunStatus_RUN_STATUS_STOPPED          RunStatus = 6
-	RunStatus_RUN_STATUS_INTERRUPTED      RunStatus = 7
+	RunStatus_RUN_STATUS_UNSPECIFIED          RunStatus = 0
+	RunStatus_RUN_STATUS_QUEUED               RunStatus = 1
+	RunStatus_RUN_STATUS_RUNNING              RunStatus = 2
+	RunStatus_RUN_STATUS_WAITING_APPROVAL     RunStatus = 3
+	RunStatus_RUN_STATUS_COMPLETED            RunStatus = 4
+	RunStatus_RUN_STATUS_FAILED               RunStatus = 5
+	RunStatus_RUN_STATUS_STOPPED              RunStatus = 6
+	RunStatus_RUN_STATUS_INTERRUPTED          RunStatus = 7
+	RunStatus_RUN_STATUS_WAITING_CONTINUATION RunStatus = 8
 )
 
 // Enum value maps for RunStatus.
@@ -46,16 +47,18 @@ var (
 		5: "RUN_STATUS_FAILED",
 		6: "RUN_STATUS_STOPPED",
 		7: "RUN_STATUS_INTERRUPTED",
+		8: "RUN_STATUS_WAITING_CONTINUATION",
 	}
 	RunStatus_value = map[string]int32{
-		"RUN_STATUS_UNSPECIFIED":      0,
-		"RUN_STATUS_QUEUED":           1,
-		"RUN_STATUS_RUNNING":          2,
-		"RUN_STATUS_WAITING_APPROVAL": 3,
-		"RUN_STATUS_COMPLETED":        4,
-		"RUN_STATUS_FAILED":           5,
-		"RUN_STATUS_STOPPED":          6,
-		"RUN_STATUS_INTERRUPTED":      7,
+		"RUN_STATUS_UNSPECIFIED":          0,
+		"RUN_STATUS_QUEUED":               1,
+		"RUN_STATUS_RUNNING":              2,
+		"RUN_STATUS_WAITING_APPROVAL":     3,
+		"RUN_STATUS_COMPLETED":            4,
+		"RUN_STATUS_FAILED":               5,
+		"RUN_STATUS_STOPPED":              6,
+		"RUN_STATUS_INTERRUPTED":          7,
+		"RUN_STATUS_WAITING_CONTINUATION": 8,
 	}
 )
 
@@ -391,7 +394,9 @@ type RunStarted struct {
 	ContextWindowTokens int32                  `protobuf:"varint,7,opt,name=context_window_tokens,json=contextWindowTokens,proto3" json:"context_window_tokens,omitempty"`
 	IsCompaction        bool                   `protobuf:"varint,8,opt,name=is_compaction,json=isCompaction,proto3" json:"is_compaction,omitempty"`
 	// 手动压缩受理时保存的可信请求者。
-	Requester     *Requester `protobuf:"bytes,9,opt,name=requester,proto3" json:"requester,omitempty"`
+	Requester     *Requester   `protobuf:"bytes,9,opt,name=requester,proto3" json:"requester,omitempty"`
+	ApprovalMode  ApprovalMode `protobuf:"varint,10,opt,name=approval_mode,json=approvalMode,proto3,enum=common.v1.ApprovalMode" json:"approval_mode,omitempty"`
+	MaxSteps      int32        `protobuf:"varint,11,opt,name=max_steps,json=maxSteps,proto3" json:"max_steps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -487,6 +492,20 @@ func (x *RunStarted) GetRequester() *Requester {
 		return x.Requester
 	}
 	return nil
+}
+
+func (x *RunStarted) GetApprovalMode() ApprovalMode {
+	if x != nil {
+		return x.ApprovalMode
+	}
+	return ApprovalMode_APPROVAL_MODE_UNSPECIFIED
+}
+
+func (x *RunStarted) GetMaxSteps() int32 {
+	if x != nil {
+		return x.MaxSteps
+	}
+	return 0
 }
 
 type RunFinished struct {
@@ -1138,7 +1157,7 @@ var File_common_v1_run_event_proto protoreflect.FileDescriptor
 
 const file_common_v1_run_event_proto_rawDesc = "" +
 	"\n" +
-	"\x19common/v1/run_event.proto\x12\tcommon.v1\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/requester.proto\"\x9b\x01\n" +
+	"\x19common/v1/run_event.proto\x12\tcommon.v1\x1a\x18common/v1/approval.proto\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/requester.proto\"\x9b\x01\n" +
 	"\bRunError\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x1c\n" +
@@ -1152,7 +1171,7 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\routput_tokens\x18\x02 \x01(\x05R\foutputTokens\x12!\n" +
 	"\ftotal_tokens\x18\x03 \x01(\x05R\vtotalTokens\x12.\n" +
 	"\x13cached_input_tokens\x18\x04 \x01(\x05R\x11cachedInputTokens\x12'\n" +
-	"\x0fthinking_tokens\x18\x05 \x01(\x05R\x0ethinkingTokens\"\xef\x02\n" +
+	"\x0fthinking_tokens\x18\x05 \x01(\x05R\x0ethinkingTokens\"\xca\x03\n" +
 	"\n" +
 	"RunStarted\x12)\n" +
 	"\x05model\x18\x01 \x01(\v2\x13.common.v1.ModelRefR\x05model\x12\x19\n" +
@@ -1164,7 +1183,10 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\rprovider_name\x18\x06 \x01(\tR\fproviderName\x122\n" +
 	"\x15context_window_tokens\x18\a \x01(\x05R\x13contextWindowTokens\x12#\n" +
 	"\ris_compaction\x18\b \x01(\bR\fisCompaction\x122\n" +
-	"\trequester\x18\t \x01(\v2\x14.common.v1.RequesterR\trequester\"\xc9\x01\n" +
+	"\trequester\x18\t \x01(\v2\x14.common.v1.RequesterR\trequester\x12<\n" +
+	"\rapproval_mode\x18\n" +
+	" \x01(\x0e2\x17.common.v1.ApprovalModeR\fapprovalMode\x12\x1b\n" +
+	"\tmax_steps\x18\v \x01(\x05R\bmaxSteps\"\xc9\x01\n" +
 	"\vRunFinished\x12,\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x14.common.v1.RunStatusR\x06status\x12<\n" +
 	"\rfinish_reason\x18\x02 \x01(\x0e2\x17.common.v1.FinishReasonR\ffinishReason\x12)\n" +
@@ -1211,7 +1233,7 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\x11context_compacted\x18\v \x01(\v2\x19.common.v1.CompactionItemH\x00R\x10contextCompacted\x12M\n" +
 	"\x12approval_requested\x18\f \x01(\v2\x1c.common.v1.ApprovalRequestedH\x00R\x11approvalRequested\x12O\n" +
 	"\x14compaction_requested\x18\r \x01(\v2\x1a.common.v1.CompactionInputH\x00R\x13compactionRequestedB\a\n" +
-	"\x05event*\xdc\x01\n" +
+	"\x05event*\x81\x02\n" +
 	"\tRunStatus\x12\x1a\n" +
 	"\x16RUN_STATUS_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11RUN_STATUS_QUEUED\x10\x01\x12\x16\n" +
@@ -1220,7 +1242,8 @@ const file_common_v1_run_event_proto_rawDesc = "" +
 	"\x14RUN_STATUS_COMPLETED\x10\x04\x12\x15\n" +
 	"\x11RUN_STATUS_FAILED\x10\x05\x12\x16\n" +
 	"\x12RUN_STATUS_STOPPED\x10\x06\x12\x1a\n" +
-	"\x16RUN_STATUS_INTERRUPTED\x10\a*\xb8\x01\n" +
+	"\x16RUN_STATUS_INTERRUPTED\x10\a\x12#\n" +
+	"\x1fRUN_STATUS_WAITING_CONTINUATION\x10\b*\xb8\x01\n" +
 	"\fFinishReason\x12\x1d\n" +
 	"\x19FINISH_REASON_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12FINISH_REASON_STOP\x10\x01\x12\x18\n" +
@@ -1272,34 +1295,36 @@ var file_common_v1_run_event_proto_goTypes = []any{
 	(*RunEvent)(nil),          // 12: common.v1.RunEvent
 	(*ModelRef)(nil),          // 13: common.v1.ModelRef
 	(*Requester)(nil),         // 14: common.v1.Requester
-	(*ConversationItem)(nil),  // 15: common.v1.ConversationItem
-	(*CompactionItem)(nil),    // 16: common.v1.CompactionItem
+	(ApprovalMode)(0),         // 15: common.v1.ApprovalMode
+	(*ConversationItem)(nil),  // 16: common.v1.ConversationItem
+	(*CompactionItem)(nil),    // 17: common.v1.CompactionItem
 }
 var file_common_v1_run_event_proto_depIdxs = []int32{
 	13, // 0: common.v1.RunStarted.model:type_name -> common.v1.ModelRef
 	14, // 1: common.v1.RunStarted.requester:type_name -> common.v1.Requester
-	0,  // 2: common.v1.RunFinished.status:type_name -> common.v1.RunStatus
-	1,  // 3: common.v1.RunFinished.finish_reason:type_name -> common.v1.FinishReason
-	3,  // 4: common.v1.RunFinished.error:type_name -> common.v1.RunError
-	3,  // 5: common.v1.RetryScheduled.error:type_name -> common.v1.RunError
-	13, // 6: common.v1.CompactionInput.model:type_name -> common.v1.ModelRef
-	5,  // 7: common.v1.RunEvent.run_started:type_name -> common.v1.RunStarted
-	15, // 8: common.v1.RunEvent.item_started:type_name -> common.v1.ConversationItem
-	7,  // 9: common.v1.RunEvent.item_delta:type_name -> common.v1.ItemDelta
-	15, // 10: common.v1.RunEvent.item_completed:type_name -> common.v1.ConversationItem
-	6,  // 11: common.v1.RunEvent.run_finished:type_name -> common.v1.RunFinished
-	4,  // 12: common.v1.RunEvent.usage:type_name -> common.v1.TokenUsage
-	3,  // 13: common.v1.RunEvent.error:type_name -> common.v1.RunError
-	9,  // 14: common.v1.RunEvent.retry_scheduled:type_name -> common.v1.RetryScheduled
-	8,  // 15: common.v1.RunEvent.item_invalidated:type_name -> common.v1.ItemInvalidated
-	16, // 16: common.v1.RunEvent.context_compacted:type_name -> common.v1.CompactionItem
-	10, // 17: common.v1.RunEvent.approval_requested:type_name -> common.v1.ApprovalRequested
-	11, // 18: common.v1.RunEvent.compaction_requested:type_name -> common.v1.CompactionInput
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	15, // 2: common.v1.RunStarted.approval_mode:type_name -> common.v1.ApprovalMode
+	0,  // 3: common.v1.RunFinished.status:type_name -> common.v1.RunStatus
+	1,  // 4: common.v1.RunFinished.finish_reason:type_name -> common.v1.FinishReason
+	3,  // 5: common.v1.RunFinished.error:type_name -> common.v1.RunError
+	3,  // 6: common.v1.RetryScheduled.error:type_name -> common.v1.RunError
+	13, // 7: common.v1.CompactionInput.model:type_name -> common.v1.ModelRef
+	5,  // 8: common.v1.RunEvent.run_started:type_name -> common.v1.RunStarted
+	16, // 9: common.v1.RunEvent.item_started:type_name -> common.v1.ConversationItem
+	7,  // 10: common.v1.RunEvent.item_delta:type_name -> common.v1.ItemDelta
+	16, // 11: common.v1.RunEvent.item_completed:type_name -> common.v1.ConversationItem
+	6,  // 12: common.v1.RunEvent.run_finished:type_name -> common.v1.RunFinished
+	4,  // 13: common.v1.RunEvent.usage:type_name -> common.v1.TokenUsage
+	3,  // 14: common.v1.RunEvent.error:type_name -> common.v1.RunError
+	9,  // 15: common.v1.RunEvent.retry_scheduled:type_name -> common.v1.RetryScheduled
+	8,  // 16: common.v1.RunEvent.item_invalidated:type_name -> common.v1.ItemInvalidated
+	17, // 17: common.v1.RunEvent.context_compacted:type_name -> common.v1.CompactionItem
+	10, // 18: common.v1.RunEvent.approval_requested:type_name -> common.v1.ApprovalRequested
+	11, // 19: common.v1.RunEvent.compaction_requested:type_name -> common.v1.CompactionInput
+	20, // [20:20] is the sub-list for method output_type
+	20, // [20:20] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_common_v1_run_event_proto_init() }
@@ -1307,6 +1332,7 @@ func file_common_v1_run_event_proto_init() {
 	if File_common_v1_run_event_proto != nil {
 		return
 	}
+	file_common_v1_approval_proto_init()
 	file_common_v1_conversation_item_proto_init()
 	file_common_v1_requester_proto_init()
 	file_common_v1_run_event_proto_msgTypes[9].OneofWrappers = []any{

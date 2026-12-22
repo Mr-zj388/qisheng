@@ -84,7 +84,7 @@ func TestConversationRetainsRequesterForRetryWhileCircuitIsOpen(t *testing.T) {
 		"storage", "secrets", "egress", "agents", "conversations", "llmapi", "models", "projects", "server",
 	}}
 	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), plugintest.NewSecrets(), plugintest.NewEgress(),
-		plugintest.WithHelper("agents", nil), plugintest.WithHelper("conversations", nil), plugintest.WithHelper("llmapi", nil),
+		plugintest.WithHelper("tools", nil), plugintest.WithHelper("agents", nil), plugintest.WithHelper("conversations", nil), plugintest.WithHelper("llmapi", nil),
 		plugintest.WithHelper("models", nil), plugintest.WithHelper("projects", nil), caller); err != nil {
 		t.Fatal(err)
 	}

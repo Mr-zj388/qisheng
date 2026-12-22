@@ -240,7 +240,7 @@ func conversationModelMessages(t *testing.T, data []byte) []string {
 	for _, message := range request.Messages {
 		messages = append(messages, message.Role+":"+message.Content)
 	}
-	return messages
+	return conversationHistory(t, messages)
 }
 
 const (

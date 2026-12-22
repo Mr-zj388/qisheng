@@ -17,7 +17,8 @@ type interruptedRun struct {
 
 func (run *interruptedRun) apply(record *conversationsv1.ConversationEvent) {
 	switch {
-	case record.GetQuestion() != nil || record.GetRegeneration() != nil || record.GetRun().GetRunStarted() != nil:
+	// 挂起和续跑属于同一运行。保留审批前已完成的条目，避免旧检查点再次补写。
+	case record.GetRunResumed() != nil || record.GetQuestion() != nil || record.GetRegeneration() != nil || record.GetRun().GetRunStarted() != nil:
 		if run.id != record.GetRunId() {
 			*run = interruptedRun{id: record.GetRunId(), settled: make(map[string]bool),
 				isCompaction: record.GetRun().GetRunStarted().GetIsCompaction()}
@@ -46,6 +47,9 @@ func (s *service) recoverRun(ctx context.Context, current *session, run interrup
 		if err := s.appendJournal(current, record, false); err != nil {
 			return err
 		}
+	}
+	if err := s.markUnknown(current, run.id, true); err != nil {
+		return err
 	}
 	return s.appendJournal(current, finishedRun(run.id, &commonv1.RunFinished{
 		Status: commonv1.RunStatus_RUN_STATUS_INTERRUPTED, IsCompaction: run.isCompaction,
