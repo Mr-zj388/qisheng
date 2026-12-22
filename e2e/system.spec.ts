@@ -23,6 +23,8 @@ const pluginIDs = [
   "models",
   "llmapi",
   "tools",
+  "web",
+  "exa",
   "agents",
   "projects",
   "conversations",

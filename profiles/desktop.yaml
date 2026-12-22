@@ -18,6 +18,8 @@ plugins:
   - id: models
   - id: llmapi
   - id: tools
+  - id: web
+  - id: exa
   - id: agents
   - id: projects
   - id: conversations

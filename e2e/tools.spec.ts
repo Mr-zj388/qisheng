@@ -32,7 +32,12 @@ test("工具分级与默认审批模式在刷新后保留，写入需要控制�
   await expect(
     section.getByText("current_time", { exact: true }),
   ).toBeVisible();
-  await expect(section.getByText("只读", { exact: true })).toBeVisible();
+  await expect(section.getByText("web_search", { exact: true })).toBeVisible();
+  await expect(section.getByText("web_fetch", { exact: true })).toBeVisible();
+  await expect(section.getByText("只读", { exact: true })).toHaveCount(3);
+  expect(
+    (await page.request.put("/api/exa/settings", { data: {} })).status(),
+  ).toBe(403);
   await expect(section.getByRole("radio", { name: "请求批准" })).toBeChecked();
   expect(
     (

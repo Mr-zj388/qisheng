@@ -17,7 +17,7 @@
 | `task lint` | 先用 `archlint check-plugin-layers` 核对插件目录和分层登记，再用 archlint 和 golangci-lint 分别检查应用模块与独立平台模块（`sdk/`）的 `e2e`、`e2e,dev` 构建；同时运行 buf lint、buf breaking 和 ESLint（含 boundaries 规则） |
 | `task typecheck` | 面向 Windows 构建应用和独立平台模块（`sdk/`），并对两者的 `e2e`、`e2e,dev` 构建运行 `go vet`。示例外部插件运行默认标签的 `go vet`，前端运行 `tsc --noEmit` |
 | `task test` | 运行 `test:plugin-modes`、`tools/archlint`、`tools/protocheck` 的 Go 测试和 Vitest |
-| `task test:plugin-modes` | 依次设置 `QISHENG_PLUGIN_MODE=in_process` 和 `out_of_process`。每遍都运行独立平台模块、示例外部插件和业务插件集成测试（`./cmd/qisheng/integration`）。Windows 首遍运行整个应用模块，第二遍运行 `./plugins/...` 和业务插件集成测试。Linux 两遍都覆盖 12 个可移植内置插件 |
+| `task test:plugin-modes` | 依次设置 `QISHENG_PLUGIN_MODE=in_process` 和 `out_of_process`。每遍都运行独立平台模块、示例外部插件和业务插件集成测试（`./cmd/qisheng/integration`）。Windows 首遍运行整个应用模块，第二遍运行 `./plugins/...` 和业务插件集成测试。Linux 两遍都覆盖 14 个可移植内置插件 |
 | `task test:race` | 在进程内模式运行一次 `go test -race`，检查独立平台模块（`sdk/`）、示例外部插件、可在 Linux 运行的内置插件和业务插件集成测试。需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task verify` | 依次运行 `fmt:check`、`lint`、`typecheck` 和 `test` |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
@@ -96,6 +96,30 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - `archlint` 检查 `plugins/` 下的 `http.DefaultClient`、`http.DefaultTransport`、`http.Get`、`http.Head`、`http.Post`、`http.PostForm`、`http.Transport` 的构造和隐式沿用默认传输的 `http.Client`。确需自管传输时，在用法所在行或上一行写 `//egress:exempt <原因>`。
 - “网络”通过 `GET`、`PUT /api/egress/settings` 读写设置，通过 `POST /api/egress/settings/test` 用已保存的策略探测首跳。接口只接受 `server` 转发的用户请求。设置读接口只返回密码是否存在，测试的代理地址去掉凭据。写入时省略密码保留原值，空字符串清除。正向代理返回网关错误且无法确定响应来源时，显示代理已响应、目标连通性未确认。
 - 设置读接口的 `systemProxy` 提供当前用户的只读 PAC 地址和按 HTTP、HTTPS 区分的系统手动代理地址。展示时省略地址中的用户名和密码，以及 PAC 地址的查询参数和片段。无法读取系统配置时省略 `systemProxy`，插件日志只记录错误码。
+
+### 网页搜索与抓取
+
+- `web_search` 仅接收非空搜索词 `query`。通过 `plugins.web.searchProvider` 指定网页搜索提供方的插件 ID，默认 `exa`。未就绪时返回错误，不转发给其他提供方。搜索词会发往选定服务。提供方的 `Search` 返回标题、完整 URL 和摘要，无法结构化时返回 `raw_text`。
+- `web_fetch` 仅接收 `url`。初始网址及跨源跳转均由 `tools` 判定。协议、主机名、有效端口任一变化都须复核。主机名统一大小写、国际化域名和末尾的点，HTTP 的默认端口为 80，HTTPS 为 443。
+- `web_fetch` 的请求、重定向和响应体读取共用 30 秒超时。纯文本、Markdown 和 JSON 最多 5 MiB。HTML 正文抽取在读取完成后同步执行，不计入请求超时，输入最多 2 MiB。超过上限时返回工具错误。
+- `plugins.exa.endpoint` 默认为 `https://mcp.exa.ai/mcp`。覆盖时填写无凭据、查询串及片段的 HTTPS 地址。仅 `localhost` 或回环 IP 地址允许使用 HTTP。只使用可信端点，已保存的密钥会以 [Exa 支持的 x-api-key 请求头](https://exa.ai/mcp) 发给该端点，客户端不跟随重定向。配置文件不接受密钥。
+- `GET /api/exa/settings` 只返回 `endpoint` 和 `hasApiKey`。`PUT /api/exa/settings` 的 `apiKey` 省略保留、空串清除，变更后下次搜索重新建连。接口仅接受 `server` 转发的已登录用户请求，TCP 写入还需控制令牌。密钥只存于 `secrets` 的 `exa` 命名空间，名称为 `api_key`。
+- MCP 工具 `web_search_exa` 必须声明 `query`。仅当 `tools/list` 声明对应字段时才传入 `numResults`（8）和 `objective`（同搜索词）。断线重连一次，403 和 429 不自动重试。
+- 常规测试只访问本地假服务。设置 `QISHENG_EXA_LIVE=1` 后运行 `go test -count=1 -v -run '^TestExaLive$' ./cmd/qisheng/integration`，以独立临时数据目录和默认系统代理策略验证免密钥搜索。
+
+本次网页能力采用 `go-trafilatura/v2` v2.2.6（Apache-2.0）抽取正文，`html-to-markdown/v2` v2.5.3（MIT）将正文节点转为 Markdown，官方 [MCP Go SDK v1.9.1](https://github.com/modelcontextprotocol/go-sdk/blob/v1.9.1/LICENSE) 负责会话和协议。SDK 代码在转许可期间同时包含 MIT 和 Apache-2.0 贡献。
+
+按 #154 引入或升级的模块版本核对上游许可文件，含测试与构建依赖。下表省略 GitHub 路径的 `github.com/` 前缀。
+
+| 许可 | 本次引入或升级的其他模块（含直接依赖与间接依赖） |
+|---|---|
+| [MIT](https://opensource.org/license/mit) | `JohannesKaufmann/dom`、`dlclark/regexp2`、`forPelevin/gomoji`、`go-shiori/dom`、`gogs/chardet`、`golang-jwt/jwt/v5`、`mattn/go-colorable`、`rivo/uniseg`、`rs/zerolog`、`sebdah/goldie/v2`、`segmentio/asm`、`segmentio/encoding`、`sergi/go-diff`、`stretchr/testify`、`wasilibs/go-re2`、`wasilibs/wazero-helpers`、`yosssi/gohtml`、`yuin/goldmark`、`yuin/goldmark/v2` |
+| [BSD-2-Clause](https://opensource.org/license/bsd-2-clause) | `andybalholm/cascadia`、`beevik/etree` |
+| [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) | `markusmobius/go-dateparser`、`markusmobius/go-py3langid`、`pmezard/go-difflib`、`yosida95/uritemplate/v3`、`golang.org/x/` 下的 `mod`、`net`、`oauth2`、`sync`、`sys`、`term`、`text`、`time`、`tools` |
+| [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | `markusmobius/go-htmldate`、`tetratelabs/wazero` |
+| 多种许可 | `markusmobius/go-dateutil/v2`（BSD-3-Clause，部分代码另有 Apache-2.0）、`go.yaml.in/yaml/v3`（MIT、Apache-2.0） |
+
+以上模块可在公开仓库引用。分发包含这些组件的源码或二进制时，按实际包含的组件保留版权、许可、免责声明及适用的 NOTICE，注意 `go-dateparser` 的附加许可、`go-re2` 的测试代码声明与 `wazero`、YAML 的 NOTICE。
 
 ### 模型服务设置
 

@@ -510,6 +510,106 @@
                 "type": "object",
                 "properties": {
                   "config": {
+                    "$ref": "#/$defs/web",
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "网页",
+                    "const": "web"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "$ref": "#/$defs/exa",
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "enabled"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "mode"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "critical": {
+                    "type": "boolean"
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "description": "插件启停默认值，缺省启用"
+                  },
+                  "id": {
+                    "type": "string",
+                    "description": "Exa",
+                    "const": "exa"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "description": "插件运行方式，缺省进程内",
+                    "enum": [
+                      "in_process",
+                      "out_of_process"
+                    ]
+                  },
+                  "stopOnRuntimeFailure": {
+                    "type": "boolean",
+                    "description": "运行中故障或因必需依赖故障需要卸载时，关停整个内核"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "config": {
                     "$ref": "#/$defs/agents",
                     "not": {
                       "anyOf": [
@@ -727,6 +827,9 @@
             "egress": {
               "$ref": "#/$defs/egress"
             },
+            "exa": {
+              "$ref": "#/$defs/exa"
+            },
             "llmapi": {
               "$ref": "#/$defs/llmapi"
             },
@@ -753,6 +856,9 @@
             },
             "tools": {
               "$ref": "#/$defs/tools"
+            },
+            "web": {
+              "$ref": "#/$defs/web"
             }
           },
           "additionalProperties": false
@@ -857,6 +963,29 @@
           ]
         }
       },
+      "additionalProperties": false
+    },
+    "exa": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        },
+        "endpoint": {
+          "type": "string",
+          "description": "Exa MCP 端点，默认为 https://mcp.exa.ai/mcp"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
+        }
+      },
+      "$id": "urn:qisheng:config:exa",
       "additionalProperties": false
     },
     "llmapi": {
@@ -1032,6 +1161,29 @@
           ]
         }
       },
+      "additionalProperties": false
+    },
+    "web": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "插件启停默认值，缺省启用"
+        },
+        "mode": {
+          "type": "string",
+          "description": "插件运行方式，缺省进程内",
+          "enum": [
+            "in_process",
+            "out_of_process"
+          ]
+        },
+        "searchProvider": {
+          "type": "string",
+          "description": "网页搜索提供方插件 ID，默认为 exa"
+        }
+      },
+      "$id": "urn:qisheng:config:web",
       "additionalProperties": false
     }
   },

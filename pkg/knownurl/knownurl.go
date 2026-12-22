@@ -26,8 +26,15 @@ type Entry struct {
 	Completed, Committed, IsError bool
 }
 
-// 只按文字边界切分，不解码、拼接或补全 URL；查询串也是逐字比较的一部分。
-var urlText = regexp.MustCompile("(?i)https?://[^\\s\\p{Z}<>\"'\x60，。！？；、【】（）“”‘’]+")
+// 行首和正文中的网址都在空白或中文标点处结束，避免把后续指令或另一个网址纳入放行范围。
+// 不解码、拼接或补全 URL，查询串也逐字比较。
+const delimiters = "\\s\\v\\x{85}\\p{Z}<>\"\x60，。、；：！？（）【】《》“”‘’「」『』〈〉〔〕…—．［］｛｝＂＇"
+
+const scheme = "(?i:https?)://"
+
+// 有开引号时，仅把后接 ASCII 字母、数字或下划线的撇号作为网址内容（如 O'Reilly）。
+// 遇到闭引号就停止，下一次匹配仍能找到相邻的网址。
+var urlText = regexp.MustCompile("'" + scheme + "(?:[^'" + delimiters + "]|'\\w)+|" + scheme + "[^" + delimiters + "]+")
 
 // Extract 保留同一分支压缩前的集合 previous，追加新增条目中的地址并按首次出现去重。
 // 换分支应从对应分支的日志重建，不能混入另一分支的地址。
@@ -44,13 +51,37 @@ func Extract(previous []string, entries []Entry) []string {
 		if !entry.Committed || !entry.Completed || entry.IsError || (entry.Source != User && entry.Source != ToolResult) {
 			continue
 		}
-		for _, raw := range urlText.FindAllString(entry.Text, -1) {
-			// Markdown 链接的右括号不是地址的一部分，保留地址中成对的括号。
-			if strings.HasSuffix(raw, ")") && strings.Count(raw, ")") > strings.Count(raw, "(") {
-				raw = strings.TrimSuffix(raw, ")")
+		open := 0
+		for rest := entry.Text; rest != ""; {
+			match := urlText.FindStringIndex(rest)
+			if match == nil {
+				break
 			}
+			prefix := rest[:match[0]]
+			for _, ch := range prefix {
+				switch ch {
+				case '\n', '\r':
+					open = 0
+				case '(':
+					open++
+				case ')':
+					open = max(0, open-1)
+				}
+			}
+			start, end := match[0], match[1]
+			if rest[start] == '\'' {
+				start++
+			}
+			raw := rest[start:end]
+			if open > 0 && strings.HasSuffix(raw, ")") {
+				extra := strings.Count(raw, ")") - strings.Count(raw, "(")
+				for range min(open, extra) {
+					raw = strings.TrimSuffix(raw, ")")
+				}
+			}
+			// 从网址实际结尾继续，保留外侧括号和紧邻的下一条网址。
+			rest = rest[start+len(raw):]
 			target, _, _ := strings.Cut(raw, "#")
-
 			parsed, err := url.Parse(target)
 			if err == nil && parsed.Hostname() != "" && parsed.User == nil && !seen[target] {
 				result = append(result, target)

@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package exa.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/exa/v1;exav1";
+
+message GetSettingsResponse {
+  string endpoint = 1;
+  bool has_api_key = 2;
+}
+
+message UpdateSettingsRequest {
+  // 省略保留原值，空字符串清除密钥。
+  optional string api_key = 1;
+}
