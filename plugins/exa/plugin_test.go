@@ -63,6 +63,8 @@ type fakeMCP struct {
 	t                        *testing.T
 	properties               map[string]any
 	handshakes, lists, calls atomic.Int32
+	rejectMethod             string
+	reject                   func(http.ResponseWriter, int)
 	call                     func(http.ResponseWriter, *http.Request, map[string]any) string
 }
 
@@ -81,6 +83,10 @@ func (s *fakeMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		s.t.Error(err)
+		return
+	}
+	if req.Method == s.rejectMethod {
+		s.reject(w, req.ID)
 		return
 	}
 	var result any
@@ -155,22 +161,42 @@ func TestSearchObjectiveAndFallback(t *testing.T) {
 	}
 }
 
-func TestSearchHTTPError(t *testing.T) {
-	for status, want := range map[int]string{
-		403: "Exa 免密钥访问需要直连，请把 mcp.exa.ai 加入出网例外列表，或配置 API Key",
-		429: "Exa 免密钥额度受限，稍后再试或配置 API Key",
-	} {
-		fake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
-		fake.call = func(w http.ResponseWriter, r *http.Request, _ map[string]any) string {
-			http.Error(w, "secret", status)
-			return ""
-		}
-		srv := httptest.NewServer(fake)
-		t.Cleanup(srv.Close)
-		c := start(t, srv.URL)
-		_, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "secret"})
-		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "secret") || fake.calls.Load() != 1 || fake.handshakes.Load() != 1 {
-			t.Errorf("HTTP %d 处理错误 %v", status, err)
+func TestSearchAccessErrors(t *testing.T) {
+	const direct = "Exa 免密钥访问需要直连，请把 mcp.exa.ai 加入出网例外列表，或配置 API Key"
+	const limited = "Exa 免密钥额度受限，稍后再试或配置 API Key"
+	for _, method := range []string{"tools/list", "tools/call"} {
+		for _, tc := range []struct {
+			name          string
+			code          int
+			message, want string
+		}{
+			{"HTTP 403", 403, "", direct},
+			{"HTTP 429", 429, "", limited},
+			{"RPC 限额", -32000, "Rate limit exceeded", limited},
+			{"RPC 禁止", -32000, "403 Forbidden", direct},
+			{"RPC 403", 403, "Access denied", direct},
+			{"RPC 429", 429, "Too many requests", limited},
+		} {
+			t.Run(method+"/"+tc.name, func(t *testing.T) {
+				var attempts atomic.Int32
+				fake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}, rejectMethod: method}
+				fake.reject = func(w http.ResponseWriter, id int) {
+					attempts.Add(1)
+					if tc.message == "" {
+						http.Error(w, "secret", tc.code)
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": tc.code, "message": tc.message + " secret", "data": "secret"}})
+				}
+				srv := httptest.NewServer(fake)
+				t.Cleanup(srv.Close)
+				c := start(t, srv.URL)
+				_, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "secret"})
+				if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "secret") || attempts.Load() != 1 || fake.handshakes.Load() != 1 {
+					t.Errorf("期望脱敏且不重试，握手 %d，请求 %d，错误 %v", fake.handshakes.Load(), attempts.Load(), err)
+				}
+			})
 		}
 	}
 }

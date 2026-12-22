@@ -26,8 +26,10 @@ type Entry struct {
 	Completed, Committed, IsError bool
 }
 
-// 只按文字边界切分，不解码、拼接或补全 URL；查询串也是逐字比较的一部分。
-var urlText = regexp.MustCompile("(?i)https?://[^\\s\\p{Z}<>\"'\x60，。！？；、【】（）“”‘’]+")
+// 独占一行的网址优先整行匹配，只有行文中的网址才按中文标点切分。
+// 不解码、拼接或补全 URL，查询串也逐字比较。
+var urlText = regexp.MustCompile("(?im)^[ \\t]*https?://[^\\s\\p{Z}<>\"\x60]+[ \\t]*\\r?$|" +
+	"https?://[^\\s\\p{Z}<>\"\x60，。！？；、【】（）“”‘’]+")
 
 // Extract 保留同一分支压缩前的集合 previous，追加新增条目中的地址并按首次出现去重。
 // 换分支应从对应分支的日志重建，不能混入另一分支的地址。
@@ -44,13 +46,21 @@ func Extract(previous []string, entries []Entry) []string {
 		if !entry.Committed || !entry.Completed || entry.IsError || (entry.Source != User && entry.Source != ToolResult) {
 			continue
 		}
-		for _, raw := range urlText.FindAllString(entry.Text, -1) {
-			// Markdown 链接的右括号不是地址的一部分，保留地址中成对的括号。
-			if strings.HasSuffix(raw, ")") && strings.Count(raw, ")") > strings.Count(raw, "(") {
-				raw = strings.TrimSuffix(raw, ")")
+		for _, match := range urlText.FindAllStringIndex(entry.Text, -1) {
+			raw := strings.TrimSpace(entry.Text[match[0]:match[1]])
+			// 单引号和右括号都是合法路径字符。仅在网址外有配对起始符时去掉结束符，
+			// 避免把搜索结果中独占一行的网址截成另一个可直接访问的地址。
+			if match[0] > 0 {
+				switch entry.Text[match[0]-1] {
+				case '\'':
+					raw = strings.TrimSuffix(raw, "'")
+				case '(':
+					if strings.Count(raw, ")") > strings.Count(raw, "(") {
+						raw = strings.TrimSuffix(raw, ")")
+					}
+				}
 			}
 			target, _, _ := strings.Cut(raw, "#")
-
 			parsed, err := url.Parse(target)
 			if err == nil && parsed.Hostname() != "" && parsed.User == nil && !seen[target] {
 				result = append(result, target)

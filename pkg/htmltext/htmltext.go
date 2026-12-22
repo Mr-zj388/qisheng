@@ -2,8 +2,11 @@
 package htmltext
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"strings"
 
@@ -11,18 +14,41 @@ import (
 	trafilatura "github.com/markusmobius/go-trafilatura/v2"
 )
 
+// MaxInputBytes 是正文抽取允许的最大输入字节数。
+const MaxInputBytes = 5 << 20
+
+// IsBinary 按实际内容识别二进制数据，包括未解压的 gzip 流。
+func IsBinary(data []byte) bool {
+	// trafilatura 只看前两个字节就尝试解压，不能依赖完整的 gzip 文件头。
+	return bytes.HasPrefix(data, []byte{0x1f, 0x8b}) || bytes.IndexByte(data, 0) >= 0 ||
+		!strings.HasPrefix(http.DetectContentType(data), "text/")
+}
+
 // Article 包含可选的页面标题和 Markdown 正文。
 type Article struct {
 	Title    string
 	Markdown string
 }
 
-// Extract 从 input 提取正文，用可选的 baseURL 解析相对链接。无法抽取正文时返回错误。
+// Extract 从未压缩的 HTML 提取正文，用可选的 baseURL 解析相对链接。拒绝超过 5 MiB 的输入和二进制数据。
 func Extract(input io.Reader, baseURL *url.URL) (Article, error) {
+	if input == nil {
+		return Article{}, errors.New("缺少网页输入")
+	}
+	data, err := io.ReadAll(io.LimitReader(input, MaxInputBytes+1))
+	if err != nil {
+		return Article{}, fmt.Errorf("读取网页正文: %w", err)
+	}
+	if len(data) > MaxInputBytes {
+		return Article{}, errors.New("网页正文超过 5 MiB")
+	}
+	if IsBinary(data) {
+		return Article{}, errors.New("无法从二进制数据提取网页正文")
+	}
 	// 短文也保留提取出的正文结构，避免退回整页纯文本。
 	config := trafilatura.DefaultConfig()
 	config.MinExtractedSize = 1
-	result, err := trafilatura.Extract(input, trafilatura.Options{
+	result, err := trafilatura.Extract(bytes.NewReader(data), trafilatura.Options{
 		Config: config, OriginalURL: baseURL, IncludeLinks: true, ExcludeComments: true,
 	})
 	if err != nil {

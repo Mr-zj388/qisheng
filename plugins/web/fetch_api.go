@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,9 +21,8 @@ import (
 )
 
 const (
-	maxResponseBytes = 5 << 20
-	maxRedirects     = 5
-	fetchTimeout     = 30 * time.Second
+	maxRedirects = 5
+	fetchTimeout = 30 * time.Second
 )
 
 var errTooManyRedirects = fmt.Errorf("网页重定向超过 %d 跳", maxRedirects)
@@ -34,19 +34,26 @@ func (h *handler) fetch(stream toolsv1.ToolProvider_ExecuteToolServer, target st
 	if err != nil {
 		return "", errors.New("网页地址无效")
 	}
+	// 片段不参与目的地审批，也不能进入出网路由或后续跳转。
+	req.URL.Fragment, req.URL.RawFragment = "", ""
 	// 每次调用独立等待本次流的批准帧，底层出网传输仍由插件复用。
 	client := *h.client
 	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		next.URL.Fragment, next.URL.RawFragment = "", ""
+		next.Header.Del("Referer")
 		if len(via) > maxRedirects {
 			return errTooManyRedirects
 		}
-		if next.URL.User != nil || (next.URL.Scheme != "http" && next.URL.Scheme != "https") {
+		// URL.String 会转义路径中的非法字节，却原样保留查询串。两者都不能进入下一跳。
+		destination := next.URL.String()
+		if !utf8.ValidString(next.Response.Header.Get("Location")) || !utf8.ValidString(destination) ||
+			next.URL.User != nil || (next.URL.Scheme != "http" && next.URL.Scheme != "https") {
 			return errors.New("跳转地址无效")
 		}
 		if sameOrigin(next.URL, via[len(via)-1].URL) {
 			return nil
 		}
-		if err := stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Destination{Destination: next.URL.String()}}); err != nil {
+		if err := stream.Send(&toolsv1.ExecuteToolResponse{Frame: &toolsv1.ExecuteToolResponse_Destination{Destination: destination}}); err != nil {
 			return err
 		}
 		reply, err := stream.Recv()
@@ -73,15 +80,18 @@ func (h *handler) fetch(stream toolsv1.ToolProvider_ExecuteToolServer, target st
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return "", fmt.Errorf("网页返回 HTTP %d", res.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
+	body, err := io.ReadAll(io.LimitReader(res.Body, htmltext.MaxInputBytes+1))
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return "", errors.New("网页请求超时")
 		}
 		return "", errors.New("读取网页失败")
 	}
-	if len(body) > maxResponseBytes {
+	if len(body) > htmltext.MaxInputBytes {
 		return "", errors.New("网页响应超过 5 MiB")
+	}
+	if htmltext.IsBinary(body) {
+		return "", errors.New("不支持二进制或压缩数据，请提供 HTML、纯文本、Markdown 或 JSON")
 	}
 	contentType := res.Header.Get("Content-Type")
 	if contentType == "" {
@@ -89,7 +99,7 @@ func (h *handler) fetch(stream toolsv1.ToolProvider_ExecuteToolServer, target st
 	}
 	media, _, _ := mime.ParseMediaType(contentType)
 	if media != "text/html" && media != "application/xhtml+xml" {
-		if (media == "text/plain" || media == "text/markdown" || media == "application/json" || strings.HasSuffix(media, "+json")) && utf8.Valid(body) && !bytes.ContainsRune(body, 0) {
+		if (media == "text/plain" || media == "text/markdown" || media == "application/json" || strings.HasSuffix(media, "+json")) && utf8.Valid(body) {
 			return string(body), nil
 		}
 		return "", errors.New("不支持二进制或未知格式，请提供 HTML、纯文本、Markdown 或 JSON")
@@ -108,14 +118,18 @@ func sameOrigin(a, b *url.URL) bool {
 	if a.Scheme != b.Scheme {
 		return false
 	}
-	port := func(u *url.URL) string {
-		if u.Port() != "" {
-			return u.Port()
+	port := func(u *url.URL) int {
+		if raw := u.Port(); raw != "" {
+			n, err := strconv.ParseUint(raw, 10, 16)
+			if err != nil {
+				return -1
+			}
+			return int(n)
 		}
 		if u.Scheme == "https" {
-			return "443"
+			return 443
 		}
-		return "80"
+		return 80
 	}
 	hostname := func(u *url.URL) string {
 		if ip, err := netip.ParseAddr(u.Hostname()); err == nil {
@@ -127,6 +141,6 @@ func sameOrigin(a, b *url.URL) bool {
 		}
 		return strings.TrimSuffix(strings.ToLower(host), ".")
 	}
-	host := hostname(a)
-	return host != "" && host == hostname(b) && port(a) == port(b)
+	host, effectivePort := hostname(a), port(a)
+	return host != "" && host == hostname(b) && effectivePort >= 0 && effectivePort == port(b)
 }

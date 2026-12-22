@@ -58,7 +58,7 @@ func TestExaLive(t *testing.T) {
 func TestWebSearchAndFetch(t *testing.T) {
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("观星记录")) }))
 	defer page.Close()
-	link := page.URL + "/guide?night=1"
+	links := []string{page.URL + "/guide?night=1", page.URL + "/wiki/O'Reilly_Media", page.URL + "/wiki/Go_(programming_language)", page.URL + "/foo)"}
 	server := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, nil)
 	type input struct {
 		Query string `json:"query"`
@@ -67,7 +67,11 @@ func TestWebSearchAndFetch(t *testing.T) {
 		if args.Query == "限额" {
 			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: "API key required: rate limit, secret"}}}, nil, nil
 		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Title: 观星\nURL: " + link + "\nHighlights: 详情"}}}, nil, nil
+		var results []mcp.Content
+		for _, link := range links {
+			results = append(results, &mcp.TextContent{Text: "Title: 观星\nURL: " + link + "\nHighlights: 详情"})
+		}
+		return &mcp.CallToolResult{Content: results}, nil, nil
 	})
 	upstream := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
 	t.Cleanup(upstream.Close)
@@ -78,14 +82,25 @@ func TestWebSearchAndFetch(t *testing.T) {
 		t.Fatal(result, err)
 	}
 	text := resultText(t, result.GetResult())
-	if text != "观星\n"+link+"\n详情" {
-		t.Fatal(text)
+	known := knownurl.Extract(nil, []knownurl.Entry{{Source: knownurl.ToolResult, Text: text, Completed: true, Committed: true}})
+	for _, link := range links {
+		if !strings.Contains(text, "观星\n"+link+"\n详情") {
+			t.Fatal(text)
+		}
+		fetch := fetchRequest(link)
+		fetch.Context.KnownUrls = known
+		result, err = c.CallTool(t.Context(), fetch)
+		if err != nil || result.GetResult().GetIsError() || resultText(t, result.GetResult()) != "观星记录" {
+			t.Errorf("完整地址未放行 %s，%v，%v", link, result, err)
+		}
 	}
-	fetch := fetchRequest(link)
-	fetch.Context.KnownUrls = knownurl.Extract(nil, []knownurl.Entry{{Source: knownurl.ToolResult, Text: text, Completed: true, Committed: true}})
-	result, err = c.CallTool(t.Context(), fetch)
-	if err != nil || resultText(t, result.GetResult()) != "观星记录" {
-		t.Fatal(result, err)
+	for _, path := range []string{"/wiki/O", "/foo", "/wiki/Go_(programming_language"} {
+		fetch := fetchRequest(page.URL + path)
+		fetch.Context.KnownUrls = known
+		result, err = c.CallTool(t.Context(), fetch)
+		if err != nil || result.GetEvaluation().GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_DENY || !result.GetResult().GetIsError() {
+			t.Errorf("截断地址应被拒绝 %s，%v，%v", path, result, err)
+		}
 	}
 	req.Call.RawArguments = `{"query":"限额"}`
 	result, err = c.CallTool(t.Context(), req)

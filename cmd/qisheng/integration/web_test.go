@@ -1,6 +1,8 @@
 package integration_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -96,6 +98,14 @@ func TestWebFetch(t *testing.T) {
 
 func TestWebFetchContent(t *testing.T) {
 	const limit = 5 << 20
+	var zipped bytes.Buffer
+	writer := gzip.NewWriter(&zipped)
+	if _, err := writer.Write([]byte("<!--" + strings.Repeat("x", limit) + "--><p>不能绕过上限</p>")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/text":
@@ -110,6 +120,18 @@ func TestWebFetchContent(t *testing.T) {
 		case "/binary":
 			w.Header().Set("Content-Type", "application/octet-stream")
 			_, _ = w.Write([]byte{0, 1, 2})
+		case "/png":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("\x89PNG\r\n\x1a\n<p>伪装的图片</p>"))
+		case "/pdf":
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte("%PDF-1.7\n伪装成文本"))
+		case "/gzip", "/decoded":
+			w.Header().Set("Content-Type", "text/html")
+			if r.URL.Path == "/decoded" {
+				w.Header().Set("Content-Encoding", "gzip")
+			}
+			_, _ = w.Write(zipped.Bytes())
 		case "/large":
 			w.Header().Set("Content-Type", "text/plain")
 			_, _ = w.Write([]byte(strings.Repeat("a", limit+1)))
@@ -125,6 +147,7 @@ func TestWebFetchContent(t *testing.T) {
 	}{
 		{"/text", "原文\n", false}, {"/md", "## 标题\n", false}, {"/json", `{"key":"value"}`, false},
 		{"/binary", "二进制", true}, {"/large", "5 MiB", true}, {"/error", "503", true},
+		{"/png", "二进制", true}, {"/pdf", "二进制", true}, {"/gzip", "二进制", true}, {"/decoded", "5 MiB", true},
 	} {
 		res, err := c.CallTool(t.Context(), fetchRequest(site.URL+tc.path))
 		if err != nil {
@@ -153,7 +176,13 @@ func TestWebFetchAtLimit(t *testing.T) {
 
 func TestWebRedirects(t *testing.T) {
 	var hits atomic.Int32
-	end := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1); _, _ = w.Write([]byte("最终正文")) }))
+	end := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if len(r.Header.Values("Referer")) != 0 {
+			t.Error("跨源重定向泄漏了前跳网址")
+		}
+		_, _ = w.Write([]byte("最终正文"))
+	}))
 	defer end.Close()
 	middle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, end.URL+"/private?second=2", http.StatusFound)
@@ -208,6 +237,32 @@ func TestWebRedirects(t *testing.T) {
 	res, err = c.CallTool(t.Context(), req)
 	if err != nil || !res.GetResult().GetIsError() || !strings.Contains(resultText(t, res.GetResult()), "5") || strings.Contains(res.String(), "private") || hits.Load() != 1 {
 		t.Fatal(res, err)
+	}
+}
+
+func TestWebRedirectInvalidUTF8(t *testing.T) {
+	var hits atomic.Int32
+	end := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	defer end.Close()
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/same":
+			w.Header().Set("Location", "/private?q=\xff")
+		case "/cross":
+			w.Header().Set("Location", end.URL+"/private?q=\xff")
+		default:
+			hits.Add(1)
+			return
+		}
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer site.Close()
+	c := startWeb(t)
+	for _, path := range []string{"/same", "/cross"} {
+		res, err := c.CallTool(c.user(t), fetchRequest(site.URL+path))
+		if err != nil || !res.GetResult().GetIsError() || strings.Contains(res.String(), "private") || hits.Load() != 0 {
+			t.Errorf("%s 应在请求前返回脱敏工具错误，得到 %v，%v，访问次数 %d", path, res, err, hits.Load())
+		}
 	}
 }
 

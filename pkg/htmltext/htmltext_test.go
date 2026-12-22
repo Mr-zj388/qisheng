@@ -1,6 +1,8 @@
 package htmltext_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"net/url"
 	"strings"
 	"testing"
@@ -31,5 +33,28 @@ func TestExtract(t *testing.T) {
 func TestNoContent(t *testing.T) {
 	if _, err := htmltext.Extract(strings.NewReader("<html><script>hello</script></html>"), nil); err == nil {
 		t.Fatal("没有正文应返回错误")
+	}
+}
+
+func TestRejectBinaryAndOversizedInput(t *testing.T) {
+	// 大段注释压缩后很小，解压后超过网页上限，剩余正文仍然有效。
+	page := "<!--" + strings.Repeat("x", 5<<20) + "--><article><p>不应提取这段正文。</p></article>"
+	var zipped bytes.Buffer
+	writer := gzip.NewWriter(&zipped)
+	if _, err := writer.Write([]byte(page)); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string]string{
+		"超限":         page,
+		"压缩流":        zipped.String(),
+		"伪装的 PNG":    "\x89PNG\r\n\x1a\n<p>伪装的正文</p>",
+		"嗅探范围以外的空字节": strings.Repeat("x", 600) + "\x00<p>正文</p>",
+	} {
+		if _, err := htmltext.Extract(strings.NewReader(data), nil); err == nil {
+			t.Errorf("错误地接受了%s", name)
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Mr-zj388/qisheng/plugins/web"
@@ -28,6 +29,7 @@ func TestMain(m *testing.M) {
 type proxy struct {
 	egressv1.UnimplementedEgressServiceServer
 	address string
+	t       *testing.T
 }
 
 func (*proxy) Manifest() *kernelv1.Manifest { return plugintest.NewEgress().Manifest() }
@@ -35,7 +37,10 @@ func (p *proxy) Start(_ context.Context, h sdk.Host) error {
 	egressv1.RegisterEgressServiceServer(h, p)
 	return nil
 }
-func (p *proxy) ResolveRoute(context.Context, *egressv1.ResolveRouteRequest) (*egressv1.ResolveRouteResponse, error) {
+func (p *proxy) ResolveRoute(_ context.Context, req *egressv1.ResolveRouteRequest) (*egressv1.ResolveRouteResponse, error) {
+	if strings.Contains(req.GetUrl(), "#") {
+		p.t.Error("出网路由不应收到首跳或重定向 URL 的片段")
+	}
 	return &egressv1.ResolveRouteResponse{ProxyUrl: p.address}, nil
 }
 
@@ -60,7 +65,7 @@ func (c *caller) execute(t *testing.T) toolsv1.ToolProvider_ExecuteToolClient {
 		t.Fatal(err)
 	}
 	err = stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: &toolsv1.Execution{
-		CallId: "fetch", Name: "web_fetch", RawArguments: `{"url":"http://BÜCHER.example.:80/start"}`,
+		CallId: "fetch", Name: "web_fetch", RawArguments: `{"url":"http://BÜCHER.example.:080/start?token=first#secret%2Ffirst"}`,
 	}}})
 	// 未授权时服务端可在首帧送达前结束流，最终状态由 Recv 返回。
 	if err != nil && err != io.EOF {
@@ -71,11 +76,14 @@ func (c *caller) execute(t *testing.T) toolsv1.ToolProvider_ExecuteToolClient {
 
 func TestRedirectOrigin(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(r.Header.Values("Referer")) != 0 {
+			t.Errorf("%s 收到了前跳 Referer", r.URL.Path)
+		}
 		switch r.URL.Path {
 		case "/start":
-			http.Redirect(w, r, "http://xn--bcher-kva.example/next", http.StatusFound)
+			http.Redirect(w, r, "http://xn--bcher-kva.example/next?token=second#secret%2Fnext", http.StatusFound)
 		case "/next":
-			http.Redirect(w, r, "http://xn--bcher-kva.example:8080/private", http.StatusFound)
+			http.Redirect(w, r, "http://xn--bcher-kva.example:8080/private#secret%2Fend", http.StatusFound)
 		default:
 			t.Error("未获批准即访问了另一端口")
 		}
@@ -83,7 +91,7 @@ func TestRedirectOrigin(t *testing.T) {
 	defer srv.Close()
 	tools, other := &caller{id: "tools"}, &caller{id: "other"}
 	opts := plugintest.Options{CriticalPluginIDs: []string{"web", "tools", "other", "egress"}}
-	if err := plugintest.Start(t, opts, &proxy{address: srv.URL}, plugintest.WithHelper("web", nil), tools, other); err != nil {
+	if err := plugintest.Start(t, opts, &proxy{address: srv.URL, t: t}, plugintest.WithHelper("web", nil), tools, other); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := other.execute(t).Recv(); status.Code(err) != codes.PermissionDenied {

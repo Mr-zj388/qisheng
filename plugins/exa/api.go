@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	webv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/web/v1"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -104,8 +105,8 @@ func (h *handler) Search(ctx context.Context, req *webv1.SearchRequest) (*webv1.
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if !isDisconnect(err) {
-			return nil, searchError(err)
+		if failure := searchError(err); failure != errDisconnected {
+			return nil, failure
 		}
 		if s != nil {
 			h.mu.Lock()
@@ -143,22 +144,28 @@ func (s *searchSession) search(ctx context.Context, query string) (*webv1.Search
 	text := strings.Join(texts, "\n")
 	// Exa 也可能在 HTTP 200 的 MCP 工具错误中说明限额，不把原始报文交给模型。
 	if result.IsError {
-		switch {
-		case strings.Contains(text, "403"):
-			return nil, errDirect
-		case strings.Contains(text, "429") || strings.Contains(strings.ToLower(text), "rate limit"):
-			return nil, errRateLimit
-		default:
-			return nil, errSearch
-		}
+		return nil, providerError(0, text)
 	}
 	return parseResults(text), nil
 }
 
-func isDisconnect(err error) bool {
-	return errors.Is(err, mcp.ErrConnectionClosed) || errors.Is(err, mcp.ErrSessionMissing) ||
-		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) ||
-		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+// JSON-RPC 错误和工具错误可能包含请求原文，仅提取分类，不透传上游消息。
+func providerError(code int64, message string) error {
+	switch code {
+	case http.StatusForbidden:
+		return errDirect
+	case http.StatusTooManyRequests:
+		return errRateLimit
+	}
+	message = strings.ToLower(message)
+	switch {
+	case strings.Contains(message, "403") || strings.Contains(message, "forbidden"):
+		return errDirect
+	case strings.Contains(message, "429") || strings.Contains(message, "rate limit") || strings.Contains(message, "rate-limit"):
+		return errRateLimit
+	default:
+		return errSearch
+	}
 }
 
 func searchError(err error) error {
@@ -167,6 +174,17 @@ func searchError(err error) error {
 	}
 	if errors.Is(err, errRateLimit) {
 		return errRateLimit
+	}
+	// SDK 的传输错误链也可能包含 JSON-RPC 标记，只有识别到访问限制才提前返回。
+	if rpc, ok := errors.AsType[*jsonrpc.Error](err); ok {
+		if failure := providerError(rpc.Code, rpc.Message); failure != errSearch {
+			return failure
+		}
+	}
+	if errors.Is(err, mcp.ErrConnectionClosed) || errors.Is(err, mcp.ErrSessionMissing) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
+		return errDisconnected
 	}
 	return errSearch
 }
