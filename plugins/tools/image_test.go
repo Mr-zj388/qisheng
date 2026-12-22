@@ -2,7 +2,11 @@ package tools_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +148,76 @@ func TestFailedImagesReturnQuota(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCancelDuringSpillFinishReturnsImageQuota(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	p := web()
+	var image string
+	text := strings.Repeat("中", 12001)
+	p.run = func(stream toolsv1.ToolProvider_ExecuteToolServer, _ *toolsv1.Execution) error {
+		for _, frame := range []*toolsv1.ExecuteToolResponse{
+			{Frame: &toolsv1.ExecuteToolResponse_Text{Text: text}},
+			{Frame: &toolsv1.ExecuteToolResponse_Image{Image: &toolsv1.ToolImage{AttachmentId: "photo", Handle: image, MediaType: "image/png"}}},
+			{Frame: &toolsv1.ExecuteToolResponse_Destination{Destination: secretURL}},
+		} {
+			if err := stream.Send(frame); err != nil {
+				return err
+			}
+		}
+		// 等 tools 已经收齐全部结果，再让流结束，转授图片并进入全文收尾。
+		if _, err := stream.Recv(); err != nil {
+			return err
+		}
+		time.AfterFunc(50*time.Millisecond, cancel)
+		return nil
+	}
+	client := start(t, dir, p)
+	owner, hash := imageOwner(t, p)
+	req := &storagev1.IssueBlobHandleRequest{Hash: hash, ReaderPluginId: "tools"}
+	grant, err := owner.IssueBlobHandle(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	image = grant.GetHandle()
+
+	// 同名损坏文件让 Put 在发布前校验旧内容。只有进入 finish 才会修复，
+	// 因此文件被替换还能排除取消过早、根本没转授图片的误通过。
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(text)))
+	path := filepath.Join(dir, "plugins", "tools", "files", key[:2], key)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 256<<20); err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.CallTool(ctx, &toolsv1.CallToolRequest{
+		Call:    fetch(secretURL),
+		Context: &toolsv1.ApprovalContext{KnownUrls: []string{secretURL}},
+	})
+	if status.Code(err) != codes.Canceled {
+		t.Fatalf("应在全文收尾期间取消调用，得到 %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		info, err := os.Stat(path)
+		if err == nil && info.Size() == int64(len(text)) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("全文未完成发布，未命中收尾期间的取消：%v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	for i := 0; i < 1024; i++ {
+		if _, err := owner.IssueBlobHandle(t.Context(), req); err != nil {
+			t.Fatalf("取消后仅恢复 %d/1024 个名额：%v", i, err)
+		}
 	}
 }

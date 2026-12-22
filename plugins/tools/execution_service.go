@@ -107,6 +107,9 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 		ref := &commonv1.ImageReference{AttachmentId: image.GetAttachmentId()}
 		result.Content = append(result.Content, &commonv1.MessageContent{Content: &commonv1.MessageContent_Image{Image: ref}})
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	inbound = nil
 	return &toolsv1.CallToolResponse{Evaluation: e, Result: result, Images: images, Spill: spill}, nil
 }
