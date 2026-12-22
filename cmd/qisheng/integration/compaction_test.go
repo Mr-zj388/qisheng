@@ -91,6 +91,40 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 			if w.Code != http.StatusOK {
 				t.Fatal(w.Body.String())
 			}
+			truncated := call("X")
+			truncated.Status = commonv1.ItemStatus_ITEM_STATUS_INCOMPLETE
+			truncated.IncompleteReason = commonv1.IncompleteReason_INCOMPLETE_REASON_OUTPUT_LIMIT
+			items := []*commonv1.ConversationItem{
+				{Id: "summary", Content: &commonv1.ConversationItem_Compaction{Compaction: &commonv1.CompactionItem{Summary: "旧摘要"}}},
+				truncated,
+				message("q1", user, 20), message("a1", assistant, 16),
+				message("q2", user, 20), message("a2", assistant, 16),
+				message("q3", user, 20), message("intro", assistant, 16),
+				call("A"), call("B"), result("B"), result("A"),
+				message("answer", assistant, 16), message("next", user, 78_400),
+			}
+			for _, tc := range []struct {
+				trigger  agentsv1.CompactionTrigger
+				retained []string
+			}{
+				{agentsv1.CompactionTrigger_COMPACTION_TRIGGER_PRESSURE, []string{"intro", "callA", "callB", "resultB", "resultA", "answer", "next"}},
+				{agentsv1.CompactionTrigger_COMPACTION_TRIGGER_MANUAL, []string{"next"}},
+				{agentsv1.CompactionTrigger_COMPACTION_TRIGGER_OVERFLOW, []string{"next"}},
+			} {
+				t.Run("旧调用截断无结果/"+tc.trigger.String(), func(t *testing.T) {
+					plan, err := caller.agents.PlanCompaction(t.Context(), &agentsv1.PlanCompactionRequest{
+						Model: ref, Trigger: tc.trigger, Items: items, LastAnswer: &commonv1.RunStarted{Model: ref},
+						LastInputItemCount: int32(len(items) - 1), LastUsage: &commonv1.TokenUsage{InputTokens: 50_000},
+					})
+					if err != nil || plan.GetInput() == nil {
+						t.Fatalf("旧截断调用不应阻止压缩：%v", err)
+					}
+					input := plan.GetInput()
+					if !slices.Equal(input.RetainedItemIds, tc.retained) || len(input.ItemIds) != len(items)-len(tc.retained) {
+						t.Fatalf("压缩边界错误，摘要 %v，保留 %v", input.ItemIds, input.RetainedItemIds)
+					}
+				})
+			}
 			for _, tc := range []struct {
 				name  string
 				batch []*commonv1.ConversationItem
