@@ -30,6 +30,7 @@ var pluginLayers = map[string]pluginLayer{
 	"shell":         framework,
 	"storage":       framework,
 	"system":        framework,
+	"tools":         business,
 }
 
 // checkPluginLayers 直接检查一级目录，以覆盖 Go 包加载器看不到的目录。

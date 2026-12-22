@@ -22,6 +22,7 @@ const pluginIDs = [
   "egress",
   "models",
   "llmapi",
+  "tools",
   "agents",
   "projects",
   "conversations",

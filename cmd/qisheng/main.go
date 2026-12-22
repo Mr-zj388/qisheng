@@ -19,6 +19,7 @@ import (
 	"github.com/Mr-zj388/qisheng/plugins/shell"
 	"github.com/Mr-zj388/qisheng/plugins/storage"
 	"github.com/Mr-zj388/qisheng/plugins/system"
+	"github.com/Mr-zj388/qisheng/plugins/tools"
 	"github.com/Mr-zj388/qisheng/profiles"
 	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/spf13/cobra"
@@ -55,7 +56,7 @@ var builtinPlugins = func(dataDir string, instance *datadir.Instance) []sdk.Plug
 	return []sdk.Plugin{
 		newServer(version, dataDir, instance), storage.New(version),
 		newSecrets(version), newAuth(version, time.Now), shell.New(version), system.New(version),
-		egress.New(version), models.New(version), llmapi.New(version), agents.New(version), projects.New(version), conversations.New(version),
+		egress.New(version), models.New(version), llmapi.New(version), tools.New(version), agents.New(version), projects.New(version), conversations.New(version),
 		desktop.New(version, dataDir),
 	}
 }

@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package common.v1;
+
+option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1;commonv1";
+
+// 审批模式同时用于全局设置、智能体与会话运行快照。
+enum ApprovalMode {
+  APPROVAL_MODE_UNSPECIFIED = 0;
+  APPROVAL_MODE_REQUEST = 1;
+  APPROVAL_MODE_ASSISTED = 2;
+  APPROVAL_MODE_FULL_ACCESS = 3;
+}
