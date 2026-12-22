@@ -103,7 +103,10 @@ test("MCP 服务增删改、连接与重连不回显凭据，所有写入要求�
       ).toBe(false);
   }
   await section.getByRole("button", { name: /^删\s*除$/ }).click();
-  await page.getByRole("button", { name: "删除服务" }).click();
+  await page
+    .getByRole("tooltip", { name: /删除「远程示例」及其凭据/ })
+    .getByRole("button", { name: "删除服务" })
+    .click();
   await expect(section.getByText("远程示例")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
