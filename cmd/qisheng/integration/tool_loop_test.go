@@ -165,7 +165,34 @@ func TestToolLoopBudget(t *testing.T) {
 	}
 	c.control("extend", fmt.Sprintf(`{"viewRevision":%q}`, d.ViewRevision))
 	d = c.wait(commonv1.RunStatus_RUN_STATUS_COMPLETED)
-	if n.Load() != 26 || d.MaxSteps != 50 || d.LastRunId != c.run {
+	if n.Load() != 26 || d.Steps != 26 || d.MaxSteps != 50 || d.LastRunId != c.run {
 		t.Fatalf("追加额度后运行异常 %v", d)
+	}
+}
+
+func TestCompletedModelStepCount(t *testing.T) {
+	for _, steps := range []int32{1, 2, 25} {
+		t.Run(fmt.Sprint(steps), func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req struct{ Tools []json.RawMessage }
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					t.Error(err)
+					return
+				}
+				if len(req.Tools) == 0 || calls.Add(1) == steps {
+					answer(w)
+					return
+				}
+				sendCalls(w, "current_time {}")
+			}))
+			defer server.Close()
+			c := startLoop(t, t.TempDir(), server.URL, 0)
+			c.ask()
+			d := c.wait(completed)
+			if d.Steps != steps || d.ActiveRunId != "" || strings.Contains(string(c.get("/export")), "run_paused") {
+				t.Fatalf("完成时应计入最终回答，无需追加额度，预期 %d 实际 %d", steps, d.Steps)
+			}
+		})
 	}
 }

@@ -54,6 +54,8 @@ message AdvanceToolsRequest {
   oneof frame {
     ToolBatch start = 1;
     string dispatch_ack = 2;
+    // 图片读取或占位处理完成后，按 call_id 确认上游可释放授权。
+    string images_received = 3;
   }
 }
 

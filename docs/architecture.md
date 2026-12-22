@@ -201,7 +201,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - `GET /api/conversations/models` 经 `models.v1.ModelService.ListEnabledModels` 列出会话可选的模型。`PUT /api/conversations/{id}/model` 显式更新绑定并记录可信请求者。模型绑定是会话设置，列表继续按原最近活动时间排序。已删除的绑定保留标识，由用户改选后恢复对话。思考档位仍随单次运行提交，按当前绑定的能力校验。回答使用运行快照中的「模型名 · 服务名」，旧日志缺少名称时使用对应标识。
 - 创建会话时把默认模型写入首行元信息。未绑定的会话从首次带模型的运行恢复选择。提问与继续都使用会话绑定的模型，先写入本次使用的模型、思考档位和系统提示，再向智能体提交从日志取得的上下文。首条带智能体的运行开始事件记录系统提示基线。后续系统提示变化时，在运行开始事件前追加 `system_prompt_changed`，清空也记为一次变化。会话根据这两种日志事件推导有效提示词并在重启时恢复基线。日志使用 UTC 日期目录、格式版本 `1` 和小驼峰字段，每个会话只有一个写入者。日志追加刷盘期间，会话详情和事件订阅可以读取最近一次提交的状态。每个会话在后台按日志顺序更新索引，列表在此期间可能短暂落后。正常关停会等已排队的索引更新结束。索引记录已处理的日志序号，启动时可按日志补齐会话和运行索引。
 - `conversations` 按当前分支的 JSONL 驱动工具循环，直接依赖 `tools.v1.ToolService` 读取默认模式和工具全文，依赖 `tools.v1.ApprovalRuleService` 保存用户选择的放行规则。运行开始时按会话选择、智能体模板、全局默认的顺序取首个有效值，写入 `run_started`。运行期间更改设置从下次运行生效。
-- 模型每次返回工具批次时，先保存完整调用条目，再写 `tool_step_started`。重试和压缩不计步。配置 `conversations.maxSteps` 默认为 25。完成最后一批工具后，交互运行挂起等待追加同等额度，自动化运行以 `STOPPED` 和 `RUN_STEP_LIMIT` 结束。自动化重启后自动重做只读调用，对已派发却缺少结果的写入或危险调用一律生成跳过结果。审批或步数挂起会关闭步进流，释放请求者和运行计时器，保留当前会话的运行位置。用户恢复时沿用原运行、模型、提示词、思考档位与审批模式，从新的请求保留身份并重新计时。
+- 模型每次返回工具批次时，先保存完整调用条目，再写 `tool_step_started`。最终回答由成功的 `run_finished` 计入一步，恰好用完额度也直接完成。重试和压缩不计步。配置 `conversations.maxSteps` 默认为 25。用完额度仍有工具调用时，执行完该批后交互运行挂起等待追加同等额度，自动化运行以 `STOPPED` 和 `RUN_STEP_LIMIT` 结束。自动化重启后自动重做只读调用，对已派发却缺少结果的写入或危险调用一律生成跳过结果。审批或步数挂起会关闭步进流，释放请求者和运行计时器，保留当前会话的运行位置。用户恢复时沿用原运行、模型、提示词、思考档位与审批模式，从新的请求保留身份并重新计时。
 - `tool_dispatched` 只表示对应的 `call_id` 已进入派发，按派发时的风险分级处理无结果调用。停止或进程中断后，用户恢复同一运行时，未派发和已派发的只读调用都重新评估。交互会话中的写入或危险调用已派发却没有结果时，先由用户选择重新执行或跳过。重做须重新评估，已消耗的一次性批准失效。跳过和拒绝均记为工具错误结果。审批和恢复记录跟随原分支，已挂起运行在重启后保持挂起。
 - 条目开始与增量通过当前会话的 SSE 推送。最终条目和运行结果写入 JSONL 后推送。HTTP 断开只结束订阅。单次运行默认最多 30 分钟，为持续输出的长回答留出余量，超时后取消上游并持久化失败终态。写日志失败时通过 SSE 发出仅供界面显示的失败通知。运行每 1.5 秒保存已变化的未完成条目，启动时将执行中运行的检查点补写到 JSONL，再记录中断终态。
 - `conversations` 在同一运行内编排重试，根据失败原因以及当前尝试是否已输出，应用绑定模型所属服务的重试策略。输出前默认最多 4 次，输出后默认最多 5 次。重试前先结束该次尝试的后台检查点写入，再写条目作废和重试计划。等待时间取 500 毫秒起步的指数退避加 ±10% 抖动与 `Retry-After` 中较长的一方，仍受运行总时限约束。每次尝试从日志推导上下文，并使用本次运行已落盘的系统提示词。设置修改在下一次运行生效。会话读取接口与 SSE 均提供重连进度。
@@ -218,7 +218,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 公开入口：
   - HTTP `/api/conversations` 和 `/api/conversations/…` 通过 `server.v1.RouteProvider` 接入，`proto/conversations/v1/` 定义 HTTP 及 SSE 消息。插件页面为 `/conversations` 和 `/conversations/:conversationId`。
   - HTTP `/api/conversations/projects` 代理项目的登记、查询、改名、排序和移除。经认证的桌面窗口可通过该路径下的 `POST /pick-directory` 在本窗口选择目录。浏览器和未提供对话框服务的组合使用手动输入。
-  - `PATCH /api/conversations/{id}` 改名，`DELETE /api/conversations/{id}` 软删除，`POST /api/conversations/{id}/restore` 撤销，`GET /api/conversations/{id}/export` 下载原始 JSONL。
+  - `PATCH /api/conversations/{id}` 改名，`DELETE /api/conversations/{id}` 软删除，`POST /api/conversations/{id}/restore` 撤销，`GET /api/conversations/{id}/export` 下载原始 JSONL，其中包含完整的 `ToolEvaluation`，恢复时用其指纹校验批准记录。会话详情和 SSE 均移除指纹。
   - `GET /api/conversations/{id}/events` 向打开会话的各窗口推送持久事件、增量和会话列表通知。补发以建立订阅时的已提交序号为边界，在会话锁外读取日志，读到边界后衔接实时流。当前运行的增量保留最近 4 MiB 或 8192 条。窗口首次连接以详情返回的事件序号衔接，断线后由浏览器凭 `Last-Event-ID` 续传。游标过期时，先用未落盘条目的当前内容更新界面，再接收实时增量。
   - 浏览器订阅携带详情返回的 `viewRevision`。切换分支、形成新分支或切换模型时，`conversation_view_changed` 沿用当前流游标，通知各窗口重新读取详情并从新的游标连接。重连时也校验视图修订号。提交运行或选择变更时提供旧修订号会返回 409。
   - 只打开列表的页面通过 `GET /api/conversations/events` 订阅列表变化。索引提交后通知订阅者新建、标题变化、删除状态变化和运行状态，前端在收到通知和每次连接建立时重新读取列表。
@@ -226,7 +226,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 ### 智能体（agents）
 
 - `agents` 表保存默认智能体“通用助手”的定义。“智能体”设置分区经 `GET /api/agents/default` 读取，经 `PUT /api/agents/default` 保存系统提示词，空字符串表示清空。会话日志记录各次运行采用的系统提示词。
-- `agents` 依赖 `tools.v1.ToolService`。模型步进用原运行开始时间生成独立的日期和时区消息，保持系统提示词不变。同一工具和规范化参数连续出现 3、5、8 次时提醒模型，等待和轮询类工具除外。新提问重新计数，并按工具目录下发定义。每次尝试按附件 ID 将图片只读句柄转授给 `models`，结束时吊销子句柄。`AdvanceTools` 双向流的首帧传入整批调用和运行审批上下文。整批评估后逐个报告待审批项，只在首个待审批项之前调度，连续且显式允许并行的只读调用可同时执行。每次发送 `dispatch` 后，必须收到会话侧对刷盘完成的同一调用发出的 `dispatch_ack` 才能调用 `CallTool`。复核或重定向可再次请求审批。工具图片经流逐跳转授给会话，在会话附件入库接入前回收句柄并使用文字占位。
+- `agents` 依赖 `tools.v1.ToolService`。模型步进用原运行开始时间生成独立的日期和时区消息，保持系统提示词不变。同一工具和规范化参数连续出现 3、5、8 次时提醒模型，等待和轮询类工具除外。新提问重新计数，并按工具目录下发定义。每次尝试按附件 ID 将图片只读句柄转授给 `models`，结束时吊销子句柄。`AdvanceTools` 双向流的首帧传入整批调用和运行审批上下文。整批评估后逐个报告待审批项，只在首个待审批项之前调度，连续且显式允许并行的只读调用可同时执行。每次发送 `dispatch` 后，必须收到会话侧对刷盘完成的同一调用发出的 `dispatch_ack` 才能通过 `CallToolScoped` 派发。该流与 `CallTool` 共用执行入口，复核时对比派发依据的工具来源、分级和并行声明，变化时交互调用重新审批，无人值守调用拒绝。复核或重定向可再次请求审批。工具图片经流逐跳转授给会话，会话使用图片或生成文字占位后回收叶句柄并确认接收。`agents` 回收中间句柄并关闭发送端，`tools` 随流结束回收入站授权。断流和取消同样触发回收。
 - `agents.v1.AgentService.GetDefaultAgent` 读取默认智能体快照。`AdvanceRun` 使用调用方传入的快照和从日志推导的上下文，请求一次模型并按条目返回运行事件。`PlanCompaction` 按模型窗口和近期用量制定计划，`CompactContext` 根据已持久化的计划调用模型生成摘要（ADR-0006、ADR-0012）。
 
 ### 工具（tools，M3）
@@ -350,13 +350,13 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | `desktop` | `server.v1.HTTPService`、`shell.v1.ShellService`、`auth.v1.LoginTokenService`、`kernel.v1.KernelService` | |
 | `egress`、`models` | `storage.v1.StorageService`、`secrets.v1.SecretService` | `models` 另依赖 `models.v1.Provider` 扩展点 |
 | `llmapi` | `egress.v1.EgressService`、`storage.v1.StorageService` | |
-| `agents` | `storage.v1.StorageService`、`models.v1.ModelService` | |
+| `agents` | `storage.v1.StorageService`、`models.v1.ModelService`、`tools.v1.ToolService` | |
 | `projects` | `storage.v1.StorageService` | |
 | `tools` | `kernel.v1.PluginService`、`storage.v1.StorageService` | `tools.v1.ToolProvider` 扩展点 |
 | `web` | `egress.v1.EgressService` | `web.v1.WebSearchProvider` 扩展点 |
 | `exa` | `egress.v1.EgressService`、`secrets.v1.SecretService`、`storage.v1.StorageService` | |
 | `mcp` | `storage.v1.StorageService`、`secrets.v1.SecretService`、`egress.v1.EgressService` | |
-| `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService` | 可选的 `desktop.v1.DialogService` |
+| `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService`、`tools.v1.ToolService`、`tools.v1.ApprovalRuleService` | 可选的 `desktop.v1.DialogService` |
 
 `server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`tools`、`exa`、`mcp`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。`tools.v1.ToolProvider` 由 `tools`、`web` 和 `mcp` 提供。`web.v1.WebSearchProvider` 由 `exa` 提供。
 

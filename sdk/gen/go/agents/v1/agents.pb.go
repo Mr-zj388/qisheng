@@ -380,6 +380,7 @@ type AdvanceToolsRequest struct {
 	//
 	//	*AdvanceToolsRequest_Start
 	//	*AdvanceToolsRequest_DispatchAck
+	//	*AdvanceToolsRequest_ImagesReceived
 	Frame         isAdvanceToolsRequest_Frame `protobuf_oneof:"frame"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -440,6 +441,15 @@ func (x *AdvanceToolsRequest) GetDispatchAck() string {
 	return ""
 }
 
+func (x *AdvanceToolsRequest) GetImagesReceived() string {
+	if x != nil {
+		if x, ok := x.Frame.(*AdvanceToolsRequest_ImagesReceived); ok {
+			return x.ImagesReceived
+		}
+	}
+	return ""
+}
+
 type isAdvanceToolsRequest_Frame interface {
 	isAdvanceToolsRequest_Frame()
 }
@@ -452,9 +462,16 @@ type AdvanceToolsRequest_DispatchAck struct {
 	DispatchAck string `protobuf:"bytes,2,opt,name=dispatch_ack,json=dispatchAck,proto3,oneof"`
 }
 
+type AdvanceToolsRequest_ImagesReceived struct {
+	// 图片读取或占位处理完成后，按 call_id 确认上游可释放授权。
+	ImagesReceived string `protobuf:"bytes,3,opt,name=images_received,json=imagesReceived,proto3,oneof"`
+}
+
 func (*AdvanceToolsRequest_Start) isAdvanceToolsRequest_Frame() {}
 
 func (*AdvanceToolsRequest_DispatchAck) isAdvanceToolsRequest_Frame() {}
+
+func (*AdvanceToolsRequest_ImagesReceived) isAdvanceToolsRequest_Frame() {}
 
 type AdvanceToolsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1006,10 +1023,11 @@ const file_agents_v1_agents_proto_rawDesc = "" +
 	"\tToolBatch\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x123\n" +
 	"\acontext\x18\x02 \x01(\v2\x19.tools.v1.ApprovalContextR\acontext\x12(\n" +
-	"\x05calls\x18\x03 \x03(\v2\x12.tools.v1.ToolCallR\x05calls\"q\n" +
+	"\x05calls\x18\x03 \x03(\v2\x12.tools.v1.ToolCallR\x05calls\"\x9c\x01\n" +
 	"\x13AdvanceToolsRequest\x12,\n" +
 	"\x05start\x18\x01 \x01(\v2\x14.agents.v1.ToolBatchH\x00R\x05start\x12#\n" +
-	"\fdispatch_ack\x18\x02 \x01(\tH\x00R\vdispatchAckB\a\n" +
+	"\fdispatch_ack\x18\x02 \x01(\tH\x00R\vdispatchAck\x12)\n" +
+	"\x0fimages_received\x18\x03 \x01(\tH\x00R\x0eimagesReceivedB\a\n" +
 	"\x05frame\"\xdc\x01\n" +
 	"\x14AdvanceToolsResponse\x126\n" +
 	"\bdispatch\x18\x01 \x01(\v2\x18.tools.v1.ToolEvaluationH\x00R\bdispatch\x12G\n" +
@@ -1165,6 +1183,7 @@ func file_agents_v1_agents_proto_init() {
 	file_agents_v1_agents_proto_msgTypes[6].OneofWrappers = []any{
 		(*AdvanceToolsRequest_Start)(nil),
 		(*AdvanceToolsRequest_DispatchAck)(nil),
+		(*AdvanceToolsRequest_ImagesReceived)(nil),
 	}
 	file_agents_v1_agents_proto_msgTypes[7].OneofWrappers = []any{
 		(*AdvanceToolsResponse_Dispatch)(nil),

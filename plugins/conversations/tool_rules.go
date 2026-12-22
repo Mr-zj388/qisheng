@@ -41,6 +41,10 @@ func newToolRun() *toolRun { return &toolRun{activities: make(map[string]*cv.Too
 
 func (f *toolRun) apply(record *cv.ConversationEvent) {
 	r := record.GetRun()
+	// 手动压缩另有运行 ID，不能覆盖原回答的恢复位置、步数或未闭环调用。
+	if r.GetRunStarted().GetIsCompaction() {
+		return
+	}
 	item := r.GetItemCompleted()
 	result := item.GetToolResult()
 	var source knownurl.Source
@@ -65,6 +69,9 @@ func (f *toolRun) apply(record *cv.ConversationEvent) {
 		f.status = status
 	}
 	switch {
+	// 带工具的模型步在派发前已记入日志。最终回答直接以成功终态计步，不再走挂起判断。
+	case r.GetRunFinished().GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED && !r.GetRunFinished().IsCompaction:
+		f.steps++
 	case record.GetToolStepStarted() != nil:
 		f.steps = record.GetToolStepStarted().Step
 	case record.GetRunResumed() != nil:

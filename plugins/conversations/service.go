@@ -145,7 +145,8 @@ func (s *service) loadSessions(ctx context.Context) error {
 		replayedSequence := current.sequence
 		current.lockWrite()
 		defer current.unlockWrite()
-		if recovery.id != "" && current.paused == 0 {
+		// 断链分支缺少可信的派发记录，保留原文并沿用分支损坏的错误响应。
+		if recovery.id != "" && current.paused == 0 && !current.selectedBranch().damaged {
 			if err := s.recoverRun(ctx, current, recovery); err != nil {
 				// 只有日志文件追加失败可隔离，共享检查点数据库的错误仍需上报。
 				if !current.writeFailed {
@@ -156,7 +157,7 @@ func (s *service) loadSessions(ctx context.Context) error {
 				return nil
 			}
 		}
-		if current.firstCompleted && current.firstQuestion != nil && current.state.GetTitle() == "" {
+		if !current.selectedBranch().damaged && current.firstCompleted && current.firstQuestion != nil && current.state.GetTitle() == "" {
 			// 首轮已落盘。启动恢复使用同一回退规则，无需重复发送模型请求。
 			record := titleRecord(fallbackTitle(current.firstQuestion), conversationsv1.TitleSource_TITLE_SOURCE_AUTOMATIC)
 			if err := s.appendJournal(current, record, false); err != nil {
@@ -419,12 +420,8 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 			return "", errCannotContinue
 		}
 		// 旧继续入口会另起一次运行。未闭环的调用只能通过原运行的恢复入口处理。
-		flow := newToolRun()
-		if err := s.readBranch(ctx, current, flow.apply); err != nil {
+		if err := s.requireSettledTools(ctx, current); err != nil {
 			return "", err
-		}
-		if len(flow.pending) != 0 {
-			return "", errToolRecoveryRequired
 		}
 		input.text = continueInstruction
 	}

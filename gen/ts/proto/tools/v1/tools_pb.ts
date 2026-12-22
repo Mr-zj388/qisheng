@@ -17,7 +17,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file tools/v1/tools.proto.
  */
 export const file_tools_v1_tools: GenFile = /*@__PURE__*/
-  fileDesc("ChR0b29scy92MS90b29scy5wcm90bxIIdG9vbHMudjEirQIKDlRvb2xEZWZpbml0aW9uEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLQoMaW5wdXRfc2NoZW1hGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIrCgpyaXNrX2xldmVsGAQgASgOMhcudG9vbHMudjEuVG9vbFJpc2tMZXZlbBIYChBjb25jdXJyZW5jeV9zYWZlGAUgASgIEh0KFWRlc3RpbmF0aW9uX3BhcmFtZXRlchgGIAEoCRIVCg1tY3Bfc2VydmVyX2lkGAcgASgJEhcKD21jcF9zZXJ2ZXJfbmFtZRgIIAEoCRITCgtwcm92aWRlcl9pZBgJIAEoCRIeChZtY3BfZGVmaW5pdGlvbl92ZXJzaW9uGAogASgJIhEKD0Rlc2NyaWJlUmVxdWVzdCI7ChBEZXNjcmliZVJlc3BvbnNlEicKBXRvb2xzGAEgAygLMhgudG9vbHMudjEuVG9vbERlZmluaXRpb24iXwoIVG9vbENhbGwSDwoHY2FsbF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhUKDXJhd19hcmd1bWVudHMYAyABKAkSHQoVYXBwcm92ZWRfZmluZ2VycHJpbnRzGAQgAygJIngKCUV4ZWN1dGlvbhIPCgdjYWxsX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFQoNcmF3X2FyZ3VtZW50cxgDIAEoCRIVCg1tY3Bfc2VydmVyX2lkGAQgASgJEh4KFm1jcF9kZWZpbml0aW9uX3ZlcnNpb24YBSABKAkiYgoSRXhlY3V0ZVRvb2xSZXF1ZXN0EiQKBXN0YXJ0GAEgASgLMhMudG9vbHMudjEuRXhlY3V0aW9uSAASHQoTZGVzdGluYXRpb25fYWxsb3dlZBgCIAEoCEgAQgcKBWZyYW1lIkYKCVRvb2xJbWFnZRIVCg1hdHRhY2htZW50X2lkGAEgASgJEhIKCm1lZGlhX3R5cGUYAiABKAkSDgoGaGFuZGxlGAMgASgJIn0KE0V4ZWN1dGVUb29sUmVzcG9uc2USDgoEdGV4dBgBIAEoCUgAEiQKBWltYWdlGAIgASgLMhMudG9vbHMudjEuVG9vbEltYWdlSAASFQoLZGVzdGluYXRpb24YAyABKAlIABIQCghpc19lcnJvchgEIAEoCEIHCgVmcmFtZSISChBMaXN0VG9vbHNSZXF1ZXN0IjwKEUxpc3RUb29sc1Jlc3BvbnNlEicKBXRvb2xzGAEgAygLMhgudG9vbHMudjEuVG9vbERlZmluaXRpb24iTAoPQXBwcm92YWxDb250ZXh0EiUKBG1vZGUYASABKA4yFy5jb21tb24udjEuQXBwcm92YWxNb2RlEhIKCmtub3duX3VybHMYAiADKAkiTwoKVG9vbFNvdXJjZRITCgtwcm92aWRlcl9pZBgBIAEoCRIVCg1tY3Bfc2VydmVyX2lkGAIgASgJEhUKDW9yaWdpbmFsX25hbWUYAyABKAkitgIKDlRvb2xFdmFsdWF0aW9uEg8KB2NhbGxfaWQYASABKAkSKwoKcmlza19sZXZlbBgCIAEoDjIXLnRvb2xzLnYxLlRvb2xSaXNrTGV2ZWwSGAoQY29uY3VycmVuY3lfc2FmZRgDIAEoCBIsCghkZWNpc2lvbhgEIAEoDjIaLnRvb2xzLnYxLkFwcHJvdmFsRGVjaXNpb24SDgoGcmVhc29uGAUgASgJEhoKEmRlc3RpbmF0aW9uX29yaWdpbhgGIAEoCRIcChRhcHByb3ZhbF9maW5nZXJwcmludBgHIAEoCRISCgplcnJvcl9jb2RlGAggASgJEhUKDW1jcF9zZXJ2ZXJfaWQYCSABKAkSKQoLdG9vbF9zb3VyY2UYCiABKAsyFC50b29scy52MS5Ub29sU291cmNlImUKFEV2YWx1YXRlVG9vbHNSZXF1ZXN0EioKB2NvbnRleHQYASABKAsyGS50b29scy52MS5BcHByb3ZhbENvbnRleHQSIQoFY2FsbHMYAiADKAsyEi50b29scy52MS5Ub29sQ2FsbCJGChVFdmFsdWF0ZVRvb2xzUmVzcG9uc2USLQoLZXZhbHVhdGlvbnMYASADKAsyGC50b29scy52MS5Ub29sRXZhbHVhdGlvbiJfCg9DYWxsVG9vbFJlcXVlc3QSKgoHY29udGV4dBgBIAEoCzIZLnRvb2xzLnYxLkFwcHJvdmFsQ29udGV4dBIgCgRjYWxsGAIgASgLMhIudG9vbHMudjEuVG9vbENhbGwiuQEKEENhbGxUb29sUmVzcG9uc2USLAoKZXZhbHVhdGlvbhgBIAEoCzIYLnRvb2xzLnYxLlRvb2xFdmFsdWF0aW9uEikKBnJlc3VsdBgCIAEoCzIZLmNvbW1vbi52MS5Ub29sUmVzdWx0SXRlbRInCgVzcGlsbBgDIAEoCzIYLnRvb2xzLnYxLlNwaWxsUmVmZXJlbmNlEiMKBmltYWdlcxgEIAMoCzITLnRvb2xzLnYxLlRvb2xJbWFnZSIfCh1HZXREZWZhdWx0QXBwcm92YWxNb2RlUmVxdWVzdCJHCh5HZXREZWZhdWx0QXBwcm92YWxNb2RlUmVzcG9uc2USJQoEbW9kZRgBIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGUiSQogVXBkYXRlRGVmYXVsdEFwcHJvdmFsTW9kZVJlcXVlc3QSJQoEbW9kZRgBIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGUihgEKDEFwcHJvdmFsUnVsZRIKCgJpZBgBIAEoCRIqCgVzY29wZRgCIAEoDjIbLnRvb2xzLnYxLkFwcHJvdmFsUnVsZVNjb3BlEg4KBnRhcmdldBgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKCAQoZQ3JlYXRlQXBwcm92YWxSdWxlUmVxdWVzdBIqCgVzY29wZRgBIAEoDjIbLnRvb2xzLnYxLkFwcHJvdmFsUnVsZVNjb3BlEg4KBnRhcmdldBgCIAEoCRIpCgt0b29sX3NvdXJjZRgDIAEoCzIULnRvb2xzLnYxLlRvb2xTb3VyY2UiQgoaQ3JlYXRlQXBwcm92YWxSdWxlUmVzcG9uc2USJAoEcnVsZRgBIAEoCzIWLnRvb2xzLnYxLkFwcHJvdmFsUnVsZSIaChhMaXN0QXBwcm92YWxSdWxlc1JlcXVlc3QiQgoZTGlzdEFwcHJvdmFsUnVsZXNSZXNwb25zZRIlCgVydWxlcxgBIAMoCzIWLnRvb2xzLnYxLkFwcHJvdmFsUnVsZSInChlEZWxldGVBcHByb3ZhbFJ1bGVSZXF1ZXN0EgoKAmlkGAEgASgJIhwKGkRlbGV0ZUFwcHJvdmFsUnVsZVJlc3BvbnNlIkoKDlNwaWxsUmVmZXJlbmNlEgwKBGhhc2gYASABKAkSEgoKc2l6ZV9ieXRlcxgCIAEoAxIWCg5vbWl0dGVkX3Rva2VucxgDIAEoAyIgChBSZWFkU3BpbGxSZXF1ZXN0EgwKBGhhc2gYASABKAkiIQoRUmVhZFNwaWxsUmVzcG9uc2USDAoEZGF0YRgBIAEoDCqJAQoNVG9vbFJpc2tMZXZlbBIfChtUT09MX1JJU0tfTEVWRUxfVU5TUEVDSUZJRUQQABIdChlUT09MX1JJU0tfTEVWRUxfUkVBRF9PTkxZEAESGQoVVE9PTF9SSVNLX0xFVkVMX1dSSVRFEAISHQoZVE9PTF9SSVNLX0xFVkVMX0RBTkdFUk9VUxADKpYBChBBcHByb3ZhbERlY2lzaW9uEiEKHUFQUFJPVkFMX0RFQ0lTSU9OX1VOU1BFQ0lGSUVEEAASGwoXQVBQUk9WQUxfREVDSVNJT05fQUxMT1cQARImCiJBUFBST1ZBTF9ERUNJU0lPTl9SRVFVSVJFX0FQUFJPVkFMEAISGgoWQVBQUk9WQUxfREVDSVNJT05fREVOWRADKpoBChFBcHByb3ZhbFJ1bGVTY29wZRIjCh9BUFBST1ZBTF9SVUxFX1NDT1BFX1VOU1BFQ0lGSUVEEAASHgoaQVBQUk9WQUxfUlVMRV9TQ09QRV9ET01BSU4QARIcChhBUFBST1ZBTF9SVUxFX1NDT1BFX1RPT0wQAhIiCh5BUFBST1ZBTF9SVUxFX1NDT1BFX01DUF9TRVJWRVIQAzKnAQoMVG9vbFByb3ZpZGVyEkEKCERlc2NyaWJlEhkudG9vbHMudjEuRGVzY3JpYmVSZXF1ZXN0GhoudG9vbHMudjEuRGVzY3JpYmVSZXNwb25zZRJOCgtFeGVjdXRlVG9vbBIcLnRvb2xzLnYxLkV4ZWN1dGVUb29sUmVxdWVzdBodLnRvb2xzLnYxLkV4ZWN1dGVUb29sUmVzcG9uc2UoATABGgSAtRgBMp0DCgtUb29sU2VydmljZRJECglMaXN0VG9vbHMSGi50b29scy52MS5MaXN0VG9vbHNSZXF1ZXN0GhsudG9vbHMudjEuTGlzdFRvb2xzUmVzcG9uc2USUAoNRXZhbHVhdGVUb29scxIeLnRvb2xzLnYxLkV2YWx1YXRlVG9vbHNSZXF1ZXN0Gh8udG9vbHMudjEuRXZhbHVhdGVUb29sc1Jlc3BvbnNlEkEKCENhbGxUb29sEhkudG9vbHMudjEuQ2FsbFRvb2xSZXF1ZXN0GhoudG9vbHMudjEuQ2FsbFRvb2xSZXNwb25zZRJrChZHZXREZWZhdWx0QXBwcm92YWxNb2RlEicudG9vbHMudjEuR2V0RGVmYXVsdEFwcHJvdmFsTW9kZVJlcXVlc3QaKC50b29scy52MS5HZXREZWZhdWx0QXBwcm92YWxNb2RlUmVzcG9uc2USRgoJUmVhZFNwaWxsEhoudG9vbHMudjEuUmVhZFNwaWxsUmVxdWVzdBobLnRvb2xzLnYxLlJlYWRTcGlsbFJlc3BvbnNlMAEytQIKE0FwcHJvdmFsUnVsZVNlcnZpY2USXwoSQ3JlYXRlQXBwcm92YWxSdWxlEiMudG9vbHMudjEuQ3JlYXRlQXBwcm92YWxSdWxlUmVxdWVzdBokLnRvb2xzLnYxLkNyZWF0ZUFwcHJvdmFsUnVsZVJlc3BvbnNlElwKEUxpc3RBcHByb3ZhbFJ1bGVzEiIudG9vbHMudjEuTGlzdEFwcHJvdmFsUnVsZXNSZXF1ZXN0GiMudG9vbHMudjEuTGlzdEFwcHJvdmFsUnVsZXNSZXNwb25zZRJfChJEZWxldGVBcHByb3ZhbFJ1bGUSIy50b29scy52MS5EZWxldGVBcHByb3ZhbFJ1bGVSZXF1ZXN0GiQudG9vbHMudjEuRGVsZXRlQXBwcm92YWxSdWxlUmVzcG9uc2VCOVo3Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28vdG9vbHMvdjE7dG9vbHN2MWIGcHJvdG8z", [file_common_v1_approval, file_common_v1_conversation_item, file_google_protobuf_struct, file_google_protobuf_timestamp, file_kernel_v1_service_options]);
+  fileDesc("ChR0b29scy92MS90b29scy5wcm90bxIIdG9vbHMudjEirQIKDlRvb2xEZWZpbml0aW9uEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLQoMaW5wdXRfc2NoZW1hGAMgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIrCgpyaXNrX2xldmVsGAQgASgOMhcudG9vbHMudjEuVG9vbFJpc2tMZXZlbBIYChBjb25jdXJyZW5jeV9zYWZlGAUgASgIEh0KFWRlc3RpbmF0aW9uX3BhcmFtZXRlchgGIAEoCRIVCg1tY3Bfc2VydmVyX2lkGAcgASgJEhcKD21jcF9zZXJ2ZXJfbmFtZRgIIAEoCRITCgtwcm92aWRlcl9pZBgJIAEoCRIeChZtY3BfZGVmaW5pdGlvbl92ZXJzaW9uGAogASgJIhEKD0Rlc2NyaWJlUmVxdWVzdCI7ChBEZXNjcmliZVJlc3BvbnNlEicKBXRvb2xzGAEgAygLMhgudG9vbHMudjEuVG9vbERlZmluaXRpb24iXwoIVG9vbENhbGwSDwoHY2FsbF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhUKDXJhd19hcmd1bWVudHMYAyABKAkSHQoVYXBwcm92ZWRfZmluZ2VycHJpbnRzGAQgAygJIngKCUV4ZWN1dGlvbhIPCgdjYWxsX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSFQoNcmF3X2FyZ3VtZW50cxgDIAEoCRIVCg1tY3Bfc2VydmVyX2lkGAQgASgJEh4KFm1jcF9kZWZpbml0aW9uX3ZlcnNpb24YBSABKAkiYgoSRXhlY3V0ZVRvb2xSZXF1ZXN0EiQKBXN0YXJ0GAEgASgLMhMudG9vbHMudjEuRXhlY3V0aW9uSAASHQoTZGVzdGluYXRpb25fYWxsb3dlZBgCIAEoCEgAQgcKBWZyYW1lIkYKCVRvb2xJbWFnZRIVCg1hdHRhY2htZW50X2lkGAEgASgJEhIKCm1lZGlhX3R5cGUYAiABKAkSDgoGaGFuZGxlGAMgASgJIn0KE0V4ZWN1dGVUb29sUmVzcG9uc2USDgoEdGV4dBgBIAEoCUgAEiQKBWltYWdlGAIgASgLMhMudG9vbHMudjEuVG9vbEltYWdlSAASFQoLZGVzdGluYXRpb24YAyABKAlIABIQCghpc19lcnJvchgEIAEoCEIHCgVmcmFtZSISChBMaXN0VG9vbHNSZXF1ZXN0IjwKEUxpc3RUb29sc1Jlc3BvbnNlEicKBXRvb2xzGAEgAygLMhgudG9vbHMudjEuVG9vbERlZmluaXRpb24iTAoPQXBwcm92YWxDb250ZXh0EiUKBG1vZGUYASABKA4yFy5jb21tb24udjEuQXBwcm92YWxNb2RlEhIKCmtub3duX3VybHMYAiADKAkiTwoKVG9vbFNvdXJjZRITCgtwcm92aWRlcl9pZBgBIAEoCRIVCg1tY3Bfc2VydmVyX2lkGAIgASgJEhUKDW9yaWdpbmFsX25hbWUYAyABKAkitgIKDlRvb2xFdmFsdWF0aW9uEg8KB2NhbGxfaWQYASABKAkSKwoKcmlza19sZXZlbBgCIAEoDjIXLnRvb2xzLnYxLlRvb2xSaXNrTGV2ZWwSGAoQY29uY3VycmVuY3lfc2FmZRgDIAEoCBIsCghkZWNpc2lvbhgEIAEoDjIaLnRvb2xzLnYxLkFwcHJvdmFsRGVjaXNpb24SDgoGcmVhc29uGAUgASgJEhoKEmRlc3RpbmF0aW9uX29yaWdpbhgGIAEoCRIcChRhcHByb3ZhbF9maW5nZXJwcmludBgHIAEoCRISCgplcnJvcl9jb2RlGAggASgJEhUKDW1jcF9zZXJ2ZXJfaWQYCSABKAkSKQoLdG9vbF9zb3VyY2UYCiABKAsyFC50b29scy52MS5Ub29sU291cmNlImUKFEV2YWx1YXRlVG9vbHNSZXF1ZXN0EioKB2NvbnRleHQYASABKAsyGS50b29scy52MS5BcHByb3ZhbENvbnRleHQSIQoFY2FsbHMYAiADKAsyEi50b29scy52MS5Ub29sQ2FsbCJGChVFdmFsdWF0ZVRvb2xzUmVzcG9uc2USLQoLZXZhbHVhdGlvbnMYASADKAsyGC50b29scy52MS5Ub29sRXZhbHVhdGlvbiKLAQoPQ2FsbFRvb2xSZXF1ZXN0EioKB2NvbnRleHQYASABKAsyGS50b29scy52MS5BcHByb3ZhbENvbnRleHQSIAoEY2FsbBgCIAEoCzISLnRvb2xzLnYxLlRvb2xDYWxsEioKCGV4cGVjdGVkGAMgASgLMhgudG9vbHMudjEuVG9vbEV2YWx1YXRpb24iuQEKEENhbGxUb29sUmVzcG9uc2USLAoKZXZhbHVhdGlvbhgBIAEoCzIYLnRvb2xzLnYxLlRvb2xFdmFsdWF0aW9uEikKBnJlc3VsdBgCIAEoCzIZLmNvbW1vbi52MS5Ub29sUmVzdWx0SXRlbRInCgVzcGlsbBgDIAEoCzIYLnRvb2xzLnYxLlNwaWxsUmVmZXJlbmNlEiMKBmltYWdlcxgEIAMoCzITLnRvb2xzLnYxLlRvb2xJbWFnZSJDChVDYWxsVG9vbFNjb3BlZFJlcXVlc3QSKgoHcmVxdWVzdBgBIAEoCzIZLnRvb2xzLnYxLkNhbGxUb29sUmVxdWVzdCJGChZDYWxsVG9vbFNjb3BlZFJlc3BvbnNlEiwKCHJlc3BvbnNlGAEgASgLMhoudG9vbHMudjEuQ2FsbFRvb2xSZXNwb25zZSIfCh1HZXREZWZhdWx0QXBwcm92YWxNb2RlUmVxdWVzdCJHCh5HZXREZWZhdWx0QXBwcm92YWxNb2RlUmVzcG9uc2USJQoEbW9kZRgBIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGUiSQogVXBkYXRlRGVmYXVsdEFwcHJvdmFsTW9kZVJlcXVlc3QSJQoEbW9kZRgBIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGUihgEKDEFwcHJvdmFsUnVsZRIKCgJpZBgBIAEoCRIqCgVzY29wZRgCIAEoDjIbLnRvb2xzLnYxLkFwcHJvdmFsUnVsZVNjb3BlEg4KBnRhcmdldBgDIAEoCRIuCgpjcmVhdGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKCAQoZQ3JlYXRlQXBwcm92YWxSdWxlUmVxdWVzdBIqCgVzY29wZRgBIAEoDjIbLnRvb2xzLnYxLkFwcHJvdmFsUnVsZVNjb3BlEg4KBnRhcmdldBgCIAEoCRIpCgt0b29sX3NvdXJjZRgDIAEoCzIULnRvb2xzLnYxLlRvb2xTb3VyY2UiQgoaQ3JlYXRlQXBwcm92YWxSdWxlUmVzcG9uc2USJAoEcnVsZRgBIAEoCzIWLnRvb2xzLnYxLkFwcHJvdmFsUnVsZSIaChhMaXN0QXBwcm92YWxSdWxlc1JlcXVlc3QiQgoZTGlzdEFwcHJvdmFsUnVsZXNSZXNwb25zZRIlCgVydWxlcxgBIAMoCzIWLnRvb2xzLnYxLkFwcHJvdmFsUnVsZSInChlEZWxldGVBcHByb3ZhbFJ1bGVSZXF1ZXN0EgoKAmlkGAEgASgJIhwKGkRlbGV0ZUFwcHJvdmFsUnVsZVJlc3BvbnNlIkoKDlNwaWxsUmVmZXJlbmNlEgwKBGhhc2gYASABKAkSEgoKc2l6ZV9ieXRlcxgCIAEoAxIWCg5vbWl0dGVkX3Rva2VucxgDIAEoAyIgChBSZWFkU3BpbGxSZXF1ZXN0EgwKBGhhc2gYASABKAkiIQoRUmVhZFNwaWxsUmVzcG9uc2USDAoEZGF0YRgBIAEoDCqJAQoNVG9vbFJpc2tMZXZlbBIfChtUT09MX1JJU0tfTEVWRUxfVU5TUEVDSUZJRUQQABIdChlUT09MX1JJU0tfTEVWRUxfUkVBRF9PTkxZEAESGQoVVE9PTF9SSVNLX0xFVkVMX1dSSVRFEAISHQoZVE9PTF9SSVNLX0xFVkVMX0RBTkdFUk9VUxADKpYBChBBcHByb3ZhbERlY2lzaW9uEiEKHUFQUFJPVkFMX0RFQ0lTSU9OX1VOU1BFQ0lGSUVEEAASGwoXQVBQUk9WQUxfREVDSVNJT05fQUxMT1cQARImCiJBUFBST1ZBTF9ERUNJU0lPTl9SRVFVSVJFX0FQUFJPVkFMEAISGgoWQVBQUk9WQUxfREVDSVNJT05fREVOWRADKpoBChFBcHByb3ZhbFJ1bGVTY29wZRIjCh9BUFBST1ZBTF9SVUxFX1NDT1BFX1VOU1BFQ0lGSUVEEAASHgoaQVBQUk9WQUxfUlVMRV9TQ09QRV9ET01BSU4QARIcChhBUFBST1ZBTF9SVUxFX1NDT1BFX1RPT0wQAhIiCh5BUFBST1ZBTF9SVUxFX1NDT1BFX01DUF9TRVJWRVIQAzKnAQoMVG9vbFByb3ZpZGVyEkEKCERlc2NyaWJlEhkudG9vbHMudjEuRGVzY3JpYmVSZXF1ZXN0GhoudG9vbHMudjEuRGVzY3JpYmVSZXNwb25zZRJOCgtFeGVjdXRlVG9vbBIcLnRvb2xzLnYxLkV4ZWN1dGVUb29sUmVxdWVzdBodLnRvb2xzLnYxLkV4ZWN1dGVUb29sUmVzcG9uc2UoATABGgSAtRgBMvYDCgtUb29sU2VydmljZRJECglMaXN0VG9vbHMSGi50b29scy52MS5MaXN0VG9vbHNSZXF1ZXN0GhsudG9vbHMudjEuTGlzdFRvb2xzUmVzcG9uc2USUAoNRXZhbHVhdGVUb29scxIeLnRvb2xzLnYxLkV2YWx1YXRlVG9vbHNSZXF1ZXN0Gh8udG9vbHMudjEuRXZhbHVhdGVUb29sc1Jlc3BvbnNlEkEKCENhbGxUb29sEhkudG9vbHMudjEuQ2FsbFRvb2xSZXF1ZXN0GhoudG9vbHMudjEuQ2FsbFRvb2xSZXNwb25zZRJXCg5DYWxsVG9vbFNjb3BlZBIfLnRvb2xzLnYxLkNhbGxUb29sU2NvcGVkUmVxdWVzdBogLnRvb2xzLnYxLkNhbGxUb29sU2NvcGVkUmVzcG9uc2UoATABEmsKFkdldERlZmF1bHRBcHByb3ZhbE1vZGUSJy50b29scy52MS5HZXREZWZhdWx0QXBwcm92YWxNb2RlUmVxdWVzdBooLnRvb2xzLnYxLkdldERlZmF1bHRBcHByb3ZhbE1vZGVSZXNwb25zZRJGCglSZWFkU3BpbGwSGi50b29scy52MS5SZWFkU3BpbGxSZXF1ZXN0GhsudG9vbHMudjEuUmVhZFNwaWxsUmVzcG9uc2UwATK1AgoTQXBwcm92YWxSdWxlU2VydmljZRJfChJDcmVhdGVBcHByb3ZhbFJ1bGUSIy50b29scy52MS5DcmVhdGVBcHByb3ZhbFJ1bGVSZXF1ZXN0GiQudG9vbHMudjEuQ3JlYXRlQXBwcm92YWxSdWxlUmVzcG9uc2USXAoRTGlzdEFwcHJvdmFsUnVsZXMSIi50b29scy52MS5MaXN0QXBwcm92YWxSdWxlc1JlcXVlc3QaIy50b29scy52MS5MaXN0QXBwcm92YWxSdWxlc1Jlc3BvbnNlEl8KEkRlbGV0ZUFwcHJvdmFsUnVsZRIjLnRvb2xzLnYxLkRlbGV0ZUFwcHJvdmFsUnVsZVJlcXVlc3QaJC50b29scy52MS5EZWxldGVBcHByb3ZhbFJ1bGVSZXNwb25zZUI5WjdnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby90b29scy92MTt0b29sc3YxYgZwcm90bzM", [file_common_v1_approval, file_common_v1_conversation_item, file_google_protobuf_struct, file_google_protobuf_timestamp, file_kernel_v1_service_options]);
 
 /**
  * @generated from message tools.v1.ToolDefinition
@@ -864,6 +864,13 @@ export type CallToolRequest = Message<"tools.v1.CallToolRequest"> & {
    * @generated from field: tools.v1.ToolCall call = 2;
    */
   call?: ToolCall | undefined;
+
+  /**
+   * 调度方传回本次派发依据。执行前对比当前目录，不能用旧风险或并发属性执行变更后的工具。
+   *
+   * @generated from field: tools.v1.ToolEvaluation expected = 3;
+   */
+  expected?: ToolEvaluation | undefined;
 };
 
 /**
@@ -879,6 +886,13 @@ export type CallToolRequestJson = {
    * @generated from field: tools.v1.ToolCall call = 2;
    */
   call?: ToolCallJson;
+
+  /**
+   * 调度方传回本次派发依据。执行前对比当前目录，不能用旧风险或并发属性执行变更后的工具。
+   *
+   * @generated from field: tools.v1.ToolEvaluation expected = 3;
+   */
+  expected?: ToolEvaluationJson;
 };
 
 /**
@@ -950,6 +964,60 @@ export const CallToolResponseSchema: GenMessage<CallToolResponse, {jsonType: Cal
   messageDesc(file_tools_v1_tools, 16);
 
 /**
+ * @generated from message tools.v1.CallToolScopedRequest
+ */
+export type CallToolScopedRequest = Message<"tools.v1.CallToolScopedRequest"> & {
+  /**
+   * @generated from field: tools.v1.CallToolRequest request = 1;
+   */
+  request?: CallToolRequest | undefined;
+};
+
+/**
+ * @generated from message tools.v1.CallToolScopedRequest
+ */
+export type CallToolScopedRequestJson = {
+  /**
+   * @generated from field: tools.v1.CallToolRequest request = 1;
+   */
+  request?: CallToolRequestJson;
+};
+
+/**
+ * Describes the message tools.v1.CallToolScopedRequest.
+ * Use `create(CallToolScopedRequestSchema)` to create a new message.
+ */
+export const CallToolScopedRequestSchema: GenMessage<CallToolScopedRequest, {jsonType: CallToolScopedRequestJson}> = /*@__PURE__*/
+  messageDesc(file_tools_v1_tools, 17);
+
+/**
+ * @generated from message tools.v1.CallToolScopedResponse
+ */
+export type CallToolScopedResponse = Message<"tools.v1.CallToolScopedResponse"> & {
+  /**
+   * @generated from field: tools.v1.CallToolResponse response = 1;
+   */
+  response?: CallToolResponse | undefined;
+};
+
+/**
+ * @generated from message tools.v1.CallToolScopedResponse
+ */
+export type CallToolScopedResponseJson = {
+  /**
+   * @generated from field: tools.v1.CallToolResponse response = 1;
+   */
+  response?: CallToolResponseJson;
+};
+
+/**
+ * Describes the message tools.v1.CallToolScopedResponse.
+ * Use `create(CallToolScopedResponseSchema)` to create a new message.
+ */
+export const CallToolScopedResponseSchema: GenMessage<CallToolScopedResponse, {jsonType: CallToolScopedResponseJson}> = /*@__PURE__*/
+  messageDesc(file_tools_v1_tools, 18);
+
+/**
  * @generated from message tools.v1.GetDefaultApprovalModeRequest
  */
 export type GetDefaultApprovalModeRequest = Message<"tools.v1.GetDefaultApprovalModeRequest"> & {
@@ -966,7 +1034,7 @@ export type GetDefaultApprovalModeRequestJson = {
  * Use `create(GetDefaultApprovalModeRequestSchema)` to create a new message.
  */
 export const GetDefaultApprovalModeRequestSchema: GenMessage<GetDefaultApprovalModeRequest, {jsonType: GetDefaultApprovalModeRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 17);
+  messageDesc(file_tools_v1_tools, 19);
 
 /**
  * @generated from message tools.v1.GetDefaultApprovalModeResponse
@@ -993,7 +1061,7 @@ export type GetDefaultApprovalModeResponseJson = {
  * Use `create(GetDefaultApprovalModeResponseSchema)` to create a new message.
  */
 export const GetDefaultApprovalModeResponseSchema: GenMessage<GetDefaultApprovalModeResponse, {jsonType: GetDefaultApprovalModeResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 18);
+  messageDesc(file_tools_v1_tools, 20);
 
 /**
  * @generated from message tools.v1.UpdateDefaultApprovalModeRequest
@@ -1020,7 +1088,7 @@ export type UpdateDefaultApprovalModeRequestJson = {
  * Use `create(UpdateDefaultApprovalModeRequestSchema)` to create a new message.
  */
 export const UpdateDefaultApprovalModeRequestSchema: GenMessage<UpdateDefaultApprovalModeRequest, {jsonType: UpdateDefaultApprovalModeRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 19);
+  messageDesc(file_tools_v1_tools, 21);
 
 /**
  * @generated from message tools.v1.ApprovalRule
@@ -1081,7 +1149,7 @@ export type ApprovalRuleJson = {
  * Use `create(ApprovalRuleSchema)` to create a new message.
  */
 export const ApprovalRuleSchema: GenMessage<ApprovalRule, {jsonType: ApprovalRuleJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 20);
+  messageDesc(file_tools_v1_tools, 22);
 
 /**
  * @generated from message tools.v1.CreateApprovalRuleRequest
@@ -1132,7 +1200,7 @@ export type CreateApprovalRuleRequestJson = {
  * Use `create(CreateApprovalRuleRequestSchema)` to create a new message.
  */
 export const CreateApprovalRuleRequestSchema: GenMessage<CreateApprovalRuleRequest, {jsonType: CreateApprovalRuleRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 21);
+  messageDesc(file_tools_v1_tools, 23);
 
 /**
  * @generated from message tools.v1.CreateApprovalRuleResponse
@@ -1159,7 +1227,7 @@ export type CreateApprovalRuleResponseJson = {
  * Use `create(CreateApprovalRuleResponseSchema)` to create a new message.
  */
 export const CreateApprovalRuleResponseSchema: GenMessage<CreateApprovalRuleResponse, {jsonType: CreateApprovalRuleResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 22);
+  messageDesc(file_tools_v1_tools, 24);
 
 /**
  * @generated from message tools.v1.ListApprovalRulesRequest
@@ -1178,7 +1246,7 @@ export type ListApprovalRulesRequestJson = {
  * Use `create(ListApprovalRulesRequestSchema)` to create a new message.
  */
 export const ListApprovalRulesRequestSchema: GenMessage<ListApprovalRulesRequest, {jsonType: ListApprovalRulesRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 23);
+  messageDesc(file_tools_v1_tools, 25);
 
 /**
  * @generated from message tools.v1.ListApprovalRulesResponse
@@ -1205,7 +1273,7 @@ export type ListApprovalRulesResponseJson = {
  * Use `create(ListApprovalRulesResponseSchema)` to create a new message.
  */
 export const ListApprovalRulesResponseSchema: GenMessage<ListApprovalRulesResponse, {jsonType: ListApprovalRulesResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 24);
+  messageDesc(file_tools_v1_tools, 26);
 
 /**
  * @generated from message tools.v1.DeleteApprovalRuleRequest
@@ -1232,7 +1300,7 @@ export type DeleteApprovalRuleRequestJson = {
  * Use `create(DeleteApprovalRuleRequestSchema)` to create a new message.
  */
 export const DeleteApprovalRuleRequestSchema: GenMessage<DeleteApprovalRuleRequest, {jsonType: DeleteApprovalRuleRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 25);
+  messageDesc(file_tools_v1_tools, 27);
 
 /**
  * @generated from message tools.v1.DeleteApprovalRuleResponse
@@ -1251,7 +1319,7 @@ export type DeleteApprovalRuleResponseJson = {
  * Use `create(DeleteApprovalRuleResponseSchema)` to create a new message.
  */
 export const DeleteApprovalRuleResponseSchema: GenMessage<DeleteApprovalRuleResponse, {jsonType: DeleteApprovalRuleResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 26);
+  messageDesc(file_tools_v1_tools, 28);
 
 /**
  * @generated from message tools.v1.SpillReference
@@ -1298,7 +1366,7 @@ export type SpillReferenceJson = {
  * Use `create(SpillReferenceSchema)` to create a new message.
  */
 export const SpillReferenceSchema: GenMessage<SpillReference, {jsonType: SpillReferenceJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 27);
+  messageDesc(file_tools_v1_tools, 29);
 
 /**
  * @generated from message tools.v1.ReadSpillRequest
@@ -1325,7 +1393,7 @@ export type ReadSpillRequestJson = {
  * Use `create(ReadSpillRequestSchema)` to create a new message.
  */
 export const ReadSpillRequestSchema: GenMessage<ReadSpillRequest, {jsonType: ReadSpillRequestJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 28);
+  messageDesc(file_tools_v1_tools, 30);
 
 /**
  * @generated from message tools.v1.ReadSpillResponse
@@ -1356,7 +1424,7 @@ export type ReadSpillResponseJson = {
  * Use `create(ReadSpillResponseSchema)` to create a new message.
  */
 export const ReadSpillResponseSchema: GenMessage<ReadSpillResponse, {jsonType: ReadSpillResponseJson}> = /*@__PURE__*/
-  messageDesc(file_tools_v1_tools, 29);
+  messageDesc(file_tools_v1_tools, 31);
 
 /**
  * @generated from enum tools.v1.ToolRiskLevel
@@ -1524,6 +1592,17 @@ export const ToolService: GenService<{
     methodKind: "unary";
     input: typeof CallToolRequestSchema;
     output: typeof CallToolResponseSchema;
+  },
+  /**
+   * 需要逐跳转授图片的调用方使用。发送一次调用，消费完图片后关闭发送端确认。
+   * 服务端在确认、断流或取消后吊销本次图片的全部入站和派生授权。
+   *
+   * @generated from rpc tools.v1.ToolService.CallToolScoped
+   */
+  callToolScoped: {
+    methodKind: "bidi_streaming";
+    input: typeof CallToolScopedRequestSchema;
+    output: typeof CallToolScopedResponseSchema;
   },
   /**
    * @generated from rpc tools.v1.ToolService.GetDefaultApprovalMode

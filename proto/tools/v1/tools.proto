@@ -26,6 +26,9 @@ service ToolService {
   rpc EvaluateTools(EvaluateToolsRequest) returns (EvaluateToolsResponse);
   // 派发前复核，包含恢复重做。需要审批时结束此次推进，不保持连接。
   rpc CallTool(CallToolRequest) returns (CallToolResponse);
+  // 需要逐跳转授图片的调用方使用。发送一次调用，消费完图片后关闭发送端确认。
+  // 服务端在确认、断流或取消后吊销本次图片的全部入站和派生授权。
+  rpc CallToolScoped(stream CallToolScopedRequest) returns (stream CallToolScopedResponse);
   rpc GetDefaultApprovalMode(GetDefaultApprovalModeRequest) returns (GetDefaultApprovalModeResponse);
   rpc ReadSpill(ReadSpillRequest) returns (stream ReadSpillResponse);
 }
@@ -169,6 +172,8 @@ message EvaluateToolsResponse {
 message CallToolRequest {
   ApprovalContext context = 1;
   ToolCall call = 2;
+  // 调度方传回本次派发依据。执行前对比当前目录，不能用旧风险或并发属性执行变更后的工具。
+  ToolEvaluation expected = 3;
 }
 
 message CallToolResponse {
@@ -177,6 +182,14 @@ message CallToolResponse {
   common.v1.ToolResultItem result = 2;
   SpillReference spill = 3;
   repeated ToolImage images = 4;
+}
+
+message CallToolScopedRequest {
+  CallToolRequest request = 1;
+}
+
+message CallToolScopedResponse {
+  CallToolResponse response = 1;
 }
 
 message GetDefaultApprovalModeRequest {}

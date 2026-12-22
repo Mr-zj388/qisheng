@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"io"
 	"sync"
 
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -93,6 +94,7 @@ func (h *handler) dispatchGroup(stream agentsv1.AgentService_AdvanceToolsServer,
 	defer cancel()
 	type outcome struct {
 		response *toolsv1.CallToolResponse
+		delivery toolsv1.ToolService_CallToolScopedClient
 		err      error
 	}
 	results := make(chan outcome)
@@ -108,15 +110,17 @@ func (h *handler) dispatchGroup(stream agentsv1.AgentService_AdvanceToolsServer,
 			return false, status.Error(codes.InvalidArgument, "派发确认与工具调用不符")
 		}
 		wg.Go(func() {
-			r, err := h.tools.CallTool(ctx, &toolsv1.CallToolRequest{Context: batch.Context, Call: calls[i]})
+			delivery, err := h.tools.CallToolScoped(ctx)
+			if err == nil {
+				err = delivery.Send(&toolsv1.CallToolScopedRequest{Request: &toolsv1.CallToolRequest{Context: batch.Context, Call: calls[i], Expected: e}})
+			}
+			var frame *toolsv1.CallToolScopedResponse
+			if err == nil {
+				frame, err = delivery.Recv()
+			}
 			select {
-			case results <- outcome{r, err}:
+			case results <- outcome{frame.GetResponse(), delivery, err}:
 			case <-ctx.Done():
-				scope := h.storage.NewScope()
-				for _, image := range r.GetImages() {
-					scope.Track(image.GetHandle())
-				}
-				scope.RevokeAll()
 			}
 		})
 	}
@@ -145,6 +149,17 @@ func (h *handler) dispatchGroup(stream agentsv1.AgentService_AdvanceToolsServer,
 		if err := h.sendToolResult(stream, r); err != nil {
 			return false, err
 		}
+		if len(r.Images) != 0 {
+			if err := out.delivery.CloseSend(); err != nil {
+				return false, err
+			}
+			if _, err := out.delivery.Recv(); err != io.EOF {
+				if err == nil {
+					return false, errors.New("工具返回了多次结果")
+				}
+				return false, err
+			}
+		}
 	}
 	return waiting, nil
 }
@@ -165,6 +180,14 @@ func (h *handler) sendToolResult(stream agentsv1.AgentService_AdvanceToolsServer
 	if err := stream.Send(&agentsv1.AdvanceToolsResponse{Frame: &agentsv1.AdvanceToolsResponse_Completed{Completed: r}}); err != nil {
 		return err
 	}
-	scope.Disarm()
+	if len(r.Images) > 0 {
+		ack, err := stream.Recv()
+		if err != nil {
+			return err
+		}
+		if ack.GetImagesReceived() != r.Result.CallId {
+			return status.Error(codes.InvalidArgument, "图片接收确认与工具调用不符")
+		}
+	}
 	return nil
 }

@@ -399,6 +399,18 @@ func (m *agentModel) CallTool(_ context.Context, req *toolsv1.CallToolRequest) (
 	return &toolsv1.CallToolResponse{Result: &commonv1.ToolResultItem{CallId: req.Call.CallId}}, nil
 }
 
+func (m *agentModel) CallToolScoped(stream toolsv1.ToolService_CallToolScopedServer) error {
+	frame, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	response, err := m.CallTool(stream.Context(), frame.GetRequest())
+	if err != nil {
+		return err
+	}
+	return stream.Send(&toolsv1.CallToolScopedResponse{Response: response})
+}
+
 func TestDispatchRequiresDurableAckForSameCall(t *testing.T) {
 	observer := &agentObserver{}
 	model := &agentModel{dispatched: make(chan string, 2)}

@@ -125,6 +125,11 @@ func (s *service) runTools(ctx context.Context, c *session, batch *agentsv1.Tool
 			if err := s.storeResult(c, batch.RunId, r); err != nil {
 				return false, err
 			}
+			if len(r.Images) > 0 {
+				if err := stream.Send(&agentsv1.AdvanceToolsRequest{Frame: &agentsv1.AdvanceToolsRequest_ImagesReceived{ImagesReceived: r.Result.CallId}}); err != nil {
+					return false, err
+				}
+			}
 			remaining--
 			continue
 		}
@@ -186,4 +191,16 @@ func (s *service) storeResult(c *session, runID string, response *toolsv1.CallTo
 	c.lockWrite()
 	defer c.unlockWrite()
 	return s.append(c, record, false)
+}
+
+// 手动压缩和旧的继续操作都会另起运行。工具尚未闭环时须先恢复原运行。
+func (s *service) requireSettledTools(ctx context.Context, c *session) error {
+	f := newToolRun()
+	if err := s.readBranch(ctx, c, f.apply); err != nil {
+		return err
+	}
+	if len(f.pending) != 0 {
+		return errToolRecoveryRequired
+	}
+	return nil
 }

@@ -226,6 +226,9 @@ func (s *service) compact(ctx context.Context, current *session, request *conver
 	if current.selectedBranch().damaged {
 		return "", errBranchDamaged
 	}
+	if err := s.requireSettledTools(ctx, current); err != nil {
+		return "", err
+	}
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}

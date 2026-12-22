@@ -224,7 +224,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - 会话改名用 `PATCH /api/conversations/{id}`，请求体由 `RenameConversationRequest` 定义。标题去掉首尾空白后须为 1 到 30 个字的单行文本。软删除和撤销分别用 `DELETE /api/conversations/{id}` 和 `POST /api/conversations/{id}/restore`，已有目标状态时直接成功。运行中的会话需先停止再删除。
 - `POST /api/conversations` 可传 `projectId` 创建项目会话，空请求体或省略此字段时创建日常会话。项目列表和登记使用 `GET`、`POST /api/conversations/projects`。项目详情、改名和移除使用 `GET`、`PATCH`、`DELETE /api/conversations/projects/{id}`。首次登记返回 201，重复登记返回 200 和原项目。排序用 `POST /api/conversations/projects/{id}/move`，在请求中指定 `beforeProjectId`，省略时移到最后。
 - `POST /api/conversations/projects/pick-directory` 只接受经认证的桌面窗口请求。系统对话框取消时返回成功和空目录。项目列表通过 `canPickDirectory` 告知当前客户端是否可以打开系统对话框。
-- `GET /api/conversations/{id}/export` 以 `application/x-ndjson` 和附件文件名 `<会话ID>.jsonl` 返回原始日志。
+- `GET /api/conversations/{id}/export` 以 `application/x-ndjson` 和附件文件名 `<会话ID>.jsonl` 返回原始日志。导出包含用于恢复校验的完整 `ToolEvaluation` 和审批指纹。详情接口和 SSE 不返回指纹。
 - 浏览器会话流在写出实时事件、日志补发和条目快照时省略条目的 `providerData`。会话日志和模型回放保留原始专有数据。
 - 日志写入失败时，已受理的会话运行可发送 `run_storage_failed`，携带 `CONVERSATION_STORAGE_FAILED`。通知不分配持久事件序号，页面据此退出等待并显示存储问题。
 - 会话重试使用持久事件 `item_invalidated` 和 `retry_scheduled`。后者记录重试序号、适用上限、等待毫秒数及失败原因。后续增量以最新持久事件的序号作为 SSE ID 的前缀。
