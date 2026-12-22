@@ -11,6 +11,7 @@ import (
 
 	"github.com/Mr-zj388/qisheng/plugins/exa"
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/errs"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
@@ -302,6 +303,26 @@ func TestRejectCrossOriginRedirect(t *testing.T) {
 	_, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "查询"})
 	if err == nil || !authenticated.Load() || visits.Load() != 0 || leaked.Load() {
 		t.Fatalf("应阻止 307 跳转，首跳已认证 %t，目标请求 %d 次，密钥泄漏 %t，错误 %v", authenticated.Load(), visits.Load(), leaked.Load(), err)
+	}
+}
+
+// SDK 默认会跟随同源跳转，必须由插件自己的重定向策略拦截。
+func TestRejectSameOriginRedirect(t *testing.T) {
+	var initial, visits atomic.Int32
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/mcp" {
+			initial.Add(1)
+			http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+			return
+		}
+		visits.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(origin.Close)
+	c := start(t, origin.URL+"/mcp")
+	_, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "查询"})
+	if failure, ok := errs.FromGRPC(err); !ok || failure.Code != "EXA_SEARCH_FAILED" || initial.Load() != 1 || visits.Load() != 0 {
+		t.Fatalf("应拒绝同源 307，初始请求 %d 次，目标请求 %d 次，错误 %v", initial.Load(), visits.Load(), err)
 	}
 }
 

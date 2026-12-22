@@ -30,11 +30,11 @@ type Entry struct {
 // 不解码、拼接或补全 URL，查询串也逐字比较。
 const delimiters = "\\s\\v\\x{85}\\p{Z}<>\"\x60，。、；：！？（）【】《》“”‘’「」『』〈〉〔〕…—．［］｛｝＂＇"
 
-// 有起始引号时先在下一个引号处停下，避免把相邻的网址反复扫入同一匹配。
-var urlText = regexp.MustCompile("(?i)'https?://[^'" + delimiters + "]+|https?://[^" + delimiters + "]+")
+const scheme = "(?i:https?)://"
 
-// 兼容成对单引号内含一个撇号的路径，如 'https://example.org/O'Reilly_Media'。
-var quotedSuffix = regexp.MustCompile("^('[^':" + delimiters + "]+)'(?:$|[" + delimiters + "])")
+// 有开引号时，仅把后接 ASCII 字母、数字或下划线的撇号作为网址内容（如 O'Reilly）。
+// 遇到闭引号就停止，下一次匹配仍能找到相邻的网址。
+var urlText = regexp.MustCompile("'" + scheme + "(?:[^'" + delimiters + "]|'\\w)+|" + scheme + "[^" + delimiters + "]+")
 
 // Extract 保留同一分支压缩前的集合 previous，追加新增条目中的地址并按首次出现去重。
 // 换分支应从对应分支的日志重建，不能混入另一分支的地址。
@@ -71,9 +71,6 @@ func Extract(previous []string, entries []Entry) []string {
 			start, end := match[0], match[1]
 			if rest[start] == '\'' {
 				start++
-				if suffix := quotedSuffix.FindStringSubmatch(rest[end:]); suffix != nil {
-					end += len(suffix[1])
-				}
 			}
 			raw := rest[start:end]
 			if open > 0 && strings.HasSuffix(raw, ")") {

@@ -110,6 +110,35 @@ func TestWebFetchChineseURLBoundaries(t *testing.T) {
 	}
 }
 
+func TestWebFetchQuotedApostrophe(t *testing.T) {
+	const path = "/wiki/O'Reilly_Media"
+	var prefixHits atomic.Int32
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/wiki/O" {
+			prefixHits.Add(1)
+		}
+		_, _ = w.Write([]byte(r.URL.Path))
+	}))
+	defer site.Close()
+	c := startWeb(t)
+	for _, suffix := range []string{"看看", ",", "和", ")"} {
+		text := "请打开'" + site.URL + path + "'" + suffix
+		known := knownurl.Extract(nil, []knownurl.Entry{{Source: knownurl.User, Text: text, Completed: true, Committed: true}})
+		req := fetchRequest(site.URL + path)
+		req.Context.KnownUrls = known
+		res, err := c.CallTool(t.Context(), req)
+		if err != nil || res.GetResult().GetIsError() || resultText(t, res.GetResult()) != path {
+			t.Errorf("%s 未放行完整网址，%v", text, err)
+		}
+		req = fetchRequest(site.URL + "/wiki/O")
+		req.Context.KnownUrls = known
+		res, err = c.CallTool(t.Context(), req)
+		if err != nil || res.GetEvaluation().GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_DENY || prefixHits.Load() != 0 {
+			t.Errorf("%s 应拒绝截断前缀，实际访问 %d 次，%v", text, prefixHits.Load(), err)
+		}
+	}
+}
+
 func TestWebFetch(t *testing.T) {
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

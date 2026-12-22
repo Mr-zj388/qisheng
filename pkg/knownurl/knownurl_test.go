@@ -19,6 +19,12 @@ func TestLiteralURLBoundaries(t *testing.T) {
 		{"网页\n" + book + "\r\n" + goWiki + "\n" + trailing + "\n摘要", []string{book, goWiki, trailing}},
 		{"查看 " + book + " 和 " + trailing + "。", []string{book, trailing}},
 		{"链接 '" + book + "' 或 [编程语言](" + goWiki + ")。", []string{book, goWiki}},
+		{"请打开'" + book + "'看看", []string{book}},
+		{"'" + book + "', '" + goWiki + "'", []string{book, goWiki}},
+		{"'" + book + "'和'" + goWiki + "'", []string{book, goWiki}},
+		{"(see '" + book + "')", []string{book}},
+		{"'" + book + "'.", []string{book}},
+		{"'https://example.org/rock'n'roll'", []string{"https://example.org/rock'n'roll"}},
 		{"(" + trailing + ") 和 (" + goWiki + ")", []string{trailing, goWiki}},
 		{"标题\n" + encoded + "\r\n摘要", []string{encoded}},
 	} {
