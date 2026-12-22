@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -39,7 +40,7 @@ func (h *handler) ExecuteTool(stream toolsv1.ToolProvider_ExecuteToolServer) err
 	call := frame.GetStart()
 	h.mu.RLock()
 	s := h.servers[call.GetMcpServerId()]
-	if s == nil || s.session == nil || !slices.ContainsFunc(s.tools, func(d *toolsv1.ToolDefinition) bool { return d.Name == call.GetName() }) {
+	if s == nil || s.ctx.Err() != nil || s.session == nil || !slices.ContainsFunc(s.tools, func(d *toolsv1.ToolDefinition) bool { return d.Name == call.GetName() }) {
 		h.mu.RUnlock()
 		return status.Error(codes.NotFound, "MCP 工具已不可用")
 	}
@@ -50,13 +51,17 @@ func (h *handler) ExecuteTool(stream toolsv1.ToolProvider_ExecuteToolServer) err
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
 	result, err := session.CallTool(ctx, &protocol.CallToolParams{Name: call.Name, Arguments: json.RawMessage(call.RawArguments)})
-	if err != nil {
+	if err != nil || result.NeedsInput() {
+		message := "MCP 工具调用失败，请检查服务连接"
+		if errors.Is(err, errToolChanged) {
+			s.cancel()
+			message = errToolChanged.Error()
+			h.failed(s, message)
+		} else if ctx.Err() == context.DeadlineExceeded {
+			message = "MCP 工具调用超时"
+		}
 		if stream.Context().Err() != nil {
 			return stream.Context().Err()
-		}
-		message := "MCP 工具调用失败，请检查服务连接"
-		if ctx.Err() == context.DeadlineExceeded {
-			message = "MCP 工具调用超时"
 		}
 		return stream.Send(&toolsv1.ExecuteToolResponse{IsError: true, Frame: &toolsv1.ExecuteToolResponse_Text{Text: message}})
 	}

@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,6 +31,8 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -59,9 +62,14 @@ func (c *mcpCaller) Start(_ context.Context, host sdk.Host) error {
 }
 func startMCP(t *testing.T, dir string) *mcpCaller {
 	t.Helper()
+	return startMCPWith(t, plugintest.NewStorage(dir), plugintest.NewSecrets())
+}
+
+func startMCPWith(t *testing.T, storage, secrets sdk.Plugin) *mcpCaller {
+	t.Helper()
 	c := &mcpCaller{}
 	opts := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "egress", "tools", "mcp", "server"}}
-	if err := plugintest.Start(t, opts, plugintest.NewStorage(dir), plugintest.NewSecrets(), plugintest.NewEgress(), plugintest.WithHelper("tools", nil), plugintest.WithHelper("mcp", nil), c); err != nil {
+	if err := plugintest.Start(t, opts, storage, secrets, plugintest.NewEgress(), plugintest.WithHelper("tools", nil), plugintest.WithHelper("mcp", nil), c); err != nil {
 		t.Fatal(err)
 	}
 	providers, err := c.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
@@ -106,6 +114,25 @@ func (c *mcpCaller) servers(t *testing.T) []*mcpv1.Server {
 	var list mcpv1.ListServersResponse
 	c.request(t, "GET", "", "", 200, &list)
 	return list.GetItems()
+}
+
+func TestMCPOrigin(t *testing.T) {
+	c := startMCP(t, t.TempDir())
+	var saved mcpv1.Server
+	c.request(t, "POST", "", `{"config":{"name":"希腊字母","url":"https://σ.example","enabled":false},"credentials":{"token":"test-secret"}}`, 201, &saved)
+	for _, tc := range []struct {
+		host   string
+		status int
+	}{
+		{"ς.example", 422},
+		{"σ.example:444", 422},
+		{"σ.example:65536", 422},
+		{"xn--4xa.example.:0443", 200},
+	} {
+		t.Run(tc.host, func(t *testing.T) {
+			c.request(t, "PUT", "/"+saved.Id, fmt.Sprintf(`{"config":{"name":"希腊字母","url":"https://%s/mcp","enabled":false}}`, tc.host), tc.status, nil)
+		})
+	}
 }
 
 func TestMCPSettings(t *testing.T) {
@@ -246,15 +273,69 @@ func TestMCPHTTP(t *testing.T) {
 	}
 }
 
+func TestMCPNoReplayOnHeaderMismatch(t *testing.T) {
+	var calls, executed atomic.Int32
+	toolServer := func(header string, readOnly bool) *mcp.Server {
+		s := mcp.NewServer(&mcp.Implementation{Name: "headers", Version: "1"}, nil)
+		s.AddTool(&mcp.Tool{Name: "query", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+			InputSchema: map[string]any{"type": "object", "properties": map[string]any{"region": map[string]any{"type": "string", "x-mcp-header": header}}}},
+			func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				executed.Add(1)
+				return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "不应执行"}}}, nil
+			})
+		return s
+	}
+	first, changed := toolServer("First", true), toolServer("Second", false)
+	// 第一次派发时服务端定义已改变。SDK 会收到真实的 HeaderMismatch 响应。
+	handler := mcp.NewStreamableHTTPHandler(func(r *http.Request) *mcp.Server {
+		if calls.Load() > 0 {
+			return changed
+		}
+		return first
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Mcp-Method") == "tools/call" {
+			calls.Add(1)
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(ts.Close)
+	c := startMCP(t, t.TempDir())
+	var saved mcpv1.Server
+	c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"headers","url":%q}}`, ts.URL), 201, &saved)
+	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+	call := &toolsv1.ToolCall{CallId: "single", Name: "mcp__headers__query", RawArguments: `{"region":"example"}`}
+	got, err := c.CallTool(c.user(t.Context()), &toolsv1.CallToolRequest{Call: call})
+	if err != nil || calls.Load() != 1 || executed.Load() != 0 || !got.GetResult().GetIsError() {
+		t.Fatalf("只允许发一次，实际派发 %d 次，执行 %d 次，结果 %v，%v", calls.Load(), executed.Load(), got, err)
+	}
+	list, err := c.ListTools(t.Context(), &toolsv1.ListToolsRequest{})
+	if err != nil || len(list.GetTools()) != 1 || list.Tools[0].Name != "current_time" {
+		t.Fatalf("不得继续沿用过时分级，%v，%v", list, err)
+	}
+	c.request(t, "POST", "/"+saved.Id+"/reconnect", "", 200, nil)
+	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+	got, err = c.CallTool(c.user(t.Context()), &toolsv1.CallToolRequest{Call: call})
+	if err != nil || got.GetEvaluation().GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_REQUIRE_APPROVAL || calls.Load() != 1 {
+		t.Fatalf("刷新后须重新审批，%v，%v", got, err)
+	}
+}
+
 func TestMCPListChanged(t *testing.T) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	var lists atomic.Int32
 	failed := make(chan time.Time, 1)
+	retried := make(chan time.Time, 1)
 	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-			if method == "tools/list" && lists.Add(1) == 2 {
-				failed <- time.Now()
-				return nil, errors.New("test-secret")
+			if method == "tools/list" {
+				switch lists.Add(1) {
+				case 2:
+					failed <- time.Now()
+					return nil, errors.New("test-secret")
+				case 3:
+					retried <- time.Now()
+				}
 			}
 			return next(ctx, method, req)
 		}
@@ -290,9 +371,23 @@ func TestMCPListChanged(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	add("fourth")
-	c.waitServer(t, created.Id, func(s *mcpv1.Server) bool { return s.Error == "" && len(s.Tools) == 4 })
-	if time.Since(failure) < 5*time.Second || lists.Load() != 3 {
-		t.Fatalf("冷却时间或同步次数不符合预期，%v，%d 次", time.Since(failure), lists.Load())
+	// 通知间隔短于防抖时间，不能把本轮冷却的截止时间不断向后推。
+	tick := time.NewTicker(140 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.After(time.Until(failure.Add(6 * time.Second)))
+	for i := 0; ; i++ {
+		select {
+		case <-tick.C:
+			add(fmt.Sprintf("update%d", i))
+		case at := <-retried:
+			if delay := at.Sub(failure); delay < 5*time.Second || delay >= 6*time.Second {
+				t.Fatalf("合并同步应在 5 秒冷却结束时发起，实际 %v", delay)
+			}
+			c.waitServer(t, created.Id, func(s *mcpv1.Server) bool { return s.Error == "" && len(s.Tools) > 4 })
+			return
+		case <-deadline:
+			t.Fatal("持续通知使合并同步超过冷却截止时间")
+		}
 	}
 }
 
@@ -333,6 +428,12 @@ func TestMCPStdio(t *testing.T) {
 }
 
 func runStdioFixture() {
+	if len(os.Args) == 4 && os.Args[2] == "blocked" {
+		if err := serveBlockedStdio(os.Args[3]); err != nil {
+			os.Exit(2)
+		}
+		os.Exit(0)
+	}
 	if _, err := os.Stat("marker"); err != nil || len(os.Args) != 3 || os.Args[2] != "带 空格" || os.Getenv("PLAIN") != "ordinary" || os.Getenv("MCP_TOKEN") != "test-secret" || os.Getenv("MCP_FORBIDDEN_HOST_SECRET") != "" || os.Getenv("QISHENG_PLUGIN_HANDSHAKE") != "" || os.Getenv("PATH") == "" {
 		os.Exit(2)
 	}
@@ -341,6 +442,79 @@ func runStdioFixture() {
 		os.Exit(1)
 	}
 	os.Exit(0)
+}
+
+// 独立 TCP 连接只用作进程存活探针。发出目录后不再读取 stdin，也不会自行关闭探针。
+func serveBlockedStdio(addr string) error {
+	probe, err := net.DialTimeout("tcp", addr, 3*time.Second)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = probe.Close() }()
+	in := json.NewDecoder(os.Stdin)
+	out := json.NewEncoder(os.Stdout)
+	for {
+		var req struct {
+			ID     json.RawMessage
+			Method string
+		}
+		if err := in.Decode(&req); err != nil {
+			return err
+		}
+		if req.ID == nil {
+			continue
+		}
+		msg := map[string]any{"jsonrpc": "2.0", "id": req.ID}
+		switch req.Method {
+		case "initialize":
+			msg["result"] = json.RawMessage(`{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"test","version":"1"}}`)
+		case "tools/list":
+			msg["result"] = json.RawMessage(`{"tools":[{"name":"block","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}}]}`)
+		default:
+			msg["error"] = map[string]any{"code": -32601, "message": "method not found"}
+		}
+		if err := out.Encode(msg); err != nil {
+			return err
+		}
+		if req.Method == "tools/list" {
+			time.Sleep(30 * time.Second)
+			return nil
+		}
+	}
+}
+
+func TestMCPBlockedStdio(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+	c := startMCP(t, t.TempDir())
+	var saved mcpv1.Server
+	c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"local","command":%q,"args":["--mcp-fixture","blocked",%q]}}`, os.Args[0], listener.Addr().String()), 201, &saved)
+	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+	probe, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = probe.Close() }()
+	// 由上游传入更短的调用期限，默认 60 秒由 TestExecuteToolTimeout 的假时钟覆盖。
+	ctx, cancel := context.WithTimeout(c.user(t.Context()), 2*time.Second)
+	defer cancel()
+	start := time.Now()
+	_, err = c.CallTool(ctx, &toolsv1.CallToolRequest{Call: &toolsv1.ToolCall{CallId: "blocked", Name: "mcp__local__block", RawArguments: `{"data":"` + strings.Repeat("x", 512<<10) + `"}`}})
+	if status.Code(err) != codes.DeadlineExceeded || time.Since(start) > 4*time.Second {
+		t.Fatalf("阻塞调用未按时限退出，%v，%v", time.Since(start), err)
+	}
+	if err := probe.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := probe.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("超时后 stdio 子进程仍持有连接，%v", err)
+	}
+	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool {
+		return s.State == mcpv1.ConnectionState_CONNECTION_STATE_FAILED && len(s.Tools) == 0
+	})
 }
 
 func verifyMCPImage(t *testing.T, cfg *mcpv1.SaveServerRequest) {

@@ -126,6 +126,8 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - `GET /api/mcp/servers` 返回设置快照，包含非敏感配置、`hasCredentials`、连接状态、错误提示和已发现工具的原名与分级。设置页每 2 秒刷新。创建用 `POST /api/mcp/servers`（201），替换或删除用 `PUT`、`DELETE /api/mcp/servers/{id}`，手动重连用 `POST /api/mcp/servers/{id}/reconnect`。所有 TCP 写操作同时要求登录 Cookie 和本次登录会话的控制令牌。
 - `config` 必填服务名称，`enabled` 省略时启用。本机填写 `command`，可附 `args`、`cwd` 和普通 `env`，密钥放在 `credentials.secretEnv`。远程填写 HTTP(S) `url`，禁止内嵌用户信息或片段，查询串整体作为凭据保存，读取只返回净地址。Bearer 令牌和自定义请求头分别用 `credentials.token` 与 `credentials.headers`。
 - 写入时省略凭据且地址不带查询串会保留原凭据，传空对象清除。提供新凭据或带查询串的地址会替换整包。更换协议、主机或有效端口时须清除或重填凭据。删除服务同时删除对应密钥。
+- 远程凭据绑定协议、按 IDNA 转为 ASCII 的主机名和数值化有效端口。目标不匹配或缺少绑定信息时须重填凭据。提交设置期间客户端断开，服务仍会在限时内完成提交或补偿。
+- MCP 工具调用不自动重放。遇到 `HeaderMismatch` 时撤下旧目录，重连后按新定义重新评估审批。标准输入写入阻塞时，调用超时或取消会回收该服务的进程树。
 
 ### 模型服务设置
 

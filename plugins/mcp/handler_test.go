@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -27,6 +28,25 @@ func (s *executionStream) Recv() (*toolsv1.ExecuteToolRequest, error) {
 func (s *executionStream) Send(frame *toolsv1.ExecuteToolResponse) error {
 	s.result = frame
 	return nil
+}
+
+func TestMCPOriginRedirect(t *testing.T) {
+	first, err := http.NewRequest(http.MethodPost, "https://σ.example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []int{307, 308} {
+		for _, host := range []string{"ς.example", "xn--4xa.example.:0443"} {
+			req, err := http.NewRequest(http.MethodPost, "https://"+host+"/redirect", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Response = &http.Response{StatusCode: code}
+			if err := checkRedirect(req, []*http.Request{first}); (err == nil) != (host == "xn--4xa.example.:0443") {
+				t.Errorf("重定向 %d 至 %s 的同源判断错误，%v", code, host, err)
+			}
+		}
+	}
 }
 
 func TestExecuteToolTimeout(t *testing.T) {

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Mr-zj388/qisheng/sdk"
 	"github.com/Mr-zj388/qisheng/sdk/filestore"
 	mcpv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/mcp/v1"
 	secretsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/secrets/v1"
@@ -20,11 +22,30 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 	"github.com/google/uuid"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
+const settingsWriteTimeout = 5 * time.Second
+
+// 绑定信息只存在加密包内，不能由设置请求指定。
+type storedCredentials struct {
+	Origin string
+	Auth   *mcpv1.Credentials
+}
+
+func credentialOrigin(raw string) string {
+	if raw == "" {
+		return "stdio"
+	}
+	u, _ := url.Parse(raw)
+	return canonicalOrigin(u)
+}
+
 type handler struct {
 	toolsv1.UnimplementedToolProviderServer
+	host     sdk.Host
 	ctx      context.Context
 	db       *sqlite.DB
 	logger   *slog.Logger
@@ -90,39 +111,48 @@ func (h *handler) replace(id string, next *mcpv1.Server) {
 		return
 	}
 	// 在下一次设置写入前取得与当前地址配套的凭据。外部连接由后台独立维护。
-	var auth mcpv1.Credentials
+	var bundle storedCredentials
 	if next.HasCredentials {
-		secret, err := h.secrets.GetSecret(current.ctx, &secretsv1.GetSecretRequest{Name: credentialKey(id)})
-		if err != nil || proto.Unmarshal(secret.GetValue(), &auth) != nil {
+		ctx, cancel := context.WithTimeout(current.ctx, settingsWriteTimeout)
+		defer cancel()
+		secret, err := h.secrets.GetSecret(ctx, &secretsv1.GetSecretRequest{Name: credentialKey(id)})
+		if err != nil || json.Unmarshal(secret.GetValue(), &bundle) != nil || bundle.Auth == nil ||
+			bundle.Origin == "" || bundle.Origin != credentialOrigin(next.Config.Url) {
 			h.failed(current, "无法读取凭据，请重新填写")
 			close(current.done)
 			return
 		}
+	} else {
+		bundle = storedCredentials{Origin: credentialOrigin(next.Config.Url), Auth: &mcpv1.Credentials{}}
 	}
-	go h.run(current, &auth)
+	go h.run(current, bundle)
 }
 
-func (h *handler) writeCredentials(ctx context.Context, key string, exists bool, value []byte) error {
-	switch {
-	case len(value) == 0:
-		if !exists {
+func (h *handler) writeCredentials(ctx context.Context, key string, previous, value []byte) error {
+	if len(value) == 0 {
+		_, err := h.secrets.DeleteSecret(ctx, &secretsv1.DeleteSecretRequest{Name: key})
+		if status.Code(err) == codes.NotFound {
 			return nil
 		}
-		_, err := h.secrets.DeleteSecret(ctx, &secretsv1.DeleteSecretRequest{Name: key})
-		return err
-	case exists:
-		_, err := h.secrets.UpdateSecret(ctx, &secretsv1.UpdateSecretRequest{Name: key, Value: value})
-		return err
-	default:
-		_, err := h.secrets.CreateSecret(ctx, &secretsv1.CreateSecretRequest{Name: key, Value: value})
 		return err
 	}
+	if len(previous) > 0 {
+		_, err := h.secrets.UpdateSecret(ctx, &secretsv1.UpdateSecretRequest{Name: key, Value: value})
+		if status.Code(err) != codes.NotFound {
+			return err
+		}
+	}
+	_, err := h.secrets.CreateSecret(ctx, &secretsv1.CreateSecretRequest{Name: key, Value: value})
+	return err
 }
 
 // 空 ID 表示创建，空请求表示删除。凭据变更后若写库失败，恢复旧凭据。
 func (h *handler) save(ctx context.Context, id string, req *mcpv1.SaveServerRequest) (*mcpv1.Server, error) {
 	h.writes.Lock()
 	defer h.writes.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	var old *mcpv1.Server
 	if id == "" {
 		uid, err := uuid.NewV7()
@@ -140,41 +170,48 @@ func (h *handler) save(ctx context.Context, id string, req *mcpv1.SaveServerRequ
 	var next *mcpv1.Server
 	has := old.GetHasCredentials()
 	if req != nil {
-		if has && req.Credentials == nil {
-			from, _ := url.Parse(old.Config.Url)
-			to, _ := url.Parse(req.Config.Url)
-			if !sameOrigin(from, to) {
-				return nil, errCredentials
-			}
+		if has && req.Credentials == nil && credentialOrigin(old.Config.Url) != credentialOrigin(req.Config.Url) {
+			return nil, errCredentials
 		}
 		next = &mcpv1.Server{Id: id, Config: req.Config, HasCredentials: has}
 	}
 	var before, after []byte
+	// 写入一旦开始就完成提交或补偿，客户端断连不打断其中一次 RPC。
+	retained, release := h.host.RetainRequester(ctx, 2*settingsWriteTimeout)
+	defer release()
+	writeCtx, cancel := context.WithTimeout(retained, settingsWriteTimeout)
+	defer cancel()
 	key := credentialKey(id)
-	change := req == nil || req.Credentials != nil
-	if change {
-		if has {
-			previous, err := h.secrets.GetSecret(ctx, &secretsv1.GetSecretRequest{Name: key})
-			if err != nil {
+	if req == nil || req.Credentials != nil {
+		if old != nil {
+			previous, err := h.secrets.GetSecret(writeCtx, &secretsv1.GetSecretRequest{Name: key})
+			if err != nil && status.Code(err) != codes.NotFound {
 				return nil, fmt.Errorf("读取 MCP 凭据: %w", err)
 			}
 			before = previous.GetValue()
 		}
-		if req != nil {
-			data, err := proto.Marshal(req.Credentials)
+		if proto.Size(req.GetCredentials()) > 0 {
+			data, err := json.Marshal(storedCredentials{Origin: credentialOrigin(req.Config.Url), Auth: req.Credentials})
 			if err != nil {
 				return nil, fmt.Errorf("编码 MCP 凭据: %w", err)
 			}
 			after = data
+		}
+		if next != nil {
 			next.HasCredentials = len(after) > 0
 		}
-		if err := h.writeCredentials(ctx, key, has, after); err != nil {
+	}
+	change := len(before) > 0 || len(after) > 0
+	if change {
+		if err := h.writeCredentials(writeCtx, key, before, after); err != nil {
 			return nil, fmt.Errorf("保存 MCP 凭据: %w", err)
 		}
 	}
-	if err := saveServer(ctx, h.db, id, next); err != nil {
+	if err := saveServer(writeCtx, h.db, id, next); err != nil {
 		if change {
-			err = errors.Join(err, h.writeCredentials(context.WithoutCancel(ctx), key, len(after) > 0, before))
+			cleanup, stop := context.WithTimeout(retained, settingsWriteTimeout)
+			defer stop()
+			err = errors.Join(err, h.writeCredentials(cleanup, key, after, before))
 		}
 		return nil, fmt.Errorf("保存 MCP 服务: %w", err)
 	}

@@ -1,12 +1,16 @@
 package mcp
 
 import (
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 
 	mcpv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/mcp/v1"
 	"golang.org/x/net/http/httpguts"
+	"golang.org/x/net/idna"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -47,7 +51,8 @@ func validateSettings(req *mcpv1.SaveServerRequest) error {
 		return nil
 	}
 	u, err := url.Parse(c.Url)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Scheme != "https" && u.Scheme != "http" || strings.Contains(c.Url, "#") || c.Command != "" || len(c.Args) != 0 || c.Cwd != "" || len(c.Env) != 0 || len(auth.GetSecretEnv()) != 0 {
+	if err != nil || canonicalOrigin(u) == "" || strings.Contains(c.Url, "#") ||
+		c.Command != "" || len(c.Args) != 0 || c.Cwd != "" || len(c.Env) != 0 || len(auth.GetSecretEnv()) != 0 {
 		return errConfig
 	}
 	if u.RawQuery != "" {
@@ -78,15 +83,31 @@ func validateSettings(req *mcpv1.SaveServerRequest) error {
 	return nil
 }
 
-func sameOrigin(a, b *url.URL) bool {
-	port := func(u *url.URL) string {
-		if p := u.Port(); p != "" {
-			return p
-		}
-		if u.Scheme == "https" {
-			return "443"
-		}
-		return "80"
+// 与 HTTP 出网一致，域名先按 IDNA 转码，再比较 ASCII。空串表示无效地址。
+func canonicalOrigin(u *url.URL) string {
+	if u == nil || u.User != nil || u.Scheme != "http" && u.Scheme != "https" {
+		return ""
 	}
-	return a.Scheme == b.Scheme && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
+	host := u.Hostname()
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.String()
+	} else {
+		ascii, err := idna.Lookup.ToASCII(host)
+		host = strings.TrimSuffix(strings.ToLower(ascii), ".")
+		if err != nil || host == "" {
+			return ""
+		}
+	}
+	port := "80"
+	if u.Scheme == "https" {
+		port = "443"
+	}
+	if u.Port() != "" {
+		n, err := strconv.ParseUint(u.Port(), 10, 16)
+		if err != nil || n == 0 {
+			return ""
+		}
+		port = strconv.FormatUint(n, 10)
+	}
+	return u.Scheme + "://" + net.JoinHostPort(host, port)
 }

@@ -67,7 +67,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("创建 MCP 出网客户端: %w", err)
 	}
-	h := &handler{ctx: ctx, db: db, logger: host.Logger(), client: client, secrets: secretsv1.NewSecretServiceClient(conn), servers: make(map[string]*server)}
+	h := &handler{ctx: ctx, host: host, db: db, logger: host.Logger(), client: client, secrets: secretsv1.NewSecretServiceClient(conn), servers: make(map[string]*server)}
 	store, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
 	if err != nil {
 		return fmt.Errorf("取得 MCP 存储服务: %w", err)

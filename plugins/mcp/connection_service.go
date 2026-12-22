@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -9,9 +10,12 @@ import (
 
 	mcpv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/mcp/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/protobuf/types/known/structpb"
 )
+
+var errToolChanged = errors.New("MCP 工具定义已变化，请重连后重新审批")
 
 const (
 	callTimeout  = 60 * time.Second
@@ -22,16 +26,23 @@ const (
 )
 
 type authenticatedTransport struct {
-	base http.RoundTripper
-	auth *mcpv1.Credentials
+	base   http.RoundTripper
+	bundle storedCredentials
 }
 
 func (t authenticatedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	req := r.Clone(r.Context())
-	if t.auth.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+t.auth.Token)
+	if t.bundle.Origin == "" || canonicalOrigin(r.URL) != t.bundle.Origin {
+		if r.Body != nil {
+			_ = r.Body.Close()
+		}
+		return nil, errCredentials
 	}
-	for k, v := range t.auth.Headers {
+	auth := t.bundle.Auth
+	req := r.Clone(r.Context())
+	if auth.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+auth.Token)
+	}
+	for k, v := range auth.Headers {
 		req.Header.Set(k, v)
 	}
 	return t.base.RoundTrip(req)
@@ -40,7 +51,8 @@ func (t authenticatedTransport) RoundTrip(r *http.Request) (*http.Response, erro
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	first := via[0]
 	code := req.Response.StatusCode
-	if len(via) > 5 || code != 307 && code != 308 || req.Method != first.Method || req.URL.User != nil || !sameOrigin(req.URL, first.URL) {
+	origin := canonicalOrigin(first.URL)
+	if len(via) > 5 || code != 307 && code != 308 || req.Method != first.Method || origin == "" || canonicalOrigin(req.URL) != origin {
 		return http.ErrUseLastResponse
 	}
 	return nil
@@ -56,12 +68,14 @@ func (h *handler) failed(s *server, message string) {
 	s.session = nil
 }
 
-func (h *handler) run(s *server, auth *mcpv1.Credentials) {
+func (h *handler) run(s *server, bundle storedCredentials) {
 	defer close(s.done)
 	defer s.cancel()
 	changed := make(chan struct{}, 1)
 	client := protocol.NewClient(&protocol.Implementation{Name: "qisheng", Version: "1"}, &protocol.ClientOptions{
-		Logger: slog.New(slog.DiscardHandler),
+		// 多轮补充参数也不能在同一次审批下重发调用。
+		MultiRoundTrip: &protocol.MultiRoundTripOptions{Disabled: true},
+		Logger:         slog.New(slog.DiscardHandler),
 		ToolListChangedHandler: func(context.Context, *protocol.ToolListChangedRequest) {
 			select {
 			case changed <- struct{}{}:
@@ -69,16 +83,28 @@ func (h *handler) run(s *server, auth *mcpv1.Credentials) {
 			}
 		},
 	})
+	// SDK 在 CallTool 内识别 HeaderMismatch 后会重新列工具并重发。发送中间件
+	// 先将该响应转为本地错误，不把可重试的协议错误交回 SDK。
+	client.AddSendingMiddleware(func(next protocol.MethodHandler) protocol.MethodHandler {
+		return func(ctx context.Context, method string, req protocol.Request) (protocol.Result, error) {
+			res, err := next(ctx, method, req)
+			var wire *jsonrpc.Error
+			if method == "tools/call" && errors.As(err, &wire) && wire.Code == protocol.CodeHeaderMismatch {
+				return nil, errToolChanged
+			}
+			return res, err
+		}
+	})
 	var transport protocol.Transport
 	var shutdown func()
 	if endpoint := s.info.Config.Url; endpoint != "" {
-		httpClient := &http.Client{Transport: authenticatedTransport{h.client.Transport, auth}, CheckRedirect: checkRedirect}
-		if auth.Query != "" {
-			endpoint += "?" + auth.Query
+		httpClient := &http.Client{Transport: authenticatedTransport{h.client.Transport, bundle}, CheckRedirect: checkRedirect}
+		if bundle.Auth.Query != "" {
+			endpoint += "?" + bundle.Auth.Query
 		}
 		transport = &protocol.StreamableClientTransport{Endpoint: endpoint, HTTPClient: httpClient, MaxEventSize: maxMessageBytes}
 	} else {
-		stdio, closeProcess, err := h.startStdio(s, auth.SecretEnv)
+		stdio, closeProcess, err := h.startStdio(s, bundle.Auth.SecretEnv)
 		if err != nil {
 			h.logger.WarnContext(s.ctx, "启动 MCP 子进程失败", "server_id", s.info.Id)
 			h.failed(s, "无法启动本机程序，请检查命令和工作目录")
@@ -111,7 +137,7 @@ func (h *handler) run(s *server, auth *mcpv1.Credentials) {
 	timer := time.NewTimer(listDebounce)
 	timer.Stop()
 	defer timer.Stop()
-	var retryAfter time.Time
+	var cooling, pending bool
 	for {
 		select {
 		case <-s.ctx.Done():
@@ -120,10 +146,20 @@ func (h *handler) run(s *server, auth *mcpv1.Credentials) {
 			h.failed(s, "连接已断开，请重连")
 			return
 		case <-changed:
-			timer.Reset(max(listDebounce, time.Until(retryAfter)))
+			pending = true
+			if !cooling {
+				timer.Reset(listDebounce)
+			}
 		case <-timer.C:
+			cooling = false
+			if !pending {
+				continue
+			}
+			pending = false
 			if !h.syncTools(s, session) {
-				retryAfter = time.Now().Add(listCooldown)
+				// 失败时一次性确定截止时间。冷却期间只合并通知，不重置计时器。
+				cooling = true
+				timer.Reset(listCooldown)
 				h.mu.Lock()
 				s.info.Error = "同步失败，已保留上次的工具列表"
 				h.mu.Unlock()
