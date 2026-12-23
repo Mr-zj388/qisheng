@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Mr-zj388/qisheng/plugins/exa"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -46,7 +47,7 @@ func start(t *testing.T, endpoint string) *caller {
 	return startWithStorage(t, endpoint, t.TempDir())
 }
 
-func startWithStorage(t *testing.T, endpoint, dir string) *caller {
+func launchWithStorage(t *testing.T, endpoint, dir string) (*caller, func() error) {
 	t.Helper()
 	var cfg yaml.Node
 	if err := cfg.Encode(map[string]string{"endpoint": endpoint}); err != nil {
@@ -54,14 +55,27 @@ func startWithStorage(t *testing.T, endpoint, dir string) *caller {
 	}
 	opts := plugintest.Options{CriticalPluginIDs: []string{"server", "exa", "egress", "secrets"}, ProfileConfig: map[string]yaml.Node{"exa": cfg}}
 	c := &caller{}
-	if err := plugintest.Start(t, opts, plugintest.NewStorage(dir), plugintest.NewEgress(), plugintest.NewSecrets(), plugintest.WithHelper("exa", nil), c); err != nil {
+	stop, err := plugintest.Launch(t, opts, plugintest.NewStorage(dir), plugintest.NewEgress(), plugintest.NewSecrets(), plugintest.WithHelper("exa", nil), c)
+	if err != nil {
 		t.Fatal(err)
 	}
 	providers, err := c.Providers(webv1.WebSearchProvider_ServiceDesc.ServiceName)
 	if err != nil || len(providers) != 1 {
+		_ = stop()
 		t.Fatal(providers, err)
 	}
 	c.WebSearchProviderClient = webv1.NewWebSearchProviderClient(providers[0].Conn)
+	return c, stop
+}
+
+func startWithStorage(t *testing.T, endpoint, dir string) *caller {
+	t.Helper()
+	c, stop := launchWithStorage(t, endpoint, dir)
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("清理测试内核: %v", err)
+		}
+	})
 	return c
 }
 
@@ -313,24 +327,96 @@ func TestSettings(t *testing.T) {
 }
 
 func TestEndpointAfterRestart(t *testing.T) {
-	dir := t.TempDir()
 	const configured = "https://configured.example/mcp"
-	for _, tc := range []struct{ name, want, body string }{
-		{"沿用配置", configured, `{"apiKey":"sensitive"}`},
-		{"只改密钥不覆盖配置", configured, `{"endpoint":"https://custom.example/mcp"}`},
-		{"读取已保存端点", "https://custom.example/mcp", `{"endpoint":""}`},
-		{"清空优先于配置", "https://mcp.exa.ai/mcp", ""},
+	for _, tc := range []struct {
+		name  string
+		steps []string
+		want  string
+	}{
+		{"沿用配置", nil, configured},
+		{"只改密钥不覆盖配置", []string{`{"apiKey":"sensitive"}`}, configured},
+		{"读取已保存端点", []string{`{"endpoint":"https://custom.example/mcp"}`}, "https://custom.example/mcp"},
+		{"清空优先于配置", []string{`{"endpoint":"https://custom.example/mcp"}`, `{"endpoint":""}`}, "https://mcp.exa.ai/mcp"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if len(tc.steps) > 0 {
+				c, stop := launchWithStorage(t, configured, dir)
+				user, request := c.user(t), c.settings(t)
+				for _, body := range tc.steps {
+					request(user, "PUT", body, 200)
+				}
+				if err := stop(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			c := startWithStorage(t, configured, dir)
-			user, request := c.user(t), c.settings(t)
-			if !strings.Contains(request(user, "GET", "", 200), tc.want) {
+			if !strings.Contains(c.settings(t)(c.user(t), "GET", "", 200), tc.want) {
 				t.Fatalf("重启后未使用 %s", tc.want)
 			}
-			if tc.body != "" {
-				request(user, "PUT", tc.body, 200)
-			}
 		})
+	}
+}
+
+func TestGetSettingsNotBlockedByConnecting(t *testing.T) {
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(func() {
+		close(release)
+		srv.Close()
+	})
+
+	c := start(t, srv.URL)
+	user, request := c.user(t), c.settings(t)
+
+	searchCtx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	searchDone := make(chan error, 1)
+	go func() {
+		_, err := c.Search(searchCtx, &webv1.SearchRequest{Query: "查询"})
+		searchDone <- err
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("搜索未发起建连请求")
+	}
+
+	got := make(chan string, 1)
+	go func() {
+		got <- request(user, "GET", "", 200)
+	}()
+
+	select {
+	case body := <-got:
+		if !strings.Contains(body, srv.URL) {
+			t.Fatalf("GET 返回端点不符: %s", body)
+		}
+	case <-time.After(time.Second):
+		cancel()
+		err := <-searchDone
+		t.Fatalf("搜索建连阻塞了 GET /api/exa/settings: %v", err)
+	}
+
+	cancel()
+	select {
+	case err := <-searchDone:
+		if err == nil {
+			t.Fatal("取消挂起搜索后应返回错误")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("取消搜索后建连未退出")
 	}
 }
 

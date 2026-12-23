@@ -68,8 +68,13 @@ func (h *handler) settings(w http.ResponseWriter, r *http.Request) error {
 		return errNotFound
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	if r.Method == http.MethodPut {
+		h.settingsMu.Lock()
+		defer h.settingsMu.Unlock()
+	} else {
+		h.settingsMu.RLock()
+		defer h.settingsMu.RUnlock()
+	}
 	// 未更换密钥时先读取状态，避免写入成功后再因读取失败丢失确认。
 	hasKey := req.GetApiKey() != ""
 	if req.ApiKey == nil {
@@ -84,7 +89,10 @@ func (h *handler) settings(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	return httpx.WriteJSON(w, http.StatusOK, &exav1.GetSettingsResponse{Endpoint: h.endpoint, HasApiKey: hasKey})
+	h.mu.Lock()
+	endpoint := h.endpoint
+	h.mu.Unlock()
+	return httpx.WriteJSON(w, http.StatusOK, &exav1.GetSettingsResponse{Endpoint: endpoint, HasApiKey: hasKey})
 }
 
 func (h *handler) readKey(ctx context.Context) (string, error) {
@@ -144,17 +152,21 @@ func (h *handler) updateSettingsLocked(ctx context.Context, req *exav1.UpdateSet
 			return errors.Join(fmt.Errorf("提交 Exa 设置: %w", err), h.writeKey(recovery, key, old))
 		}
 	}
-	if old == key && (req.Endpoint == nil || h.endpoint == endpoint) {
-		return nil
+	var oldSession *searchSession
+	h.mu.Lock()
+	changed := old != key || (req.Endpoint != nil && h.endpoint != endpoint)
+	if changed {
+		if req.Endpoint != nil {
+			h.endpoint = endpoint
+		}
+		h.generation++
+		oldSession, h.session = h.session, nil
 	}
-	if req.Endpoint != nil {
-		h.endpoint = endpoint
-	}
-	if h.session != nil {
-		if err := h.session.Close(); err != nil {
+	h.mu.Unlock()
+	if oldSession != nil {
+		if err := oldSession.Close(); err != nil {
 			h.host.Logger().WarnContext(ctx, "关闭旧 Exa 会话失败")
 		}
-		h.session = nil
 	}
 	return nil
 }

@@ -74,14 +74,16 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 
 type handler struct {
 	webv1.UnimplementedWebSearchProviderServer
-	db       *sqlite.DB
-	endpoint string
-	secrets  secretsv1.SecretServiceClient
-	host     sdk.Host
-	client   *http.Client
-	mcp      *mcp.Client
-	mu       sync.Mutex
-	session  *searchSession
+	db         *sqlite.DB
+	secrets    secretsv1.SecretServiceClient
+	host       sdk.Host
+	client     *http.Client
+	mcp        *mcp.Client
+	settingsMu sync.RWMutex
+	mu         sync.Mutex
+	endpoint   string
+	session    *searchSession
+	generation uint64
 }
 
 func resolveEndpoint(endpoint string) (string, error) {
@@ -139,10 +141,13 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	h := &handler{host: host, db: db, secrets: secretsv1.NewSecretServiceClient(conn), endpoint: endpoint, client: client, mcp: mcp.NewClient(&mcp.Implementation{Name: "qisheng", Version: p.version}, nil)}
 	host.Defer(func() error {
 		h.mu.Lock()
-		defer h.mu.Unlock()
-		if h.session != nil {
+		s := h.session
+		h.session = nil
+		h.generation++
+		h.mu.Unlock()
+		if s != nil {
 			// 卸载时宿主会取消出网依赖，远端 DELETE 可能已无法送达。
-			if err := h.session.Close(); err != nil && !errors.Is(err, context.Canceled) && status.Code(err) != codes.Canceled {
+			if err := s.Close(); err != nil && !errors.Is(err, context.Canceled) && status.Code(err) != codes.Canceled {
 				host.Logger().Warn("关闭 Exa 远端会话失败")
 			}
 		}

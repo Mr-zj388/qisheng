@@ -52,18 +52,49 @@ type searchSession struct {
 }
 
 func (h *handler) connect(ctx context.Context) (*searchSession, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.session != nil {
-		return h.session, nil
+	for {
+		h.mu.Lock()
+		if h.session != nil {
+			s := h.session
+			h.mu.Unlock()
+			return s, nil
+		}
+		endpoint, gen := h.endpoint, h.generation
+		h.mu.Unlock()
+
+		candidate, err := h.dial(ctx, endpoint)
+		if err != nil {
+			return nil, err
+		}
+
+		h.mu.Lock()
+		if h.generation == gen {
+			if h.session == nil {
+				h.session = candidate
+				h.mu.Unlock()
+				return candidate, nil
+			}
+			existing := h.session
+			h.mu.Unlock()
+			_ = candidate.Close()
+			return existing, nil
+		}
+		h.mu.Unlock()
+		_ = candidate.Close()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 	}
+}
+
+func (h *handler) dial(ctx context.Context, endpoint string) (*searchSession, error) {
 	client := *h.client
 	key, err := h.readKey(ctx)
 	if err != nil {
 		return nil, err
 	}
 	client.Transport = exaTransport{base: client.Transport, key: key}
-	transport := &mcp.StreamableClientTransport{Endpoint: h.endpoint, HTTPClient: &client, DisableStandaloneSSE: true, MaxRetries: -1}
+	transport := &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &client, DisableStandaloneSSE: true, MaxRetries: -1}
 	// 使用带 initialize 握手的有状态协议，复用发现的工具参数。
 	session, err := h.mcp.Connect(ctx, transport, &mcp.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
 	if err != nil {
@@ -82,8 +113,7 @@ func (h *handler) connect(ctx context.Context) (*searchSession, error) {
 		if fields["query"] == nil {
 			break
 		}
-		h.session = &searchSession{ClientSession: session, numResults: fields["numResults"] != nil, objective: fields["objective"] != nil}
-		return h.session, nil
+		return &searchSession{ClientSession: session, numResults: fields["numResults"] != nil, objective: fields["objective"] != nil}, nil
 	}
 	_ = session.Close()
 	return nil, errSearch
