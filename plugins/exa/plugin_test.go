@@ -283,10 +283,21 @@ func TestSettings(t *testing.T) {
 		{`{"apiKey":"sensitive2"}`, "/new", "sensitive2"},
 		{`{"apiKey":"","endpoint":"` + srv.URL + `/other"}`, "/other", ""},
 	} {
-		request(user, "PUT", tc.body, 200)
+		saved := request(user, "PUT", tc.body, 200)
 		settings := request(user, "GET", "", 200)
-		if !strings.Contains(settings, srv.URL) || strings.Contains(settings, `"hasApiKey":true`) != (tc.key != "") {
-			t.Fatal("密钥存在状态或端点不符")
+		for _, body := range []string{saved, settings} {
+			var response struct {
+				Data struct {
+					Endpoint  string
+					HasAPIKey bool
+				}
+			}
+			if err := json.Unmarshal([]byte(body), &response); err != nil {
+				t.Fatal(err)
+			}
+			if response.Data.Endpoint != srv.URL+strings.TrimSuffix(tc.path, "/") || response.Data.HasAPIKey != (tc.key != "") {
+				t.Fatal("保存或读取返回的密钥状态或端点不符")
+			}
 		}
 		if _, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "查询"}); err != nil {
 			t.Fatal(err)
@@ -320,6 +331,37 @@ func TestEndpointAfterRestart(t *testing.T) {
 				request(user, "PUT", tc.body, 200)
 			}
 		})
+	}
+}
+
+func TestInvalidEndpointKeepsSettings(t *testing.T) {
+	fake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
+	fake.call = func(_ http.ResponseWriter, r *http.Request, _ map[string]any) string {
+		if r.URL.Path != "/original" || r.Header.Get("x-api-key") != "sensitive-original" {
+			t.Error("拒绝非法端点后，搜索应继续使用原端点和密钥")
+		}
+		return "原文"
+	}
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	c := start(t, "")
+	user, request := c.user(t), c.settings(t)
+	request(user, "PUT", `{"endpoint":"`+srv.URL+`/original","apiKey":"sensitive-original"}`, 200)
+	for _, endpoint := range []string{
+		"https://host:0/mcp", "https://host:65536/mcp", "https://host:/mcp", "https://host:+1/mcp", "http://[::1]:0/mcp",
+		"http://127.1/mcp", "http://127.00.0.1/mcp", "http://127.256.0.1/mcp", "http://0x7f000001/mcp",
+		"http://127.0.0.1.example/mcp", "http://localhost.example/mcp", "http://[::ffff:127.0.0.1]/mcp",
+	} {
+		body := request(user, "PUT", `{"endpoint":"`+endpoint+`","api_key":"sensitive-new"}`, 422)
+		if !strings.Contains(body, "EXA_ENDPOINT_INVALID") {
+			t.Fatalf("非法端点 %s 缺少错误码", endpoint)
+		}
+	}
+	if !strings.Contains(request(user, "GET", "", 200), srv.URL+"/original") {
+		t.Fatal("非法端点覆盖了原端点")
+	}
+	if _, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "查询"}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -372,6 +414,8 @@ func TestRejectUnsafeEndpoint(t *testing.T) {
 	for _, endpoint := range []string{
 		"file:///tmp/mcp", "https://key@host/", "https://host/mcp?exaApiKey=secret", "https://host/mcp#fragment", "http://",
 		"http://example.org/mcp", "http://localhost.example.org/", "http://127.0.0.1.example.org/", "http://192.168.1.1/", "http://[::]/",
+		"https://host:0/mcp", "https://host:65536/mcp", "http://localhost:/mcp", "https://host:+1/mcp",
+		"http://127.1/mcp", "http://[::ffff:127.0.0.1]/mcp",
 	} {
 		var cfg yaml.Node
 		if err := cfg.Encode(map[string]string{"endpoint": endpoint}); err != nil {
@@ -385,7 +429,7 @@ func TestRejectUnsafeEndpoint(t *testing.T) {
 }
 
 func TestAllowedEndpoint(t *testing.T) {
-	for _, endpoint := range []string{"https://example.org/mcp", "http://localhost:7788/mcp", "http://127.0.0.1/mcp", "http://[::1]/mcp"} {
+	for _, endpoint := range []string{"https://example.org/mcp", "http://localhost:7788/mcp", "http://127.0.0.1/mcp", "http://[::1]/mcp", "http://127.255.0.1:1/mcp", "https://example.org:65535/mcp"} {
 		t.Run(endpoint, func(t *testing.T) { start(t, endpoint) })
 	}
 }

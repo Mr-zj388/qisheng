@@ -102,8 +102,8 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - `web_search` 仅接收非空搜索词 `query`。通过 `plugins.web.searchProvider` 指定网页搜索提供方的插件 ID，默认 `exa`。未就绪时返回错误，不转发给其他提供方。搜索词会发往选定服务。提供方的 `Search` 返回标题、完整 URL 和摘要，无法结构化时返回 `raw_text`。
 - `web_fetch` 仅接收 `url`。初始网址及跨源跳转均由 `tools` 判定。协议、主机名、有效端口任一变化都须复核。主机名统一大小写、国际化域名和末尾的点，HTTP 的默认端口为 80，HTTPS 为 443。
 - `web_fetch` 的请求、重定向和响应体读取共用 30 秒超时。纯文本、Markdown 和 JSON 最多 5 MiB。HTML 正文抽取在读取完成后同步执行，不计入请求超时，输入最多 2 MiB。超过上限时返回工具错误。
-- `plugins.exa.endpoint` 默认为 `https://mcp.exa.ai/mcp`。覆盖时填写无凭据、查询串及片段的 HTTPS 地址。仅 `localhost` 或回环 IP 地址允许使用 HTTP。只使用可信端点，已保存的密钥会以 [Exa 支持的 x-api-key 请求头](https://exa.ai/mcp) 发给该端点，客户端不跟随重定向。配置文件不接受密钥。
-- 设置页「网页搜索（Exa）」通过 `GET /api/exa/settings` 读取生效的 `endpoint` 和 `hasApiKey`，不回显密钥。`PUT /api/exa/settings` 的 `apiKey` 和 `endpoint` 均可省略以保留原值。空串分别表示清除密钥、恢复官方默认端点。端点覆盖保存在插件数据库中，优先于配置文件，显式恢复默认后重启仍使用官方端点。非法端点返回 422 和 `EXA_ENDPOINT_INVALID`，不修改密钥。
+- `plugins.exa.endpoint` 默认为 `https://mcp.exa.ai/mcp`。覆盖时填写无凭据、查询串及片段的 HTTPS 地址。显式端口须为 1 至 65535 的十进制整数。仅 `localhost`、标准四段十进制的 `127.0.0.0/8` 地址和 `[::1]` 允许使用 HTTP，不接受 `127.1` 等简写。只使用可信端点，已保存的密钥会以 [Exa 支持的 x-api-key 请求头](https://exa.ai/mcp) 发给该端点，客户端不跟随重定向。配置文件不接受密钥。
+- 设置页「网页搜索（Exa）」的 `GET` 和 `PUT /api/exa/settings` 成功时均返回生效的 `endpoint` 和 `hasApiKey`，不回显密钥。页面读取失败时须重试成功后才能写入，保存后直接显示 PUT 确认的状态。PUT 的 `apiKey` 和 `endpoint` 均可省略以保留原值。空串分别表示清除密钥、恢复官方默认端点。端点覆盖保存在插件数据库中，优先于配置文件，显式恢复默认后重启仍使用官方端点。非法端点返回 422 和 `EXA_ENDPOINT_INVALID`，不修改密钥或端点。
 - 接口仅接受 `server` 转发的已登录用户请求，TCP 写入还需控制令牌。密钥只存于 `secrets` 的 `exa` 命名空间，名称为 `api_key`。端点或密钥变更后下次搜索重新建连。
 - MCP 工具 `web_search_exa` 必须声明 `query`。仅当 `tools/list` 声明对应字段时才传入 `numResults`（8）和 `objective`（同搜索词）。断线重连一次，403 和 429 不自动重试。
 - 常规测试只访问本地假服务。设置 `QISHENG_EXA_LIVE=1` 后运行 `go test -count=1 -v -run '^TestExaLive$' ./cmd/qisheng/integration`，以独立临时数据目录和默认系统代理策略验证免密钥搜索。

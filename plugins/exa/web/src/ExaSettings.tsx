@@ -11,15 +11,18 @@ export function ExaSettings() {
   const settings = useQuery({
     queryKey: settingsKey,
     queryFn: ({ signal }) => getSettings(signal),
+    gcTime: 0,
+    retry: false,
   });
-  if (!settings.data) {
+  if (settings.isError || !settings.data?.endpoint) {
     return settings.isPending ? (
       <Spin aria-label="加载网页搜索设置" />
     ) : (
       <Alert
         type="error"
         showIcon
-        title={settings.error?.message ?? "无法读取网页搜索设置"}
+        title="无法读取网页搜索设置"
+        description={settings.error?.message}
         action={<Button onClick={() => void settings.refetch()}>重试</Button>}
       />
     );
@@ -29,24 +32,32 @@ export function ExaSettings() {
 
 function endpointError(endpoint: string) {
   if (!endpoint) return;
+  // 浏览器会把 127.1 等简写规范化为 127.0.0.1，先检查用户输入的原始地址。
+  const parts =
+    /^(https?):\/\/(\[[^\]]+\]|[^/:@?#]+)(?::([^/?#@]*))?(?:\/|$)/i.exec(
+      endpoint,
+    );
+  const invalid = "请填写不含凭据、查询串和片段的 HTTP 或 HTTPS 网址";
+  if (!parts || /[?#\\]/.test(endpoint)) return invalid;
+  const [, scheme, host, port] = parts;
   if (
-    !/^https?:\/\/[^/]/i.test(endpoint) ||
-    /^https?:\/\/[^/]*@/i.test(endpoint) ||
-    /[?#\\]/.test(endpoint) ||
-    !URL.canParse(endpoint)
+    port !== undefined &&
+    (!/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535)
   ) {
-    return "请填写不含凭据、查询串和片段的 HTTP 或 HTTPS 网址";
+    return "端口必须是 1 到 65535 的十进制整数";
   }
-  const { protocol, hostname } = new URL(endpoint);
+  const loopbackIPv4 =
+    /^127(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(host) &&
+    host.split(".").every((part) => Number(part) <= 255);
   if (
-    protocol === "http:" &&
-    hostname !== "localhost" &&
-    hostname !== "[::1]" &&
-    !/^127(?:\.\d{1,3}){3}$/.test(hostname) &&
-    !/^\[::ffff:7f[\da-f]{2}:[\da-f]{1,4}\]$/.test(hostname)
+    scheme.toLowerCase() === "http" &&
+    host.toLowerCase() !== "localhost" &&
+    host !== "[::1]" &&
+    !loopbackIPv4
   ) {
     return "非回环地址的 Exa 端点必须使用 HTTPS";
   }
+  if (!URL.canParse(endpoint)) return invalid;
 }
 
 function SettingsForm({ settings }: { settings: GetSettingsResponse }) {
@@ -63,11 +74,11 @@ function SettingsForm({ settings }: { settings: GetSettingsResponse }) {
         apiKey: clear ? "" : apiKey.trim() || undefined,
         endpoint: endpoint === settings.endpoint ? undefined : endpoint,
       }),
-    onSuccess: async () => {
+    onSuccess: (saved) => {
+      queryClient.setQueryData(settingsKey, saved);
       setApiKey("");
       setClear(false);
       setDraft(undefined);
-      await queryClient.invalidateQueries({ queryKey: settingsKey });
     },
   });
   return (

@@ -6,9 +6,10 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -91,9 +92,19 @@ func resolveEndpoint(endpoint string) (string, error) {
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || strings.ContainsAny(endpoint, "?#") {
 		return "", errInvalidEndpoint
 	}
-	// 密钥可以在启动后设置，明文 HTTP 仅允许回环地址。
-	if name := u.Hostname(); u.Scheme == "http" && !strings.EqualFold(name, "localhost") && !net.ParseIP(name).IsLoopback() {
-		return "", errInsecureEndpoint
+	// URL.Port 对省略端口和显式空端口都返回空串。
+	if port := u.Port(); port != "" || strings.HasSuffix(u.Host, ":") {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return "", errInvalidEndpoint
+		}
+	}
+	// 密钥可以在启动后设置，明文 HTTP 仅允许明确写出的回环地址。
+	host := strings.TrimSuffix(u.Host, ":"+u.Port())
+	if u.Scheme == "http" && !strings.EqualFold(host, "localhost") && host != "[::1]" {
+		ip, err := netip.ParseAddr(host)
+		if err != nil || !ip.Is4() || !ip.IsLoopback() {
+			return "", errInsecureEndpoint
+		}
 	}
 	return endpoint, nil
 }

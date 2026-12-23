@@ -57,27 +57,34 @@ func (h *handler) settings(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.Path != "/api/exa/settings" {
 		return errNotFound
 	}
+	var req exav1.UpdateSettingsRequest
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
-		h.mu.Lock()
-		defer h.mu.Unlock()
+	case http.MethodPut:
+		if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxSettingsBytes), &req); err != nil {
+			return errInvalidJSON
+		}
+	default:
+		return errNotFound
+	}
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	// 未更换密钥时先读取状态，避免写入成功后再因读取失败丢失确认。
+	hasKey := req.GetApiKey() != ""
+	if req.ApiKey == nil {
 		keys, err := h.secrets.ListSecrets(ctx, &secretsv1.ListSecretsRequest{})
 		if err != nil {
 			return fmt.Errorf("读取 Exa 密钥状态: %w", err)
 		}
-		return httpx.WriteJSON(w, http.StatusOK, &exav1.GetSettingsResponse{Endpoint: h.endpoint, HasApiKey: len(keys.GetNames()) != 0})
-	case http.MethodPut:
-		var req exav1.UpdateSettingsRequest
-		if err := httpx.DecodeJSON(http.MaxBytesReader(w, r.Body, maxSettingsBytes), &req); err != nil {
-			return errInvalidJSON
-		}
-		if err := h.updateSettings(ctx, &req); err != nil {
+		hasKey = len(keys.GetNames()) != 0
+	}
+	if r.Method == http.MethodPut {
+		if err := h.updateSettingsLocked(ctx, &req); err != nil {
 			return err
 		}
-		return httpx.WriteJSON(w, http.StatusOK, nil)
-	default:
-		return errNotFound
 	}
+	return httpx.WriteJSON(w, http.StatusOK, &exav1.GetSettingsResponse{Endpoint: h.endpoint, HasApiKey: hasKey})
 }
 
 func (h *handler) readKey(ctx context.Context) (string, error) {
@@ -91,7 +98,7 @@ func (h *handler) readKey(ctx context.Context) (string, error) {
 	return string(key.GetValue()), nil
 }
 
-func (h *handler) updateSettings(ctx context.Context, req *exav1.UpdateSettingsRequest) error {
+func (h *handler) updateSettingsLocked(ctx context.Context, req *exav1.UpdateSettingsRequest) error {
 	key := req.GetApiKey()
 	if !httpguts.ValidHeaderFieldValue(key) || strings.TrimSpace(key) != key {
 		return errInvalidKey
@@ -100,8 +107,6 @@ func (h *handler) updateSettings(ctx context.Context, req *exav1.UpdateSettingsR
 	if err != nil {
 		return err
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

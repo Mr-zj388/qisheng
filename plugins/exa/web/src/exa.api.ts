@@ -11,7 +11,7 @@ export function getSettings(signal: AbortSignal) {
 }
 
 export function updateSettings(settings: UpdateSettingsRequestJson) {
-  return request(path, null, {
+  return request(path, GetSettingsResponseSchema, {
     method: "PUT",
     requireControlToken: true,
     headers: { "Content-Type": "application/json" },
