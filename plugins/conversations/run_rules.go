@@ -51,10 +51,23 @@ func appendContext(items []*commonv1.ConversationItem, record *conversationsv1.C
 }
 
 func userMessage(id, text string) *commonv1.ConversationItem {
+	return userMessageWithAttachments(id, text, nil)
+}
+
+func userMessageWithAttachments(id, text string, attachmentIDs []string) *commonv1.ConversationItem {
+	parts := make([]*commonv1.MessageContent, 0, len(attachmentIDs)+1)
+	if text != "" {
+		parts = append(parts, textContent(text))
+	}
+	for _, attachmentID := range attachmentIDs {
+		parts = append(parts, &commonv1.MessageContent{
+			Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: attachmentID}},
+		})
+	}
 	return &commonv1.ConversationItem{
 		Id: id, Status: commonv1.ItemStatus_ITEM_STATUS_COMPLETED,
 		Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
-			Role: commonv1.MessageRole_MESSAGE_ROLE_USER, Content: []*commonv1.MessageContent{textContent(text)},
+			Role: commonv1.MessageRole_MESSAGE_ROLE_USER, Content: parts,
 		}},
 	}
 }

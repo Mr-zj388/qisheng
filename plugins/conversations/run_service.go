@@ -12,25 +12,28 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 )
 
 type activeRun struct {
-	newUserItemID string
-	id            string
-	model         *commonv1.ModelRef
-	thinkingLevel string
-	isCompaction  bool
-	cancel        context.CancelFunc
-	stopping      bool // 由会话锁保护，与运行终态的写入互斥。
-	done          chan struct{}
-	err           error                    // 关闭 done 后读取。
-	retry         *commonv1.RetryScheduled // 由会话锁保护，下一次尝试开始输出时清除。
-	checkpoints   int                      // 由运行协程维护，跨重试继续计数。
-	output        *runOutput               // 当前尝试的输出，由会话锁保护。
-	firstSequence int64
-	cursor        eventCursor
-	buffer        eventBuffer
+	newUserItemID      string
+	supportsImageInput bool
+	id                 string
+	model              *commonv1.ModelRef
+	thinkingLevel      string
+	isCompaction       bool
+	cancel             context.CancelFunc
+	stopping           bool // 由会话锁保护，与运行终态的写入互斥。
+	done               chan struct{}
+	err                error                    // 关闭 done 后读取。
+	retry              *commonv1.RetryScheduled // 由会话锁保护，下一次尝试开始输出时清除。
+	checkpoints        int                      // 由运行协程维护，跨重试继续计数。
+	output             *runOutput               // 当前尝试的输出，由会话锁保护。
+	firstSequence      int64
+	cursor             eventCursor
+	buffer             eventBuffer
 }
 
 func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
@@ -76,6 +79,7 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	}
 	var agent *agentsv1.GetDefaultAgentResponse
 	if preparationErr == nil {
+		run.supportsImageInput = configured.GetCapabilities().GetSupportsImageInput()
 		agent, preparationErr = s.agents.GetDefaultAgent(ctx, &agentsv1.GetDefaultAgentRequest{})
 	}
 	request := &agentsv1.AdvanceRunRequest{
@@ -116,6 +120,19 @@ type attemptResult struct {
 
 func (s *service) advanceAttempt(ctx context.Context, current *session, run *activeRun,
 	request *agentsv1.AdvanceRunRequest, output *runOutput) (attemptResult, error) {
+	// 每次模型调用尝试（成功、失败或取消）结束后立即主动吊销该次签发的全部根句柄，级联作废整棵授权树。
+	if s.storage != nil {
+		scope := s.storage.NewScope()
+		defer scope.RevokeAll()
+		attemptReq, failure, cause := s.prepareAttemptImageHandles(ctx, current, run, request, scope)
+		if cause != nil {
+			return attemptResult{cause: cause}, nil
+		}
+		if failure != nil {
+			return attemptResult{finished: failure}, nil
+		}
+		request = attemptReq
+	}
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stream, err := s.agents.AdvanceRun(streamCtx, request)
@@ -320,6 +337,55 @@ func incompleteItem(runID string, item *commonv1.ConversationItem, reason common
 	item.IncompleteReason = reason
 	return runRecord("item_completed", &commonv1.RunEvent{RunId: runID,
 		Event: &commonv1.RunEvent_ItemCompleted{ItemCompleted: item}})
+}
+
+func (s *service) prepareAttemptImageHandles(ctx context.Context, current *session, run *activeRun,
+	request *agentsv1.AdvanceRunRequest, scope *storage.Scope) (*agentsv1.AdvanceRunRequest, *commonv1.RunFinished, error) {
+	if !run.supportsImageInput {
+		return request, nil, nil
+	}
+	ids := collectReferencedAttachmentIDs(request.GetItems())
+	if len(ids) == 0 {
+		return request, nil, nil
+	}
+	current.mu.Lock()
+	conversationID := current.state.GetMetadata().GetId()
+	current.mu.Unlock()
+	records, err := findAttachmentsByIDs(ctx, s.db, conversationID, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	handles := make(map[string]*modelsv1.ImageHandle, len(ids))
+	for _, id := range ids {
+		rec, ok := records[id]
+		if !ok {
+			s.logger.WarnContext(ctx, "找不到会话图片附件元数据", "attachment_id", id)
+			return nil, invalidAttachmentFinished(), nil
+		}
+		grant, err := scope.Issue(ctx, rec.ViewHash, "agents", 0)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, nil, ctx.Err()
+			}
+			s.logger.WarnContext(ctx, "签发会话图片只读句柄失败", "attachment_id", id, "status", status.Code(err))
+			return nil, invalidAttachmentFinished(), nil
+		}
+		handles[id] = &modelsv1.ImageHandle{
+			Handle:    grant.Handle,
+			MimeType:  rec.ViewMIME,
+			SizeBytes: grant.SizeBytes,
+		}
+	}
+	cloned := proto.CloneOf(request)
+	cloned.ImageHandles = handles
+	return cloned, nil, nil
+}
+
+func invalidAttachmentFinished() *commonv1.RunFinished {
+	return &commonv1.RunFinished{
+		Status: commonv1.RunStatus_RUN_STATUS_FAILED,
+		Error:  &commonv1.RunError{Code: "MODEL_ATTACHMENT_INVALID", Message: "图片附件无效或已失效，请重新上传"},
+	}
 }
 
 func finishedRun(runID string, finished *commonv1.RunFinished) *conversationsv1.ConversationEvent {

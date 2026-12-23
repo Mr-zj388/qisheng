@@ -215,6 +215,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
   - HTTP `/api/conversations` 和 `/api/conversations/…` 通过 `server.v1.RouteProvider` 接入，`proto/conversations/v1/` 定义 HTTP 及 SSE 消息。插件页面为 `/conversations` 和 `/conversations/:conversationId`。
   - HTTP `/api/conversations/projects` 代理项目的登记、查询、改名、排序和移除。经认证的桌面窗口可通过该路径下的 `POST /pick-directory` 在本窗口选择目录。浏览器和未提供对话框服务的组合使用手动输入。
   - `PATCH /api/conversations/{id}` 改名，`DELETE /api/conversations/{id}` 软删除，`POST /api/conversations/{id}/restore` 撤销，`GET /api/conversations/{id}/export` 下载原始 JSONL。
+  - `POST /api/conversations/{id}/attachments` 经流式 HTTP 隧道上传图片草稿（支持 PNG/JPEG/WebP/GIF，单张 ≤ 20 MiB，GIF 转单帧，按 SHA-256 去重保存原图与 ≤ 2048px / ≤ 4 MiB 看图副本，未发送草稿按 TTL 自动清理），`GET /api/conversations/{id}/attachments/{attachmentId}` 同源受保护流式读取（`?variant=view` 读取看图副本），`DELETE /api/conversations/{id}/attachments/{attachmentId}` 删除未发送草稿。提问与编辑可附带最多 10 张图片，每次模型调用尝试现取短期只读根句柄并在尝试结束后立即主动吊销。
   - `GET /api/conversations/{id}/events` 向打开会话的各窗口推送持久事件、增量和会话列表通知。补发以建立订阅时的已提交序号为边界，在会话锁外读取日志，读到边界后衔接实时流。当前运行的增量保留最近 4 MiB 或 8192 条。窗口首次连接以详情返回的事件序号衔接，断线后由浏览器凭 `Last-Event-ID` 续传。游标过期时，先用未落盘条目的当前内容更新界面，再接收实时增量。
   - 浏览器订阅携带详情返回的 `viewRevision`。切换分支、形成新分支或切换模型时，`conversation_view_changed` 沿用当前流游标，通知各窗口重新读取详情并从新的游标连接。重连时也校验视图修订号。提交运行或选择变更时提供旧修订号会返回 409。
   - 只打开列表的页面通过 `GET /api/conversations/events` 订阅列表变化。索引提交后通知订阅者新建、标题变化、删除状态变化和运行状态，前端在收到通知和每次连接建立时重新读取列表。

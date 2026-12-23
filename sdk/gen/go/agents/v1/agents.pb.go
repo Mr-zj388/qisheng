@@ -12,6 +12,7 @@ import (
 	unsafe "unsafe"
 
 	v1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	v11 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 )
@@ -270,6 +271,8 @@ type AdvanceRunRequest struct {
 	MaxOutputTokens int32                  `protobuf:"varint,6,opt,name=max_output_tokens,json=maxOutputTokens,proto3" json:"max_output_tokens,omitempty"`
 	// 本次新提问或编辑产生的条目 ID。继续、重新生成与后续步进传空串。
 	NewUserItemId string `protobuf:"bytes,7,opt,name=new_user_item_id,json=newUserItemId,proto3" json:"new_user_item_id,omitempty"`
+	// 仅限本次调用，按 attachment_id 索引。
+	ImageHandles  map[string]*v11.ImageHandle `protobuf:"bytes,8,rep,name=image_handles,json=imageHandles,proto3" json:"image_handles,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -351,6 +354,13 @@ func (x *AdvanceRunRequest) GetNewUserItemId() string {
 		return x.NewUserItemId
 	}
 	return ""
+}
+
+func (x *AdvanceRunRequest) GetImageHandles() map[string]*v11.ImageHandle {
+	if x != nil {
+		return x.ImageHandles
+	}
+	return nil
 }
 
 type AdvanceRunResponse struct {
@@ -659,7 +669,7 @@ var File_agents_v1_agents_proto protoreflect.FileDescriptor
 
 const file_agents_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x16agents/v1/agents.proto\x12\tagents.v1\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/run_event.proto\"P\n" +
+	"\x16agents/v1/agents.proto\x12\tagents.v1\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/run_event.proto\x1a\x16models/v1/models.proto\"P\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
@@ -669,7 +679,7 @@ const file_agents_v1_agents_proto_rawDesc = "" +
 	"\x05agent\x18\x01 \x01(\v2\x10.agents.v1.AgentR\x05agent\"W\n" +
 	"\x19UpdateDefaultAgentRequest\x12(\n" +
 	"\rsystem_prompt\x18\x01 \x01(\tH\x00R\fsystemPrompt\x88\x01\x01B\x10\n" +
-	"\x0e_system_prompt\"\xac\x02\n" +
+	"\x0e_system_prompt\"\xda\x03\n" +
 	"\x11AdvanceRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12&\n" +
 	"\x05agent\x18\x02 \x01(\v2\x10.agents.v1.AgentR\x05agent\x12)\n" +
@@ -677,7 +687,11 @@ const file_agents_v1_agents_proto_rawDesc = "" +
 	"\x05items\x18\x04 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12%\n" +
 	"\x0ethinking_level\x18\x05 \x01(\tR\rthinkingLevel\x12*\n" +
 	"\x11max_output_tokens\x18\x06 \x01(\x05R\x0fmaxOutputTokens\x12'\n" +
-	"\x10new_user_item_id\x18\a \x01(\tR\rnewUserItemId\"?\n" +
+	"\x10new_user_item_id\x18\a \x01(\tR\rnewUserItemId\x12S\n" +
+	"\rimage_handles\x18\b \x03(\v2..agents.v1.AdvanceRunRequest.ImageHandlesEntryR\fimageHandles\x1aW\n" +
+	"\x11ImageHandlesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.models.v1.ImageHandleR\x05value:\x028\x01\"?\n" +
 	"\x12AdvanceRunResponse\x12)\n" +
 	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"\xd7\x03\n" +
 	"\x15PlanCompactionRequest\x12)\n" +
@@ -726,7 +740,7 @@ func file_agents_v1_agents_proto_rawDescGZIP() []byte {
 }
 
 var file_agents_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_agents_v1_agents_proto_goTypes = []any{
 	(CompactionTrigger)(0),            // 0: agents.v1.CompactionTrigger
 	(*Agent)(nil),                     // 1: agents.v1.Agent
@@ -739,41 +753,45 @@ var file_agents_v1_agents_proto_goTypes = []any{
 	(*PlanCompactionResponse)(nil),    // 8: agents.v1.PlanCompactionResponse
 	(*CompactContextRequest)(nil),     // 9: agents.v1.CompactContextRequest
 	(*CompactContextResponse)(nil),    // 10: agents.v1.CompactContextResponse
-	(*v1.ModelRef)(nil),               // 11: common.v1.ModelRef
-	(*v1.ConversationItem)(nil),       // 12: common.v1.ConversationItem
-	(*v1.RunEvent)(nil),               // 13: common.v1.RunEvent
-	(*v1.TokenUsage)(nil),             // 14: common.v1.TokenUsage
-	(*v1.RunStarted)(nil),             // 15: common.v1.RunStarted
-	(*v1.CompactionInput)(nil),        // 16: common.v1.CompactionInput
+	nil,                               // 11: agents.v1.AdvanceRunRequest.ImageHandlesEntry
+	(*v1.ModelRef)(nil),               // 12: common.v1.ModelRef
+	(*v1.ConversationItem)(nil),       // 13: common.v1.ConversationItem
+	(*v1.RunEvent)(nil),               // 14: common.v1.RunEvent
+	(*v1.TokenUsage)(nil),             // 15: common.v1.TokenUsage
+	(*v1.RunStarted)(nil),             // 16: common.v1.RunStarted
+	(*v1.CompactionInput)(nil),        // 17: common.v1.CompactionInput
+	(*v11.ImageHandle)(nil),           // 18: models.v1.ImageHandle
 }
 var file_agents_v1_agents_proto_depIdxs = []int32{
 	1,  // 0: agents.v1.GetDefaultAgentResponse.agent:type_name -> agents.v1.Agent
 	1,  // 1: agents.v1.AdvanceRunRequest.agent:type_name -> agents.v1.Agent
-	11, // 2: agents.v1.AdvanceRunRequest.model:type_name -> common.v1.ModelRef
-	12, // 3: agents.v1.AdvanceRunRequest.items:type_name -> common.v1.ConversationItem
-	13, // 4: agents.v1.AdvanceRunResponse.event:type_name -> common.v1.RunEvent
-	11, // 5: agents.v1.PlanCompactionRequest.model:type_name -> common.v1.ModelRef
-	12, // 6: agents.v1.PlanCompactionRequest.items:type_name -> common.v1.ConversationItem
-	14, // 7: agents.v1.PlanCompactionRequest.last_usage:type_name -> common.v1.TokenUsage
-	15, // 8: agents.v1.PlanCompactionRequest.last_answer:type_name -> common.v1.RunStarted
-	0,  // 9: agents.v1.PlanCompactionRequest.trigger:type_name -> agents.v1.CompactionTrigger
-	16, // 10: agents.v1.PlanCompactionResponse.input:type_name -> common.v1.CompactionInput
-	12, // 11: agents.v1.CompactContextRequest.items:type_name -> common.v1.ConversationItem
-	16, // 12: agents.v1.CompactContextRequest.input:type_name -> common.v1.CompactionInput
-	13, // 13: agents.v1.CompactContextResponse.event:type_name -> common.v1.RunEvent
-	2,  // 14: agents.v1.AgentService.GetDefaultAgent:input_type -> agents.v1.GetDefaultAgentRequest
-	5,  // 15: agents.v1.AgentService.AdvanceRun:input_type -> agents.v1.AdvanceRunRequest
-	7,  // 16: agents.v1.AgentService.PlanCompaction:input_type -> agents.v1.PlanCompactionRequest
-	9,  // 17: agents.v1.AgentService.CompactContext:input_type -> agents.v1.CompactContextRequest
-	3,  // 18: agents.v1.AgentService.GetDefaultAgent:output_type -> agents.v1.GetDefaultAgentResponse
-	6,  // 19: agents.v1.AgentService.AdvanceRun:output_type -> agents.v1.AdvanceRunResponse
-	8,  // 20: agents.v1.AgentService.PlanCompaction:output_type -> agents.v1.PlanCompactionResponse
-	10, // 21: agents.v1.AgentService.CompactContext:output_type -> agents.v1.CompactContextResponse
-	18, // [18:22] is the sub-list for method output_type
-	14, // [14:18] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	12, // 2: agents.v1.AdvanceRunRequest.model:type_name -> common.v1.ModelRef
+	13, // 3: agents.v1.AdvanceRunRequest.items:type_name -> common.v1.ConversationItem
+	11, // 4: agents.v1.AdvanceRunRequest.image_handles:type_name -> agents.v1.AdvanceRunRequest.ImageHandlesEntry
+	14, // 5: agents.v1.AdvanceRunResponse.event:type_name -> common.v1.RunEvent
+	12, // 6: agents.v1.PlanCompactionRequest.model:type_name -> common.v1.ModelRef
+	13, // 7: agents.v1.PlanCompactionRequest.items:type_name -> common.v1.ConversationItem
+	15, // 8: agents.v1.PlanCompactionRequest.last_usage:type_name -> common.v1.TokenUsage
+	16, // 9: agents.v1.PlanCompactionRequest.last_answer:type_name -> common.v1.RunStarted
+	0,  // 10: agents.v1.PlanCompactionRequest.trigger:type_name -> agents.v1.CompactionTrigger
+	17, // 11: agents.v1.PlanCompactionResponse.input:type_name -> common.v1.CompactionInput
+	13, // 12: agents.v1.CompactContextRequest.items:type_name -> common.v1.ConversationItem
+	17, // 13: agents.v1.CompactContextRequest.input:type_name -> common.v1.CompactionInput
+	14, // 14: agents.v1.CompactContextResponse.event:type_name -> common.v1.RunEvent
+	18, // 15: agents.v1.AdvanceRunRequest.ImageHandlesEntry.value:type_name -> models.v1.ImageHandle
+	2,  // 16: agents.v1.AgentService.GetDefaultAgent:input_type -> agents.v1.GetDefaultAgentRequest
+	5,  // 17: agents.v1.AgentService.AdvanceRun:input_type -> agents.v1.AdvanceRunRequest
+	7,  // 18: agents.v1.AgentService.PlanCompaction:input_type -> agents.v1.PlanCompactionRequest
+	9,  // 19: agents.v1.AgentService.CompactContext:input_type -> agents.v1.CompactContextRequest
+	3,  // 20: agents.v1.AgentService.GetDefaultAgent:output_type -> agents.v1.GetDefaultAgentResponse
+	6,  // 21: agents.v1.AgentService.AdvanceRun:output_type -> agents.v1.AdvanceRunResponse
+	8,  // 22: agents.v1.AgentService.PlanCompaction:output_type -> agents.v1.PlanCompactionResponse
+	10, // 23: agents.v1.AgentService.CompactContext:output_type -> agents.v1.CompactContextResponse
+	20, // [20:24] is the sub-list for method output_type
+	16, // [16:20] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_agents_v1_agents_proto_init() }
@@ -788,7 +806,7 @@ func file_agents_v1_agents_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agents_v1_agents_proto_rawDesc), len(file_agents_v1_agents_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

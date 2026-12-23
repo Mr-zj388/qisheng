@@ -5,6 +5,7 @@ package conversations.v1;
 import "common/v1/conversation_item.proto";
 import "common/v1/requester.proto";
 import "common/v1/run_event.proto";
+import "models/v1/models.proto";
 
 option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1;conversationsv1";
 
@@ -173,6 +174,29 @@ message GetConversationResponse {
   string active_provider_name = 18;
   bool active_compaction = 19;
   common.v1.RunError compaction_error = 20;
+  // 21-28 预留给多轮工具与审批状态字段。
+  models.v1.ModelCapabilities model_capabilities = 29;
+  map<string, Attachment> attachments = 30;
+}
+
+enum AttachmentStatus {
+  ATTACHMENT_STATUS_UNSPECIFIED = 0;
+  ATTACHMENT_STATUS_DRAFT = 1;
+  ATTACHMENT_STATUS_COMMITTED = 2;
+}
+
+message Attachment {
+  string id = 1;
+  string url = 2;
+  string mime_type = 3;
+  int64 size_bytes = 4;
+  int32 width = 5;
+  int32 height = 6;
+  AttachmentStatus status = 7;
+}
+
+message UploadAttachmentResponse {
+  Attachment attachment = 1;
 }
 
 message BranchNavigation {
@@ -212,6 +236,7 @@ message EditQuestionRequest {
   string text = 2;
   string thinking_level = 3;
   string view_revision = 4;
+  repeated string attachment_ids = 5;
 }
 
 message RegenerateRequest {
@@ -226,6 +251,7 @@ message AskRequest {
   string text = 1;
   string thinking_level = 2;
   string view_revision = 3;
+  repeated string attachment_ids = 4;
 }
 
 message AskResponse {

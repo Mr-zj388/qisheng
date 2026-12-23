@@ -114,5 +114,10 @@ func (s *service) stop() error {
 			stopErr = errors.Join(stopErr, err)
 		}
 	}
+	if s.files != nil {
+		if err := s.files.Close(); err != nil {
+			stopErr = errors.Join(stopErr, err)
+		}
+	}
 	return stopErr
 }

@@ -13,12 +13,14 @@ import (
 	"time"
 
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/filestore"
 	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	projectsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/projects/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -30,8 +32,11 @@ type service struct {
 	ctx        context.Context
 	host       sdk.Host
 	runTimeout time.Duration
+	draftTTL   time.Duration
 	root       string
 	archive    string
+	files      *filestore.Store
+	storage    *storage.Client
 	db         *sqlite.DB
 	logger     *slog.Logger
 	agents     agentsv1.AgentServiceClient
@@ -40,6 +45,7 @@ type service struct {
 
 	writeRecord func(string, *conversationsv1.ConversationEvent, bool) (journalPosition, error)
 
+	blobMu           sync.RWMutex
 	mu               sync.RWMutex
 	sessions         map[string]*session
 	failedRecoveries map[string]struct{}
@@ -339,12 +345,24 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 	if err != nil {
 		return nil, err
 	}
+	if ids := collectReferencedAttachmentIDs(result.GetItems()); len(ids) > 0 {
+		records, err := findAttachmentsByIDs(ctx, s.db, result.GetConversation().GetMetadata().GetId(), ids)
+		if err != nil {
+			s.logger.WarnContext(ctx, "读取会话附件元数据失败", "error", err)
+		} else if len(records) > 0 {
+			result.Attachments = make(map[string]*conversationsv1.Attachment, len(records))
+			for id, rec := range records {
+				result.Attachments[id] = rec.toProto()
+			}
+		}
+	}
 	model, err := s.conversationModel(ctx, ref)
 	if err != nil {
 		s.logger.WarnContext(ctx, "读取会话模型能力失败", "status", status.Code(err))
 		return result, nil
 	}
 	result.ThinkingLevels = model.GetCapabilities().GetThinkingLevels()
+	result.ModelCapabilities = model.GetCapabilities()
 	result.ModelName = model.GetName()
 	if model != nil {
 		result.Model = model.GetRef()
@@ -360,6 +378,7 @@ type runInput struct {
 	regenerate    bool
 	viewRevision  string
 	targetRunID   string
+	attachmentIDs []string
 }
 
 func (s *service) ask(ctx context.Context, current *session, input runInput) (string, error) {
@@ -383,6 +402,22 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 		}
 		input.text = continueInstruction
 	}
+	if len(input.attachmentIDs) > maxAttachmentsPerMessage {
+		return "", errTooManyAttachments
+	}
+	seenAttachments := make(map[string]struct{}, len(input.attachmentIDs))
+	for _, id := range input.attachmentIDs {
+		if id == "" {
+			return "", errInvalidAttachment
+		}
+		if _, dup := seenAttachments[id]; dup {
+			return "", errInvalidAttachment
+		}
+		seenAttachments[id] = struct{}{}
+	}
+	if !input.regenerate && strings.TrimSpace(input.text) == "" && len(input.attachmentIDs) == 0 {
+		return "", errInvalidQuestion
+	}
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -395,15 +430,43 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 		}
 	}
 	model := current.model
-	if input.thinkingLevel != "" {
+	if input.thinkingLevel != "" || len(input.attachmentIDs) > 0 {
 		configured, err := s.conversationModel(ctx, model)
 		if err != nil {
 			return "", err
 		}
-		if !slices.Contains(configured.GetCapabilities().GetThinkingLevels(), input.thinkingLevel) {
+		if input.thinkingLevel != "" && !slices.Contains(configured.GetCapabilities().GetThinkingLevels(), input.thinkingLevel) {
 			return "", errInvalidThinking
 		}
-		model = configured.GetRef()
+		if len(input.attachmentIDs) > 0 && !configured.GetCapabilities().GetSupportsImageInput() {
+			return "", errVisionUnsupported
+		}
+		if configured != nil {
+			model = configured.GetRef()
+		}
+	}
+	var draftIDsToCommit []string
+	if len(input.attachmentIDs) > 0 {
+		conversationID := current.state.GetMetadata().GetId()
+		records, err := findAttachmentsByIDs(ctx, s.db, conversationID, input.attachmentIDs)
+		if err != nil {
+			return "", err
+		}
+		now := time.Now().UTC().Format(logTimeFormat)
+		for _, id := range input.attachmentIDs {
+			rec, ok := records[id]
+			if !ok {
+				return "", errAttachmentNotFound
+			}
+			if rec.Status == attachmentStatusDraft {
+				if rec.ExpiresAt != "" && rec.ExpiresAt <= now {
+					return "", errAttachmentNotFound
+				}
+				draftIDsToCommit = append(draftIDsToCommit, id)
+			} else if input.kind != conversationsv1.QuestionType_QUESTION_TYPE_EDIT {
+				return "", errAttachmentNotFound
+			}
+		}
 	}
 	runID, err := uuid.NewV7()
 	if err != nil {
@@ -422,8 +485,15 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 		}
 		record.Type = "question"
 		record.Content = &conversationsv1.ConversationEvent_Question{Question: &conversationsv1.Question{
-			Type: input.kind, Requester: sdk.Requester(ctx), Item: userMessage(itemID.String(), input.text), ThinkingLevel: input.thinkingLevel,
+			Type: input.kind, Requester: sdk.Requester(ctx),
+			Item:          userMessageWithAttachments(itemID.String(), input.text, input.attachmentIDs),
+			ThinkingLevel: input.thinkingLevel,
 		}}
+	}
+	if len(draftIDsToCommit) > 0 {
+		if err := commitDraftAttachments(ctx, s.db, current.state.GetMetadata().GetId(), draftIDsToCommit, time.Now().UTC().Format(logTimeFormat)); err != nil {
+			return "", err
+		}
 	}
 	if err := s.append(current, record, false); err != nil {
 		return "", err

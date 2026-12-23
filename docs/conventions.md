@@ -115,7 +115,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 |---|---|
 | [MIT](https://opensource.org/license/mit) | `JohannesKaufmann/dom`、`dlclark/regexp2`、`forPelevin/gomoji`、`go-shiori/dom`、`gogs/chardet`、`golang-jwt/jwt/v5`、`mattn/go-colorable`、`rivo/uniseg`、`rs/zerolog`、`sebdah/goldie/v2`、`segmentio/asm`、`segmentio/encoding`、`sergi/go-diff`、`stretchr/testify`、`wasilibs/go-re2`、`wasilibs/wazero-helpers`、`yosssi/gohtml`、`yuin/goldmark`、`yuin/goldmark/v2` |
 | [BSD-2-Clause](https://opensource.org/license/bsd-2-clause) | `andybalholm/cascadia`、`beevik/etree` |
-| [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) | `markusmobius/go-dateparser`、`markusmobius/go-py3langid`、`pmezard/go-difflib`、`yosida95/uritemplate/v3`、`golang.org/x/` 下的 `mod`、`net`、`oauth2`、`sync`、`sys`、`term`、`text`、`time`、`tools` |
+| [BSD-3-Clause](https://opensource.org/license/bsd-3-clause) | `markusmobius/go-dateparser`、`markusmobius/go-py3langid`、`pmezard/go-difflib`、`yosida95/uritemplate/v3`、`golang.org/x/` 下的 `image`（v0.49.0，用于会话图片 WebP 解码与缩放）、`mod`、`net`、`oauth2`、`sync`、`sys`、`term`、`text`、`time`、`tools` |
 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | `markusmobius/go-htmldate`、`tetratelabs/wazero` |
 | 多种许可 | `markusmobius/go-dateutil/v2`（BSD-3-Clause，部分代码另有 Apache-2.0）、`go.yaml.in/yaml/v3`（MIT、Apache-2.0） |
 
