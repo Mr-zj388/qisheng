@@ -112,6 +112,7 @@ func (f *toolRun) apply(record *cv.ConversationEvent) {
 	case r.GetApprovalRequested() != nil:
 		a := r.GetApprovalRequested()
 		if p := f.pending[a.CallId]; p != nil {
+			p.unknown = false
 			p.approval = &cv.PendingApproval{ApprovalId: a.ApprovalId, Evaluation: record.Evaluation}
 			// 复核或重定向要求审批，已收到明确的未完成响应。
 			p.dispatched = 0
@@ -128,6 +129,8 @@ func (f *toolRun) apply(record *cv.ConversationEvent) {
 		}
 	case record.GetToolResultUnknown() != nil:
 		if p := f.pending[record.GetToolResultUnknown().CallId]; p != nil {
+			// 旧日志可能在未决审批后仍继续派发。进入结果未知态时清除未决审批，避免同一调用同时待审批和待恢复。
+			p.approval = nil
 			p.unknown = true
 		}
 	case record.GetToolRecoveryDecided() != nil:

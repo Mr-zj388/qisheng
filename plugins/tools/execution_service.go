@@ -36,7 +36,8 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, req *toolsv1.C
 	start := &toolsv1.Execution{
 		CallId: call.GetCallId(), Name: tool.originalName,
 		RawArguments: call.GetRawArguments(), McpServerId: tool.definition.GetMcpServerId(),
-		McpDefinitionVersion: tool.definition.GetMcpDefinitionVersion(),
+		McpDefinitionVersion:  tool.definition.GetMcpDefinitionVersion(),
+		SupportsImageReceipts: true,
 	}
 	if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: start}}); err != nil {
 		return nil, executionError(err, "发送工具调用失败")
@@ -84,6 +85,12 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, req *toolsv1.C
 			scope.Track(image.GetHandle())
 			if image.GetAttachmentId() == "" {
 				return nil, errProtocol
+			}
+			// 先登记再确认。旧提供方不等待回执，不能向其流中插入额外的帧。
+			if frame.GetRequireImageReceipt() {
+				if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_ImageReceived{ImageReceived: image.AttachmentId}}); err != nil {
+					return nil, executionError(err, "确认接收工具图片失败")
+				}
 			}
 			images = append(images, image)
 		default:

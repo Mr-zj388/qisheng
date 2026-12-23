@@ -23,6 +23,8 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	tv "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
+	"github.com/Mr-zj388/qisheng/sdk/toolprovider"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -537,55 +539,78 @@ func (c *loopClient) stop() {
 }
 
 func TestRiskChangeBeforeDispatch(t *testing.T) {
-	p := &changingTools{webTools: &webTools{calls: make(chan string, 5), block: true}}
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { sendCalls(w, "web_read {}") }))
-	defer upstream.Close()
-	c := startLoop(t, t.TempDir(), upstream.URL, 0, p)
-	c.put("tools", "/api/tools/settings", `{"mode":"APPROVAL_MODE_FULL_ACCESS"}`)
-	c.ask()
-	deadline := time.Now().Add(25 * time.Second)
-	for len(p.calls) == 0 && !strings.Contains(string(c.get("")), "RUN_STATUS_WAITING_APPROVAL") {
-		if time.Now().After(deadline) {
-			t.Fatal("未收到重新审批")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if len(p.calls) > 0 {
-		<-p.calls
-		c.stop()
-		d := c.wait(commonv1.RunStatus_RUN_STATUS_STOPPED)
-		if len(d.UnknownCalls) == 0 {
-			c.control("resume", fmt.Sprintf(`{"viewRevision":%q}`, d.ViewRevision))
-			select {
-			case <-p.calls:
+	for _, mode := range []string{"ASSISTED", "FULL_ACCESS"} {
+		for _, restart := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/restart=%t", mode, restart), func(t *testing.T) {
+				dir := t.TempDir()
+				p := &changingTools{webTools: &webTools{calls: make(chan string, 5), block: true}}
+				upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { sendCalls(w, "web_read {}") }))
+				defer upstream.Close()
+				var id, run, approval, call string
+				pause := func(t *testing.T) *loopClient {
+					c := startLoop(t, dir, upstream.URL, 0, p)
+					c.put("tools", "/api/tools/settings", fmt.Sprintf(`{"mode":"APPROVAL_MODE_%s"}`, mode))
+					c.ask()
+					d := c.wait(waiting)
+					if len(p.calls) != 0 || len(d.PendingApprovals) != 1 || d.PendingApprovals[0].Evaluation.RiskLevel != tv.ToolRiskLevel_TOOL_RISK_LEVEL_WRITE || len(d.UnknownCalls) != 0 {
+						t.Fatalf("风险变化时未重新审批 %v", d)
+					}
+					id, run, approval, call = c.id, c.run, d.PendingApprovals[0].ApprovalId, d.PendingApprovals[0].Evaluation.CallId
+					c.stop()
+					return c
+				}
+				var c *loopClient
+				if restart {
+					if !t.Run("停止", func(t *testing.T) { pause(t) }) {
+						return
+					}
+					c = startLoop(t, dir, "", 0, p)
+					c.id, c.run = id, run
+				} else {
+					c = pause(t)
+				}
+				stopped := commonv1.RunStatus_RUN_STATUS_STOPPED
+				d := c.wait(stopped)
+				c.control("resume", fmt.Sprintf(`{"viewRevision":%q}`, d.ViewRevision))
+				deadline := time.Now().Add(15 * time.Second)
+				for !strings.Contains(string(c.get("")), "RUN_STATUS_WAITING_APPROVAL") {
+					select {
+					case <-p.calls:
+						c.stop()
+						state := c.wait(stopped)
+						t.Fatalf("恢复绕过重新审批，未决 %d，结果未知 %d，决定 %d", len(state.PendingApprovals), len(state.UnknownCalls), strings.Count(string(c.get("/export")), `"type":"approval_decided"`))
+					case <-time.After(20 * time.Millisecond):
+						if time.Now().After(deadline) {
+							t.Fatal("恢复后未回到等待审批")
+						}
+					}
+				}
+				d = c.wait(waiting)
+				log := string(c.get("/export"))
+				if len(p.calls) != 0 || len(d.PendingApprovals) != 1 || d.PendingApprovals[0].ApprovalId != approval || d.PendingApprovals[0].Evaluation.CallId != call || len(d.UnknownCalls) != 0 || strings.Count(log, `"type":"approval_requested"`) != 1 || strings.Contains(log, `"type":"approval_decided"`) {
+					t.Fatalf("未保留原审批 %v", d)
+				}
+				c.approve(d, true)
+				select {
+				case <-p.calls:
+				case <-time.After(10 * time.Second):
+					t.Fatal("重新审批后未执行")
+				}
 				c.stop()
-				t.Fatal("只读评估漂移后，首次写入及恢复重放均未拦截")
-			case <-time.After(10 * time.Second):
-			}
+				d = c.wait(stopped)
+				if len(d.PendingApprovals) != 0 || len(d.UnknownCalls) != 1 || d.UnknownCalls[0] != call || len(p.calls) != 0 {
+					t.Fatalf("未按审批后的写入风险恢复 %v", d)
+				}
+			})
 		}
-		t.Fatal("工具发生漂移却仍按旧评估派发")
-	}
-	d := c.wait(waiting)
-	if len(d.PendingApprovals) != 1 || d.PendingApprovals[0].Evaluation.RiskLevel != tv.ToolRiskLevel_TOOL_RISK_LEVEL_WRITE || len(d.UnknownCalls) != 0 {
-		t.Fatal(d)
-	}
-	c.approve(d, true)
-	select {
-	case <-p.calls:
-	case <-time.After(10 * time.Second):
-		t.Fatal("重新审批后未执行")
-	}
-	c.stop()
-	d = c.wait(commonv1.RunStatus_RUN_STATUS_STOPPED)
-	if len(d.UnknownCalls) != 1 || d.UnknownCalls[0] != d.Items[1].GetToolCall().CallId {
-		t.Fatalf("未按重新评估的写入风险恢复 %v", d)
 	}
 }
 
 type photoTools struct {
 	*webTools
-	storage storagev1.StorageServiceClient
-	hash    string
+	storage   storagev1.StorageServiceClient
+	hash      string
+	interrupt chan *cancelImageSend
 }
 
 func (p *photoTools) Manifest() *kernelv1.Manifest {
@@ -616,14 +641,17 @@ func (p *photoTools) Start(ctx context.Context, h sdk.Host) error {
 	return nil
 }
 func (p *photoTools) ExecuteTool(stream tv.ToolProvider_ExecuteToolServer) error {
-	if _, err := stream.Recv(); err != nil {
-		return err
-	}
-	grant, err := p.storage.IssueBlobHandle(stream.Context(), &storagev1.IssueBlobHandleRequest{Hash: p.hash, ReaderPluginId: "tools"})
+	req, err := stream.Recv()
 	if err != nil {
 		return err
 	}
-	return stream.Send(&tv.ExecuteToolResponse{Frame: &tv.ExecuteToolResponse_Image{Image: &tv.ToolImage{Handle: grant.Handle, AttachmentId: "photo", MediaType: "image/png"}}})
+	if p.interrupt != nil {
+		probe := <-p.interrupt
+		probe.ToolProvider_ExecuteToolServer = stream
+		stream = probe
+		defer close(probe.finished)
+	}
+	return toolprovider.SendImage(stream, req.GetStart(), storage.NewClient(p.storage, nil), toolprovider.Image{Hash: p.hash, AttachmentID: "photo", MediaType: "image/png"})
 }
 func TestToolImageReturnsFullQuota(t *testing.T) {
 	p := &photoTools{webTools: &webTools{}}
@@ -642,6 +670,11 @@ func TestToolImageReturnsFullQuota(t *testing.T) {
 	if result := d.Items[2].GetToolResult(); result.GetIsError() || len(result.GetContent()) != 1 || !strings.Contains(result.Content[0].GetText().GetText(), "图片") {
 		t.Fatal("未收到图片占位", result)
 	}
+	p.assertQuota(t)
+}
+
+func (p *photoTools) assertQuota(t *testing.T) {
+	t.Helper()
 	for i := range 1024 {
 		if _, err := p.storage.IssueBlobHandle(t.Context(), &storagev1.IssueBlobHandleRequest{Hash: p.hash, ReaderPluginId: "tools"}); err != nil {
 			t.Fatalf("工具图片额度仅恢复 %d/1024: %v", i, err)
@@ -719,7 +752,7 @@ func TestRedirectReapprovalIsNotUnknown(t *testing.T) {
 		restarted := startLoop(t, crashed, "", 0, &redirectWrite{&webTools{}})
 		restarted.id, restarted.run = id, run
 		state := restarted.wait(interrupted)
-		if len(state.UnknownCalls) != 0 || len(state.PendingApprovals) != 1 || state.PendingApprovals[0].ApprovalId != approval {
+		if len(state.UnknownCalls) != 0 || len(state.PendingApprovals) != 1 || state.PendingApprovals[0].ApprovalId != approval || strings.Contains(string(restarted.get("/export")), `"type":"tool_result_unknown"`) {
 			t.Fatal("中断恢复时将再审批误判为结果未知", state.UnknownCalls)
 		}
 	})
@@ -728,5 +761,10 @@ func TestRedirectReapprovalIsNotUnknown(t *testing.T) {
 	d := c.wait(commonv1.RunStatus_RUN_STATUS_STOPPED)
 	if len(d.UnknownCalls) != 0 || len(d.PendingApprovals) != 1 || d.PendingApprovals[0].ApprovalId != approval {
 		t.Fatal("重启后丢失再审批状态", d)
+	}
+	c.control("resume", fmt.Sprintf(`{"viewRevision":%q}`, d.ViewRevision))
+	d = c.wait(waiting)
+	if len(d.UnknownCalls) != 0 || len(d.PendingApprovals) != 1 || d.PendingApprovals[0].ApprovalId != approval || strings.Count(string(c.get("/export")), `"type":"tool_dispatched"`) != 1 {
+		t.Fatal("恢复重定向审批时重复派发或更换了审批", d)
 	}
 }

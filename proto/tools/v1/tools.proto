@@ -88,6 +88,8 @@ message Execution {
   string mcp_server_id = 4;
   // tools 原样传回本次评估使用的版本。MCP 提供方在选择会话时核对。
   string mcp_definition_version = 5;
+  // 新提供方仅在支持回执时签发图片，旧提供方可继续按原协议发送。
+  bool supports_image_receipts = 6;
 }
 
 message ExecuteToolRequest {
@@ -95,6 +97,8 @@ message ExecuteToolRequest {
     Execution start = 1;
     // 提供方发出跨主机目的地后必须等到 true 才能继续，否则立即停止。
     bool destination_allowed = 2;
+    // tools 登记图片句柄后回传本帧的 attachment_id，接管该句柄的回收责任。
+    string image_received = 3;
   }
 }
 
@@ -114,6 +118,8 @@ message ExecuteToolResponse {
   }
   // 错误文本不能包含未获准的目的地，且不进入已知 URL 集合。
   bool is_error = 4;
+  // 仅图片帧使用。发送方逐张等候匹配的回执，未确认就断流时须主动吊销根句柄。
+  bool require_image_receipt = 5;
 }
 
 message ListToolsRequest {}

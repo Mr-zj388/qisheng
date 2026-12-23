@@ -462,8 +462,10 @@ type Execution struct {
 	McpServerId  string                 `protobuf:"bytes,4,opt,name=mcp_server_id,json=mcpServerId,proto3" json:"mcp_server_id,omitempty"`
 	// tools 原样传回本次评估使用的版本。MCP 提供方在选择会话时核对。
 	McpDefinitionVersion string `protobuf:"bytes,5,opt,name=mcp_definition_version,json=mcpDefinitionVersion,proto3" json:"mcp_definition_version,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// 新提供方仅在支持回执时签发图片，旧提供方可继续按原协议发送。
+	SupportsImageReceipts bool `protobuf:"varint,6,opt,name=supports_image_receipts,json=supportsImageReceipts,proto3" json:"supports_image_receipts,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Execution) Reset() {
@@ -531,12 +533,20 @@ func (x *Execution) GetMcpDefinitionVersion() string {
 	return ""
 }
 
+func (x *Execution) GetSupportsImageReceipts() bool {
+	if x != nil {
+		return x.SupportsImageReceipts
+	}
+	return false
+}
+
 type ExecuteToolRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Frame:
 	//
 	//	*ExecuteToolRequest_Start
 	//	*ExecuteToolRequest_DestinationAllowed
+	//	*ExecuteToolRequest_ImageReceived
 	Frame         isExecuteToolRequest_Frame `protobuf_oneof:"frame"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -597,6 +607,15 @@ func (x *ExecuteToolRequest) GetDestinationAllowed() bool {
 	return false
 }
 
+func (x *ExecuteToolRequest) GetImageReceived() string {
+	if x != nil {
+		if x, ok := x.Frame.(*ExecuteToolRequest_ImageReceived); ok {
+			return x.ImageReceived
+		}
+	}
+	return ""
+}
+
 type isExecuteToolRequest_Frame interface {
 	isExecuteToolRequest_Frame()
 }
@@ -610,9 +629,16 @@ type ExecuteToolRequest_DestinationAllowed struct {
 	DestinationAllowed bool `protobuf:"varint,2,opt,name=destination_allowed,json=destinationAllowed,proto3,oneof"`
 }
 
+type ExecuteToolRequest_ImageReceived struct {
+	// tools 登记图片句柄后回传本帧的 attachment_id，接管该句柄的回收责任。
+	ImageReceived string `protobuf:"bytes,3,opt,name=image_received,json=imageReceived,proto3,oneof"`
+}
+
 func (*ExecuteToolRequest_Start) isExecuteToolRequest_Frame() {}
 
 func (*ExecuteToolRequest_DestinationAllowed) isExecuteToolRequest_Frame() {}
+
+func (*ExecuteToolRequest_ImageReceived) isExecuteToolRequest_Frame() {}
 
 type ToolImage struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
@@ -684,9 +710,11 @@ type ExecuteToolResponse struct {
 	//	*ExecuteToolResponse_Destination
 	Frame isExecuteToolResponse_Frame `protobuf_oneof:"frame"`
 	// 错误文本不能包含未获准的目的地，且不进入已知 URL 集合。
-	IsError       bool `protobuf:"varint,4,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	IsError bool `protobuf:"varint,4,opt,name=is_error,json=isError,proto3" json:"is_error,omitempty"`
+	// 仅图片帧使用。发送方逐张等候匹配的回执，未确认就断流时须主动吊销根句柄。
+	RequireImageReceipt bool `protobuf:"varint,5,opt,name=require_image_receipt,json=requireImageReceipt,proto3" json:"require_image_receipt,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ExecuteToolResponse) Reset() {
@@ -756,6 +784,13 @@ func (x *ExecuteToolResponse) GetDestination() string {
 func (x *ExecuteToolResponse) GetIsError() bool {
 	if x != nil {
 		return x.IsError
+	}
+	return false
+}
+
+func (x *ExecuteToolResponse) GetRequireImageReceipt() bool {
+	if x != nil {
+		return x.RequireImageReceipt
 	}
 	return false
 }
@@ -2045,27 +2080,30 @@ const file_tools_v1_tools_proto_rawDesc = "" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
 	"\rraw_arguments\x18\x03 \x01(\tR\frawArguments\x123\n" +
-	"\x15approved_fingerprints\x18\x04 \x03(\tR\x14approvedFingerprints\"\xb7\x01\n" +
+	"\x15approved_fingerprints\x18\x04 \x03(\tR\x14approvedFingerprints\"\xef\x01\n" +
 	"\tExecution\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
 	"\rraw_arguments\x18\x03 \x01(\tR\frawArguments\x12\"\n" +
 	"\rmcp_server_id\x18\x04 \x01(\tR\vmcpServerId\x124\n" +
-	"\x16mcp_definition_version\x18\x05 \x01(\tR\x14mcpDefinitionVersion\"}\n" +
+	"\x16mcp_definition_version\x18\x05 \x01(\tR\x14mcpDefinitionVersion\x126\n" +
+	"\x17supports_image_receipts\x18\x06 \x01(\bR\x15supportsImageReceipts\"\xa6\x01\n" +
 	"\x12ExecuteToolRequest\x12+\n" +
 	"\x05start\x18\x01 \x01(\v2\x13.tools.v1.ExecutionH\x00R\x05start\x121\n" +
-	"\x13destination_allowed\x18\x02 \x01(\bH\x00R\x12destinationAllowedB\a\n" +
+	"\x13destination_allowed\x18\x02 \x01(\bH\x00R\x12destinationAllowed\x12'\n" +
+	"\x0eimage_received\x18\x03 \x01(\tH\x00R\rimageReceivedB\a\n" +
 	"\x05frame\"g\n" +
 	"\tToolImage\x12#\n" +
 	"\rattachment_id\x18\x01 \x01(\tR\fattachmentId\x12\x1d\n" +
 	"\n" +
 	"media_type\x18\x02 \x01(\tR\tmediaType\x12\x16\n" +
-	"\x06handle\x18\x03 \x01(\tR\x06handle\"\xa0\x01\n" +
+	"\x06handle\x18\x03 \x01(\tR\x06handle\"\xd4\x01\n" +
 	"\x13ExecuteToolResponse\x12\x14\n" +
 	"\x04text\x18\x01 \x01(\tH\x00R\x04text\x12+\n" +
 	"\x05image\x18\x02 \x01(\v2\x13.tools.v1.ToolImageH\x00R\x05image\x12\"\n" +
 	"\vdestination\x18\x03 \x01(\tH\x00R\vdestination\x12\x19\n" +
-	"\bis_error\x18\x04 \x01(\bR\aisErrorB\a\n" +
+	"\bis_error\x18\x04 \x01(\bR\aisError\x122\n" +
+	"\x15require_image_receipt\x18\x05 \x01(\bR\x13requireImageReceiptB\a\n" +
 	"\x05frame\"\x12\n" +
 	"\x10ListToolsRequest\"C\n" +
 	"\x11ListToolsResponse\x12.\n" +
@@ -2301,6 +2339,7 @@ func file_tools_v1_tools_proto_init() {
 	file_tools_v1_tools_proto_msgTypes[5].OneofWrappers = []any{
 		(*ExecuteToolRequest_Start)(nil),
 		(*ExecuteToolRequest_DestinationAllowed)(nil),
+		(*ExecuteToolRequest_ImageReceived)(nil),
 	}
 	file_tools_v1_tools_proto_msgTypes[7].OneofWrappers = []any{
 		(*ExecuteToolResponse_Text)(nil),

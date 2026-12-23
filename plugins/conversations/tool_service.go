@@ -20,7 +20,7 @@ func (s *service) markUnknown(c *session, id string, startup bool) error {
 	}
 	for _, key := range f.order {
 		p := f.pending[key]
-		if p == nil || p.dispatched == 0 || p.dispatched == toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_READ_ONLY || p.unknown {
+		if p == nil || p.dispatched == 0 || p.dispatched == toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_READ_ONLY || p.unknown || p.approval != nil {
 			continue
 		}
 		event := &cv.ConversationEvent{RunId: id, Type: "tool_result_unknown", Content: &cv.ConversationEvent_ToolResultUnknown{ToolResultUnknown: &cv.ToolResultUnknown{CallId: key}}}
@@ -47,25 +47,35 @@ func (s *service) advanceTools(ctx context.Context, c *session, run *activeRun, 
 	req.NewUserItemId = ""
 	req.RepeatedToolName, req.ConsecutiveCalls = f.repeated, f.count
 	batch := &agentsv1.ToolBatch{RunId: run.id, Context: &toolsv1.ApprovalContext{Mode: run.mode, KnownUrls: knownurl.Extract(nil, f.entries)}}
-	for _, id := range f.order {
-		p := f.pending[id]
-		if p == nil {
-			continue
-		}
-		if p.unknown {
-			return true, s.finishRun(ctx, c, run, nil, &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_INTERRUPTED}, nil)
-		}
-		if p.skip != "" {
-			err := s.storeResult(c, run.id, &toolsv1.CallToolResponse{Result: &commonv1.ToolResultItem{CallId: id, IsError: true, Content: []*commonv1.MessageContent{textContent(p.skip)}}})
-			if err != nil {
-				return true, err
-			}
-			continue
-		}
-		batch.Calls = append(batch.Calls, p.call)
-	}
 	var waiting bool
-	if len(batch.Calls) > 0 {
+	for _, id := range f.order {
+		if p := f.pending[id]; p != nil && p.approval != nil {
+			// 未决审批也可能来自工具漂移或重定向，单靠重新评估原参数无法还原它。
+			// 保留原审批 ID，待全部待审批项决出后再派发。
+			waiting = true
+			break
+		}
+	}
+	if !waiting {
+		for _, id := range f.order {
+			p := f.pending[id]
+			if p == nil {
+				continue
+			}
+			if p.unknown {
+				return true, s.finishRun(ctx, c, run, nil, &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_INTERRUPTED}, nil)
+			}
+			if p.skip != "" {
+				err := s.storeResult(c, run.id, &toolsv1.CallToolResponse{Result: &commonv1.ToolResultItem{CallId: id, IsError: true, Content: []*commonv1.MessageContent{textContent(p.skip)}}})
+				if err != nil {
+					return true, err
+				}
+				continue
+			}
+			batch.Calls = append(batch.Calls, p.call)
+		}
+	}
+	if !waiting && len(batch.Calls) > 0 {
 		waiting, err = s.runTools(ctx, c, batch)
 		if err != nil {
 			// 传输中断不等同于工具返回错误。保留未闭环调用，恢复时逐个判定。
