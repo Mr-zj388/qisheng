@@ -203,6 +203,9 @@ func (s *service) applyRunEvent(ctx context.Context, current *session, run *acti
 		current.mu.Unlock()
 		enriched, err := s.enrichItemImageReferences(ctx, conversationID, completed)
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
 			return err
 		}
 		if enriched != completed {

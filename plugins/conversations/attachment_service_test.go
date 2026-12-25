@@ -27,6 +27,7 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
+	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
@@ -592,6 +593,14 @@ func TestSaveImageAttachmentReclaimsOrphanBlobsOnInsertFailure(t *testing.T) {
 	}
 }
 
+type stubModelsClient struct {
+	modelsv1.ModelServiceClient
+}
+
+func (stubModelsClient) GetDefaultModel(context.Context, *modelsv1.GetDefaultModelRequest, ...grpc.CallOption) (*modelsv1.GetDefaultModelResponse, error) {
+	return nil, status.Error(codes.NotFound, "no default model")
+}
+
 func TestRebuildAttachmentsFromJournalIncludesToolResultsAndSkipsLegacy(t *testing.T) {
 	dir := t.TempDir()
 	var convID, userAttID, toolAttID string
@@ -792,16 +801,18 @@ func TestRebuildAttachmentsFromJournalIncludesToolResultsAndSkipsLegacy(t *testi
 			t.Fatalf("重建后未找到会话: %v", err)
 		}
 
-		// 验证用户附件和工具结果附件均被重建为 committed，且原图与看图副本均可读取、DELETE 返回 409。
+		// 验证用户附件和工具结果附件均被重建为 committed，且宽高、原图与看图副本均可读取、DELETE 返回 409。
 		cases := []struct {
 			name     string
 			id       string
 			source   string
+			wantW    int32
+			wantH    int32
 			wantOrig []byte
 			wantView []byte
 		}{
-			{name: "user", id: userAttID, source: attachmentSourceUser, wantOrig: userOrigPNG, wantView: userViewBytes},
-			{name: "tool", id: toolAttID, source: attachmentSourceTool, wantOrig: toolOrigPNG, wantView: toolViewBytes},
+			{name: "user", id: userAttID, source: attachmentSourceUser, wantW: 1600, wantH: 1200, wantOrig: userOrigPNG, wantView: userViewBytes},
+			{name: "tool", id: toolAttID, source: attachmentSourceTool, wantW: 1604, wantH: 1200, wantOrig: toolOrigPNG, wantView: toolViewBytes},
 		}
 		for _, tc := range cases {
 			rec, found, err := findAttachment(t.Context(), s.db, convID, tc.id)
@@ -810,6 +821,9 @@ func TestRebuildAttachmentsFromJournalIncludesToolResultsAndSkipsLegacy(t *testi
 			}
 			if rec.Status != attachmentStatusCommitted || rec.Source != tc.source {
 				t.Fatalf("%s 附件重建状态或来源不符: status=%s source=%s", tc.name, rec.Status, rec.Source)
+			}
+			if rec.Width <= 0 || rec.Height <= 0 || rec.Width != tc.wantW || rec.Height != tc.wantH {
+				t.Fatalf("%s 附件重建宽高不符: got %dx%d want %dx%d", tc.name, rec.Width, rec.Height, tc.wantW, tc.wantH)
 			}
 			orig, err := s.openAttachment(t.Context(), current, tc.id, "original")
 			if err != nil {
@@ -831,6 +845,41 @@ func TestRebuildAttachmentsFromJournalIncludesToolResultsAndSkipsLegacy(t *testi
 			}
 			if err := s.deleteDraftAttachment(t.Context(), current, tc.id); err != errAttachmentCommitted {
 				t.Fatalf("重建后删除已提交 %s 附件应返回 errAttachmentCommitted，got %v", tc.name, err)
+			}
+		}
+
+		// 验证对外 getConversation 返回的工具结果条目已脱敏，不泄露内部原图/看图副本哈希。
+		s.models = stubModelsClient{}
+		detail, err := s.getConversation(t.Context(), current)
+		if err != nil {
+			t.Fatalf("重建后 getConversation 失败: %v", err)
+		}
+		checkedToolRef := false
+		for _, it := range detail.GetItems() {
+			for _, part := range it.GetToolResult().GetContent() {
+				if img := part.GetImage(); img != nil {
+					checkedToolRef = true
+					if img.GetAttachmentId() != toolAttID || img.GetOriginalHash() != "" || img.GetViewHash() != "" {
+						t.Fatalf("getConversation 工具结果条目未脱敏内部哈希: %v", img)
+					}
+				}
+			}
+		}
+		if !checkedToolRef {
+			t.Fatal("getConversation 未返回工具结果图片条目")
+		}
+
+		// 验证 conversations 索引序号已最新但 attachments 表缺失已提交附件时，重启 loadSessions 仍会按附件计数差值补建。
+		if _, err := s.db.Write.ExecContext(t.Context(), `DELETE FROM attachments WHERE conversation_id = ?`, convID); err != nil {
+			t.Fatalf("清空 attachments 表失败: %v", err)
+		}
+		s2, _ := newTestConversationService(t, convPlug, agentsClient)
+		if err := s2.loadSessions(t.Context()); err != nil {
+			t.Fatalf("仅缺失 attachments 行时 loadSessions 补建失败: %v", err)
+		}
+		for _, id := range []string{userAttID, toolAttID} {
+			if _, found, err := findAttachment(t.Context(), s2.db, convID, id); err != nil || !found {
+				t.Fatalf("conversations 索引已最新但缺失附件行时未能补建附件 %s: found=%v err=%v", id, found, err)
 			}
 		}
 

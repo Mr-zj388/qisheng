@@ -234,3 +234,57 @@ func TestProcessImageRespectsContextCancelWhenBudgetFull(t *testing.T) {
 		t.Fatalf("两张 25 MP 16 位图不应允许并发解码: 2*%d <= %d", cost16, maxDecodeMemoryBudget)
 	}
 }
+
+func TestProcessImageLimitsConcurrencyToTwoSlotsAndCancels(t *testing.T) {
+	if cap(imageDecodeSlots) != 2 {
+		t.Fatalf("并发解码槽位上限应为 2，实际 %d", cap(imageDecodeSlots))
+	}
+	smallPNG := makeTestPNG(t, 16, 16, false)
+
+	// 占满 2 个并发槽位，确保第 3 个请求被阻塞并在 ctx 取消时立即返回。
+	imageDecodeSlots <- struct{}{}
+	imageDecodeSlots <- struct{}{}
+	held := 2
+	defer func() {
+		for held > 0 {
+			<-imageDecodeSlots
+			held--
+		}
+	}()
+
+	// 1. 已取消的 ctx 立即返回 context.Canceled，不得阻塞或误占槽位。
+	canceledCtx, cancelNow := context.WithCancel(t.Context())
+	cancelNow()
+	if _, err := processImage(canceledCtx, smallPNG); !errors.Is(err, context.Canceled) {
+		t.Fatalf("槽位已满且 ctx 已取消时应立即返回 context.Canceled，got %v", err)
+	}
+
+	// 2. 排队等待槽位的第 3 个请求被阻塞，取消 ctx 后立即退出。
+	waitCtx, cancelWait := context.WithCancel(t.Context())
+	waitDone := make(chan error, 1)
+	go func() {
+		_, err := processImage(waitCtx, smallPNG)
+		waitDone <- err
+	}()
+	select {
+	case err := <-waitDone:
+		t.Fatalf("2 个槽位已满时第 3 个请求不应提前返回，got %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	cancelWait()
+	select {
+	case err := <-waitDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("排队等待槽位期间取消 ctx 应返回 context.Canceled，got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("排队等待槽位取消 ctx 后仍阻塞")
+	}
+
+	// 3. 释放 1 个槽位后（仅占 1 个），第 2 个并发解码可正常通过。
+	<-imageDecodeSlots
+	held--
+	if _, err := processImage(t.Context(), smallPNG); err != nil {
+		t.Fatalf("释放 1 个槽位后第 2 个并发解码应成功，got %v", err)
+	}
+}

@@ -79,6 +79,10 @@ func (b *decodeBudget) release(cost int64) {
 	b.mu.Unlock()
 }
 
+// imageDecodeSlots 限制进程内同时解码与缩放图片的并发槽位上限（最多 2 张），
+// 与 imageDecodeBudget 协同约束堆峰值（含 CatmullRom.Scale 中间缓冲）。
+var imageDecodeSlots = make(chan struct{}, 2)
+
 // imageDecodeBudget 按预估解码内存限制进程内同时解码与缩放图片的并发总量，防止多图并发上传造成内存峰值过高。
 var imageDecodeBudget = &decodeBudget{limit: maxDecodeMemoryBudget}
 
@@ -160,6 +164,15 @@ func processImage(ctx context.Context, raw []byte) (processedImage, error) {
 	cfg, err := decodeImageConfig(mime, raw)
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxDecodePixels {
 		return processedImage{}, errInvalidAttachment
+	}
+	if err := ctx.Err(); err != nil {
+		return processedImage{}, err
+	}
+	select {
+	case imageDecodeSlots <- struct{}{}:
+		defer func() { <-imageDecodeSlots }()
+	case <-ctx.Done():
+		return processedImage{}, ctx.Err()
 	}
 	cost := estimateDecodeMemory(cfg)
 	if err := imageDecodeBudget.acquire(ctx, cost); err != nil {
