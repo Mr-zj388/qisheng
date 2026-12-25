@@ -21,6 +21,7 @@ import (
 
 	"github.com/Mr-zj388/qisheng/internal/datadir"
 	"github.com/Mr-zj388/qisheng/internal/testpath"
+	"github.com/Mr-zj388/qisheng/sdk/proctree"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/w32"
 	"golang.org/x/sys/windows"
@@ -119,10 +120,43 @@ func TestDesktopCloseToTray(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
-	dataDir := t.TempDir()
-	cmd, stop := consoleCommand(ctx, t, *desktopPath, "--data-dir", dataDir)
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
-	process := launchConsole(t, cmd, stop)
+	dataDir := testpath.TempDir(t)
+	// 用独立 Job Object 托管桌面进程树：WebView2 浏览器子进程在宿主退出后
+	// 仍会在后台异步刷盘并锁住 EBWebView 目录，测试收尾或异常退出时需整树回收。
+	logFile, err := os.Create(filepath.Join(t.TempDir(), "console.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := logFile.Close(); err != nil {
+			t.Error(err)
+		}
+		if t.Failed() {
+			t.Log(readConsoleLog(t, logFile.Name()))
+		}
+	})
+	cmd := exec.Command(*desktopPath, "--data-dir", dataDir)
+	cmd.Stdout, cmd.Stderr = logFile, logFile
+	stopTree, err := proctree.Start(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopOnCancel := context.AfterFunc(ctx, func() { _ = stopTree() })
+	process := &consoleProcess{exited: make(chan struct{}), logPath: logFile.Name()}
+	go func() {
+		process.waitErr = cmd.Wait()
+		close(process.exited)
+	}()
+	treeStopped := false
+	t.Cleanup(func() {
+		stopOnCancel()
+		if !treeStopped {
+			if err := stopTree(); err != nil {
+				t.Errorf("回收桌面进程树失败：%v", err)
+			}
+		}
+		<-process.exited
+	})
 
 	// 只操作本次启动的桌面实例。Wails 通过仅接收消息的窗口处理托盘菜单。
 	findWindow := windows.NewLazySystemDLL("user32.dll").NewProc("FindWindowExW")
@@ -187,7 +221,15 @@ func TestDesktopCloseToTray(t *testing.T) {
 		t.Fatal("托盘退出后桌面进程未结束")
 	}
 
-	// 主进程退出后 WebView2 仍可能短暂持锁或写入缓存。在原有时限内等本次测试的目录释放。
+	// 主进程已正常退出。立即经 Job Object 回收仍在本测试数据目录刷盘的
+	// WebView2 后代进程，只影响本次测试进程树，不触及宿主机其他进程。
+	stopOnCancel()
+	treeStopped = true
+	if err := stopTree(); err != nil {
+		t.Fatalf("回收 WebView2 子进程树失败：%v", err)
+	}
+
+	// 进程树清空后，内核或安全软件仍可能短暂持锁，在原有时限内重试删除。
 	for {
 		err := os.RemoveAll(filepath.Join(dataDir, "webview2"))
 		if err == nil {
