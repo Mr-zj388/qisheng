@@ -6,6 +6,7 @@ import {
   GetConversationResponseSchema,
   PendingApprovalSchema,
   RecoveryAction,
+  ToolActivitySchema,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decideApprovals, extendRun, resumeRun } from "./conversations.api";
@@ -91,6 +92,20 @@ describe("工具运行挂起与恢复视图状态", () => {
       kind: "waiting_approval",
       runId: "run-1",
       approvalIds: ["ap-1", "ap-2"],
+      approvals: [
+        {
+          approvalId: "ap-1",
+          toolName: "call-1",
+          riskLabel: "未分级",
+          riskTone: "default",
+        },
+        {
+          approvalId: "ap-2",
+          toolName: "call-2",
+          riskLabel: "未分级",
+          riskTone: "default",
+        },
+      ],
     });
 
     const waitingContinuation = fromSnapshot(
@@ -134,6 +149,9 @@ describe("工具运行挂起与恢复视图状态", () => {
             },
           }),
         ],
+        toolActivities: {
+          "call-4": create(ToolActivitySchema, { runId: "run-4" }),
+        },
         viewRevision: "rev-4",
       }),
     );
@@ -252,6 +270,14 @@ describe("工具运行挂起与恢复视图状态", () => {
       kind: "waiting_approval",
       runId: "run-1",
       approvalIds: ["ap-1"],
+      approvals: [
+        {
+          approvalId: "ap-1",
+          toolName: "web_delete",
+          riskLabel: "未分级",
+          riskTone: "default",
+        },
+      ],
     });
 
     view = applyEvent(
@@ -350,5 +376,194 @@ describe("工具运行挂起与恢复视图状态", () => {
       kind: "waiting_continuation",
       runId: "run-1",
     });
+  });
+
+  it("待处理工具调用严格按当前运行 ID 过滤，不混入历史中断运行的遗留调用", () => {
+    const viewWithActiveRun = fromSnapshot(
+      create(GetConversationResponseSchema, {
+        activeRunId: "run-b",
+        runStatus: RunStatus.RUNNING,
+        viewRevision: "rev-b",
+        items: [
+          create(ConversationItemSchema, {
+            id: "item-a",
+            content: {
+              case: "toolCall",
+              value: { callId: "call-old", name: "web_fetch" },
+            },
+          }),
+          create(ConversationItemSchema, {
+            id: "item-b",
+            content: {
+              case: "toolCall",
+              value: { callId: "call-current", name: "web_search" },
+            },
+          }),
+        ],
+        toolActivities: {
+          "call-old": create(ToolActivitySchema, { runId: "run-a" }),
+          "call-current": create(ToolActivitySchema, { runId: "run-b" }),
+        },
+      }),
+    );
+    expect(viewWithActiveRun.pendingToolCalls).toEqual(["call-current"]);
+
+    const stoppedNewRun = fromSnapshot(
+      create(GetConversationResponseSchema, {
+        lastRunId: "run-b",
+        runStatus: RunStatus.STOPPED,
+        lastRun: { status: RunStatus.STOPPED },
+        viewRevision: "rev-b2",
+        items: [
+          create(ConversationItemSchema, {
+            id: "item-a",
+            content: {
+              case: "toolCall",
+              value: { callId: "call-old", name: "web_fetch" },
+            },
+          }),
+          create(ConversationItemSchema, {
+            id: "item-b",
+            content: {
+              case: "toolCall",
+              value: { callId: "call-b-done", name: "web_search" },
+            },
+          }),
+          create(ConversationItemSchema, {
+            id: "item-b-result",
+            content: {
+              case: "toolResult",
+              value: { callId: "call-b-done" },
+            },
+          }),
+        ],
+        toolActivities: {
+          "call-old": create(ToolActivitySchema, { runId: "run-a" }),
+          "call-b-done": create(ToolActivitySchema, { runId: "run-b" }),
+        },
+      }),
+    );
+    expect(stoppedNewRun.pendingToolCalls).toEqual([]);
+    expect(getRunControl(stoppedNewRun)).toBeUndefined();
+
+    const staleEventIgnored = applyEvent(
+      viewWithActiveRun,
+      create(ConversationEventSchema, {
+        sequence: 10n,
+        runId: "run-a",
+        type: "item_completed",
+        content: {
+          case: "run",
+          value: {
+            runId: "run-a",
+            event: {
+              case: "itemCompleted",
+              value: {
+                id: "item-a-2",
+                content: {
+                  case: "toolCall",
+                  value: { callId: "call-old-2", name: "web_fetch" },
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+    expect(staleEventIgnored.pendingToolCalls).toEqual(["call-current"]);
+  });
+
+  it("等待审批控制态逐项提供工具名、风险分级中文标签与目标源站（省略时不展示，绝不暴露指纹）", () => {
+    const view = fromSnapshot(
+      create(GetConversationResponseSchema, {
+        activeRunId: "run-approval",
+        runStatus: RunStatus.WAITING_APPROVAL,
+        viewRevision: "rev-ap",
+        items: [
+          create(ConversationItemSchema, {
+            id: "tc-1",
+            content: {
+              case: "toolCall",
+              value: { callId: "call-1", name: "web_fetch" },
+            },
+          }),
+        ],
+        toolActivities: {
+          "call-1": create(ToolActivitySchema, { runId: "run-approval" }),
+        },
+        pendingApprovals: [
+          create(PendingApprovalSchema, {
+            approvalId: "ap-1",
+            evaluation: {
+              callId: "call-1",
+              riskLevel: 1,
+              destinationOrigin: "https://example.com",
+              approvalFingerprint: "secret-fingerprint-1",
+              toolSource: { originalName: "fetch_raw" },
+            },
+          }),
+          create(PendingApprovalSchema, {
+            approvalId: "ap-2",
+            evaluation: {
+              callId: "call-2",
+              riskLevel: 2,
+              toolSource: { originalName: "notes_create" },
+            },
+          }),
+          create(PendingApprovalSchema, {
+            approvalId: "ap-3",
+            evaluation: {
+              callId: "call-3",
+              riskLevel: 3,
+              destinationOrigin: "https://api.danger.test:8443",
+              approvalFingerprint: "secret-fingerprint-3",
+            },
+          }),
+          create(PendingApprovalSchema, {
+            approvalId: "ap-4",
+            evaluation: {
+              callId: "call-4",
+              riskLevel: 0,
+            },
+          }),
+        ],
+      }),
+    );
+
+    const control = getRunControl(view);
+    expect(control).toEqual({
+      kind: "waiting_approval",
+      runId: "run-approval",
+      approvalIds: ["ap-1", "ap-2", "ap-3", "ap-4"],
+      approvals: [
+        {
+          approvalId: "ap-1",
+          toolName: "web_fetch",
+          riskLabel: "只读",
+          riskTone: "default",
+          destinationOrigin: "https://example.com",
+        },
+        {
+          approvalId: "ap-2",
+          toolName: "notes_create",
+          riskLabel: "会改动数据",
+          riskTone: "warning",
+        },
+        {
+          approvalId: "ap-3",
+          toolName: "call-3",
+          riskLabel: "危险",
+          riskTone: "error",
+          destinationOrigin: "https://api.danger.test:8443",
+        },
+        {
+          approvalId: "ap-4",
+          toolName: "call-4",
+          riskLabel: "未分级",
+          riskTone: "default",
+        },
+      ],
+    });
+    expect(JSON.stringify(control)).not.toContain("secret-fingerprint");
   });
 });

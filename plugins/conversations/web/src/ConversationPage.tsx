@@ -1,4 +1,13 @@
-import { Alert, Button, Card, Flex, Input, Select, Typography } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Flex,
+  Input,
+  Select,
+  Tag,
+  Typography,
+} from "antd";
 import { ItemStatus } from "@qisheng/proto/common/v1/conversation_item_pb";
 import { RunStatus } from "@qisheng/proto/common/v1/run_event_pb";
 import {
@@ -223,7 +232,22 @@ function ConversationPanel({
       {runControl?.kind === "waiting_approval" && (
         <Alert
           type="warning"
-          title={`当前运行等待工具审批（${runControl.approvalIds.length} 项）`}
+          title={`当前运行等待工具审批（${runControl.approvals.length} 项）`}
+          description={
+            <Flex vertical gap="small">
+              {runControl.approvals.map((item) => (
+                <Flex key={item.approvalId} align="center" gap="small" wrap>
+                  <Typography.Text code>{item.toolName}</Typography.Text>
+                  <Tag color={item.riskTone}>{item.riskLabel}</Tag>
+                  {item.destinationOrigin && (
+                    <Typography.Text type="secondary">
+                      目标源站：{item.destinationOrigin}
+                    </Typography.Text>
+                  )}
+                </Flex>
+              ))}
+            </Flex>
+          }
           action={
             <Flex gap="small" wrap>
               <Button

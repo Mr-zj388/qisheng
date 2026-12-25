@@ -44,6 +44,16 @@ export interface Message {
   modelLabel?: string;
 }
 
+export type ApprovalRiskTone = "default" | "warning" | "error";
+
+export interface PendingApprovalSummary {
+  approvalId: string;
+  toolName: string;
+  riskLabel: string;
+  riskTone: ApprovalRiskTone;
+  destinationOrigin?: string;
+}
+
 export interface ConversationView {
   sequence: bigint;
   messages: Message[];
@@ -55,6 +65,7 @@ export interface ConversationView {
   pendingApprovals: PendingApproval[];
   unknownCalls: string[];
   pendingToolCalls: string[];
+  toolCallNames: Record<string, string>;
   error: string;
   compactionError: string;
   thinkingLevels: string[];
@@ -68,9 +79,31 @@ export interface ConversationView {
 }
 
 export type RunControlState =
-  | { kind: "waiting_approval"; runId: string; approvalIds: string[] }
+  | {
+      kind: "waiting_approval";
+      runId: string;
+      approvalIds: string[];
+      approvals: PendingApprovalSummary[];
+    }
   | { kind: "waiting_continuation"; runId: string }
   | { kind: "needs_recovery"; runId: string; unknownCalls: string[] };
+
+function describeRisk(riskLevel?: number): {
+  riskLabel: string;
+  riskTone: ApprovalRiskTone;
+} {
+  // 对应 tools.v1.ToolRiskLevel：1=READ_ONLY、2=WRITE、3=DANGEROUS。
+  switch (riskLevel) {
+    case 1:
+      return { riskLabel: "只读", riskTone: "default" };
+    case 2:
+      return { riskLabel: "会改动数据", riskTone: "warning" };
+    case 3:
+      return { riskLabel: "危险", riskTone: "error" };
+    default:
+      return { riskLabel: "未分级", riskTone: "default" };
+  }
+}
 
 export function getRunControl(
   view?: ConversationView,
@@ -85,6 +118,26 @@ export function getRunControl(
       kind: "waiting_approval",
       runId: view.runId,
       approvalIds: view.pendingApprovals.map((item) => item.approvalId),
+      approvals: view.pendingApprovals.map((item) => {
+        const callId = item.evaluation?.callId ?? "";
+        const { riskLabel, riskTone } = describeRisk(
+          item.evaluation?.riskLevel,
+        );
+        const summary: PendingApprovalSummary = {
+          approvalId: item.approvalId,
+          toolName:
+            (callId && view.toolCallNames[callId]) ||
+            item.evaluation?.toolSource?.originalName ||
+            callId ||
+            item.approvalId,
+          riskLabel,
+          riskTone,
+        };
+        if (item.evaluation?.destinationOrigin) {
+          summary.destinationOrigin = item.evaluation.destinationOrigin;
+        }
+        return summary;
+      }),
     };
   }
   if (view.runStatus === RunStatus.WAITING_CONTINUATION && view.runId) {
@@ -168,15 +221,21 @@ export function fromSnapshot(
       completedToolCalls.add(item.content.value.callId);
     }
   }
+  const currentRunId = snapshot.activeRunId || snapshot.lastRunId;
   const pendingToolCalls: string[] = [];
+  const toolCallNames: Record<string, string> = {};
   for (const item of snapshot.items) {
+    if (item.content.case !== "toolCall") continue;
+    const { callId, name } = item.content.value;
+    if (!callId) continue;
+    if (name) toolCallNames[callId] = name;
     if (
-      item.content.case === "toolCall" &&
-      item.content.value.callId &&
-      !completedToolCalls.has(item.content.value.callId) &&
-      !pendingToolCalls.includes(item.content.value.callId)
+      currentRunId &&
+      snapshot.toolActivities[callId]?.runId === currentRunId &&
+      !completedToolCalls.has(callId) &&
+      !pendingToolCalls.includes(callId)
     ) {
-      pendingToolCalls.push(item.content.value.callId);
+      pendingToolCalls.push(callId);
     }
   }
   return {
@@ -201,6 +260,7 @@ export function fromSnapshot(
     pendingApprovals: snapshot.pendingApprovals,
     unknownCalls: snapshot.unknownCalls,
     pendingToolCalls,
+    toolCallNames,
     error: snapshot.lastRun?.error?.message ?? "",
     compactionError: snapshot.compactionError?.message ?? "",
     thinkingLevels: snapshot.thinkingLevels,
@@ -318,15 +378,19 @@ export function applyEvent(
   if (run?.case === "retryScheduled") next.retry = run.value;
   if (run?.case === "itemCompleted") {
     next.retry = undefined;
-    if (
-      run.value.content.case === "toolCall" &&
-      run.value.content.value.callId &&
-      !next.pendingToolCalls.includes(run.value.content.value.callId)
-    ) {
-      next.pendingToolCalls = [
-        ...next.pendingToolCalls,
-        run.value.content.value.callId,
-      ];
+    if (run.value.content.case === "toolCall") {
+      const { callId, name } = run.value.content.value;
+      if (callId && name) {
+        next.toolCallNames = { ...next.toolCallNames, [callId]: name };
+      }
+      if (
+        callId &&
+        next.runId &&
+        record.runId === next.runId &&
+        !next.pendingToolCalls.includes(callId)
+      ) {
+        next.pendingToolCalls = [...next.pendingToolCalls, callId];
+      }
     } else if (
       run.value.content.case === "toolResult" &&
       run.value.content.value.callId
