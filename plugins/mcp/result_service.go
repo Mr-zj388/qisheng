@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -24,6 +25,13 @@ const (
 )
 
 func (h *handler) sendResult(ctx context.Context, stream toolsv1.ToolProvider_ExecuteToolServer, result *protocol.CallToolResult) error {
+	if len(result.Content) == 0 && result.StructuredContent != nil {
+		data, err := json.Marshal(result.StructuredContent)
+		if err != nil {
+			return fmt.Errorf("序列化 MCP 结构化结果: %w", err)
+		}
+		result.Content = []protocol.Content{&protocol.TextContent{Text: string(data)}}
+	}
 	// 先校验整批内容，避免把不完整的混合结果交给调用方，或提前签发图片句柄。
 	count := 0
 	for _, item := range result.Content {

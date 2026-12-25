@@ -66,25 +66,44 @@ func startMCP(t *testing.T, dir string) *mcpCaller {
 	return startMCPWith(t, plugintest.NewStorage(dir), plugintest.NewSecrets(), plugintest.WithHelper("mcp", nil))
 }
 
+func launchMCP(t *testing.T, dir string) (*mcpCaller, func() error) {
+	t.Helper()
+	return launchMCPWith(t, plugintest.NewStorage(dir), plugintest.NewSecrets(), plugintest.WithHelper("mcp", nil))
+}
+
 func startMCPWith(t *testing.T, storage, secrets, provider sdk.Plugin) *mcpCaller {
+	t.Helper()
+	c, stop := launchMCPWith(t, storage, secrets, provider)
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("清理测试内核: %v", err)
+		}
+	})
+	return c
+}
+
+func launchMCPWith(t *testing.T, storage, secrets, provider sdk.Plugin) (*mcpCaller, func() error) {
 	t.Helper()
 	c := &mcpCaller{}
 	opts := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "egress", "tools", "mcp", "server"}}
-	if err := plugintest.Start(t, opts, storage, secrets, plugintest.NewEgress(), plugintest.WithHelper("tools", nil), provider, c); err != nil {
+	stop, err := plugintest.Launch(t, opts, storage, secrets, plugintest.NewEgress(), plugintest.WithHelper("tools", nil), provider, c)
+	if err != nil {
 		t.Fatal(err)
 	}
 	providers, err := c.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
 	if err != nil {
+		_ = stop()
 		t.Fatal(err)
 	}
 	for _, p := range providers {
 		if p.PluginID == "mcp" {
 			c.route = httpx.RouteHandler(serverv1.NewRouteProviderClient(p.Conn), c.Logger())
-			return c
+			return c, stop
 		}
 	}
+	_ = stop()
 	t.Fatal("找不到 MCP 设置接口")
-	return nil
+	return nil, nil
 }
 
 func (c *mcpCaller) user(ctx context.Context) context.Context {
@@ -708,6 +727,33 @@ func TestMCPBadImages(t *testing.T) {
 	got, err := c.CallTool(c.user(t.Context()), &toolsv1.CallToolRequest{Call: &toolsv1.ToolCall{CallId: "x", Name: "mcp__bad__bad", RawArguments: "{}"}})
 	if err != nil || !got.GetResult().GetIsError() || len(got.GetImages()) != 0 {
 		t.Fatalf("混入无效图片应仅收到工具错误，得到 %v，%v", got, err)
+	}
+}
+
+func TestMCPStructuredContentFallback(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "structured", Version: "1"}, nil)
+	server.AddTool(&mcp.Tool{Name: "query", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}, InputSchema: map[string]any{"type": "object"}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{
+			StructuredContent: map[string]any{
+				"id":      json.Number("9007199254740993"),
+				"message": "中文结构化输出",
+			},
+		}, nil
+	})
+	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
+	t.Cleanup(ts.Close)
+	c := startMCP(t, t.TempDir())
+	var saved mcpv1.Server
+	c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"structured","url":%q}}`, ts.URL), 201, &saved)
+	c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+	got, err := c.CallTool(c.user(t.Context()), &toolsv1.CallToolRequest{Call: &toolsv1.ToolCall{CallId: "structured", Name: "mcp__structured__query", RawArguments: "{}"}})
+	result := got.GetResult()
+	if err != nil || result.GetIsError() || len(result.GetContent()) != 1 {
+		t.Fatalf("应收到结构化结果的文本回退，得到 %v，%v", got, err)
+	}
+	const want = `{"id":9007199254740993,"message":"中文结构化输出"}`
+	if text := result.Content[0].GetText().GetText(); text != want {
+		t.Fatalf("结构化结果文本不符，期望 %s，实际 %q", want, text)
 	}
 }
 

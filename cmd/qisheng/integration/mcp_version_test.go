@@ -268,29 +268,26 @@ func TestMCPApprovalSurvivesRestart(t *testing.T) {
 	})
 	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return remote }, nil))
 	t.Cleanup(ts.Close)
-	var serverID, fingerprint string
-	t.Run("首次启动并获得批准指纹", func(t *testing.T) {
-		c := startMCP(t, dir)
-		var saved mcpv1.Server
-		c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"restart","url":%q}}`, ts.URL), 201, &saved)
-		c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
-		serverID = saved.Id
-		eval, err := c.EvaluateTools(c.user(t.Context()), &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{{CallId: "pending", Name: "mcp__restart__work", RawArguments: "{}"}}})
-		if err != nil || len(eval.GetEvaluations()) != 1 || eval.Evaluations[0].ApprovalFingerprint == "" {
-			t.Fatal(eval, err)
-		}
-		fingerprint = eval.Evaluations[0].ApprovalFingerprint
-	})
-	t.Run("重启后旧批准仍有效", func(t *testing.T) {
-		if serverID == "" || fingerprint == "" {
-			t.Fatal("准备初始批准失败")
-		}
-		c := startMCP(t, dir)
-		c.waitServer(t, serverID, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
-		call := &toolsv1.ToolCall{CallId: "pending", Name: "mcp__restart__work", RawArguments: "{}", ApprovedFingerprints: []string{fingerprint}}
-		res, err := c.CallTool(c.user(t.Context()), &toolsv1.CallToolRequest{Call: call})
-		if err != nil || res.GetEvaluation().GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_ALLOW || res.GetResult() == nil || res.Result.IsError || dispatched.Load() != 1 {
-			t.Fatalf("重启后同配置服务的挂起批准应继续生效，%v，%v", res, err)
-		}
-	})
+
+	first, stopFirst := launchMCP(t, dir)
+	t.Cleanup(func() { _ = stopFirst() })
+	var saved mcpv1.Server
+	first.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"restart","url":%q}}`, ts.URL), 201, &saved)
+	first.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+	eval, err := first.EvaluateTools(first.user(t.Context()), &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{{CallId: "pending", Name: "mcp__restart__work", RawArguments: "{}"}}})
+	if err != nil || len(eval.GetEvaluations()) != 1 || eval.Evaluations[0].ApprovalFingerprint == "" {
+		t.Fatal(eval, err)
+	}
+	fingerprint := eval.Evaluations[0].ApprovalFingerprint
+	if err := stopFirst(); err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := startMCP(t, dir)
+	restarted.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+	call := &toolsv1.ToolCall{CallId: "pending", Name: "mcp__restart__work", RawArguments: "{}", ApprovedFingerprints: []string{fingerprint}}
+	res, err := restarted.CallTool(restarted.user(t.Context()), &toolsv1.CallToolRequest{Call: call})
+	if err != nil || res.GetEvaluation().GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_ALLOW || res.GetResult() == nil || res.Result.IsError || dispatched.Load() != 1 {
+		t.Fatalf("重启后同配置服务的挂起批准应继续生效，%v，%v", res, err)
+	}
 }
