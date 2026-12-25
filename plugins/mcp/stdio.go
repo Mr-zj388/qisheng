@@ -48,7 +48,7 @@ func commandEnv(env, secretEnv map[string]string) []string {
 	names := []string{"PATH", "HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "TMPDIR", "LANG", "USER"}
 	if runtime.GOOS == "windows" {
 		names = []string{
-			"USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH",
+			"USERNAME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH",
 			"ProgramFiles", "ProgramData", "SystemDrive", "TEMP", "TMP", "SYSTEMROOT", "COMSPEC", "PATH",
 		}
 	}

@@ -141,6 +141,9 @@ func TestMCPCredentialCommit(t *testing.T) {
 			if tc == "取消 PUT" && (s.Config.Url != next.URL || s.State != mcpv1.ConnectionState_CONNECTION_STATE_CONNECTED) {
 				t.Fatalf("客户端取消打断了已开始的提交，%v", s)
 			}
+			if tc == "密钥已更新但应答失败" && (s.Config.Url != old.URL || s.State != mcpv1.ConnectionState_CONNECTION_STATE_CONNECTED) {
+				t.Fatalf("写密钥应答失败后应恢复原凭据并保持旧地址可重连，%v", s)
+			}
 		})
 	}
 }

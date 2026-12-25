@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,12 +64,13 @@ type handler struct {
 }
 
 type server struct {
-	info    *mcpv1.Server
-	ctx     context.Context
-	cancel  context.CancelFunc
-	done    chan struct{}
-	session *protocol.ClientSession
-	tools   []*toolsv1.ToolDefinition
+	info       *mcpv1.Server
+	generation string
+	ctx        context.Context
+	cancel     context.CancelFunc
+	done       chan struct{}
+	session    *protocol.ClientSession
+	tools      []*toolsv1.ToolDefinition
 }
 
 func (h *handler) listServers() *mcpv1.ListServersResponse {
@@ -81,14 +83,14 @@ func (h *handler) listServers() *mcpv1.ListServersResponse {
 	return result
 }
 
-func (h *handler) replace(id string, next *mcpv1.Server) {
+func (h *handler) replace(id string, next *mcpv1.Server, generation string) {
 	var current *server
 	if next != nil {
 		next.State = mcpv1.ConnectionState_CONNECTION_STATE_DISABLED
 		if next.Config.GetEnabled() {
 			next.State = mcpv1.ConnectionState_CONNECTION_STATE_CONNECTING
 		}
-		current = &server{info: proto.CloneOf(next)}
+		current = &server{info: proto.CloneOf(next), generation: generation}
 		current.ctx, current.cancel = context.WithCancel(h.ctx)
 		current.done = make(chan struct{})
 	}
@@ -156,12 +158,13 @@ func (h *handler) createServer(ctx context.Context, req *mcpv1.CreateServerReque
 		return nil, fmt.Errorf("生成 MCP 服务 ID: %w", err)
 	}
 	s := &mcpv1.Server{Id: id.String(), Config: req.Config, HasCredentials: proto.Size(auth) > 0}
+	rec := serverRecord{info: s, generation: rand.Text()}
 	h.writes.Lock()
 	defer h.writes.Unlock()
-	if err := h.commitSettings(ctx, s, auth, insertServer); err != nil {
+	if err := h.commitSettings(ctx, rec, auth, insertServer); err != nil {
 		return nil, err
 	}
-	h.replace(s.Id, s)
+	h.replace(s.Id, s, rec.generation)
 	return s, nil
 }
 
@@ -183,10 +186,11 @@ func (h *handler) updateServer(ctx context.Context, id string, req *mcpv1.Update
 		return errCredentials
 	}
 	s := &mcpv1.Server{Id: id, Config: req.Config, HasCredentials: has}
-	if err := h.commitSettings(ctx, s, auth, updateServer); err != nil {
+	rec := serverRecord{info: s, generation: rand.Text()}
+	if err := h.commitSettings(ctx, rec, auth, updateServer); err != nil {
 		return err
 	}
-	h.replace(id, s)
+	h.replace(id, s, rec.generation)
 	return nil
 }
 
@@ -197,15 +201,16 @@ func (h *handler) deleteServer(ctx context.Context, id string) error {
 	if old == nil {
 		return errServerMissing
 	}
-	if err := h.commitSettings(ctx, old.info, &mcpv1.Credentials{}, deleteServer); err != nil {
+	if err := h.commitSettings(ctx, serverRecord{info: old.info, generation: old.generation}, &mcpv1.Credentials{}, deleteServer); err != nil {
 		return err
 	}
-	h.replace(id, nil)
+	h.replace(id, nil, "")
 	return nil
 }
 
 // 调用方持有 writes。写入开始后即使客户端断连也要完成提交，写库失败时恢复原凭据。
-func (h *handler) commitSettings(ctx context.Context, s *mcpv1.Server, auth *mcpv1.Credentials, write func(context.Context, *sqlite.DB, *mcpv1.Server) error) error {
+func (h *handler) commitSettings(ctx context.Context, rec serverRecord, auth *mcpv1.Credentials, write func(context.Context, *sqlite.DB, serverRecord) error) error {
+	s := rec.info
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -234,10 +239,12 @@ func (h *handler) commitSettings(ctx context.Context, s *mcpv1.Server, auth *mcp
 	change := len(before) > 0 || len(after) > 0
 	if change {
 		if err := h.writeCredentials(writeCtx, key, before, after); err != nil {
-			return fmt.Errorf("保存 MCP 凭据: %w", err)
+			cleanup, stop := context.WithTimeout(retained, settingsWriteTimeout)
+			defer stop()
+			return fmt.Errorf("保存 MCP 凭据: %w", errors.Join(err, h.writeCredentials(cleanup, key, before, before)))
 		}
 	}
-	if err := write(writeCtx, h.db, s); err != nil {
+	if err := write(writeCtx, h.db, rec); err != nil {
 		if change {
 			cleanup, stop := context.WithTimeout(retained, settingsWriteTimeout)
 			defer stop()
@@ -260,6 +267,6 @@ func (h *handler) reconnect(id string) error {
 	if !s.info.Config.GetEnabled() {
 		return errDisabled
 	}
-	h.replace(id, &mcpv1.Server{Id: id, Config: s.info.Config, HasCredentials: s.info.HasCredentials})
+	h.replace(id, &mcpv1.Server{Id: id, Config: s.info.Config, HasCredentials: s.info.HasCredentials}, s.generation)
 	return nil
 }

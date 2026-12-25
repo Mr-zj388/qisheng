@@ -56,7 +56,7 @@ func (p pausedMCP) ExecuteTool(stream toolsv1.ToolProvider_ExecuteToolServer) er
 }
 
 func TestMCPRejectsStaleExecution(t *testing.T) {
-	for _, change := range []string{"定义更新", "同址重连", "切换地址", "同会话刷新"} {
+	for _, change := range []string{"定义更新", "同址重连", "切换地址", "更换令牌", "同会话刷新"} {
 		t.Run(change, func(t *testing.T) { checkExecutionVersion(t, change) })
 	}
 }
@@ -156,14 +156,18 @@ func checkExecutionVersion(t *testing.T, change string) {
 	case "切换地址":
 		c.request(t, "PUT", "/"+saved.Id, fmt.Sprintf(config, addrB), 200, nil)
 		c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return ready(s) && s.Config.Url == addrB })
+	case "更换令牌":
+		c.request(t, "PUT", "/"+saved.Id, fmt.Sprintf(`{"config":{"name":"gate","url":%q},"credentials":{"token":"rotated-secret"}}`, addrA), 200, nil)
+		c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return ready(s) && s.HasCredentials })
 	case "同会话刷新":
 		// 用另一项的出现确认通知已同步，避免在防抖期内读取旧目录。
 		publish("marker", "同步标记", 1)
 		c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 2 })
 	}
 	after := version()
-	if change == "同会话刷新" && after != before {
-		t.Fatal("未重连且定义未变时不应改变版本")
+	unchanged := change == "同会话刷新" || change == "同址重连"
+	if unchanged && after != before {
+		t.Fatal("未修改配置且定义未变时不应改变版本")
 	}
 	if _, err = conn.Write([]byte{1}); err != nil {
 		t.Fatal(err)
@@ -174,9 +178,9 @@ func checkExecutionVersion(t *testing.T, change string) {
 		t.Fatal(ctx.Err())
 	}
 	e := res.GetEvaluation()
-	if change == "同会话刷新" {
+	if unchanged {
 		if callErr != nil || e.GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_ALLOW || res.GetResult() == nil || res.Result.IsError || callsA.Load() != 1 || callsB.Load() != 0 {
-			t.Fatalf("原会话应只执行一次，A=%d，B=%d，%v，%v", callsA.Load(), callsB.Load(), res, callErr)
+			t.Fatalf("配置与定义未变时应只执行一次，A=%d，B=%d，%v，%v", callsA.Load(), callsB.Load(), res, callErr)
 		}
 		return
 	}
@@ -252,4 +256,41 @@ func checkMCPReapproval(t *testing.T, after *mcp.ToolAnnotations, risk toolsv1.T
 	if err != nil || result.GetResult() == nil || result.GetResult().GetIsError() || dispatched.Load() != 1 {
 		t.Fatalf("新批准应允许执行一次，%v，%v", result, err)
 	}
+}
+
+func TestMCPApprovalSurvivesRestart(t *testing.T) {
+	dir := t.TempDir()
+	remote := mcp.NewServer(&mcp.Implementation{Name: "restart", Version: "1"}, nil)
+	var dispatched atomic.Int32
+	remote.AddTool(&mcp.Tool{Name: "work", InputSchema: map[string]any{"type": "object"}}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		dispatched.Add(1)
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ok"}}}, nil
+	})
+	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return remote }, nil))
+	t.Cleanup(ts.Close)
+	var serverID, fingerprint string
+	t.Run("首次启动并获得批准指纹", func(t *testing.T) {
+		c := startMCP(t, dir)
+		var saved mcpv1.Server
+		c.request(t, "POST", "", fmt.Sprintf(`{"config":{"name":"restart","url":%q}}`, ts.URL), 201, &saved)
+		c.waitServer(t, saved.Id, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+		serverID = saved.Id
+		eval, err := c.EvaluateTools(c.user(t.Context()), &toolsv1.EvaluateToolsRequest{Calls: []*toolsv1.ToolCall{{CallId: "pending", Name: "mcp__restart__work", RawArguments: "{}"}}})
+		if err != nil || len(eval.GetEvaluations()) != 1 || eval.Evaluations[0].ApprovalFingerprint == "" {
+			t.Fatal(eval, err)
+		}
+		fingerprint = eval.Evaluations[0].ApprovalFingerprint
+	})
+	t.Run("重启后旧批准仍有效", func(t *testing.T) {
+		if serverID == "" || fingerprint == "" {
+			t.Fatal("准备初始批准失败")
+		}
+		c := startMCP(t, dir)
+		c.waitServer(t, serverID, func(s *mcpv1.Server) bool { return len(s.Tools) == 1 })
+		call := &toolsv1.ToolCall{CallId: "pending", Name: "mcp__restart__work", RawArguments: "{}", ApprovedFingerprints: []string{fingerprint}}
+		res, err := c.CallTool(c.user(t.Context()), &toolsv1.CallToolRequest{Call: call})
+		if err != nil || res.GetEvaluation().GetDecision() != toolsv1.ApprovalDecision_APPROVAL_DECISION_ALLOW || res.GetResult() == nil || res.Result.IsError || dispatched.Load() != 1 {
+			t.Fatalf("重启后同配置服务的挂起批准应继续生效，%v，%v", res, err)
+		}
+	})
 }

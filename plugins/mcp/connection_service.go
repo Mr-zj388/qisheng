@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -132,9 +131,8 @@ func (h *handler) run(s *server, bundle storedCredentials) {
 		h.failed(s, "连接失败，请检查服务配置和凭据")
 		return
 	}
-	// 一次批准只对当前连接有效。同一连接的目录刷新复用代次，重连时即使工具完全相同也要重新批准。
-	sessionGen := rand.Text()
-	if !h.syncTools(s, session, sessionGen) {
+	// 一次批准绑定随配置持久化的配置代次。重启或同配置重连时复用代次，修改配置后生成新代次使旧批准失效。
+	if !h.syncTools(s, session) {
 		h.failed(s, "无法获取工具列表，请重连")
 		return
 	}
@@ -162,7 +160,7 @@ func (h *handler) run(s *server, bundle storedCredentials) {
 				continue
 			}
 			pending = false
-			if !h.syncTools(s, session, sessionGen) {
+			if !h.syncTools(s, session) {
 				// 失败时一次性确定截止时间。冷却期间只合并通知，不重置计时器。
 				cooling = true
 				timer.Reset(listCooldown)
@@ -174,7 +172,7 @@ func (h *handler) run(s *server, bundle storedCredentials) {
 	}
 }
 
-func (h *handler) syncTools(s *server, session *protocol.ClientSession, sessionGen string) bool {
+func (h *handler) syncTools(s *server, session *protocol.ClientSession) bool {
 	ctx, cancel := context.WithTimeout(s.ctx, callTimeout)
 	defer cancel()
 	var defs []*toolsv1.ToolDefinition
@@ -203,10 +201,10 @@ func (h *handler) syncTools(s *server, session *protocol.ClientSession, sessionG
 			RiskLevel: level, ConcurrencySafe: level == toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_READ_ONLY, McpServerId: s.info.Id, McpServerName: s.info.Config.Name}
 		// 分级映射会丢掉 title、openWorldHint 等信息。原始定义与映射结果一同参与版本计算。
 		encoded, err := json.Marshal(struct {
-			SessionGen string
-			Tool       *protocol.Tool
-			Definition *toolsv1.ToolDefinition
-		}{sessionGen, t, d})
+			ConfigGeneration string
+			Tool             *protocol.Tool
+			Definition       *toolsv1.ToolDefinition
+		}{s.generation, t, d})
 		if err != nil {
 			h.logger.WarnContext(ctx, "跳过无法编码的 MCP 工具定义", "server_id", s.info.Id)
 			continue

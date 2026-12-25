@@ -491,6 +491,7 @@ func TestMCPStdio(t *testing.T) {
 		t.Setenv("APPDATA", dir)
 		t.Setenv("HOMEDRIVE", filepath.VolumeName(dir))
 		t.Setenv("HOMEPATH", strings.TrimPrefix(dir, filepath.VolumeName(dir)))
+		t.Setenv("USERNAME", "mcp-user")
 	} else {
 		for _, key := range []string{"HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"} {
 			t.Setenv(key, dir)
@@ -524,7 +525,7 @@ func runStdioFixture() {
 		os.Exit(4)
 	}
 	if runtime.GOOS == "windows" {
-		if os.Getenv("HOMEDRIVE")+os.Getenv("HOMEPATH") != home || os.Getenv("APPDATA") != home || os.Getenv("USERPROFILE") != home {
+		if os.Getenv("HOMEDRIVE")+os.Getenv("HOMEPATH") != home || os.Getenv("APPDATA") != home || os.Getenv("USERPROFILE") != home || os.Getenv("USERNAME") != "mcp-user" {
 			os.Exit(5)
 		}
 	} else if os.Getenv("XDG_DATA_HOME") != home || os.Getenv("XDG_CACHE_HOME") != home {

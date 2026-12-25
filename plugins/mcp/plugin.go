@@ -103,8 +103,8 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return err
 	}
-	for _, s := range servers {
-		h.replace(s.Id, s)
+	for _, rec := range servers {
+		h.replace(rec.info.Id, rec.info, rec.generation)
 	}
 	host.Defer(func() error {
 		for _, s := range h.servers {
