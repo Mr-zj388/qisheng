@@ -703,7 +703,7 @@ func TestPutSettingsNotBlockedByHangingOldSessionClose(t *testing.T) {
 	var putRes, getRes httpRes
 	var sRes searchRes
 	var gotPut, gotGet, gotSearch bool
-	for !(gotPut && gotGet && gotSearch) {
+	for !gotPut || !gotGet || !gotSearch {
 		select {
 		case putRes = <-putCh:
 			gotPut = true
