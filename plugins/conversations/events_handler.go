@@ -137,31 +137,40 @@ func (h *handler) serveEventStream(w http.ResponseWriter, r *http.Request, subsc
 func sessionEventForBrowser(record *conversationsv1.ConversationEvent) *conversationsv1.ConversationEvent {
 	run := record.GetRun()
 	items := record.GetItemsSnapshot().GetItems()
-	if run.GetItemStarted().GetProviderData() == nil && run.GetItemCompleted().GetProviderData() == nil &&
-		len(run.GetItemDelta().GetProviderDataDelta()) == 0 &&
-		record.GetQuestion().GetItem().GetProviderData() == nil &&
-		!slices.ContainsFunc(items, func(item *commonv1.ConversationItem) bool { return item.GetProviderData() != nil }) {
+	needsStrip := run.GetItemStarted().GetProviderData() != nil ||
+		run.GetItemCompleted().GetProviderData() != nil ||
+		len(run.GetItemDelta().GetProviderDataDelta()) != 0 ||
+		record.GetQuestion().GetItem().GetProviderData() != nil ||
+		hasImageMetadata(run.GetItemStarted()) ||
+		hasImageMetadata(run.GetItemCompleted()) ||
+		hasImageMetadata(record.GetQuestion().GetItem()) ||
+		slices.ContainsFunc(items, func(item *commonv1.ConversationItem) bool {
+			return item.GetProviderData() != nil || hasImageMetadata(item)
+		})
+	if !needsStrip {
 		return record
 	}
 
-	// 广播和缓冲区共享原始事件，专有数据留给会话日志和模型回放。
+	// 广播和缓冲区共享原始事件，专有数据与附件内部元数据留给会话日志和模型回放。
 	record = proto.CloneOf(record)
 	if item := record.GetRun().GetItemStarted(); item != nil {
 		item.ProviderData = nil
+		stripItemImageMetadata(item)
 	}
 	if item := record.GetRun().GetItemCompleted(); item != nil {
 		item.ProviderData = nil
+		stripItemImageMetadata(item)
 	}
 	if delta := record.GetRun().GetItemDelta(); delta != nil {
 		delta.ProviderDataDelta = nil
 	}
 	if item := record.GetQuestion().GetItem(); item != nil {
 		item.ProviderData = nil
+		stripItemImageMetadata(item)
 	}
 	for _, item := range record.GetItemsSnapshot().GetItems() {
-		if item.GetProviderData() != nil {
-			item.ProviderData = nil
-		}
+		item.ProviderData = nil
+		stripItemImageMetadata(item)
 	}
 	return record
 }

@@ -15,6 +15,7 @@ import (
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -274,4 +275,117 @@ func collectReferencedAttachmentIDs(items []*commonv1.ConversationItem) []string
 		appendParts(item.GetToolResult().GetContent())
 	}
 	return ids
+}
+
+// enrichItemImageReferences 在条目写入会话日志前，为仅含 attachment_id 的图片引用补齐不可变元数据。
+func (s *service) enrichItemImageReferences(ctx context.Context, conversationID string, item *commonv1.ConversationItem) (*commonv1.ConversationItem, error) {
+	if item == nil || s.db == nil || conversationID == "" {
+		return item, nil
+	}
+	var missing []string
+	collectMissing := func(parts []*commonv1.MessageContent) {
+		for _, part := range parts {
+			ref := part.GetImage()
+			if ref.GetAttachmentId() != "" && !hasCompleteImageMetadata(ref) && !slices.Contains(missing, ref.GetAttachmentId()) {
+				missing = append(missing, ref.GetAttachmentId())
+			}
+		}
+	}
+	collectMissing(item.GetMessage().GetContent())
+	collectMissing(item.GetToolResult().GetContent())
+	if len(missing) == 0 {
+		return item, nil
+	}
+	records, err := findAttachmentsByIDs(ctx, s.db, conversationID, missing)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return item, nil
+	}
+	cloned := proto.CloneOf(item)
+	fillParts := func(parts []*commonv1.MessageContent) {
+		for _, part := range parts {
+			ref := part.GetImage()
+			if ref == nil || hasCompleteImageMetadata(ref) {
+				continue
+			}
+			if rec, ok := records[ref.GetAttachmentId()]; ok {
+				part.Content = &commonv1.MessageContent_Image{Image: rec.toImageReference()}
+			}
+		}
+	}
+	fillParts(cloned.GetMessage().GetContent())
+	fillParts(cloned.GetToolResult().GetContent())
+	return cloned, nil
+}
+
+// collectCommittedAttachments 从单条已落盘的会话事件中提取可重建的已提交附件元数据。
+// 历史日志中缺少不可变元数据的旧 ImageReference 通过 onIncomplete 回调记告警并跳过，不阻断其他记录重建。
+func collectCommittedAttachments(conversationID string, record *conversationsv1.ConversationEvent,
+	out map[string]attachmentRecord, onIncomplete func(attachmentID string)) {
+	if conversationID == "" || record == nil {
+		return
+	}
+	committedAt := record.GetAt()
+	collectParts := func(source string, parts []*commonv1.MessageContent) {
+		for _, part := range parts {
+			ref := part.GetImage()
+			id := ref.GetAttachmentId()
+			if id == "" {
+				continue
+			}
+			if _, exists := out[id]; exists {
+				continue
+			}
+			rec, ok := attachmentRecordFromImageReference(conversationID, source, committedAt, ref)
+			if !ok {
+				if onIncomplete != nil {
+					onIncomplete(id)
+				}
+				continue
+			}
+			out[id] = rec
+		}
+	}
+	collectParts(attachmentSourceUser, record.GetQuestion().GetItem().GetMessage().GetContent())
+	collectParts(attachmentSourceTool, record.GetRun().GetItemCompleted().GetToolResult().GetContent())
+	collectParts(attachmentSourceTool, record.GetRun().GetItemCompleted().GetMessage().GetContent())
+}
+
+func hasImageMetadata(item *commonv1.ConversationItem) bool {
+	if item == nil {
+		return false
+	}
+	checkParts := func(parts []*commonv1.MessageContent) bool {
+		for _, part := range parts {
+			ref := part.GetImage()
+			if ref == nil {
+				continue
+			}
+			if ref.GetOriginalHash() != "" || ref.GetOriginalMimeType() != "" || ref.GetOriginalSizeBytes() != 0 ||
+				ref.GetViewHash() != "" || ref.GetViewMimeType() != "" || ref.GetViewSizeBytes() != 0 ||
+				ref.GetWidthPx() != 0 || ref.GetHeightPx() != 0 {
+				return true
+			}
+		}
+		return false
+	}
+	return checkParts(item.GetMessage().GetContent()) || checkParts(item.GetToolResult().GetContent())
+}
+
+// stripItemImageMetadata 移除对外响应与浏览器 SSE 中不应暴露的内部存储哈希及副本元数据，仅保留 attachment_id。
+func stripItemImageMetadata(item *commonv1.ConversationItem) {
+	if item == nil {
+		return
+	}
+	stripParts := func(parts []*commonv1.MessageContent) {
+		for _, part := range parts {
+			if ref := part.GetImage(); ref != nil {
+				part.Content = &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: ref.GetAttachmentId()}}
+			}
+		}
+	}
+	stripParts(item.GetMessage().GetContent())
+	stripParts(item.GetToolResult().GetContent())
 }

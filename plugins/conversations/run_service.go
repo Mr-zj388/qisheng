@@ -197,6 +197,20 @@ type pendingItem struct {
 }
 
 func (s *service) applyRunEvent(ctx context.Context, current *session, run *activeRun, event *commonv1.RunEvent) error {
+	if completed := event.GetItemCompleted(); completed != nil {
+		current.mu.Lock()
+		conversationID := current.state.GetMetadata().GetId()
+		current.mu.Unlock()
+		enriched, err := s.enrichItemImageReferences(ctx, conversationID, completed)
+		if err != nil {
+			return err
+		}
+		if enriched != completed {
+			cloned := proto.CloneOf(event)
+			cloned.Event = &commonv1.RunEvent_ItemCompleted{ItemCompleted: enriched}
+			event = cloned
+		}
+	}
 	current.lockWrite()
 	defer current.unlockWrite()
 	if ctx.Err() != nil {

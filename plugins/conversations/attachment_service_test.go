@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -589,4 +590,284 @@ func TestSaveImageAttachmentReclaimsOrphanBlobsOnInsertFailure(t *testing.T) {
 			t.Fatalf("检查 %s 物理文件失败: %v", name, err)
 		}
 	}
+}
+
+func TestRebuildAttachmentsFromJournalIncludesToolResultsAndSkipsLegacy(t *testing.T) {
+	dir := t.TempDir()
+	var convID, userAttID, toolAttID string
+	var userOrigPNG, userViewBytes, toolOrigPNG, toolViewBytes []byte
+
+	// 第一阶段：写入用户图片附件与工具结果图片附件到 JSONL，同时混入一条旧格式（仅含 attachment_id）的记录。
+	t.Run("write", func(t *testing.T) {
+		convPlug := &stubPlugin{id: "conversations", openDB: true}
+		toolsPlug := &stubPlugin{id: "tools"}
+		opts := plugintest.Options{CriticalPluginIDs: []string{"storage", "conversations", "tools"}}
+		if err := plugintest.Start(t, opts, plugintest.NewStorage(dir), convPlug, toolsPlug); err != nil {
+			t.Fatal(err)
+		}
+		s, _ := newTestConversationService(t, convPlug, nil)
+		if err := os.MkdirAll(s.root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		convID = "01950000-0000-7000-8000-000000000001"
+		current := &session{
+			path:  filepath.Join(s.root, convID+".jsonl"),
+			state: &conversationsv1.Conversation{},
+		}
+		current.lockWrite()
+		if err := s.append(current, &conversationsv1.ConversationEvent{
+			Type: "metadata",
+			Content: &conversationsv1.ConversationEvent_Metadata{
+				Metadata: &conversationsv1.ConversationMetadata{
+					Id:   convID,
+					Type: conversationsv1.ConversationType_CONVERSATION_TYPE_GENERAL,
+				},
+			},
+		}, true); err != nil {
+			current.unlockWrite()
+			t.Fatal(err)
+		}
+		current.unlockWrite()
+
+		// 1. 用户上传 >4 MiB 大图并提交写入 JSONL。
+		userOrigPNG = makeTestPNG(t, 1600, 1200, true)
+		userAtt, err := s.uploadAttachment(t.Context(), current, userOrigPNG)
+		if err != nil {
+			t.Fatal(err)
+		}
+		userAttID = userAtt.GetId()
+		userRec, found, err := findAttachment(t.Context(), s.db, convID, userAttID)
+		if err != nil || !found {
+			t.Fatalf("查询用户附件失败: found=%v err=%v", found, err)
+		}
+		if err := commitDraftAttachments(t.Context(), s.db, convID, []string{userAttID}, time.Now().UTC().Format(logTimeFormat)); err != nil {
+			t.Fatal(err)
+		}
+		openedView, err := s.openAttachment(t.Context(), current, userAttID, "view")
+		if err != nil {
+			t.Fatal(err)
+		}
+		userViewBytes, err = io.ReadAll(openedView.file)
+		_ = openedView.file.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		questionRecord := &conversationsv1.ConversationEvent{
+			Type:  "question",
+			RunId: "run-1",
+			Content: &conversationsv1.ConversationEvent_Question{
+				Question: &conversationsv1.Question{
+					Type: conversationsv1.QuestionType_QUESTION_TYPE_NORMAL,
+					Item: userMessageWithImageRefs("item-q1", "请看图", []*commonv1.ImageReference{
+						userRec.toImageReference(),
+						// 模拟历史旧 JSONL：仅有 attachment_id，缺少不可变元数据。
+						{AttachmentId: "01950000-0000-7000-8000-000000000099"},
+					}),
+				},
+			},
+		}
+		current.lockWrite()
+		if err := s.append(current, questionRecord, false); err != nil {
+			current.unlockWrite()
+			t.Fatal(err)
+		}
+		current.unlockWrite()
+
+		// 验证浏览器 SSE 脱敏：不泄露 originalHash / viewHash，且不污染原记录。
+		browserEvent := sessionEventForBrowser(questionRecord)
+		browserRef := browserEvent.GetQuestion().GetItem().GetMessage().GetContent()[1].GetImage()
+		if browserRef.GetAttachmentId() != userAttID || browserRef.GetOriginalHash() != "" || browserRef.GetViewHash() != "" {
+			t.Fatalf("SSE 浏览器脱敏未清除内部元数据: %v", browserRef)
+		}
+		if questionRecord.GetQuestion().GetItem().GetMessage().GetContent()[1].GetImage().GetOriginalHash() == "" {
+			t.Fatal("SSE 脱敏不应修改原始事件对象")
+		}
+
+		// 2. 工具结果图片经 ingestToolImages 落盘，并通过 applyRunEvent 以仅含 AttachmentId 的 ToolResultItem 写入 JSONL。
+		toolFiles, err := filestore.Open(toolsPlug.filesDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = toolFiles.Close() }()
+		toolOrigPNG = makeTestPNG(t, 1604, 1200, true)
+		toolHash, err := toolFiles.Put(bytes.NewReader(toolOrigPNG))
+		if err != nil {
+			t.Fatal(err)
+		}
+		toolScope := toolsPlug.storage.NewScope()
+		defer toolScope.RevokeAll()
+		grant, err := toolScope.Issue(t.Context(), toolHash, "conversations", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved, err := s.ingestToolImages(t.Context(), current, []*toolsv1.ToolImage{
+			{AttachmentId: "tool-src-1", MediaType: "image/png", Handle: grant.Handle},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		toolAttID = saved["tool-src-1"].GetId()
+		openedToolView, err := s.openAttachment(t.Context(), current, toolAttID, "view")
+		if err != nil {
+			t.Fatal(err)
+		}
+		toolViewBytes, err = io.ReadAll(openedToolView.file)
+		_ = openedToolView.file.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		run := &activeRun{id: "run-1", output: &runOutput{}}
+		toolEvent := &commonv1.RunEvent{
+			RunId: "run-1",
+			Event: &commonv1.RunEvent_ItemCompleted{
+				ItemCompleted: &commonv1.ConversationItem{
+					Id:     "item-tool-1",
+					Status: commonv1.ItemStatus_ITEM_STATUS_COMPLETED,
+					Content: &commonv1.ConversationItem_ToolResult{
+						ToolResult: &commonv1.ToolResultItem{
+							CallId: "call-1",
+							Content: []*commonv1.MessageContent{{
+								Content: &commonv1.MessageContent_Image{
+									Image: &commonv1.ImageReference{AttachmentId: toolAttID},
+								},
+							}},
+						},
+					},
+				},
+			},
+		}
+		if err := s.applyRunEvent(t.Context(), current, run, toolEvent); err != nil {
+			t.Fatalf("applyRunEvent 写入工具结果图片失败: %v", err)
+		}
+		if err := s.stop(); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	// 删除 conversations 的全部 SQLite 数据库文件（保留 JSONL 与 files/ 内容文件）。
+	removedDB := 0
+	err := filepath.WalkDir(filepath.Join(dir, "plugins", "conversations"), func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.IsDir() && strings.Contains(d.Name(), ".db") {
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+			removedDB++
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("删除 SQLite 文件失败: %v", err)
+	}
+	if removedDB == 0 {
+		t.Fatal("未找到待删除的 SQLite 数据库文件")
+	}
+
+	// 第二阶段：重启并调用 loadSessions 从 JSONL 重建 SQLite 索引。
+	t.Run("rebuild", func(t *testing.T) {
+		convPlug := &stubPlugin{id: "conversations", openDB: true}
+		agentsPlug := &stubPlugin{id: "agents"}
+		modelsPlug := &stubPlugin{id: "models"}
+		opts := plugintest.Options{CriticalPluginIDs: []string{"storage", "conversations", "agents", "models"}}
+		if err := plugintest.Start(t, opts, plugintest.NewStorage(dir), convPlug, agentsPlug, modelsPlug); err != nil {
+			t.Fatal(err)
+		}
+		agentsClient := &recordingAgentsClient{agentsStorage: agentsPlug.storage}
+		s, _ := newTestConversationService(t, convPlug, agentsClient)
+		var logBuf safeBuffer
+		s.logger = slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+
+		if err := s.loadSessions(t.Context()); err != nil {
+			t.Fatalf("删库后 loadSessions 重建索引失败: %v", err)
+		}
+		if !strings.Contains(logBuf.String(), "01950000-0000-7000-8000-000000000099") {
+			t.Fatalf("旧格式缺少元数据的 ImageReference 应记告警跳过，实际日志: %s", logBuf.String())
+		}
+		current, err := s.findSession(convID)
+		if err != nil {
+			t.Fatalf("重建后未找到会话: %v", err)
+		}
+
+		// 验证用户附件和工具结果附件均被重建为 committed，且原图与看图副本均可读取、DELETE 返回 409。
+		cases := []struct {
+			name     string
+			id       string
+			source   string
+			wantOrig []byte
+			wantView []byte
+		}{
+			{name: "user", id: userAttID, source: attachmentSourceUser, wantOrig: userOrigPNG, wantView: userViewBytes},
+			{name: "tool", id: toolAttID, source: attachmentSourceTool, wantOrig: toolOrigPNG, wantView: toolViewBytes},
+		}
+		for _, tc := range cases {
+			rec, found, err := findAttachment(t.Context(), s.db, convID, tc.id)
+			if err != nil || !found {
+				t.Fatalf("%s 附件未重建到 SQLite: found=%v err=%v", tc.name, found, err)
+			}
+			if rec.Status != attachmentStatusCommitted || rec.Source != tc.source {
+				t.Fatalf("%s 附件重建状态或来源不符: status=%s source=%s", tc.name, rec.Status, rec.Source)
+			}
+			orig, err := s.openAttachment(t.Context(), current, tc.id, "original")
+			if err != nil {
+				t.Fatalf("重建后读取 %s 原图失败: %v", tc.name, err)
+			}
+			gotOrig, _ := io.ReadAll(orig.file)
+			_ = orig.file.Close()
+			if !bytes.Equal(gotOrig, tc.wantOrig) {
+				t.Fatalf("重建后 %s 原图字节不一致", tc.name)
+			}
+			view, err := s.openAttachment(t.Context(), current, tc.id, "view")
+			if err != nil {
+				t.Fatalf("重建后读取 %s 看图副本失败: %v", tc.name, err)
+			}
+			gotView, _ := io.ReadAll(view.file)
+			_ = view.file.Close()
+			if !bytes.Equal(gotView, tc.wantView) {
+				t.Fatalf("重建后 %s 看图副本字节不一致", tc.name)
+			}
+			if err := s.deleteDraftAttachment(t.Context(), current, tc.id); err != errAttachmentCommitted {
+				t.Fatalf("重建后删除已提交 %s 附件应返回 errAttachmentCommitted，got %v", tc.name, err)
+			}
+		}
+
+		// 验证重建后对用户图片和工具结果图片均可正常签发只读根句柄，并在尝试结束后立即回收。
+		req := &agentsv1.AdvanceRunRequest{
+			RunId: "run-after-rebuild",
+			Items: []*commonv1.ConversationItem{
+				userMessageWithAttachments("q-rebuilt", "继续看图", []string{userAttID}),
+				{
+					Id:     "tr-rebuilt",
+					Status: commonv1.ItemStatus_ITEM_STATUS_COMPLETED,
+					Content: &commonv1.ConversationItem_ToolResult{
+						ToolResult: &commonv1.ToolResultItem{
+							CallId: "call-1",
+							Content: []*commonv1.MessageContent{{
+								Content: &commonv1.MessageContent_Image{
+									Image: &commonv1.ImageReference{AttachmentId: toolAttID},
+								},
+							}},
+						},
+					},
+				},
+			},
+		}
+		var out runOutput
+		res, err := s.advanceAttempt(t.Context(), current, &activeRun{id: "run-after-rebuild", supportsImageInput: true}, req, &out)
+		if err != nil || res.cause != nil || res.finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
+			t.Fatalf("重建后签发只读句柄调用模型失败: res=%v err=%v", res, err)
+		}
+		agentsClient.mu.Lock()
+		root, child := agentsClient.lastRoot, agentsClient.lastChild
+		agentsClient.mu.Unlock()
+		if root == "" || child == "" {
+			t.Fatal("重建后未签发或转授只读句柄")
+		}
+		if _, err := agentsPlug.storage.ReadBytes(t.Context(), root, maxViewImageBytes); status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("重建后调用结束根句柄应立即回收，got %v", err)
+		}
+	})
 }

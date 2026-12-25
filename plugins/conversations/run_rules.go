@@ -55,13 +55,21 @@ func userMessage(id, text string) *commonv1.ConversationItem {
 }
 
 func userMessageWithAttachments(id, text string, attachmentIDs []string) *commonv1.ConversationItem {
-	parts := make([]*commonv1.MessageContent, 0, len(attachmentIDs)+1)
+	refs := make([]*commonv1.ImageReference, 0, len(attachmentIDs))
+	for _, attachmentID := range attachmentIDs {
+		refs = append(refs, &commonv1.ImageReference{AttachmentId: attachmentID})
+	}
+	return userMessageWithImageRefs(id, text, refs)
+}
+
+func userMessageWithImageRefs(id, text string, images []*commonv1.ImageReference) *commonv1.ConversationItem {
+	parts := make([]*commonv1.MessageContent, 0, len(images)+1)
 	if text != "" {
 		parts = append(parts, textContent(text))
 	}
-	for _, attachmentID := range attachmentIDs {
+	for _, image := range images {
 		parts = append(parts, &commonv1.MessageContent{
-			Content: &commonv1.MessageContent_Image{Image: &commonv1.ImageReference{AttachmentId: attachmentID}},
+			Content: &commonv1.MessageContent_Image{Image: image},
 		})
 	}
 	return &commonv1.ConversationItem{

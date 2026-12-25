@@ -99,6 +99,10 @@ func (s *service) loadSessions(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	indexedAttachments, err := countCommittedAttachmentsByConversation(ctx, s.db)
+	if err != nil {
+		return err
+	}
 	s.failedRecoveries = make(map[string]struct{})
 	load := func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -123,9 +127,14 @@ func (s *service) loadSessions(ctx context.Context) error {
 			current.state.DeletedAt = deletedAt.Format(logTimeFormat)
 		}
 		var recovery interruptedRun
+		rebuiltAttachments := make(map[string]attachmentRecord)
 		err = s.readSession(ctx, current, func(record *conversationsv1.ConversationEvent, position journalPosition) {
 			current.apply(record, position)
 			recovery.apply(record)
+			collectCommittedAttachments(current.state.GetMetadata().GetId(), record, rebuiltAttachments, func(attachmentID string) {
+				s.logger.WarnContext(ctx, "跳过缺少不可变元数据的历史图片附件引用",
+					"conversation_id", current.state.GetMetadata().GetId(), "attachment_id", attachmentID)
+			})
 		})
 		if err != nil {
 			if ctx.Err() != nil {
@@ -171,10 +180,17 @@ func (s *service) loadSessions(ctx context.Context) error {
 			return fmt.Errorf("生成会话视图修订号: %w", err)
 		}
 		current.viewRevision = revision.String()
+		var attachmentsToRebuild []attachmentRecord
+		if len(rebuiltAttachments) > 0 {
+			attachmentsToRebuild = make([]attachmentRecord, 0, len(rebuiltAttachments))
+			for _, rec := range rebuiltAttachments {
+				attachmentsToRebuild = append(attachmentsToRebuild, rec)
+			}
+		}
 		if current.sequence != replayedSequence || position.sequence != current.sequence ||
 			position.deletedAt != current.state.GetDeletedAt() || position.leaf != current.state.GetBranchLeafEventId() ||
-			position.updatedAt != current.state.GetUpdatedAt() {
-			if err := updateIndex(ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
+			position.updatedAt != current.state.GetUpdatedAt() || len(attachmentsToRebuild) > indexedAttachments[id] {
+			if err := updateIndex(ctx, s.db, current.state, current.sequence, current.pendingIndex, attachmentsToRebuild); err != nil {
 				return err
 			}
 		}
@@ -237,7 +253,7 @@ func (s *service) createConversation(ctx context.Context, projectID string) (*co
 	created := &conversationsv1.ConversationListEvent{
 		Type: conversationsv1.ConversationListEventType_CONVERSATION_LIST_EVENT_TYPE_CREATED, ConversationId: id.String(),
 	}
-	if err := updateIndex(s.ctx, s.db, current.state, current.sequence, current.pendingIndex); err != nil {
+	if err := updateIndex(s.ctx, s.db, current.state, current.sequence, current.pendingIndex, nil); err != nil {
 		s.logger.ErrorContext(ctx, "新会话已写入日志，索引更新失败", "conversation_id", id.String(), "error", err)
 		current.pendingListEvents = append(current.pendingListEvents, created)
 	} else {
@@ -319,15 +335,18 @@ func (s *service) getConversation(ctx context.Context, current *session) (*conve
 			}
 		case record.GetQuestion() != nil:
 			question := record.GetQuestion()
-			result.Items = append(result.Items, question.GetItem())
+			item := question.GetItem()
+			stripItemImageMetadata(item)
+			result.Items = append(result.Items, item)
 			if question.GetType() == conversationsv1.QuestionType_QUESTION_TYPE_CONTINUE {
-				result.ContinuationItemIds = append(result.ContinuationItemIds, question.GetItem().GetId())
+				result.ContinuationItemIds = append(result.ContinuationItemIds, item.GetId())
 			}
 		case record.GetRun().GetContextCompacted() != nil:
 			result.Items = append(result.Items, compactionItem(record))
 		case record.GetRun().GetItemCompleted() != nil:
 			item := record.GetRun().GetItemCompleted()
 			item.ProviderData = nil
+			stripItemImageMetadata(item)
 			result.Items = append(result.Items, item)
 			if item.GetMessage().GetRole() == commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT && record.GetRunId() == modelRunID {
 				if result.AnswerModelNames == nil {
@@ -446,6 +465,7 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 		}
 	}
 	var draftIDsToCommit []string
+	var imageRefs []*commonv1.ImageReference
 	if len(input.attachmentIDs) > 0 {
 		conversationID := current.state.GetMetadata().GetId()
 		records, err := findAttachmentsByIDs(ctx, s.db, conversationID, input.attachmentIDs)
@@ -453,6 +473,7 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 			return "", err
 		}
 		now := time.Now().UTC().Format(logTimeFormat)
+		imageRefs = make([]*commonv1.ImageReference, 0, len(input.attachmentIDs))
 		for _, id := range input.attachmentIDs {
 			rec, ok := records[id]
 			if !ok {
@@ -466,6 +487,7 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 			} else if input.kind != conversationsv1.QuestionType_QUESTION_TYPE_EDIT {
 				return "", errAttachmentNotFound
 			}
+			imageRefs = append(imageRefs, rec.toImageReference())
 		}
 	}
 	runID, err := uuid.NewV7()
@@ -486,7 +508,7 @@ func (s *service) ask(ctx context.Context, current *session, input runInput) (st
 		record.Type = "question"
 		record.Content = &conversationsv1.ConversationEvent_Question{Question: &conversationsv1.Question{
 			Type: input.kind, Requester: sdk.Requester(ctx),
-			Item:          userMessageWithAttachments(itemID.String(), input.text, input.attachmentIDs),
+			Item:          userMessageWithImageRefs(itemID.String(), input.text, imageRefs),
 			ThinkingLevel: input.thinkingLevel,
 		}}
 	}

@@ -405,9 +405,22 @@ func (x *TextContent) GetCitations() []*Citation {
 	return nil
 }
 
+// ImageReference 引用一条已提交的会话图片附件。
+// 写入会话日志时附带原图与看图副本的不可变元数据（绝不含短期只读文件句柄），
+// 以便删除 SQLite 索引后仅凭会话日志与内容寻址文件即可重建 attachments 表。
 type ImageReference struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AttachmentId  string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	AttachmentId string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// 原图内容的 SHA-256 十六进制哈希。
+	OriginalHash      string `protobuf:"bytes,2,opt,name=original_hash,json=originalHash,proto3" json:"original_hash,omitempty"`
+	OriginalMimeType  string `protobuf:"bytes,3,opt,name=original_mime_type,json=originalMimeType,proto3" json:"original_mime_type,omitempty"`
+	OriginalSizeBytes int64  `protobuf:"varint,4,opt,name=original_size_bytes,json=originalSizeBytes,proto3" json:"original_size_bytes,omitempty"`
+	// 看图副本内容的 SHA-256 十六进制哈希（未缩放时与 original_hash 相同）。
+	ViewHash      string `protobuf:"bytes,5,opt,name=view_hash,json=viewHash,proto3" json:"view_hash,omitempty"`
+	ViewMimeType  string `protobuf:"bytes,6,opt,name=view_mime_type,json=viewMimeType,proto3" json:"view_mime_type,omitempty"`
+	ViewSizeBytes int64  `protobuf:"varint,7,opt,name=view_size_bytes,json=viewSizeBytes,proto3" json:"view_size_bytes,omitempty"`
+	WidthPx       int32  `protobuf:"varint,8,opt,name=width_px,json=widthPx,proto3" json:"width_px,omitempty"`
+	HeightPx      int32  `protobuf:"varint,9,opt,name=height_px,json=heightPx,proto3" json:"height_px,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -447,6 +460,62 @@ func (x *ImageReference) GetAttachmentId() string {
 		return x.AttachmentId
 	}
 	return ""
+}
+
+func (x *ImageReference) GetOriginalHash() string {
+	if x != nil {
+		return x.OriginalHash
+	}
+	return ""
+}
+
+func (x *ImageReference) GetOriginalMimeType() string {
+	if x != nil {
+		return x.OriginalMimeType
+	}
+	return ""
+}
+
+func (x *ImageReference) GetOriginalSizeBytes() int64 {
+	if x != nil {
+		return x.OriginalSizeBytes
+	}
+	return 0
+}
+
+func (x *ImageReference) GetViewHash() string {
+	if x != nil {
+		return x.ViewHash
+	}
+	return ""
+}
+
+func (x *ImageReference) GetViewMimeType() string {
+	if x != nil {
+		return x.ViewMimeType
+	}
+	return ""
+}
+
+func (x *ImageReference) GetViewSizeBytes() int64 {
+	if x != nil {
+		return x.ViewSizeBytes
+	}
+	return 0
+}
+
+func (x *ImageReference) GetWidthPx() int32 {
+	if x != nil {
+		return x.WidthPx
+	}
+	return 0
+}
+
+func (x *ImageReference) GetHeightPx() int32 {
+	if x != nil {
+		return x.HeightPx
+	}
+	return 0
 }
 
 type MessageContent struct {
@@ -998,9 +1067,17 @@ const file_common_v1_conversation_item_proto_rawDesc = "" +
 	"end_offset\x18\x03 \x01(\x05R\tendOffset\"T\n" +
 	"\vTextContent\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x121\n" +
-	"\tcitations\x18\x02 \x03(\v2\x13.common.v1.CitationR\tcitations\"5\n" +
+	"\tcitations\x18\x02 \x03(\v2\x13.common.v1.CitationR\tcitations\"\xdb\x02\n" +
 	"\x0eImageReference\x12#\n" +
-	"\rattachment_id\x18\x01 \x01(\tR\fattachmentId\"|\n" +
+	"\rattachment_id\x18\x01 \x01(\tR\fattachmentId\x12#\n" +
+	"\roriginal_hash\x18\x02 \x01(\tR\foriginalHash\x12,\n" +
+	"\x12original_mime_type\x18\x03 \x01(\tR\x10originalMimeType\x12.\n" +
+	"\x13original_size_bytes\x18\x04 \x01(\x03R\x11originalSizeBytes\x12\x1b\n" +
+	"\tview_hash\x18\x05 \x01(\tR\bviewHash\x12$\n" +
+	"\x0eview_mime_type\x18\x06 \x01(\tR\fviewMimeType\x12&\n" +
+	"\x0fview_size_bytes\x18\a \x01(\x03R\rviewSizeBytes\x12\x19\n" +
+	"\bwidth_px\x18\b \x01(\x05R\awidthPx\x12\x1b\n" +
+	"\theight_px\x18\t \x01(\x05R\bheightPx\"|\n" +
 	"\x0eMessageContent\x12,\n" +
 	"\x04text\x18\x01 \x01(\v2\x16.common.v1.TextContentH\x00R\x04text\x121\n" +
 	"\x05image\x18\x02 \x01(\v2\x19.common.v1.ImageReferenceH\x00R\x05imageB\t\n" +

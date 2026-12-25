@@ -186,7 +186,7 @@ func (s *service) switchBranch(ctx context.Context, current *session, request *c
 	}
 	state := proto.CloneOf(current.state)
 	state.BranchLeafEventId = leaf
-	if err := updateIndex(ctx, s.db, state, current.sequence, current.pendingIndex); err != nil {
+	if err := updateIndex(ctx, s.db, state, current.sequence, current.pendingIndex, nil); err != nil {
 		return err
 	}
 	current.state = state

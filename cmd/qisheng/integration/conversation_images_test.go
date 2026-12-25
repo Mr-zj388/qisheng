@@ -291,6 +291,206 @@ func TestConversationDraftAttachmentTTLCleanup(t *testing.T) {
 	}
 }
 
+func TestConversationImagesSurviveSQLiteDeleteAndRebuild(t *testing.T) {
+	dir := t.TempDir()
+	var reqMu sync.Mutex
+	var upstreamBodies []string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		reqMu.Lock()
+		upstreamBodies = append(upstreamBodies, string(body))
+		reqMu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"重建后依然看到图片\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer upstream.Close()
+
+	startPlugins := func(t *testing.T) (*modeltest.Caller, http.Handler) {
+		t.Helper()
+		caller := &modeltest.Caller{}
+		opts := plugintest.Options{
+			CriticalPluginIDs: []string{"storage", "secrets", "egress", "agents", "conversations", "llmapi", "models", "projects", "server"},
+		}
+		if err := plugintest.Start(t, opts,
+			plugintest.WithHelper("plugintest/storage", dir),
+			plugintest.NewSecrets(),
+			plugintest.NewEgress(),
+			plugintest.WithHelper("agents", nil),
+			plugintest.WithHelper("conversations", nil),
+			plugintest.WithHelper("llmapi", nil),
+			plugintest.WithHelper("models", nil),
+			plugintest.WithHelper("projects", nil),
+			caller,
+		); err != nil {
+			t.Fatal(err)
+		}
+		return caller, caller.Route(t, "conversations")
+	}
+
+	var convID, convPath, questionItemID string
+	var largeAttURL, smallAttURL, draftAttURL, largeAttID string
+	var largePNG, largeViewBytes, smallPNG, smallViewBytes []byte
+
+	// 第一阶段：上传大图（原图与看图副本分离）、小图和未发送草稿，提交前两张图片。
+	t.Run("commit", func(t *testing.T) {
+		caller, route := startPlugins(t)
+		visionRef := caller.Register(t, upstream.URL)
+		caller.SetCapabilities(t, visionRef, true, false, "{}")
+
+		var created conversationsv1.CreateConversationResponse
+		postConversation(t, caller, route, "/api/conversations", "{}", http.StatusCreated, &created)
+		convID = created.GetConversation().GetMetadata().GetId()
+		convPath = "/api/conversations/" + convID
+
+		largePNG = buildNoisyPNG(t, 1600, 1200)
+		attLarge := uploadImageAttachment(t, caller, route, convPath+"/attachments", "large.png", largePNG)
+		largeAttID = attLarge.GetId()
+		largeAttURL = attLarge.GetUrl()
+		largeViewBytes, _ = readAttachmentHTTP(t, caller, route, largeAttURL+"?variant=view", http.StatusOK)
+
+		smallPNG = buildSmallPNG(t)
+		attSmall := uploadImageAttachment(t, caller, route, convPath+"/attachments", "small.png", smallPNG)
+		smallAttURL = attSmall.GetUrl()
+		smallViewBytes, _ = readAttachmentHTTP(t, caller, route, smallAttURL+"?variant=view", http.StatusOK)
+
+		attDraft := uploadImageAttachment(t, caller, route, convPath+"/attachments", "draft.png", buildSmallPNG(t))
+		draftAttURL = attDraft.GetUrl()
+
+		askPayload, _ := json.Marshal(map[string]any{
+			"text":          "提交两张图",
+			"attachmentIds": []string{attLarge.GetId(), attSmall.GetId()},
+		})
+		var askResp conversationsv1.AskResponse
+		postConversation(t, caller, route, convPath+"/ask", string(askPayload), http.StatusAccepted, &askResp)
+		waitRunCompleted(t, caller, route, convPath, 1)
+
+		// 验证 JSONL 落盘了不可变元数据且不泄露 handle。
+		exported := exportConversationLog(t, caller, route, convPath+"/export")
+		for _, field := range []string{`"originalHash"`, `"originalMimeType"`, `"originalSizeBytes"`, `"viewHash"`, `"viewMimeType"`, `"viewSizeBytes"`, `"widthPx"`, `"heightPx"`} {
+			if !strings.Contains(exported, field) {
+				t.Fatalf("JSONL 缺少不可变元数据字段 %s: %s", field, exported)
+			}
+		}
+		if strings.Contains(exported, "handle") {
+			t.Fatalf("JSONL 不得包含只读句柄字段: %s", exported)
+		}
+
+		// 验证 GET /api/conversations/{id} 对外响应不将内部哈希泄露给前端。
+		detail := getConversationDetail(t, caller, route, convPath)
+		for _, it := range detail.GetItems() {
+			if it.GetMessage().GetRole().String() == "MESSAGE_ROLE_USER" {
+				questionItemID = it.GetId()
+				for _, part := range it.GetMessage().GetContent() {
+					if img := part.GetImage(); img != nil {
+						if img.GetOriginalHash() != "" || img.GetViewHash() != "" {
+							t.Fatalf("会话详情不应向前端暴露内部存储哈希: %v", img)
+						}
+					}
+				}
+			}
+		}
+		if questionItemID == "" {
+			t.Fatal("未找到已提交的提问条目 ID")
+		}
+	})
+
+	// 删除 conversations 的 SQLite 数据库文件（保留 JSONL 与 files/）。
+	removedDB := 0
+	convDir := filepath.Join(dir, "plugins", "conversations")
+	err := filepath.WalkDir(convDir, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.IsDir() && strings.Contains(d.Name(), ".db") {
+			if err := os.Remove(path); err != nil {
+				return err
+			}
+			removedDB++
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("删除 conversations SQLite 数据库失败: %v", err)
+	}
+	if removedDB == 0 {
+		t.Fatalf("未在 %s 找到待删除的 SQLite 数据库文件", convDir)
+	}
+
+	// 第二阶段：重启后从 JSONL 重建 SQLite 索引，验证原图/看图副本读取、DELETE 409、详情元数据以及后续 Ask/Edit 签发只读句柄。
+	t.Run("rebuild_and_use", func(t *testing.T) {
+		caller, route := startPlugins(t)
+
+		// 1. 同源 GET 与 HEAD 读取原图及 ?variant=view 看图副本。
+		gotLargeOrig, origCT := readAttachmentHTTP(t, caller, route, largeAttURL, http.StatusOK)
+		if !bytes.Equal(gotLargeOrig, largePNG) || origCT != "image/png" {
+			t.Fatalf("重建后大图原图读取异常: len=%d ct=%s", len(gotLargeOrig), origCT)
+		}
+		gotLargeView, viewCT := readAttachmentHTTP(t, caller, route, largeAttURL+"?variant=view", http.StatusOK)
+		if !bytes.Equal(gotLargeView, largeViewBytes) || (viewCT != "image/jpeg" && viewCT != "image/png") {
+			t.Fatalf("重建后大图看图副本读取异常: len=%d ct=%s", len(gotLargeView), viewCT)
+		}
+		headReq := httptest.NewRequestWithContext(caller.UserContext(t.Context()), http.MethodHead, largeAttURL+"?variant=view", nil)
+		headRec := httptest.NewRecorder()
+		route.ServeHTTP(headRec, headReq)
+		if headRec.Code != http.StatusOK {
+			t.Fatalf("重建后 HEAD 看图副本期望 200，实际 %d", headRec.Code)
+		}
+		gotSmallOrig, _ := readAttachmentHTTP(t, caller, route, smallAttURL, http.StatusOK)
+		if !bytes.Equal(gotSmallOrig, smallPNG) {
+			t.Fatalf("重建后小图原图读取不一致")
+		}
+
+		// 未发送草稿仅存于 SQLite，删库重启后不可读取。
+		readAttachmentHTTP(t, caller, route, draftAttURL, http.StatusNotFound)
+
+		// 2. 已提交附件受 DELETE 409 保护。
+		deleteAttachmentHTTP(t, caller, route, largeAttURL, http.StatusConflict)
+		deleteAttachmentHTTP(t, caller, route, smallAttURL, http.StatusConflict)
+
+		// 3. 会话详情返回重建后的附件元数据。
+		detail := getConversationDetail(t, caller, route, convPath)
+		if len(detail.GetAttachments()) != 2 {
+			t.Fatalf("重建后会话详情应返回 2 条已提交附件元数据，实际 %d", len(detail.GetAttachments()))
+		}
+
+		// 4. 后续纯文本 Ask 携带历史图片，成功签发只读句柄并经多跳转授给假看图模型。
+		reqMu.Lock()
+		beforeCount := len(upstreamBodies)
+		reqMu.Unlock()
+		var followResp conversationsv1.AskResponse
+		postConversation(t, caller, route, convPath+"/ask", `{"text":"删库重建后追问"}`, http.StatusAccepted, &followResp)
+		waitRunCompleted(t, caller, route, convPath, 2)
+
+		reqMu.Lock()
+		followBody := upstreamBodies[beforeCount]
+		reqMu.Unlock()
+		if !strings.Contains(followBody, base64.StdEncoding.EncodeToString(largeViewBytes)) ||
+			!strings.Contains(followBody, base64.StdEncoding.EncodeToString(smallViewBytes)) {
+			t.Fatalf("删库重建后后续 Ask 未能为历史图片签发只读句柄发送给看图模型")
+		}
+
+		// 5. Edit 复用重建后的历史已提交图片，同样可签发只读句柄并正常完成。
+		reqMu.Lock()
+		beforeEditCount := len(upstreamBodies)
+		reqMu.Unlock()
+		editPayload, _ := json.Marshal(map[string]any{
+			"itemId":        questionItemID,
+			"text":          "删库重建后编辑沿用旧图",
+			"attachmentIds": []string{largeAttID},
+		})
+		var editResp conversationsv1.AskResponse
+		postConversation(t, caller, route, convPath+"/edit", string(editPayload), http.StatusAccepted, &editResp)
+		waitRunCompleted(t, caller, route, convPath, 3)
+
+		reqMu.Lock()
+		editBody := upstreamBodies[beforeEditCount]
+		reqMu.Unlock()
+		if !strings.Contains(editBody, base64.StdEncoding.EncodeToString(largeViewBytes)) {
+			t.Fatalf("删库重建后 Edit 沿用历史已提交图片未能发送看图副本给模型")
+		}
+	})
+}
+
 func buildSmallPNG(t *testing.T) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, 16, 16))

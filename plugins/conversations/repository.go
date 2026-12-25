@@ -40,7 +40,7 @@ func findConversations(ctx context.Context, db *sqlite.DB, cursor listCursor, li
 	return items, nil
 }
 
-func updateIndex(ctx context.Context, db *sqlite.DB, state *conversationsv1.Conversation, sequence int64, runs map[string]commonv1.RunStatus) error {
+func updateIndex(ctx context.Context, db *sqlite.DB, state *conversationsv1.Conversation, sequence int64, runs map[string]commonv1.RunStatus, attachments []attachmentRecord) error {
 	tx, err := db.Write.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("开始更新会话索引: %w", err)
@@ -72,6 +72,11 @@ func updateIndex(ctx context.Context, db *sqlite.DB, state *conversationsv1.Conv
 			if _, err := tx.ExecContext(ctx, "DELETE FROM run_checkpoints WHERE run_id = ?", id); err != nil {
 				return fmt.Errorf("清除已结束运行的检查点: %w", err)
 			}
+		}
+	}
+	if len(attachments) > 0 {
+		if err := upsertCommittedAttachmentsTx(ctx, tx, attachments); err != nil {
+			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {

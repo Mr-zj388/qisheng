@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
 )
@@ -52,6 +53,54 @@ func (r attachmentRecord) toProto() *conversationsv1.Attachment {
 		HeightPx:  r.Height,
 		Status:    status,
 	}
+}
+
+func (r attachmentRecord) toImageReference() *commonv1.ImageReference {
+	return &commonv1.ImageReference{
+		AttachmentId:      r.ID,
+		OriginalHash:      r.OriginalHash,
+		OriginalMimeType:  r.OriginalMIME,
+		OriginalSizeBytes: r.OriginalSizeBytes,
+		ViewHash:          r.ViewHash,
+		ViewMimeType:      r.ViewMIME,
+		ViewSizeBytes:     r.ViewSizeBytes,
+		WidthPx:           r.Width,
+		HeightPx:          r.Height,
+	}
+}
+
+func hasCompleteImageMetadata(ref *commonv1.ImageReference) bool {
+	return ref.GetAttachmentId() != "" &&
+		ref.GetOriginalHash() != "" &&
+		ref.GetOriginalMimeType() != "" &&
+		ref.GetOriginalSizeBytes() > 0 &&
+		ref.GetViewHash() != "" &&
+		ref.GetViewMimeType() != "" &&
+		ref.GetViewSizeBytes() > 0 &&
+		ref.GetWidthPx() > 0 &&
+		ref.GetHeightPx() > 0
+}
+
+func attachmentRecordFromImageReference(conversationID, source, committedAt string, ref *commonv1.ImageReference) (attachmentRecord, bool) {
+	if conversationID == "" || !hasCompleteImageMetadata(ref) {
+		return attachmentRecord{}, false
+	}
+	return attachmentRecord{
+		ID:                ref.GetAttachmentId(),
+		ConversationID:    conversationID,
+		Source:            source,
+		Status:            attachmentStatusCommitted,
+		OriginalHash:      ref.GetOriginalHash(),
+		OriginalMIME:      ref.GetOriginalMimeType(),
+		OriginalSizeBytes: ref.GetOriginalSizeBytes(),
+		ViewHash:          ref.GetViewHash(),
+		ViewMIME:          ref.GetViewMimeType(),
+		ViewSizeBytes:     ref.GetViewSizeBytes(),
+		Width:             ref.GetWidthPx(),
+		Height:            ref.GetHeightPx(),
+		CreatedAt:         committedAt,
+		CommittedAt:       committedAt,
+	}, true
 }
 
 func attachmentURL(conversationID, attachmentID string) string {
@@ -255,4 +304,53 @@ func countAttachmentHashRefs(ctx context.Context, db *sqlite.DB, hash string) (i
 		return 0, fmt.Errorf("统计附件哈希引用数: %w", err)
 	}
 	return count, nil
+}
+
+func countCommittedAttachmentsByConversation(ctx context.Context, db *sqlite.DB) (map[string]int, error) {
+	rows, err := db.Read.QueryContext(ctx, `
+		SELECT conversation_id, COUNT(1)
+		FROM attachments
+		WHERE status = ?
+		GROUP BY conversation_id`, attachmentStatusCommitted)
+	if err != nil {
+		return nil, fmt.Errorf("统计已提交附件索引数: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	counts := make(map[string]int)
+	for rows.Next() {
+		var id string
+		var count int
+		if err := rows.Scan(&id, &count); err != nil {
+			return nil, fmt.Errorf("读取已提交附件索引计数: %w", err)
+		}
+		counts[id] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("遍历已提交附件索引计数: %w", err)
+	}
+	return counts, nil
+}
+
+func upsertCommittedAttachmentsTx(ctx context.Context, tx *sql.Tx, records []attachmentRecord) error {
+	for _, rec := range records {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO attachments (
+				id, conversation_id, source, status,
+				original_hash, original_mime, original_size_bytes,
+				view_hash, view_mime, view_size_bytes,
+				width, height, created_at, expires_at, committed_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULLIF(?, ''))
+			ON CONFLICT (id) DO UPDATE SET
+				status = excluded.status,
+				expires_at = NULL,
+				committed_at = COALESCE(attachments.committed_at, excluded.committed_at)
+			WHERE attachments.conversation_id = excluded.conversation_id`,
+			rec.ID, rec.ConversationID, rec.Source, attachmentStatusCommitted,
+			rec.OriginalHash, rec.OriginalMIME, rec.OriginalSizeBytes,
+			rec.ViewHash, rec.ViewMIME, rec.ViewSizeBytes,
+			rec.Width, rec.Height, rec.CreatedAt, rec.CommittedAt); err != nil {
+			return fmt.Errorf("重建已提交附件索引: %w", err)
+		}
+	}
+	return nil
 }
