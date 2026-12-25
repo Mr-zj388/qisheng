@@ -51,8 +51,21 @@ message TextContent {
   repeated Citation citations = 2;
 }
 
+// ImageReference 引用一条已提交的会话图片附件。
+// 写入会话日志时附带原图与看图副本的不可变元数据（绝不含短期只读文件句柄），
+// 以便删除 SQLite 索引后仅凭会话日志与内容寻址文件即可重建 attachments 表。
 message ImageReference {
   string attachment_id = 1;
+  // 原图内容的 SHA-256 十六进制哈希。
+  string original_hash = 2;
+  string original_mime_type = 3;
+  int64 original_size_bytes = 4;
+  // 看图副本内容的 SHA-256 十六进制哈希（未缩放时与 original_hash 相同）。
+  string view_hash = 5;
+  string view_mime_type = 6;
+  int64 view_size_bytes = 7;
+  int32 width_px = 8;
+  int32 height_px = 9;
 }
 
 message MessageContent {

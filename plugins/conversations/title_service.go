@@ -9,6 +9,7 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -35,7 +36,7 @@ func (s *service) generateTitle(current *session, ref *commonv1.ModelRef, questi
 		request = &modelsv1.ChatRequest{
 			Model: model.GetRef(), Purpose: modelsv1.ChatPurpose_CHAT_PURPOSE_TITLE, SystemPrompt: titlePrompt,
 			NewUserItemId:   "",
-			Items:           []*commonv1.ConversationItem{question.GetQuestion().GetItem()},
+			Items:           []*commonv1.ConversationItem{stripImagesForTitle(question.GetQuestion().GetItem())},
 			MaxOutputTokens: min(capabilities.GetMaxOutputTokens(), titleOutputBudget),
 			ThinkingLevel:   titleThinkingLevel(capabilities.GetThinkingLevels()),
 		}
@@ -110,12 +111,36 @@ func titleThinkingLevel(levels []string) string {
 	return ""
 }
 
+func stripImagesForTitle(item *commonv1.ConversationItem) *commonv1.ConversationItem {
+	cloned := proto.CloneOf(item)
+	msg := cloned.GetMessage()
+	if msg == nil {
+		return cloned
+	}
+	for i, part := range msg.Content {
+		if part.GetImage() != nil {
+			msg.Content[i] = textContent("[图片]")
+		}
+	}
+	return cloned
+}
+
 func fallbackTitle(question *conversationsv1.ConversationEvent) string {
 	var text strings.Builder
+	hasImage := false
 	for _, part := range question.GetQuestion().GetItem().GetMessage().GetContent() {
+		if part.GetImage() != nil {
+			hasImage = true
+		}
 		text.WriteString(part.GetText().GetText())
 	}
-	return limitTitle(strings.TrimSpace(text.String()), fallbackTitleLength)
+	if title := limitTitle(strings.TrimSpace(text.String()), fallbackTitleLength); title != "" {
+		return title
+	}
+	if hasImage {
+		return "图片提问"
+	}
+	return ""
 }
 
 func limitTitle(title string, maxLength int) string {

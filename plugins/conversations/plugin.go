@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/filestore"
 	"github.com/Mr-zj388/qisheng/sdk/frontend"
 	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
 	desktopv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/desktop/v1"
@@ -19,6 +20,7 @@ import (
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 	"github.com/google/jsonschema-go/jsonschema"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -35,7 +37,8 @@ type plugin struct{ version string }
 const defaultRunTimeout = 30 * time.Minute
 
 type config struct {
-	RunTimeoutMS int32 `json:"runTimeoutMs,omitempty" jsonschema:"单次运行的最长时间（毫秒），省略时为 1800000"`
+	RunTimeoutMS         int32 `json:"runTimeoutMs,omitempty" jsonschema:"单次运行的最长时间（毫秒），省略时为 1800000"`
+	DraftAttachmentTTLMS int32 `json:"draftAttachmentTtlMs,omitempty" jsonschema:"未发送临时图片附件的保留时长（毫秒），省略时为 86400000"`
 }
 
 var configSchema = func() *structpb.Struct {
@@ -45,6 +48,8 @@ var configSchema = func() *structpb.Struct {
 	}
 	schema.Properties["runTimeoutMs"].Minimum = new(float64(1))
 	schema.Properties["runTimeoutMs"].Maximum = new(float64(math.MaxInt32))
+	schema.Properties["draftAttachmentTtlMs"].Minimum = new(float64(1))
+	schema.Properties["draftAttachmentTtlMs"].Maximum = new(float64(int32((7 * 24 * time.Hour) / time.Millisecond)))
 	result, err := sdk.ConfigSchema(schema)
 	if err != nil {
 		panic(err)
@@ -89,44 +94,66 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if settings.RunTimeoutMS != 0 {
 		runTimeout = time.Duration(settings.RunTimeoutMS) * time.Millisecond
 	}
-	storage, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	draftTTL := defaultDraftAttachmentTTL
+	if settings.DraftAttachmentTTLMS != 0 {
+		draftTTL = time.Duration(settings.DraftAttachmentTTLMS) * time.Millisecond
+	}
+	storageConn, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
 	if err != nil {
 		return fmt.Errorf("取得会话存储服务: %w", err)
 	}
-	paths, err := storagev1.NewStorageServiceClient(storage).GetPaths(ctx, &storagev1.GetPathsRequest{})
+	storageRPC := storagev1.NewStorageServiceClient(storageConn)
+	paths, err := storageRPC.GetPaths(ctx, &storagev1.GetPathsRequest{})
 	if err != nil {
 		return fmt.Errorf("获取会话存储目录: %w", err)
 	}
+	files, err := filestore.Open(paths.GetFilesDir())
+	if err != nil {
+		return fmt.Errorf("打开会话附件目录: %w", err)
+	}
 	agents, err := host.Dependency(agentsv1.AgentService_ServiceDesc.ServiceName)
 	if err != nil {
+		_ = files.Close()
 		return fmt.Errorf("取得智能体服务: %w", err)
 	}
 	models, err := host.Dependency(modelsv1.ModelService_ServiceDesc.ServiceName)
 	if err != nil {
+		_ = files.Close()
 		return fmt.Errorf("取得会话模型服务: %w", err)
 	}
 	projects, err := host.Dependency(projectsv1.ProjectService_ServiceDesc.ServiceName)
 	if err != nil {
+		_ = files.Close()
 		return fmt.Errorf("取得项目服务: %w", err)
 	}
 	dialogs, err := host.Dependency(desktopv1.DialogService_ServiceDesc.ServiceName)
 	if err != nil {
+		_ = files.Close()
 		return fmt.Errorf("取得桌面对话框服务: %w", err)
 	}
 	db, err := sqlite.Open(ctx, host, migrations)
 	if err != nil {
+		_ = files.Close()
 		return fmt.Errorf("打开会话索引: %w", err)
 	}
 	s := &service{
-		ctx: ctx, host: host, runTimeout: runTimeout, root: filepath.Join(paths.GetFilesDir(), "sessions"),
-		archive: filepath.Join(paths.GetFilesDir(), "archived_sessions"), db: db, logger: host.Logger(),
+		ctx: ctx, host: host, runTimeout: runTimeout, draftTTL: draftTTL,
+		root:    filepath.Join(paths.GetFilesDir(), "sessions"),
+		archive: filepath.Join(paths.GetFilesDir(), "archived_sessions"),
+		files:   files, storage: storage.NewClient(storageRPC, host.Logger()),
+		db: db, logger: host.Logger(),
 		agents: agentsv1.NewAgentServiceClient(agents), models: modelsv1.NewModelServiceClient(models),
 		projects: projectsv1.NewProjectServiceClient(projects),
 		sessions: make(map[string]*session), writeRecord: appendRecord,
 	}
 	if err := s.loadSessions(ctx); err != nil {
+		_ = files.Close()
 		return err
 	}
+	if err := s.cleanupExpiredDrafts(ctx); err != nil {
+		host.Logger().WarnContext(ctx, "启动清理过期草稿附件失败", "error", err)
+	}
+	s.startDraftCleanupLoop()
 	host.Defer(s.stop)
 	httpx.RegisterRouteProvider(host, &handler{service: s, dialogs: desktopv1.NewDialogServiceClient(dialogs)})
 	return nil

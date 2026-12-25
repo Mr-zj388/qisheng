@@ -4,6 +4,7 @@ package agents.v1;
 
 import "common/v1/conversation_item.proto";
 import "common/v1/run_event.proto";
+import "models/v1/models.proto";
 
 option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1;agentsv1";
 
@@ -43,6 +44,8 @@ message AdvanceRunRequest {
   int32 max_output_tokens = 6;
   // 本次新提问或编辑产生的条目 ID。继续、重新生成与后续步进传空串。
   string new_user_item_id = 7;
+  // 仅限本次调用，按 attachment_id 索引。
+  map<string, models.v1.ImageHandle> image_handles = 8;
 }
 
 message AdvanceRunResponse {

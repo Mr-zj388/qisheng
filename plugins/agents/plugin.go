@@ -14,6 +14,7 @@ import (
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 )
 
 //go:embed migrations
@@ -48,6 +49,10 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 }
 
 func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
+	storageConn, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	if err != nil {
+		return fmt.Errorf("取得智能体的存储服务: %w", err)
+	}
 	conn, err := host.Dependency(modelsv1.ModelService_ServiceDesc.ServiceName)
 	if err != nil {
 		return fmt.Errorf("取得智能体的模型服务: %w", err)
@@ -56,7 +61,12 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("打开智能体数据库: %w", err)
 	}
-	h := &handler{db: db, models: modelsv1.NewModelServiceClient(conn), logger: host.Logger()}
+	h := &handler{
+		db:      db,
+		models:  modelsv1.NewModelServiceClient(conn),
+		storage: storage.NewClient(storagev1.NewStorageServiceClient(storageConn), host.Logger()),
+		logger:  host.Logger(),
+	}
 	agentsv1.RegisterAgentServiceServer(host, h)
 	httpx.RegisterRouteProvider(host, h)
 	return nil

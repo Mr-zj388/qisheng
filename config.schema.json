@@ -961,6 +961,12 @@
     "conversations": {
       "type": "object",
       "properties": {
+        "draftAttachmentTtlMs": {
+          "type": "integer",
+          "description": "未发送临时图片附件的保留时长（毫秒），省略时为 86400000",
+          "minimum": 1,
+          "maximum": 604800000
+        },
         "enabled": {
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"

@@ -182,6 +182,14 @@ func (h *handler) serveHTTP(w http.ResponseWriter, r *http.Request) error {
 			return errMethodNotAllowed
 		}
 		return writeData(w, http.StatusOK, nil, h.service.stopRun(r.Context(), current, runID.String()))
+	case action == "attachments":
+		return h.serveAttachments(w, r, current, id, "")
+	case strings.HasPrefix(action, "attachments/"):
+		attachmentID, _, hasExtra := strings.Cut(strings.TrimPrefix(action, "attachments/"), "/")
+		if hasExtra || attachmentID == "" {
+			return errNotFound
+		}
+		return h.serveAttachments(w, r, current, id, attachmentID)
 	case action == "events":
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -203,14 +211,16 @@ func (h *handler) serveQuestion(w http.ResponseWriter, r *http.Request, current 
 			return errInvalidJSON
 		}
 		input = runInput{kind: conversationsv1.QuestionType_QUESTION_TYPE_NORMAL,
-			text: request.GetText(), thinkingLevel: request.GetThinkingLevel(), viewRevision: request.GetViewRevision()}
+			text: request.GetText(), thinkingLevel: request.GetThinkingLevel(),
+			viewRevision: request.GetViewRevision(), attachmentIDs: request.GetAttachmentIds()}
 	case "edit":
 		var request conversationsv1.EditQuestionRequest
 		if err := httpx.DecodeJSON(body, &request); err != nil {
 			return errInvalidJSON
 		}
 		input = runInput{kind: conversationsv1.QuestionType_QUESTION_TYPE_EDIT, itemID: request.GetItemId(),
-			text: request.GetText(), thinkingLevel: request.GetThinkingLevel(), viewRevision: request.GetViewRevision()}
+			text: request.GetText(), thinkingLevel: request.GetThinkingLevel(),
+			viewRevision: request.GetViewRevision(), attachmentIDs: request.GetAttachmentIds()}
 	case "regenerate":
 		var request conversationsv1.RegenerateRequest
 		if err := httpx.DecodeJSON(body, &request); err != nil {
@@ -222,7 +232,7 @@ func (h *handler) serveQuestion(w http.ResponseWriter, r *http.Request, current 
 		input = runInput{regenerate: true, itemID: request.GetItemId(), targetRunID: request.GetRunId(),
 			thinkingLevel: request.GetThinkingLevel(), viewRevision: request.GetViewRevision()}
 	}
-	if !input.regenerate && strings.TrimSpace(input.text) == "" {
+	if !input.regenerate && strings.TrimSpace(input.text) == "" && len(input.attachmentIDs) == 0 {
 		return errInvalidQuestion
 	}
 	runID, err := h.service.ask(r.Context(), current, input)

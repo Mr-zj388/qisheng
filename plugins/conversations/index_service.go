@@ -49,7 +49,7 @@ func (s *service) flushIndex(current *session, retryArchive bool) error {
 		current.pendingIndex = nil
 		current.mu.Unlock()
 
-		err := updateIndex(ctx, s.db, state, sequence, runs)
+		err := updateIndex(ctx, s.db, state, sequence, runs, nil)
 		current.mu.Lock()
 		if err == nil {
 			archiveFailures = 0
@@ -111,6 +111,11 @@ func (s *service) stop() error {
 	var stopErr error
 	for _, current := range s.sessions {
 		if err := s.flushIndex(current, false); err != nil {
+			stopErr = errors.Join(stopErr, err)
+		}
+	}
+	if s.files != nil {
+		if err := s.files.Close(); err != nil {
 			stopErr = errors.Join(stopErr, err)
 		}
 	}

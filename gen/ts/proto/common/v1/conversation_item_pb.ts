@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file common/v1/conversation_item.proto.
  */
 export const file_common_v1_conversation_item: GenFile = /*@__PURE__*/
-  fileDesc("CiFjb21tb24vdjEvY29udmVyc2F0aW9uX2l0ZW0ucHJvdG8SCWNvbW1vbi52MSIxCghNb2RlbFJlZhITCgtwcm92aWRlcl9pZBgBIAEoCRIQCghtb2RlbF9pZBgCIAEoCSJbCgxQcm92aWRlckRhdGESIgoFbW9kZWwYASABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSDAoEZGF0YRgCIAEoDBIZChFwcm92aWRlcl9yZXZpc2lvbhgDIAEoAyJHCghDaXRhdGlvbhIRCglzb3VyY2VfaWQYASABKAkSFAoMc3RhcnRfb2Zmc2V0GAIgASgFEhIKCmVuZF9vZmZzZXQYAyABKAUiQwoLVGV4dENvbnRlbnQSDAoEdGV4dBgBIAEoCRImCgljaXRhdGlvbnMYAiADKAsyEy5jb21tb24udjEuQ2l0YXRpb24iJwoOSW1hZ2VSZWZlcmVuY2USFQoNYXR0YWNobWVudF9pZBgBIAEoCSJvCg5NZXNzYWdlQ29udGVudBImCgR0ZXh0GAEgASgLMhYuY29tbW9uLnYxLlRleHRDb250ZW50SAASKgoFaW1hZ2UYAiABKAsyGS5jb21tb24udjEuSW1hZ2VSZWZlcmVuY2VIAEIJCgdjb250ZW50Il8KC01lc3NhZ2VJdGVtEiQKBHJvbGUYASABKA4yFi5jb21tb24udjEuTWVzc2FnZVJvbGUSKgoHY29udGVudBgCIAMoCzIZLmNvbW1vbi52MS5NZXNzYWdlQ29udGVudCIcCgxUaGlua2luZ0l0ZW0SDAoEdGV4dBgBIAEoCSJwCgxUb29sQ2FsbEl0ZW0SDwoHY2FsbF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEioKCWFyZ3VtZW50cxgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSFQoNcmF3X2FyZ3VtZW50cxgEIAEoCSJfCg5Ub29sUmVzdWx0SXRlbRIPCgdjYWxsX2lkGAEgASgJEioKB2NvbnRlbnQYAiADKAsyGS5jb21tb24udjEuTWVzc2FnZUNvbnRlbnQSEAoIaXNfZXJyb3IYAyABKAgiPAoOQ29tcGFjdGlvbkl0ZW0SDwoHc3VtbWFyeRgBIAEoCRIZChFyZXRhaW5lZF9pdGVtX2lkcxgCIAMoCSLFAwoQQ29udmVyc2F0aW9uSXRlbRIKCgJpZBgBIAEoCRIlCgZzdGF0dXMYAiABKA4yFS5jb21tb24udjEuSXRlbVN0YXR1cxI2ChFpbmNvbXBsZXRlX3JlYXNvbhgDIAEoDjIbLmNvbW1vbi52MS5JbmNvbXBsZXRlUmVhc29uEiIKBW1vZGVsGAQgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmEi4KDXByb3ZpZGVyX2RhdGEYBSABKAsyFy5jb21tb24udjEuUHJvdmlkZXJEYXRhEikKB21lc3NhZ2UYBiABKAsyFi5jb21tb24udjEuTWVzc2FnZUl0ZW1IABIrCgh0aGlua2luZxgHIAEoCzIXLmNvbW1vbi52MS5UaGlua2luZ0l0ZW1IABIsCgl0b29sX2NhbGwYCCABKAsyFy5jb21tb24udjEuVG9vbENhbGxJdGVtSAASMAoLdG9vbF9yZXN1bHQYCSABKAsyGS5jb21tb24udjEuVG9vbFJlc3VsdEl0ZW1IABIvCgpjb21wYWN0aW9uGAogASgLMhkuY29tbW9uLnYxLkNvbXBhY3Rpb25JdGVtSABCCQoHY29udGVudCpgCgpJdGVtU3RhdHVzEhsKF0lURU1fU1RBVFVTX1VOU1BFQ0lGSUVEEAASGQoVSVRFTV9TVEFUVVNfQ09NUExFVEVEEAESGgoWSVRFTV9TVEFUVVNfSU5DT01QTEVURRACKvEBChBJbmNvbXBsZXRlUmVhc29uEiEKHUlOQ09NUExFVEVfUkVBU09OX1VOU1BFQ0lGSUVEEAASIgoeSU5DT01QTEVURV9SRUFTT05fVVNFUl9TVE9QUEVEEAESKQolSU5DT01QTEVURV9SRUFTT05fUFJPQ0VTU19JTlRFUlJVUFRFRBACEiEKHUlOQ09NUExFVEVfUkVBU09OX01PREVMX0VSUk9SEAMSIgoeSU5DT01QTEVURV9SRUFTT05fT1VUUFVUX0xJTUlUEAQSJAogSU5DT01QTEVURV9SRUFTT05fQ09OVEVOVF9GSUxURVIQBSpeCgtNZXNzYWdlUm9sZRIcChhNRVNTQUdFX1JPTEVfVU5TUEVDSUZJRUQQABIVChFNRVNTQUdFX1JPTEVfVVNFUhABEhoKFk1FU1NBR0VfUk9MRV9BU1NJU1RBTlQQAkI7WjlnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9jb21tb24vdjE7Y29tbW9udjFiBnByb3RvMw", [file_google_protobuf_struct]);
+  fileDesc("CiFjb21tb24vdjEvY29udmVyc2F0aW9uX2l0ZW0ucHJvdG8SCWNvbW1vbi52MSIxCghNb2RlbFJlZhITCgtwcm92aWRlcl9pZBgBIAEoCRIQCghtb2RlbF9pZBgCIAEoCSJbCgxQcm92aWRlckRhdGESIgoFbW9kZWwYASABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSDAoEZGF0YRgCIAEoDBIZChFwcm92aWRlcl9yZXZpc2lvbhgDIAEoAyJHCghDaXRhdGlvbhIRCglzb3VyY2VfaWQYASABKAkSFAoMc3RhcnRfb2Zmc2V0GAIgASgFEhIKCmVuZF9vZmZzZXQYAyABKAUiQwoLVGV4dENvbnRlbnQSDAoEdGV4dBgBIAEoCRImCgljaXRhdGlvbnMYAiADKAsyEy5jb21tb24udjEuQ2l0YXRpb24i4AEKDkltYWdlUmVmZXJlbmNlEhUKDWF0dGFjaG1lbnRfaWQYASABKAkSFQoNb3JpZ2luYWxfaGFzaBgCIAEoCRIaChJvcmlnaW5hbF9taW1lX3R5cGUYAyABKAkSGwoTb3JpZ2luYWxfc2l6ZV9ieXRlcxgEIAEoAxIRCgl2aWV3X2hhc2gYBSABKAkSFgoOdmlld19taW1lX3R5cGUYBiABKAkSFwoPdmlld19zaXplX2J5dGVzGAcgASgDEhAKCHdpZHRoX3B4GAggASgFEhEKCWhlaWdodF9weBgJIAEoBSJvCg5NZXNzYWdlQ29udGVudBImCgR0ZXh0GAEgASgLMhYuY29tbW9uLnYxLlRleHRDb250ZW50SAASKgoFaW1hZ2UYAiABKAsyGS5jb21tb24udjEuSW1hZ2VSZWZlcmVuY2VIAEIJCgdjb250ZW50Il8KC01lc3NhZ2VJdGVtEiQKBHJvbGUYASABKA4yFi5jb21tb24udjEuTWVzc2FnZVJvbGUSKgoHY29udGVudBgCIAMoCzIZLmNvbW1vbi52MS5NZXNzYWdlQ29udGVudCIcCgxUaGlua2luZ0l0ZW0SDAoEdGV4dBgBIAEoCSJwCgxUb29sQ2FsbEl0ZW0SDwoHY2FsbF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEioKCWFyZ3VtZW50cxgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSFQoNcmF3X2FyZ3VtZW50cxgEIAEoCSJfCg5Ub29sUmVzdWx0SXRlbRIPCgdjYWxsX2lkGAEgASgJEioKB2NvbnRlbnQYAiADKAsyGS5jb21tb24udjEuTWVzc2FnZUNvbnRlbnQSEAoIaXNfZXJyb3IYAyABKAgiPAoOQ29tcGFjdGlvbkl0ZW0SDwoHc3VtbWFyeRgBIAEoCRIZChFyZXRhaW5lZF9pdGVtX2lkcxgCIAMoCSLFAwoQQ29udmVyc2F0aW9uSXRlbRIKCgJpZBgBIAEoCRIlCgZzdGF0dXMYAiABKA4yFS5jb21tb24udjEuSXRlbVN0YXR1cxI2ChFpbmNvbXBsZXRlX3JlYXNvbhgDIAEoDjIbLmNvbW1vbi52MS5JbmNvbXBsZXRlUmVhc29uEiIKBW1vZGVsGAQgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmEi4KDXByb3ZpZGVyX2RhdGEYBSABKAsyFy5jb21tb24udjEuUHJvdmlkZXJEYXRhEikKB21lc3NhZ2UYBiABKAsyFi5jb21tb24udjEuTWVzc2FnZUl0ZW1IABIrCgh0aGlua2luZxgHIAEoCzIXLmNvbW1vbi52MS5UaGlua2luZ0l0ZW1IABIsCgl0b29sX2NhbGwYCCABKAsyFy5jb21tb24udjEuVG9vbENhbGxJdGVtSAASMAoLdG9vbF9yZXN1bHQYCSABKAsyGS5jb21tb24udjEuVG9vbFJlc3VsdEl0ZW1IABIvCgpjb21wYWN0aW9uGAogASgLMhkuY29tbW9uLnYxLkNvbXBhY3Rpb25JdGVtSABCCQoHY29udGVudCpgCgpJdGVtU3RhdHVzEhsKF0lURU1fU1RBVFVTX1VOU1BFQ0lGSUVEEAASGQoVSVRFTV9TVEFUVVNfQ09NUExFVEVEEAESGgoWSVRFTV9TVEFUVVNfSU5DT01QTEVURRACKvEBChBJbmNvbXBsZXRlUmVhc29uEiEKHUlOQ09NUExFVEVfUkVBU09OX1VOU1BFQ0lGSUVEEAASIgoeSU5DT01QTEVURV9SRUFTT05fVVNFUl9TVE9QUEVEEAESKQolSU5DT01QTEVURV9SRUFTT05fUFJPQ0VTU19JTlRFUlJVUFRFRBACEiEKHUlOQ09NUExFVEVfUkVBU09OX01PREVMX0VSUk9SEAMSIgoeSU5DT01QTEVURV9SRUFTT05fT1VUUFVUX0xJTUlUEAQSJAogSU5DT01QTEVURV9SRUFTT05fQ09OVEVOVF9GSUxURVIQBSpeCgtNZXNzYWdlUm9sZRIcChhNRVNTQUdFX1JPTEVfVU5TUEVDSUZJRUQQABIVChFNRVNTQUdFX1JPTEVfVVNFUhABEhoKFk1FU1NBR0VfUk9MRV9BU1NJU1RBTlQQAkI7WjlnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9jb21tb24vdjE7Y29tbW9udjFiBnByb3RvMw", [file_google_protobuf_struct]);
 
 /**
  * ModelRef 以登记的服务和服务内的模型 ID 标识生成来源。
@@ -191,6 +191,10 @@ export const TextContentSchema: GenMessage<TextContent, {jsonType: TextContentJs
   messageDesc(file_common_v1_conversation_item, 3);
 
 /**
+ * ImageReference 引用一条已提交的会话图片附件。
+ * 写入会话日志时附带原图与看图副本的不可变元数据（绝不含短期只读文件句柄），
+ * 以便删除 SQLite 索引后仅凭会话日志与内容寻址文件即可重建 attachments 表。
+ *
  * @generated from message common.v1.ImageReference
  */
 export type ImageReference = Message<"common.v1.ImageReference"> & {
@@ -198,9 +202,57 @@ export type ImageReference = Message<"common.v1.ImageReference"> & {
    * @generated from field: string attachment_id = 1;
    */
   attachmentId: string;
+
+  /**
+   * 原图内容的 SHA-256 十六进制哈希。
+   *
+   * @generated from field: string original_hash = 2;
+   */
+  originalHash: string;
+
+  /**
+   * @generated from field: string original_mime_type = 3;
+   */
+  originalMimeType: string;
+
+  /**
+   * @generated from field: int64 original_size_bytes = 4;
+   */
+  originalSizeBytes: bigint;
+
+  /**
+   * 看图副本内容的 SHA-256 十六进制哈希（未缩放时与 original_hash 相同）。
+   *
+   * @generated from field: string view_hash = 5;
+   */
+  viewHash: string;
+
+  /**
+   * @generated from field: string view_mime_type = 6;
+   */
+  viewMimeType: string;
+
+  /**
+   * @generated from field: int64 view_size_bytes = 7;
+   */
+  viewSizeBytes: bigint;
+
+  /**
+   * @generated from field: int32 width_px = 8;
+   */
+  widthPx: number;
+
+  /**
+   * @generated from field: int32 height_px = 9;
+   */
+  heightPx: number;
 };
 
 /**
+ * ImageReference 引用一条已提交的会话图片附件。
+ * 写入会话日志时附带原图与看图副本的不可变元数据（绝不含短期只读文件句柄），
+ * 以便删除 SQLite 索引后仅凭会话日志与内容寻址文件即可重建 attachments 表。
+ *
  * @generated from message common.v1.ImageReference
  */
 export type ImageReferenceJson = {
@@ -208,6 +260,50 @@ export type ImageReferenceJson = {
    * @generated from field: string attachment_id = 1;
    */
   attachmentId?: string;
+
+  /**
+   * 原图内容的 SHA-256 十六进制哈希。
+   *
+   * @generated from field: string original_hash = 2;
+   */
+  originalHash?: string;
+
+  /**
+   * @generated from field: string original_mime_type = 3;
+   */
+  originalMimeType?: string;
+
+  /**
+   * @generated from field: int64 original_size_bytes = 4;
+   */
+  originalSizeBytes?: string;
+
+  /**
+   * 看图副本内容的 SHA-256 十六进制哈希（未缩放时与 original_hash 相同）。
+   *
+   * @generated from field: string view_hash = 5;
+   */
+  viewHash?: string;
+
+  /**
+   * @generated from field: string view_mime_type = 6;
+   */
+  viewMimeType?: string;
+
+  /**
+   * @generated from field: int64 view_size_bytes = 7;
+   */
+  viewSizeBytes?: string;
+
+  /**
+   * @generated from field: int32 width_px = 8;
+   */
+  widthPx?: number;
+
+  /**
+   * @generated from field: int32 height_px = 9;
+   */
+  heightPx?: number;
 };
 
 /**

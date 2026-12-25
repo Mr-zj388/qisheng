@@ -51,10 +51,31 @@ func appendContext(items []*commonv1.ConversationItem, record *conversationsv1.C
 }
 
 func userMessage(id, text string) *commonv1.ConversationItem {
+	return userMessageWithAttachments(id, text, nil)
+}
+
+func userMessageWithAttachments(id, text string, attachmentIDs []string) *commonv1.ConversationItem {
+	refs := make([]*commonv1.ImageReference, 0, len(attachmentIDs))
+	for _, attachmentID := range attachmentIDs {
+		refs = append(refs, &commonv1.ImageReference{AttachmentId: attachmentID})
+	}
+	return userMessageWithImageRefs(id, text, refs)
+}
+
+func userMessageWithImageRefs(id, text string, images []*commonv1.ImageReference) *commonv1.ConversationItem {
+	parts := make([]*commonv1.MessageContent, 0, len(images)+1)
+	if text != "" {
+		parts = append(parts, textContent(text))
+	}
+	for _, image := range images {
+		parts = append(parts, &commonv1.MessageContent{
+			Content: &commonv1.MessageContent_Image{Image: image},
+		})
+	}
 	return &commonv1.ConversationItem{
 		Id: id, Status: commonv1.ItemStatus_ITEM_STATUS_COMPLETED,
 		Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{
-			Role: commonv1.MessageRole_MESSAGE_ROLE_USER, Content: []*commonv1.MessageContent{textContent(text)},
+			Role: commonv1.MessageRole_MESSAGE_ROLE_USER, Content: parts,
 		}},
 	}
 }
