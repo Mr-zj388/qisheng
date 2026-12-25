@@ -21,6 +21,7 @@ const (
 	defaultDraftAttachmentTTL = 24 * time.Hour
 	maxDraftCleanupInterval   = 10 * time.Minute
 	minDraftCleanupInterval   = 100 * time.Millisecond
+	blobGCTimeout             = 5 * time.Second
 )
 
 type openedAttachment struct {
@@ -43,7 +44,7 @@ func (s *service) uploadAttachment(ctx context.Context, current *session, raw []
 }
 
 func (s *service) saveImageAttachment(ctx context.Context, conversationID, source, status string, raw []byte) (*conversationsv1.Attachment, error) {
-	processed, err := processImage(raw)
+	processed, err := processImage(ctx, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -71,22 +72,32 @@ func (s *service) saveImageAttachment(ctx context.Context, conversationID, sourc
 		rec.CommittedAt = rec.CreatedAt
 	}
 
-	s.blobMu.RLock()
-	defer s.blobMu.RUnlock()
-	originalHash, err := s.files.Put(bytes.NewReader(raw))
-	if err != nil {
-		return nil, fmt.Errorf("保存原图文件: %w", err)
-	}
-	viewHash := originalHash
-	if !bytes.Equal(processed.viewBytes, raw) {
-		viewHash, err = s.files.Put(bytes.NewReader(processed.viewBytes))
-		if err != nil {
-			return nil, fmt.Errorf("保存看图副本: %w", err)
+	var writtenHashes []string
+	err = func() error {
+		s.blobMu.RLock()
+		defer s.blobMu.RUnlock()
+		originalHash, putErr := s.files.Put(bytes.NewReader(raw))
+		if putErr != nil {
+			return fmt.Errorf("保存原图文件: %w", putErr)
 		}
-	}
-	rec.OriginalHash = originalHash
-	rec.ViewHash = viewHash
-	if err := insertAttachment(ctx, s.db, rec); err != nil {
+		writtenHashes = append(writtenHashes, originalHash)
+		viewHash := originalHash
+		if !bytes.Equal(processed.viewBytes, raw) {
+			viewHash, putErr = s.files.Put(bytes.NewReader(processed.viewBytes))
+			if putErr != nil {
+				return fmt.Errorf("保存看图副本: %w", putErr)
+			}
+			if viewHash != originalHash {
+				writtenHashes = append(writtenHashes, viewHash)
+			}
+		}
+		rec.OriginalHash = originalHash
+		rec.ViewHash = viewHash
+		return insertAttachment(ctx, s.db, rec)
+	}()
+	if err != nil {
+		// 必须在释放 blobMu.RUnlock() 之后再回收，避免与 gcUnreferencedBlobs 的写锁死锁。
+		s.gcUnreferencedBlobs(ctx, writtenHashes)
 		return nil, err
 	}
 	return rec.toProto(), nil
@@ -166,7 +177,8 @@ func (s *service) gcUnreferencedBlobs(ctx context.Context, hashes []string) {
 	}
 	s.blobMu.Lock()
 	defer s.blobMu.Unlock()
-	cleanupCtx := context.WithoutCancel(ctx)
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), blobGCTimeout)
+	defer cancel()
 	for _, hash := range hashes {
 		refs, err := countAttachmentHashRefs(cleanupCtx, s.db, hash)
 		if err != nil {

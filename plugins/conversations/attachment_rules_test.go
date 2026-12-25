@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"image"
@@ -11,6 +12,7 @@ import (
 	"image/png"
 	"math/rand/v2"
 	"testing"
+	"time"
 )
 
 func TestProcessImageValidFormatsAndFastPath(t *testing.T) {
@@ -28,7 +30,7 @@ func TestProcessImageValidFormatsAndFastPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	gotPNG, err := processImage(pngBuf.Bytes())
+	gotPNG, err := processImage(t.Context(), pngBuf.Bytes())
 	if err != nil {
 		t.Fatalf("处理合法 PNG 失败: %v", err)
 	}
@@ -39,7 +41,7 @@ func TestProcessImageValidFormatsAndFastPath(t *testing.T) {
 		t.Fatalf("尺寸不符: %dx%d", gotPNG.width, gotPNG.height)
 	}
 
-	gotJPEG, err := processImage(jpegBuf.Bytes())
+	gotJPEG, err := processImage(t.Context(), jpegBuf.Bytes())
 	if err != nil {
 		t.Fatalf("处理合法 JPEG 失败: %v", err)
 	}
@@ -63,7 +65,7 @@ func TestProcessImageAnimatedGIFToSingleFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := processImage(buf.Bytes())
+	got, err := processImage(t.Context(), buf.Bytes())
 	if err != nil {
 		t.Fatalf("处理 GIF 动图失败: %v", err)
 	}
@@ -101,7 +103,7 @@ func TestProcessImageResizeAndCompressOver4MiB(t *testing.T) {
 		t.Fatalf("测试夹具应大于 4 MiB，实际 %d", buf.Len())
 	}
 
-	got, err := processImage(buf.Bytes())
+	got, err := processImage(t.Context(), buf.Bytes())
 	if err != nil {
 		t.Fatalf("缩放压缩大图失败: %v", err)
 	}
@@ -121,20 +123,21 @@ func TestProcessImageResizeAndCompressOver4MiB(t *testing.T) {
 }
 
 func TestProcessImageRejectsInvalidAndOversized(t *testing.T) {
-	if _, err := processImage([]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)); !errors.Is(err, errInvalidAttachment) {
+	ctx := t.Context()
+	if _, err := processImage(ctx, []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)); !errors.Is(err, errInvalidAttachment) {
 		t.Fatalf("SVG 应被拒绝，got %v", err)
 	}
-	if _, err := processImage([]byte("not an image")); !errors.Is(err, errInvalidAttachment) {
+	if _, err := processImage(ctx, []byte("not an image")); !errors.Is(err, errInvalidAttachment) {
 		t.Fatalf("纯文本应被拒绝，got %v", err)
 	}
 	// 损坏的 PNG 头
-	if _, err := processImage([]byte("\x89PNG\r\n\x1a\ncorrupt")); !errors.Is(err, errInvalidAttachment) {
+	if _, err := processImage(ctx, []byte("\x89PNG\r\n\x1a\ncorrupt")); !errors.Is(err, errInvalidAttachment) {
 		t.Fatalf("损坏 PNG 应被拒绝，got %v", err)
 	}
 	// 超过 20 MiB
 	oversized := make([]byte, maxAttachmentBytes+1)
 	copy(oversized, "\x89PNG\r\n\x1a\n")
-	if _, err := processImage(oversized); !errors.Is(err, errAttachmentTooLarge) {
+	if _, err := processImage(ctx, oversized); !errors.Is(err, errAttachmentTooLarge) {
 		t.Fatalf("超过 20 MiB 应返回 errAttachmentTooLarge，got %v", err)
 	}
 	// 图片炸弹：合法 PNG IHDR 声明 20000x20000 = 4亿像素
@@ -149,7 +152,85 @@ func TestProcessImageRejectsInvalidAndOversized(t *testing.T) {
 	bomb.WriteString("IHDR")
 	bomb.Write(ihdr)
 	bomb.Write([]byte{0, 0, 0, 0})
-	if _, err := processImage(bomb.Bytes()); !errors.Is(err, errInvalidAttachment) {
+	if _, err := processImage(ctx, bomb.Bytes()); !errors.Is(err, errInvalidAttachment) {
 		t.Fatalf("图片炸弹应被拒绝，got %v", err)
+	}
+}
+
+func TestProcessImageRejectsOverMaxDecodePixels(t *testing.T) {
+	// 5001x5000 = 25,005,000 像素，超过 25 MP 解码上限；使用真实合法 PNG 以验证确实由像素上限拒绝而非解码损坏。
+	img := image.NewGray(image.Rect(0, 0, 5001, 5000))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := processImage(t.Context(), buf.Bytes()); !errors.Is(err, errInvalidAttachment) {
+		t.Fatalf("超过 25 MP 的图片应返回 errInvalidAttachment (422)，got %v", err)
+	}
+}
+
+func TestProcessImageRespectsContextCancelWhenBudgetFull(t *testing.T) {
+	smallPNG := makeTestPNG(t, 16, 16, false)
+
+	// 占满全部解码内存预算。
+	if err := imageDecodeBudget.acquire(t.Context(), maxDecodeMemoryBudget); err != nil {
+		t.Fatalf("占用解码预算失败: %v", err)
+	}
+	released := false
+	defer func() {
+		if !released {
+			imageDecodeBudget.release(maxDecodeMemoryBudget)
+		}
+	}()
+
+	// 1. 已取消的 ctx 必须立即返回 context.Canceled，不得阻塞。
+	canceledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := processImage(canceledCtx, smallPNG)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("已取消 ctx 应返回 context.Canceled，got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("已取消 ctx 在解码预算占满时发生阻塞")
+	}
+
+	// 2. 排队等待中的 ctx 在取消后必须立即退出。
+	waitCtx, cancelWait := context.WithCancel(t.Context())
+	waitDone := make(chan error, 1)
+	go func() {
+		_, err := processImage(waitCtx, smallPNG)
+		waitDone <- err
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancelWait()
+	select {
+	case err := <-waitDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("排队中取消 ctx 应返回 context.Canceled，got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("排队中取消 ctx 后仍阻塞")
+	}
+
+	// 3. 释放预算后可正常处理。
+	imageDecodeBudget.release(maxDecodeMemoryBudget)
+	released = true
+	if _, err := processImage(t.Context(), smallPNG); err != nil {
+		t.Fatalf("释放预算后应正常处理，got %v", err)
+	}
+
+	// 4. 两张 25 MP 16 位图的预估内存之和必须超过预算上限，防止并发解码逼近 GiB。
+	cost16 := estimateDecodeMemory(image.Config{Width: 5000, Height: 5000, ColorModel: color.NRGBA64Model})
+	if cost16 > maxDecodeMemoryBudget {
+		t.Fatalf("单张 25 MP 16 位图预估内存(%d)不应超过预算(%d)", cost16, maxDecodeMemoryBudget)
+	}
+	if cost16*2 <= maxDecodeMemoryBudget {
+		t.Fatalf("两张 25 MP 16 位图不应允许并发解码: 2*%d <= %d", cost16, maxDecodeMemoryBudget)
 	}
 }

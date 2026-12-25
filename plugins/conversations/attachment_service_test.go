@@ -3,11 +3,15 @@ package conversations
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math/rand/v2"
 	"path/filepath"
@@ -438,5 +442,151 @@ func TestCommitDraftAttachmentsRejectsDeletedOrExpiredAndRollsBack(t *testing.T)
 	}
 	if recExpired.Status != attachmentStatusDraft {
 		t.Fatalf("过期草稿不应被提交，got %s", recExpired.Status)
+	}
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func TestSaveImageAttachmentReclaimsOrphanBlobsOnInsertFailure(t *testing.T) {
+	convPlug := &stubPlugin{id: "conversations", openDB: true}
+	opts := plugintest.Options{CriticalPluginIDs: []string{"storage", "conversations"}}
+	if err := plugintest.Start(t, opts, plugintest.NewStorage(t.TempDir()), convPlug); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := newTestConversationService(t, convPlug, nil)
+
+	// 注入触发器：仅对 conversation_id = 'conv-fail' 的插入报错，模拟数据库写入失败。
+	if _, err := s.db.Write.ExecContext(t.Context(), `
+		CREATE TRIGGER fail_conv_insert
+		BEFORE INSERT ON attachments
+		WHEN NEW.conversation_id = 'conv-fail'
+		BEGIN
+			SELECT RAISE(ABORT, 'injected insert failure');
+		END;
+	`); err != nil {
+		t.Fatalf("创建失败触发器失败: %v", err)
+	}
+
+	// 1. 数据库报错且无其他附件引用时：不死锁，且原图与看图副本物理文件均被回收。
+	unreferencedPNG := makeTestPNG(t, 1600, 1200, true) // > 4 MiB，确保生成独立的 originalHash 与 viewHash
+	processedUnref, err := processImage(t.Context(), unreferencedPNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unrefOrigHash := sha256Hex(unreferencedPNG)
+	unrefViewHash := sha256Hex(processedUnref.viewBytes)
+	if unrefOrigHash == unrefViewHash {
+		t.Fatal("测试夹具应生成不同的原图与看图副本哈希")
+	}
+	if _, err := s.saveImageAttachment(t.Context(), "conv-fail", attachmentSourceUser, attachmentStatusDraft, unreferencedPNG); err == nil {
+		t.Fatal("数据库报错时 saveImageAttachment 应返回错误")
+	}
+	for name, h := range map[string]string{"original": unrefOrigHash, "view": unrefViewHash} {
+		f, err := s.files.Open(h)
+		if err == nil {
+			_ = f.Close()
+			t.Fatalf("插入失败后无引用的 %s 物理文件(%s)未被回收", name, h)
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("检查 %s 物理文件失败: %v", name, err)
+		}
+	}
+
+	// 2. 数据库报错但已有另一附件引用同一哈希文件时：不死锁，且绝不误删物理文件。
+	sharedPNG := makeTestPNG(t, 1604, 1200, true)
+	okSession := &session{
+		state: &conversationsv1.Conversation{
+			Metadata: &conversationsv1.ConversationMetadata{Id: "conv-ok"},
+		},
+	}
+	existingAtt, err := s.uploadAttachment(t.Context(), okSession, sharedPNG)
+	if err != nil {
+		t.Fatalf("预先上传共享图片失败: %v", err)
+	}
+	if _, err := s.saveImageAttachment(t.Context(), "conv-fail", attachmentSourceUser, attachmentStatusDraft, sharedPNG); err == nil {
+		t.Fatal("数据库报错时 saveImageAttachment 应返回错误")
+	}
+	for _, variant := range []string{"original", "view"} {
+		opened, err := s.openAttachment(t.Context(), okSession, existingAtt.GetId(), variant)
+		if err != nil {
+			t.Fatalf("已有附件引用的 %s 物理文件被误删或无法读取: %v", variant, err)
+		}
+		_ = opened.file.Close()
+	}
+
+	// 3. 写盘后插库阶段上下文取消：不死锁，且仍通过 WithoutCancel 回收刚写入的未引用物理文件。
+	cancelPNG := makeTestPNG(t, 1608, 1200, true)
+	processedCancel, err := processImage(t.Context(), cancelPNG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancelOrigHash := sha256Hex(cancelPNG)
+	cancelViewHash := sha256Hex(processedCancel.viewBytes)
+
+	// 占用 SQLite 唯一写连接，使 insertAttachment 阻塞等待，直到文件落盘后取消上下文。
+	tx, err := s.db.Write.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	txReleased := false
+	defer func() {
+		if !txReleased {
+			_ = tx.Rollback()
+		}
+	}()
+
+	uploadCtx, cancelUpload := context.WithCancel(t.Context())
+	defer cancelUpload()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.saveImageAttachment(uploadCtx, "conv-cancel", attachmentSourceUser, attachmentStatusDraft, cancelPNG)
+		done <- err
+	}()
+
+	// 等待两个物理文件均已写入磁盘，确保取消发生在 insertAttachment 阶段。
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		f1, err1 := s.files.Open(cancelOrigHash)
+		f2, err2 := s.files.Open(cancelViewHash)
+		if err1 == nil {
+			_ = f1.Close()
+		}
+		if err2 == nil {
+			_ = f2.Close()
+		}
+		if err1 == nil && err2 == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("等待物理文件落盘超时")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	cancelUpload()
+	_ = tx.Rollback()
+	txReleased = true
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("插库阶段取消应返回 context.Canceled，got %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("插库取消后回收孤儿文件疑似死锁或超时")
+	}
+
+	for name, h := range map[string]string{"original": cancelOrigHash, "view": cancelViewHash} {
+		f, err := s.files.Open(h)
+		if err == nil {
+			_ = f.Close()
+			t.Fatalf("插库取消后无引用的 %s 物理文件(%s)未被回收", name, h)
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("检查 %s 物理文件失败: %v", name, err)
+		}
 	}
 }

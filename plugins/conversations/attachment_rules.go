@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/draw"
@@ -9,23 +10,85 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
+	"sync"
 
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 )
 
 const (
-	maxAttachmentBytes        = 20 << 20
-	maxAttachmentsPerMessage  = 10
-	maxViewImageBytes         = 4 << 20
-	maxViewImageEdge          = 2048
-	maxViewImagePixels        = maxViewImageEdge * maxViewImageEdge
-	maxDecodePixels           = 100_000_000
-	maxConcurrentImageDecodes = 2
+	maxAttachmentBytes       = 20 << 20
+	maxAttachmentsPerMessage = 10
+	maxViewImageBytes        = 4 << 20
+	maxViewImageEdge         = 2048
+	maxViewImagePixels       = maxViewImageEdge * maxViewImageEdge
+	maxDecodePixels          = 25_000_000
+	maxDecodeMemoryBudget    = 256 << 20
+	minDecodeMemoryCost      = 16 << 20
 )
 
-// imageDecodeSem 限制进程内同时解码与缩放图片的并发数，防止多图并发上传造成内存峰值过高。
-var imageDecodeSem = make(chan struct{}, maxConcurrentImageDecodes)
+type decodeBudget struct {
+	limit   int64
+	mu      sync.Mutex
+	used    int64
+	changed chan struct{}
+}
+
+func (b *decodeBudget) acquire(ctx context.Context, cost int64) error {
+	if cost <= 0 {
+		cost = 1
+	}
+	if cost > b.limit {
+		return errInvalidAttachment
+	}
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		b.mu.Lock()
+		if b.used+cost <= b.limit {
+			b.used += cost
+			b.mu.Unlock()
+			return nil
+		}
+		ch := b.changed
+		if ch == nil {
+			ch = make(chan struct{})
+			b.changed = ch
+		}
+		b.mu.Unlock()
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ch:
+		}
+	}
+}
+
+func (b *decodeBudget) release(cost int64) {
+	if cost <= 0 {
+		cost = 1
+	}
+	b.mu.Lock()
+	b.used = max(0, b.used-cost)
+	if b.changed != nil {
+		close(b.changed)
+		b.changed = nil
+	}
+	b.mu.Unlock()
+}
+
+// imageDecodeBudget 按预估解码内存限制进程内同时解码与缩放图片的并发总量，防止多图并发上传造成内存峰值过高。
+var imageDecodeBudget = &decodeBudget{limit: maxDecodeMemoryBudget}
+
+func estimateDecodeMemory(cfg image.Config) int64 {
+	bpp := int64(4)
+	if cfg.ColorModel == color.RGBA64Model || cfg.ColorModel == color.NRGBA64Model {
+		bpp = 8
+	}
+	return max(int64(cfg.Width)*int64(cfg.Height)*bpp, minDecodeMemoryCost)
+}
 
 type processedImage struct {
 	originalMIME string
@@ -83,7 +146,7 @@ func decodeImage(mime string, data []byte) (image.Image, error) {
 	}
 }
 
-func processImage(raw []byte) (processedImage, error) {
+func processImage(ctx context.Context, raw []byte) (processedImage, error) {
 	if len(raw) == 0 {
 		return processedImage{}, errInvalidAttachment
 	}
@@ -98,8 +161,11 @@ func processImage(raw []byte) (processedImage, error) {
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxDecodePixels {
 		return processedImage{}, errInvalidAttachment
 	}
-	imageDecodeSem <- struct{}{}
-	defer func() { <-imageDecodeSem }()
+	cost := estimateDecodeMemory(cfg)
+	if err := imageDecodeBudget.acquire(ctx, cost); err != nil {
+		return processedImage{}, err
+	}
+	defer imageDecodeBudget.release(cost)
 	img, err := decodeImage(mime, raw)
 	if err != nil {
 		return processedImage{}, errInvalidAttachment
