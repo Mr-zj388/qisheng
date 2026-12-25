@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -31,6 +32,23 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
+
+type safeBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *safeBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *safeBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
 
 type stubPlugin struct {
 	id           string
@@ -303,6 +321,8 @@ func TestRootHandleRevocationAndQuotaAcrossMultiStepLoop(t *testing.T) {
 	}
 	agentsClient := &recordingAgentsClient{agentsStorage: agentsPlug.storage}
 	s, current := newTestConversationService(t, convPlug, agentsClient)
+	var logBuf safeBuffer
+	s.logger = slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 	// 上传 10 张小图作为测试附件。
 	attIDs := make([]string, 0, maxAttachmentsPerMessage)
@@ -349,6 +369,10 @@ func TestRootHandleRevocationAndQuotaAcrossMultiStepLoop(t *testing.T) {
 			if _, err := modelsPlug.storage.ReadBytes(t.Context(), child, maxViewImageBytes); status.Code(err) != codes.PermissionDenied {
 				t.Fatalf("路径 %s 结束后派生子句柄应级联失效，got %v", mode, err)
 			}
+			logs := logBuf.String()
+			if strings.Contains(logs, root) || strings.Contains(logs, child) {
+				t.Fatalf("路径 %s 会话日志泄露只读文件句柄", mode)
+			}
 		})
 	}
 
@@ -363,5 +387,56 @@ func TestRootHandleRevocationAndQuotaAcrossMultiStepLoop(t *testing.T) {
 		if err != nil || res.cause != nil || res.finished.GetStatus() != commonv1.RunStatus_RUN_STATUS_COMPLETED {
 			t.Fatalf("第 %d 步带图调用失败（可能未及时吊销触发 1024 配额上限）: res=%v err=%v", step+1, fmt.Sprint(res), err)
 		}
+	}
+}
+
+func TestCommitDraftAttachmentsRejectsDeletedOrExpiredAndRollsBack(t *testing.T) {
+	convPlug := &stubPlugin{id: "conversations", openDB: true}
+	opts := plugintest.Options{CriticalPluginIDs: []string{"storage", "conversations"}}
+	if err := plugintest.Start(t, opts, plugintest.NewStorage(t.TempDir()), convPlug); err != nil {
+		t.Fatal(err)
+	}
+	s, current := newTestConversationService(t, convPlug, nil)
+	convID := current.state.GetMetadata().GetId()
+
+	// 1. 草稿在校验后被删除：整批提交必须失败并回滚同批次另一张有效草稿。
+	attKeep, err := s.uploadAttachment(t.Context(), current, makeTestPNG(t, 16, 16, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	attDeleted, err := s.uploadAttachment(t.Context(), current, makeTestPNG(t, 18, 16, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.deleteDraftAttachment(t.Context(), current, attDeleted.GetId()); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(logTimeFormat)
+	if err := commitDraftAttachments(t.Context(), s.db, convID, []string{attKeep.GetId(), attDeleted.GetId()}, now); err != errAttachmentNotFound {
+		t.Fatalf("包含已删除草稿时应返回 errAttachmentNotFound，got %v", err)
+	}
+	recKeep, found, err := findAttachment(t.Context(), s.db, convID, attKeep.GetId())
+	if err != nil || !found {
+		t.Fatalf("查询保留草稿失败: found=%v err=%v", found, err)
+	}
+	if recKeep.Status != attachmentStatusDraft {
+		t.Fatalf("提交失败应回滚事务，保留草稿仍应为 draft，got %s", recKeep.Status)
+	}
+
+	// 2. 草稿在校验后已过期（expires_at <= committedAt）：必须失败并回滚。
+	attExpired, err := s.uploadAttachment(t.Context(), current, makeTestPNG(t, 20, 16, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	future := time.Now().UTC().Add(2 * defaultDraftAttachmentTTL).Format(logTimeFormat)
+	if err := commitDraftAttachments(t.Context(), s.db, convID, []string{attKeep.GetId(), attExpired.GetId()}, future); err != errAttachmentNotFound {
+		t.Fatalf("包含已过期草稿时应返回 errAttachmentNotFound，got %v", err)
+	}
+	recExpired, found, err := findAttachment(t.Context(), s.db, convID, attExpired.GetId())
+	if err != nil || !found {
+		t.Fatalf("查询过期草稿失败: found=%v err=%v", found, err)
+	}
+	if recExpired.Status != attachmentStatusDraft {
+		t.Fatalf("过期草稿不应被提交，got %s", recExpired.Status)
 	}
 }

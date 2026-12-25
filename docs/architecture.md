@@ -223,7 +223,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 ### 智能体（agents）
 
 - `agents` 表保存默认智能体“通用助手”的定义。“智能体”设置分区经 `GET /api/agents/default` 读取，经 `PUT /api/agents/default` 保存系统提示词，空字符串表示清空。会话日志记录各次运行采用的系统提示词。
-- `agents.v1.AgentService.GetDefaultAgent` 读取默认智能体快照。`AdvanceRun` 使用调用方传入的快照和从日志推导的上下文，请求一次模型并按条目返回运行事件。`PlanCompaction` 按模型窗口和近期用量制定计划，`CompactContext` 根据已持久化的计划调用模型生成摘要（ADR-0006、ADR-0012）。
+- `agents.v1.AgentService.GetDefaultAgent` 读取默认智能体快照。`AdvanceRun` 使用调用方传入的快照和从日志推导的上下文，请求一次模型并按条目返回运行事件；请求包含 `image_handles` 时，经 `sdk/storage` 的 `Scope.Delegate` 将会话只读句柄转授给 `models` 并核对返回字节数，调用结束、失败或取消时由 `RevokeAll` 立即回收全部派生子句柄。`PlanCompaction` 按模型窗口和近期用量制定计划，`CompactContext` 根据已持久化的计划调用模型生成摘要（ADR-0006、ADR-0012）。
 
 ### 工具（tools，M3）
 

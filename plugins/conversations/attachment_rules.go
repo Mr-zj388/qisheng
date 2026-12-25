@@ -15,13 +15,17 @@ import (
 )
 
 const (
-	maxAttachmentBytes       = 20 << 20
-	maxAttachmentsPerMessage = 10
-	maxViewImageBytes        = 4 << 20
-	maxViewImageEdge         = 2048
-	maxViewImagePixels       = maxViewImageEdge * maxViewImageEdge
-	maxDecodePixels          = 100_000_000
+	maxAttachmentBytes        = 20 << 20
+	maxAttachmentsPerMessage  = 10
+	maxViewImageBytes         = 4 << 20
+	maxViewImageEdge          = 2048
+	maxViewImagePixels        = maxViewImageEdge * maxViewImageEdge
+	maxDecodePixels           = 100_000_000
+	maxConcurrentImageDecodes = 2
 )
+
+// imageDecodeSem 限制进程内同时解码与缩放图片的并发数，防止多图并发上传造成内存峰值过高。
+var imageDecodeSem = make(chan struct{}, maxConcurrentImageDecodes)
 
 type processedImage struct {
 	originalMIME string
@@ -94,6 +98,8 @@ func processImage(raw []byte) (processedImage, error) {
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > maxDecodePixels {
 		return processedImage{}, errInvalidAttachment
 	}
+	imageDecodeSem <- struct{}{}
+	defer func() { <-imageDecodeSem }()
 	img, err := decodeImage(mime, raw)
 	if err != nil {
 		return processedImage{}, errInvalidAttachment

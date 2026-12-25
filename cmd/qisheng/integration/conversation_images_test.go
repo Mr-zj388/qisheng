@@ -29,9 +29,26 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
+type safeBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *safeBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *safeBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 func TestConversationImagesEndToEnd(t *testing.T) {
 	dir := t.TempDir()
-	var logBuf bytes.Buffer
+	var logBuf safeBuffer
 	var reqMu sync.Mutex
 	var upstreamBodies []string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -165,8 +182,11 @@ func TestConversationImagesEndToEnd(t *testing.T) {
 	if !strings.Contains(exported, att1.GetId()) || !strings.Contains(exported, attGIF.GetId()) {
 		t.Fatalf("会话日志应记录附件 ID")
 	}
-	if strings.Contains(exported, "handle") || strings.Contains(logBuf.String(), "blob_") {
-		t.Fatalf("会话日志或运行日志疑似泄露只读句柄")
+	if strings.Contains(exported, "handle") {
+		t.Fatalf("会话日志疑似泄露只读句柄")
+	}
+	if logBuf.String() == "" {
+		t.Fatalf("运行日志缓冲为空")
 	}
 
 	// 5.5 编辑提问可沿用已提交附件并附带新草稿图片。

@@ -48,8 +48,8 @@ func (r attachmentRecord) toProto() *conversationsv1.Attachment {
 		Url:       attachmentURL(r.ConversationID, r.ID),
 		MimeType:  r.OriginalMIME,
 		SizeBytes: r.OriginalSizeBytes,
-		Width:     r.Width,
-		Height:    r.Height,
+		WidthPx:   r.Width,
+		HeightPx:  r.Height,
 		Status:    status,
 	}
 }
@@ -147,12 +147,20 @@ func commitDraftAttachments(ctx context.Context, db *sqlite.DB, conversationID s
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, `
+		res, err := tx.ExecContext(ctx, `
 			UPDATE attachments
 			SET status = ?, expires_at = NULL, committed_at = ?
-			WHERE id = ? AND conversation_id = ? AND status = ?`,
-			attachmentStatusCommitted, committedAt, id, conversationID, attachmentStatusDraft); err != nil {
+			WHERE id = ? AND conversation_id = ? AND status = ? AND expires_at > ?`,
+			attachmentStatusCommitted, committedAt, id, conversationID, attachmentStatusDraft, committedAt)
+		if err != nil {
 			return fmt.Errorf("更新附件提交状态: %w", err)
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("读取附件提交影响行数: %w", err)
+		}
+		if affected != 1 {
+			return errAttachmentNotFound
 		}
 	}
 	if err := tx.Commit(); err != nil {

@@ -1615,8 +1615,8 @@ type Attachment struct {
 	Url           string                 `protobuf:"bytes,2,opt,name=url,proto3" json:"url,omitempty"`
 	MimeType      string                 `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
 	SizeBytes     int64                  `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	Width         int32                  `protobuf:"varint,5,opt,name=width,proto3" json:"width,omitempty"`
-	Height        int32                  `protobuf:"varint,6,opt,name=height,proto3" json:"height,omitempty"`
+	WidthPx       int32                  `protobuf:"varint,5,opt,name=width_px,json=widthPx,proto3" json:"width_px,omitempty"`
+	HeightPx      int32                  `protobuf:"varint,6,opt,name=height_px,json=heightPx,proto3" json:"height_px,omitempty"`
 	Status        AttachmentStatus       `protobuf:"varint,7,opt,name=status,proto3,enum=conversations.v1.AttachmentStatus" json:"status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1680,16 +1680,16 @@ func (x *Attachment) GetSizeBytes() int64 {
 	return 0
 }
 
-func (x *Attachment) GetWidth() int32 {
+func (x *Attachment) GetWidthPx() int32 {
 	if x != nil {
-		return x.Width
+		return x.WidthPx
 	}
 	return 0
 }
 
-func (x *Attachment) GetHeight() int32 {
+func (x *Attachment) GetHeightPx() int32 {
 	if x != nil {
-		return x.Height
+		return x.HeightPx
 	}
 	return 0
 }
@@ -2699,16 +2699,16 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a\\\n" +
 	"\x10AttachmentsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x122\n" +
-	"\x05value\x18\x02 \x01(\v2\x1c.conversations.v1.AttachmentR\x05value:\x028\x01\"\xd4\x01\n" +
+	"\x05value\x18\x02 \x01(\v2\x1c.conversations.v1.AttachmentR\x05value:\x028\x01\"\xde\x01\n" +
 	"\n" +
 	"Attachment\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12\x1b\n" +
 	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12\x14\n" +
-	"\x05width\x18\x05 \x01(\x05R\x05width\x12\x16\n" +
-	"\x06height\x18\x06 \x01(\x05R\x06height\x12:\n" +
+	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12\x19\n" +
+	"\bwidth_px\x18\x05 \x01(\x05R\awidthPx\x12\x1b\n" +
+	"\theight_px\x18\x06 \x01(\x05R\bheightPx\x12:\n" +
 	"\x06status\x18\a \x01(\x0e2\".conversations.v1.AttachmentStatusR\x06status\"X\n" +
 	"\x18UploadAttachmentResponse\x12<\n" +
 	"\n" +

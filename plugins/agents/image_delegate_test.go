@@ -121,8 +121,25 @@ func (o *storageAgentObserver) Start(ctx context.Context, host sdk.Host) error {
 	return nil
 }
 
+type safeBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *safeBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *safeBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 func TestAdvanceRunDelegatesImageHandleAndRevokes(t *testing.T) {
-	var logBuf bytes.Buffer
+	var logBuf safeBuffer
 	modelStub := &visionModelStub{}
 	obs := &storageAgentObserver{}
 	opts := plugintest.Options{
