@@ -12,4 +12,6 @@ message GetSettingsResponse {
 message UpdateSettingsRequest {
   // 省略保留原值，空字符串清除密钥。
   optional string api_key = 1;
+  // 省略保留当前端点，空字符串恢复 Exa 官方默认端点。
+  optional string endpoint = 2;
 }

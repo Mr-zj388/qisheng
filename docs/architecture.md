@@ -309,7 +309,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 ### 网页搜索提供方（exa，M3）
 
 - `exa` 实现 `web.v1.WebSearchProvider.Search`，首次搜索时经出网 SDK 连接 Exa MCP，发现 `web_search_exa` 的参数，后续搜索复用会话。只发送目录声明的字段。断线重连一次，限额与访问限制直接返回可操作的工具错误。
-- `exa` 自行管理可选密钥，设置接口与端点覆盖见[开发规范](conventions.md#网页搜索与抓取)。两个插件均在 `desktop` 和 `headless` 中默认启用。
+- `exa` 贡献设置页「网页搜索（Exa）」分区，通过 `GET`、`PUT /api/exa/settings` 管理可选密钥和端点。密钥仅存于 `secrets`，端点覆盖保存在本插件 SQLite 的 `settings` 表，修改后下次搜索重新建连。优先级与安全限制见[开发规范](conventions.md#网页搜索与抓取)。两个插件均在 `desktop` 和 `headless` 中默认启用。
 
 ### MCP（mcp，M3、M6）
 
@@ -350,7 +350,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | `projects` | `storage.v1.StorageService` | |
 | `tools` | `kernel.v1.PluginService`、`storage.v1.StorageService` | `tools.v1.ToolProvider` 扩展点 |
 | `web` | `egress.v1.EgressService` | `web.v1.WebSearchProvider` 扩展点 |
-| `exa` | `egress.v1.EgressService`、`secrets.v1.SecretService` | |
+| `exa` | `egress.v1.EgressService`、`secrets.v1.SecretService`、`storage.v1.StorageService` | |
 | `mcp` | `storage.v1.StorageService`、`secrets.v1.SecretService`、`egress.v1.EgressService` | |
 | `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService` | 可选的 `desktop.v1.DialogService` |
 

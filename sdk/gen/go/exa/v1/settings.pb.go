@@ -77,7 +77,9 @@ func (x *GetSettingsResponse) GetHasApiKey() bool {
 type UpdateSettingsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 省略保留原值，空字符串清除密钥。
-	ApiKey        *string `protobuf:"bytes,1,opt,name=api_key,json=apiKey,proto3,oneof" json:"api_key,omitempty"`
+	ApiKey *string `protobuf:"bytes,1,opt,name=api_key,json=apiKey,proto3,oneof" json:"api_key,omitempty"`
+	// 省略保留当前端点，空字符串恢复 Exa 官方默认端点。
+	Endpoint      *string `protobuf:"bytes,2,opt,name=endpoint,proto3,oneof" json:"endpoint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -119,6 +121,13 @@ func (x *UpdateSettingsRequest) GetApiKey() string {
 	return ""
 }
 
+func (x *UpdateSettingsRequest) GetEndpoint() string {
+	if x != nil && x.Endpoint != nil {
+		return *x.Endpoint
+	}
+	return ""
+}
+
 var File_exa_v1_settings_proto protoreflect.FileDescriptor
 
 const file_exa_v1_settings_proto_rawDesc = "" +
@@ -126,11 +135,13 @@ const file_exa_v1_settings_proto_rawDesc = "" +
 	"\x15exa/v1/settings.proto\x12\x06exa.v1\"Q\n" +
 	"\x13GetSettingsResponse\x12\x1a\n" +
 	"\bendpoint\x18\x01 \x01(\tR\bendpoint\x12\x1e\n" +
-	"\vhas_api_key\x18\x02 \x01(\bR\thasApiKey\"A\n" +
+	"\vhas_api_key\x18\x02 \x01(\bR\thasApiKey\"o\n" +
 	"\x15UpdateSettingsRequest\x12\x1c\n" +
-	"\aapi_key\x18\x01 \x01(\tH\x00R\x06apiKey\x88\x01\x01B\n" +
+	"\aapi_key\x18\x01 \x01(\tH\x00R\x06apiKey\x88\x01\x01\x12\x1f\n" +
+	"\bendpoint\x18\x02 \x01(\tH\x01R\bendpoint\x88\x01\x01B\n" +
 	"\n" +
-	"\b_api_keyB5Z3github.com/Mr-zj388/qisheng/sdk/gen/go/exa/v1;exav1b\x06proto3"
+	"\b_api_keyB\v\n" +
+	"\t_endpointB5Z3github.com/Mr-zj388/qisheng/sdk/gen/go/exa/v1;exav1b\x06proto3"
 
 var (
 	file_exa_v1_settings_proto_rawDescOnce sync.Once
