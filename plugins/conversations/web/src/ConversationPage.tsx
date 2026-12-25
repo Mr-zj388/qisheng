@@ -236,12 +236,19 @@ function ConversationPanel({
           description={
             <Flex vertical gap="small">
               {runControl.approvals.map((item) => (
-                <Flex key={item.approvalId} align="center" gap="small" wrap>
-                  <Typography.Text code>{item.toolName}</Typography.Text>
-                  <Tag color={item.riskTone}>{item.riskLabel}</Tag>
-                  {item.destinationOrigin && (
-                    <Typography.Text type="secondary">
-                      目标源站：{item.destinationOrigin}
+                <Flex key={item.approvalId} vertical gap={4}>
+                  <Flex align="center" gap="small" wrap>
+                    <Typography.Text code>{item.toolName}</Typography.Text>
+                    <Tag color={item.riskTone}>{item.riskLabel}</Tag>
+                    {item.destinationOrigin && (
+                      <Typography.Text type="secondary">
+                        目标源站：{item.destinationOrigin}
+                      </Typography.Text>
+                    )}
+                  </Flex>
+                  {item.argumentsPreview && (
+                    <Typography.Text type="secondary" code>
+                      {item.argumentsPreview}
                     </Typography.Text>
                   )}
                 </Flex>

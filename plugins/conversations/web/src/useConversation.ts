@@ -52,6 +52,7 @@ export interface PendingApprovalSummary {
   riskLabel: string;
   riskTone: ApprovalRiskTone;
   destinationOrigin?: string;
+  argumentsPreview?: string;
 }
 
 export interface ConversationView {
@@ -66,6 +67,7 @@ export interface ConversationView {
   unknownCalls: string[];
   pendingToolCalls: string[];
   toolCallNames: Record<string, string>;
+  toolCallArguments: Record<string, string>;
   error: string;
   compactionError: string;
   thinkingLevels: string[];
@@ -87,6 +89,40 @@ export type RunControlState =
     }
   | { kind: "waiting_continuation"; runId: string }
   | { kind: "needs_recovery"; runId: string; unknownCalls: string[] };
+
+const maxApprovalArgumentsChars = 200;
+
+function extractToolCallArguments(call: {
+  rawArguments?: string;
+  arguments?: Record<string, unknown>;
+}): string {
+  const raw = call.rawArguments?.trim();
+  if (raw) return raw;
+  if (call.arguments && Object.keys(call.arguments).length > 0) {
+    return JSON.stringify(call.arguments);
+  }
+  return "";
+}
+
+function truncateApprovalArguments(raw?: string): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  const chars = Array.from(trimmed);
+  if (chars.length <= maxApprovalArgumentsChars) return trimmed;
+  return `${chars.slice(0, maxApprovalArgumentsChars).join("")}…`;
+}
+
+function formatDestinationOrigin(origin?: string): string | undefined {
+  const trimmed = origin?.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.origin && parsed.origin !== "null") return parsed.origin;
+  } catch {
+    // 非标准 URL 原样保留，避免丢失审批展示信息。
+  }
+  return trimmed;
+}
 
 function describeRisk(riskLevel?: number): {
   riskLabel: string;
@@ -133,8 +169,17 @@ export function getRunControl(
           riskLabel,
           riskTone,
         };
-        if (item.evaluation?.destinationOrigin) {
-          summary.destinationOrigin = item.evaluation.destinationOrigin;
+        const destinationOrigin = formatDestinationOrigin(
+          item.evaluation?.destinationOrigin,
+        );
+        if (destinationOrigin) {
+          summary.destinationOrigin = destinationOrigin;
+        }
+        const argumentsPreview = truncateApprovalArguments(
+          callId ? view.toolCallArguments[callId] : undefined,
+        );
+        if (argumentsPreview) {
+          summary.argumentsPreview = argumentsPreview;
         }
         return summary;
       }),
@@ -224,11 +269,14 @@ export function fromSnapshot(
   const currentRunId = snapshot.activeRunId || snapshot.lastRunId;
   const pendingToolCalls: string[] = [];
   const toolCallNames: Record<string, string> = {};
+  const toolCallArguments: Record<string, string> = {};
   for (const item of snapshot.items) {
     if (item.content.case !== "toolCall") continue;
     const { callId, name } = item.content.value;
     if (!callId) continue;
     if (name) toolCallNames[callId] = name;
+    const rawArgs = extractToolCallArguments(item.content.value);
+    if (rawArgs) toolCallArguments[callId] = rawArgs;
     if (
       currentRunId &&
       snapshot.toolActivities[callId]?.runId === currentRunId &&
@@ -261,6 +309,7 @@ export function fromSnapshot(
     unknownCalls: snapshot.unknownCalls,
     pendingToolCalls,
     toolCallNames,
+    toolCallArguments,
     error: snapshot.lastRun?.error?.message ?? "",
     compactionError: snapshot.compactionError?.message ?? "",
     thinkingLevels: snapshot.thinkingLevels,
@@ -382,6 +431,15 @@ export function applyEvent(
       const { callId, name } = run.value.content.value;
       if (callId && name) {
         next.toolCallNames = { ...next.toolCallNames, [callId]: name };
+      }
+      const rawArgs = callId
+        ? extractToolCallArguments(run.value.content.value)
+        : "";
+      if (callId && rawArgs) {
+        next.toolCallArguments = {
+          ...next.toolCallArguments,
+          [callId]: rawArgs,
+        };
       }
       if (
         callId &&

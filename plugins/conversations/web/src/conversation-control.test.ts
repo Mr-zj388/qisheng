@@ -566,4 +566,210 @@ describe("工具运行挂起与恢复视图状态", () => {
     });
     expect(JSON.stringify(control)).not.toContain("secret-fingerprint");
   });
+
+  it("待审批项展示普通参数、按 200 字符截断长参数、省略空参数并对目标源站做 ASCII punycode 规范化", () => {
+    const longContent = "写".repeat(210);
+    const longRawArgs = JSON.stringify({
+      path: "/notes/todo.md",
+      content: longContent,
+    });
+    const expectedTruncated = `${Array.from(longRawArgs).slice(0, 200).join("")}…`;
+
+    const snapshotView = fromSnapshot(
+      create(GetConversationResponseSchema, {
+        activeRunId: "run-args",
+        runStatus: RunStatus.WAITING_APPROVAL,
+        viewRevision: "rev-args",
+        items: [
+          create(ConversationItemSchema, {
+            id: "tc-short",
+            content: {
+              case: "toolCall",
+              value: {
+                callId: "call-short",
+                name: "fs_write",
+                rawArguments: '{"path":"/tmp/a.txt","content":"hello"}',
+              },
+            },
+          }),
+          create(ConversationItemSchema, {
+            id: "tc-long",
+            content: {
+              case: "toolCall",
+              value: {
+                callId: "call-long",
+                name: "fs_write",
+                rawArguments: longRawArgs,
+              },
+            },
+          }),
+          create(ConversationItemSchema, {
+            id: "tc-empty",
+            content: {
+              case: "toolCall",
+              value: {
+                callId: "call-empty",
+                name: "shell_exec",
+                rawArguments: "   ",
+              },
+            },
+          }),
+        ],
+        toolActivities: {
+          "call-short": create(ToolActivitySchema, { runId: "run-args" }),
+          "call-long": create(ToolActivitySchema, { runId: "run-args" }),
+          "call-empty": create(ToolActivitySchema, { runId: "run-args" }),
+        },
+        pendingApprovals: [
+          create(PendingApprovalSchema, {
+            approvalId: "ap-short",
+            evaluation: {
+              callId: "call-short",
+              riskLevel: 2,
+              destinationOrigin: "https://еxample.com",
+            },
+          }),
+          create(PendingApprovalSchema, {
+            approvalId: "ap-long",
+            evaluation: {
+              callId: "call-long",
+              riskLevel: 3,
+            },
+          }),
+          create(PendingApprovalSchema, {
+            approvalId: "ap-empty",
+            evaluation: {
+              callId: "call-empty",
+              riskLevel: 3,
+            },
+          }),
+        ],
+      }),
+    );
+
+    expect(getRunControl(snapshotView)).toEqual({
+      kind: "waiting_approval",
+      runId: "run-args",
+      approvalIds: ["ap-short", "ap-long", "ap-empty"],
+      approvals: [
+        {
+          approvalId: "ap-short",
+          toolName: "fs_write",
+          riskLabel: "会改动数据",
+          riskTone: "warning",
+          destinationOrigin: "https://xn--xample-2of.com",
+          argumentsPreview: '{"path":"/tmp/a.txt","content":"hello"}',
+        },
+        {
+          approvalId: "ap-long",
+          toolName: "fs_write",
+          riskLabel: "危险",
+          riskTone: "error",
+          argumentsPreview: expectedTruncated,
+        },
+        {
+          approvalId: "ap-empty",
+          toolName: "shell_exec",
+          riskLabel: "危险",
+          riskTone: "error",
+        },
+      ],
+    });
+
+    let liveView = fromSnapshot(
+      create(GetConversationResponseSchema, {
+        lastSequence: 1n,
+        viewRevision: "rev-live",
+      }),
+    );
+    liveView = applyEvent(
+      liveView,
+      create(ConversationEventSchema, {
+        sequence: 2n,
+        runId: "run-live",
+        type: "run_started",
+        content: {
+          case: "run",
+          value: {
+            runId: "run-live",
+            event: { case: "runStarted", value: {} },
+          },
+        },
+      }),
+    );
+    liveView = applyEvent(
+      liveView,
+      create(ConversationEventSchema, {
+        sequence: 3n,
+        runId: "run-live",
+        type: "item_completed",
+        content: {
+          case: "run",
+          value: {
+            runId: "run-live",
+            event: {
+              case: "itemCompleted",
+              value: {
+                id: "tc-live",
+                content: {
+                  case: "toolCall",
+                  value: {
+                    callId: "call-live",
+                    name: "fs_delete",
+                    rawArguments: '{"path":"/data/secret.db"}',
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+    liveView = applyEvent(
+      liveView,
+      create(ConversationEventSchema, {
+        sequence: 4n,
+        runId: "run-live",
+        type: "approval_requested",
+        evaluation: { callId: "call-live", riskLevel: 3 },
+        content: {
+          case: "run",
+          value: {
+            runId: "run-live",
+            event: {
+              case: "approvalRequested",
+              value: { approvalId: "ap-live", callId: "call-live" },
+            },
+          },
+        },
+      }),
+    );
+    liveView = applyEvent(
+      liveView,
+      create(ConversationEventSchema, {
+        sequence: 5n,
+        runId: "run-live",
+        type: "run_paused",
+        content: {
+          case: "runPaused",
+          value: { status: RunStatus.WAITING_APPROVAL },
+        },
+      }),
+    );
+
+    expect(getRunControl(liveView)).toEqual({
+      kind: "waiting_approval",
+      runId: "run-live",
+      approvalIds: ["ap-live"],
+      approvals: [
+        {
+          approvalId: "ap-live",
+          toolName: "fs_delete",
+          riskLabel: "危险",
+          riskTone: "error",
+          argumentsPreview: '{"path":"/data/secret.db"}',
+        },
+      ],
+    });
+  });
 });
