@@ -29,12 +29,21 @@ type loopClient struct {
 
 func startLoop(t *testing.T, dir, url string, steps int, extra ...sdk.Plugin) *loopClient {
 	t.Helper()
+	var conv map[string]int
+	if steps > 0 {
+		conv = map[string]int{"maxSteps": steps}
+	}
+	return startLoopWithConfig(t, dir, url, conv, extra...)
+}
+
+func startLoopWithConfig(t *testing.T, dir, url string, conv map[string]int, extra ...sdk.Plugin) *loopClient {
+	t.Helper()
 	caller := &modeltest.Caller{}
 	plugins := []sdk.Plugin{plugintest.NewStorage(dir), plugintest.NewSecrets(), plugintest.NewEgress(), plugintest.WithHelper("tools", nil), plugintest.WithHelper("agents", nil), plugintest.WithHelper("conversations", nil), plugintest.WithHelper("llmapi", nil), plugintest.WithHelper("models", nil), plugintest.WithHelper("projects", nil), caller}
 	var config map[string]yaml.Node
-	if steps > 0 {
+	if len(conv) > 0 {
 		var node yaml.Node
-		if err := node.Encode(map[string]int{"maxSteps": steps}); err != nil {
+		if err := node.Encode(conv); err != nil {
 			t.Fatal(err)
 		}
 		config = map[string]yaml.Node{"conversations": node}

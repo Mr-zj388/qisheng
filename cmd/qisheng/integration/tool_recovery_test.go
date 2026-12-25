@@ -682,18 +682,13 @@ func (p *photoTools) assertQuota(t *testing.T) {
 	}
 }
 
-type redirectWrite struct{ *webTools }
+type redirectFetch struct{ *webTools }
 
-func (p *redirectWrite) Start(_ context.Context, h sdk.Host) error {
+func (p *redirectFetch) Start(_ context.Context, h sdk.Host) error {
 	tv.RegisterToolProviderServer(h, p)
 	return nil
 }
-func (p *redirectWrite) Describe(ctx context.Context, req *tv.DescribeRequest) (*tv.DescribeResponse, error) {
-	catalog, err := p.webTools.Describe(ctx, req)
-	catalog.Tools[1].DestinationParameter = "url"
-	return catalog, err
-}
-func (p *redirectWrite) ExecuteTool(stream tv.ToolProvider_ExecuteToolServer) error {
+func (p *redirectFetch) ExecuteTool(stream tv.ToolProvider_ExecuteToolServer) error {
 	if _, err := stream.Recv(); err != nil {
 		return err
 	}
@@ -708,14 +703,13 @@ func TestRedirectReapprovalIsNotUnknown(t *testing.T) {
 	dir := t.TempDir()
 	var id, run, approval, beforePause string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		sendCalls(w, `web_write {"url":"https://source.example/"}`)
+		sendCalls(w, `web_fetch {"url":"https://source.example/"}`)
 	}))
 	defer server.Close()
 	if !t.Run("再审批时停止", func(t *testing.T) {
-		c := startLoop(t, dir, server.URL, 0, &redirectWrite{&webTools{}})
-		var a cv.AskResponse
-		postConversation(t, c.caller, c.route, "/api/conversations/"+c.id+"/ask", `{"text":"写入 https://source.example/"}`, 202, &a)
-		id, run, c.run = c.id, a.RunId, a.RunId
+		c := startLoop(t, dir, server.URL, 0, &redirectFetch{&webTools{}})
+		c.ask()
+		id, run = c.id, c.run
 		d := c.wait(waiting)
 		first := d.PendingApprovals[0]
 		c.approve(d, true)
@@ -723,7 +717,7 @@ func TestRedirectReapprovalIsNotUnknown(t *testing.T) {
 		next := d.PendingApprovals[0]
 		approval = next.ApprovalId
 		if next.ApprovalId == first.ApprovalId || next.Evaluation.CallId != first.Evaluation.CallId || next.Evaluation.DestinationOrigin != "https://other.example" || d.ToolActivities[next.Evaluation.CallId].DispatchedAt == "" {
-			t.Fatal("未触发同一写调用的重定向再审批", d)
+			t.Fatal("未触发同一调用的重定向再审批", d)
 		}
 		// 同一份真实日志同时覆盖“审批请求已刷盘，尚未写入挂起事件”与挂起后停止。
 		log := string(c.get("/export"))
@@ -735,7 +729,7 @@ func TestRedirectReapprovalIsNotUnknown(t *testing.T) {
 		c.stop()
 		d = c.wait(commonv1.RunStatus_RUN_STATUS_STOPPED)
 		if len(d.UnknownCalls) != 0 || len(d.PendingApprovals) != 1 {
-			t.Fatal("再审批的写调用被误判为结果未知", d.UnknownCalls)
+			t.Fatal("再审批调用被误判为结果未知", d.UnknownCalls)
 		}
 	}) {
 		return
@@ -749,14 +743,14 @@ func TestRedirectReapprovalIsNotUnknown(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(sessions, id+".jsonl"), []byte(beforePause), 0600); err != nil {
 			t.Fatal(err)
 		}
-		restarted := startLoop(t, crashed, "", 0, &redirectWrite{&webTools{}})
+		restarted := startLoop(t, crashed, "", 0, &redirectFetch{&webTools{}})
 		restarted.id, restarted.run = id, run
 		state := restarted.wait(interrupted)
 		if len(state.UnknownCalls) != 0 || len(state.PendingApprovals) != 1 || state.PendingApprovals[0].ApprovalId != approval || strings.Contains(string(restarted.get("/export")), `"type":"tool_result_unknown"`) {
 			t.Fatal("中断恢复时将再审批误判为结果未知", state.UnknownCalls)
 		}
 	})
-	c := startLoop(t, dir, "", 0, &redirectWrite{&webTools{}})
+	c := startLoop(t, dir, "", 0, &redirectFetch{&webTools{}})
 	c.id, c.run = id, run
 	d := c.wait(commonv1.RunStatus_RUN_STATUS_STOPPED)
 	if len(d.UnknownCalls) != 0 || len(d.PendingApprovals) != 1 || d.PendingApprovals[0].ApprovalId != approval {
@@ -767,4 +761,153 @@ func TestRedirectReapprovalIsNotUnknown(t *testing.T) {
 	if len(d.UnknownCalls) != 0 || len(d.PendingApprovals) != 1 || d.PendingApprovals[0].ApprovalId != approval || strings.Count(string(c.get("/export")), `"type":"tool_dispatched"`) != 1 {
 		t.Fatal("恢复重定向审批时重复派发或更换了审批", d)
 	}
+}
+
+func TestDispatchedDangerousToolTimeoutMarksUnknown(t *testing.T) {
+	var turns atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(raw), `"tools"`) {
+			answer(w)
+			return
+		}
+		if turns.Add(1) == 1 {
+			sendCalls(w, "web_delete {}")
+			return
+		}
+		answer(w)
+	}))
+	defer upstream.Close()
+	provider := &webTools{calls: make(chan string, 4), block: true}
+	c := startLoopWithConfig(t, t.TempDir(), upstream.URL, map[string]int{"runTimeoutMs": 2000}, provider)
+	c.ask()
+	d := c.wait(waiting)
+	c.approve(d, true)
+	select {
+	case got := <-provider.calls:
+		if got != "web_delete" {
+			t.Fatalf("意外派发工具 %s", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("未派发危险工具")
+	}
+	d = c.wait(interrupted)
+	if d.GetLastRun().GetError().GetCode() != "CONVERSATION_RUN_TIMEOUT" {
+		t.Fatalf("超时错误码不对: %v", d.GetLastRun())
+	}
+	if len(d.UnknownCalls) != 1 {
+		t.Fatalf("已派发危险调用超时后应标记为结果未知: %v", d.UnknownCalls)
+	}
+	c.control("resume", fmt.Sprintf(`{"viewRevision":%q,"choices":[{"callId":%q,"action":"RECOVERY_ACTION_SKIP"}]}`, d.ViewRevision, d.UnknownCalls[0]))
+	c.wait(completed)
+}
+
+func TestStoppedDispatchedReadOnlyFetchReapprovesOnResume(t *testing.T) {
+	var turns atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(raw), `"tools"`) {
+			answer(w)
+			return
+		}
+		if turns.Add(1) == 1 {
+			sendCalls(w, `web_fetch {"url":"https://unknown.example/secret"}`)
+			return
+		}
+		answer(w)
+	}))
+	defer upstream.Close()
+	provider := &webTools{calls: make(chan string, 4), block: true}
+	c := startLoop(t, t.TempDir(), upstream.URL, 0, provider)
+	c.ask()
+	d := c.wait(waiting)
+	firstApproval := d.PendingApprovals[0].ApprovalId
+	c.approve(d, true)
+	select {
+	case got := <-provider.calls:
+		if got != "web_fetch" {
+			t.Fatalf("意外派发工具 %s", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("未派发只读抓取工具")
+	}
+	c.stop()
+	d = c.wait(commonv1.RunStatus_RUN_STATUS_STOPPED)
+	if len(d.UnknownCalls) != 0 {
+		t.Fatalf("只读抓取停止后不应标为结果未知: %v", d.UnknownCalls)
+	}
+	provider.block = false
+	c.control("resume", fmt.Sprintf(`{"viewRevision":%q}`, d.ViewRevision))
+	d = c.wait(waiting)
+	if len(d.PendingApprovals) != 1 || d.PendingApprovals[0].ApprovalId == firstApproval {
+		t.Fatalf("恢复已派发的未知目的地只读抓取时必须重新请求审批: %v", d.PendingApprovals)
+	}
+	select {
+	case got := <-provider.calls:
+		t.Fatalf("未经重新审批不应直接重派工具 %s", got)
+	default:
+	}
+	c.approve(d, true)
+	c.wait(completed)
+}
+
+func TestResumeKeepsSnapshotApprovalMode(t *testing.T) {
+	var turns atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(raw), `"tools"`) {
+			answer(w)
+			return
+		}
+		if turns.Add(1) == 1 {
+			sendCalls(w, "web_write {}")
+			return
+		}
+		answer(w)
+	}))
+	defer upstream.Close()
+	provider := &webTools{calls: make(chan string, 4), block: true}
+	c := startLoop(t, t.TempDir(), upstream.URL, 0, provider)
+	c.ask()
+	d := c.wait(waiting)
+	c.approve(d, true)
+	select {
+	case got := <-provider.calls:
+		if got != "web_write" {
+			t.Fatalf("意外派发工具 %s", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("未派发写工具")
+	}
+	c.stop()
+	d = c.wait(commonv1.RunStatus_RUN_STATUS_STOPPED)
+	if len(d.UnknownCalls) != 1 {
+		t.Fatalf("停止已派发写调用后应存在结果未知项: %v", d.UnknownCalls)
+	}
+	// 运行中断后把会话审批模式切为完全访问，恢复原运行仍须沿用原快照审批模式。
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	req := httptest.NewRequestWithContext(c.caller.UserContext(ctx), http.MethodPut, "/api/conversations/control/"+c.id+"/approval-mode",
+		strings.NewReader(fmt.Sprintf(`{"viewRevision":%q,"mode":"APPROVAL_MODE_FULL_ACCESS"}`, d.ViewRevision)))
+	w := httptest.NewRecorder()
+	c.route.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("切换审批模式失败 %d %s", w.Code, w.Body)
+	}
+	provider.block = false
+	c.control("resume", fmt.Sprintf(`{"viewRevision":%q,"choices":[{"callId":%q,"action":"RECOVERY_ACTION_RETRY"}]}`, d.ViewRevision, d.UnknownCalls[0]))
+	d = c.wait(waiting)
+	if d.ApprovalMode != commonv1.ApprovalMode_APPROVAL_MODE_FULL_ACCESS {
+		t.Fatalf("会话当前审批模式应已切换为完全访问，实际 %v", d.ApprovalMode)
+	}
+	if d.RunApprovalMode != commonv1.ApprovalMode_APPROVAL_MODE_REQUEST {
+		t.Fatalf("恢复运行应沿用原快照审批模式，实际 %v", d.RunApprovalMode)
+	}
+	select {
+	case got := <-provider.calls:
+		t.Fatalf("恢复运行不应采用切换后的完全访问模式直接派发 %s", got)
+	default:
+	}
+	c.approve(d, true)
+	c.wait(completed)
 }

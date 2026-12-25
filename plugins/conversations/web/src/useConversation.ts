@@ -5,6 +5,7 @@ import {
   type ConversationEvent,
   type ConversationListEvent,
   type GetConversationResponse,
+  type PendingApproval,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import {
   IncompleteReason,
@@ -43,13 +44,17 @@ export interface Message {
   modelLabel?: string;
 }
 
-interface ConversationView {
+export interface ConversationView {
   sequence: bigint;
   messages: Message[];
   runId: string;
+  runStatus: RunStatus;
   compacting: boolean;
   lastRunStatus: RunStatus;
   lastRunId: string;
+  pendingApprovals: PendingApproval[];
+  unknownCalls: string[];
+  pendingToolCalls: string[];
   error: string;
   compactionError: string;
   thinkingLevels: string[];
@@ -60,6 +65,49 @@ interface ConversationView {
   branchDamaged: boolean;
   revision: string;
   retry?: RetryScheduled;
+}
+
+export type RunControlState =
+  | { kind: "waiting_approval"; runId: string; approvalIds: string[] }
+  | { kind: "waiting_continuation"; runId: string }
+  | { kind: "needs_recovery"; runId: string; unknownCalls: string[] };
+
+export function getRunControl(
+  view?: ConversationView,
+): RunControlState | undefined {
+  if (!view) return undefined;
+  if (
+    view.runStatus === RunStatus.WAITING_APPROVAL &&
+    view.runId &&
+    view.pendingApprovals.length > 0
+  ) {
+    return {
+      kind: "waiting_approval",
+      runId: view.runId,
+      approvalIds: view.pendingApprovals.map((item) => item.approvalId),
+    };
+  }
+  if (view.runStatus === RunStatus.WAITING_CONTINUATION && view.runId) {
+    return { kind: "waiting_continuation", runId: view.runId };
+  }
+  const stoppedOrInterrupted =
+    view.lastRunStatus === RunStatus.STOPPED ||
+    view.lastRunStatus === RunStatus.INTERRUPTED;
+  if (
+    !view.runId &&
+    stoppedOrInterrupted &&
+    view.lastRunId &&
+    (view.unknownCalls.length > 0 ||
+      view.pendingApprovals.length > 0 ||
+      view.pendingToolCalls.length > 0)
+  ) {
+    return {
+      kind: "needs_recovery",
+      runId: view.lastRunId,
+      unknownCalls: view.unknownCalls,
+    };
+  }
+  return undefined;
 }
 
 function modelLabel(name = "", provider = "", ref?: ModelRef) {
@@ -110,8 +158,27 @@ function toMessage(
   };
 }
 
-function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
+export function fromSnapshot(
+  snapshot: GetConversationResponse,
+): ConversationView {
   const continuationIds = new Set(snapshot.continuationItemIds);
+  const completedToolCalls = new Set<string>();
+  for (const item of snapshot.items) {
+    if (item.content.case === "toolResult" && item.content.value.callId) {
+      completedToolCalls.add(item.content.value.callId);
+    }
+  }
+  const pendingToolCalls: string[] = [];
+  for (const item of snapshot.items) {
+    if (
+      item.content.case === "toolCall" &&
+      item.content.value.callId &&
+      !completedToolCalls.has(item.content.value.callId) &&
+      !pendingToolCalls.includes(item.content.value.callId)
+    ) {
+      pendingToolCalls.push(item.content.value.callId);
+    }
+  }
   return {
     sequence: snapshot.lastSequence,
     messages: snapshot.items.flatMap((item) => {
@@ -127,9 +194,13 @@ function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
       return message ? [message] : [];
     }),
     runId: snapshot.activeRunId,
+    runStatus: snapshot.runStatus,
     compacting: snapshot.activeCompaction,
     lastRunStatus: snapshot.lastRun?.status ?? RunStatus.UNSPECIFIED,
     lastRunId: snapshot.lastRunId,
+    pendingApprovals: snapshot.pendingApprovals,
+    unknownCalls: snapshot.unknownCalls,
+    pendingToolCalls,
     error: snapshot.lastRun?.error?.message ?? "",
     compactionError: snapshot.compactionError?.message ?? "",
     thinkingLevels: snapshot.thinkingLevels,
@@ -146,7 +217,7 @@ function fromSnapshot(snapshot: GetConversationResponse): ConversationView {
   };
 }
 
-function applyEvent(
+export function applyEvent(
   view: ConversationView,
   record: ConversationEvent,
 ): ConversationView {
@@ -220,8 +291,12 @@ function applyEvent(
     next.runId = record.runId;
     next.compacting = run?.case === "runStarted" && run.value.isCompaction;
     if (!next.compacting) {
+      next.runStatus = RunStatus.RUNNING;
       next.lastRunStatus = RunStatus.UNSPECIFIED;
       next.lastRunId = "";
+      next.pendingApprovals = [];
+      next.unknownCalls = [];
+      next.pendingToolCalls = [];
       next.error = "";
     }
     next.compactionError = "";
@@ -241,7 +316,81 @@ function applyEvent(
     );
   }
   if (run?.case === "retryScheduled") next.retry = run.value;
-  if (run?.case === "itemCompleted") next.retry = undefined;
+  if (run?.case === "itemCompleted") {
+    next.retry = undefined;
+    if (
+      run.value.content.case === "toolCall" &&
+      run.value.content.value.callId &&
+      !next.pendingToolCalls.includes(run.value.content.value.callId)
+    ) {
+      next.pendingToolCalls = [
+        ...next.pendingToolCalls,
+        run.value.content.value.callId,
+      ];
+    } else if (
+      run.value.content.case === "toolResult" &&
+      run.value.content.value.callId
+    ) {
+      const doneCallId = run.value.content.value.callId;
+      next.pendingToolCalls = next.pendingToolCalls.filter(
+        (callId) => callId !== doneCallId,
+      );
+      next.unknownCalls = next.unknownCalls.filter(
+        (callId) => callId !== doneCallId,
+      );
+      next.pendingApprovals = next.pendingApprovals.filter(
+        (item) => item.evaluation?.callId !== doneCallId,
+      );
+    }
+  }
+  if (run?.case === "approvalRequested") {
+    const approvalId = run.value.approvalId;
+    if (
+      approvalId &&
+      !next.pendingApprovals.some((item) => item.approvalId === approvalId)
+    ) {
+      next.pendingApprovals = [
+        ...next.pendingApprovals,
+        {
+          $typeName: "conversations.v1.PendingApproval",
+          approvalId,
+          evaluation: record.evaluation,
+        },
+      ];
+    }
+  }
+  if (record.content.case === "approvalDecided") {
+    const approvalId = record.content.value.approvalId;
+    next.pendingApprovals = next.pendingApprovals.filter(
+      (item) => item.approvalId !== approvalId,
+    );
+  }
+  if (record.content.case === "runPaused") {
+    next.runId = record.runId;
+    next.runStatus = record.content.value.status;
+    next.retry = undefined;
+  }
+  if (record.content.case === "runResumed") {
+    next.runId = record.runId;
+    next.runStatus = RunStatus.RUNNING;
+    next.lastRunStatus = RunStatus.UNSPECIFIED;
+    next.lastRunId = "";
+    next.error = "";
+    next.retry = undefined;
+  }
+  if (record.content.case === "toolResultUnknown") {
+    const callId = record.content.value.callId;
+    if (callId && !next.unknownCalls.includes(callId)) {
+      next.unknownCalls = [...next.unknownCalls, callId];
+    }
+    next.pendingApprovals = next.pendingApprovals.filter(
+      (item) => item.evaluation?.callId !== callId,
+    );
+  }
+  if (record.content.case === "toolRecoveryDecided") {
+    const callId = record.content.value.callId;
+    next.unknownCalls = next.unknownCalls.filter((item) => item !== callId);
+  }
   if (run?.case === "contextCompacted") {
     next.messages = [
       ...view.messages,
@@ -279,6 +428,7 @@ function applyEvent(
     if (run.value.isCompaction) {
       next.compactionError = run.value.error?.message ?? "";
     } else {
+      next.runStatus = run.value.status;
       next.lastRunStatus = run.value.status;
       next.lastRunId = record.runId;
       next.error = run.value.error?.message ?? "";
@@ -297,7 +447,20 @@ type ConversationAction =
     ))
   | { kind: "branch"; leafEventId: string }
   | { kind: "model"; model: ModelRef }
-  | { kind: "compact" };
+  | { kind: "compact" }
+  | {
+      kind: "decideApprovals";
+      runId: string;
+      approved: boolean;
+      approvalIds: string[];
+    }
+  | { kind: "extend"; runId: string }
+  | {
+      kind: "resume";
+      runId: string;
+      action?: "RECOVERY_ACTION_SKIP" | "RECOVERY_ACTION_RETRY";
+      unknownCalls: string[];
+    };
 
 function isMissingConversation(error: unknown) {
   return error instanceof ApiError && error.status === 404;
@@ -382,6 +545,29 @@ export function useConversation(
           break;
         case "compact":
           await api.compact(id, { viewRevision });
+          break;
+        case "decideApprovals":
+          await api.decideApprovals(id, action.runId, {
+            viewRevision,
+            decisions: action.approvalIds.map((approvalId) => ({
+              approvalId,
+              approved: action.approved,
+            })),
+          });
+          break;
+        case "extend":
+          await api.extendRun(id, action.runId, { viewRevision });
+          break;
+        case "resume":
+          await api.resumeRun(id, action.runId, {
+            viewRevision,
+            choices: action.action
+              ? action.unknownCalls.map((callId) => ({
+                  callId,
+                  action: action.action,
+                }))
+              : [],
+          });
           break;
       }
     },

@@ -107,6 +107,9 @@ func resolveTool(id string, d *toolsv1.ToolDefinition, client toolsv1.ToolProvid
 	if d.GetRiskLevel() < readOnly || d.GetRiskLevel() > dangerous {
 		return registeredTool{}, errDeclaration
 	}
+	if d.GetDestinationParameter() != "" && d.GetRiskLevel() != readOnly {
+		return registeredTool{}, errDeclaration
+	}
 	d.ConcurrencySafe = d.GetConcurrencySafe() && d.GetRiskLevel() == readOnly
 	if id == "mcp" {
 		// 使用原名及规范化后的完整定义。确定性编码使 Schema 对象的键顺序不影响审批。

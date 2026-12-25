@@ -283,6 +283,7 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - **存储目录**。`storage.dataDir` 是内部必填字段，应用入口在校验插件配置前注入当前实例的数据目录。生成公开的 `config.schema.json` 时排除此字段。在组合或用户配置中设置该字段会导致启动报错。
 - **启停**：`enabled` 缺省为 `true`。内核按组合、用户配置和 `<数据目录>/state/plugins.json` 的顺序应用启停状态，后者覆盖前者。状态文件按插件 ID 记录布尔值，启停操作只更新该文件。组合或用户文件将关键插件或 `system` 设为停用时，启动报错。历史状态文件中的受保护插件停用项会被忽略并记录警告。
 - `plugins.conversations.runTimeoutMs` 设置单次会话运行的最长时间，单位为毫秒，范围为 1–2147483647，默认 1800000（30 分钟）。该时限与 HTTP 订阅独立，超时时取消上游并记录失败。
+- `plugins.conversations.maxSteps` 设置单次会话运行最多推进的工具步数，范围为 1–2147483647，默认 25。交互会话达到上限后暂停并进入 `RUN_STATUS_WAITING_CONTINUATION`，可按原额度追加步数。
 - `critical: true` 控制插件启动失败时的整体关停。`stopOnRuntimeFailure: true` 在插件运行中失败，或因直接或间接的必需依赖运行中失败而需要卸载时，立即按依赖逆序关停内核，并向入口返回原始故障。两个字段独立，缺省都是 `false`。可选依赖故障仍按原退避规则处理，正常退出仍沿用原关停流程。
 - 插件用清单的 `config_schema` 声明 JSON Schema，可用 `jsonschema.For` 从 Go 结构体生成并用 `sdk.ConfigSchema` 转换。省略配置结构时插件只接受空对象。内核校验合并后的配置，插件只在 `Start` 中用 `host.Config` 读取。配置作为本次程序运行的快照，修改文件后重启程序生效。
 - 从仓库根目录复制 [config.example.yaml](../config.example.yaml) 到数据目录并命名为 `config.yaml`。首行 `# yaml-language-server: $schema=…` 填写相对于该 YAML 的 schema 路径，也可以用绝对文件 URI。组合文件也用首行引用生成的 `config.schema.json`。编辑器可以补全内置插件及其配置字段，并校验已填写的值。Go 结构体生成的对象配置允许在两层分别只填部分字段，完整的校验在程序启动时执行。数组整体替换，数组内的对象仍须完整。

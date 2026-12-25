@@ -298,7 +298,11 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 		} else {
 			s.logger.ErrorContext(ctx, "运行未能获得模型结果", "run_id", run.id, "error", cause)
 		}
-		finished = &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_FAILED, Error: failure}
+		status := commonv1.RunStatus_RUN_STATUS_FAILED
+		if finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_INTERRUPTED {
+			status = commonv1.RunStatus_RUN_STATUS_INTERRUPTED
+		}
+		finished = &commonv1.RunFinished{Status: status, Error: failure}
 	}
 	finished.IsCompaction = run.isCompaction
 	for _, item := range partials {

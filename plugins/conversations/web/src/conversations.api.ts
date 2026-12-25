@@ -10,21 +10,26 @@ import {
   GetConversationResponseSchema,
   ListConversationModelsResponseSchema,
   ListConversationsResponseSchema,
+  RunControlResponseSchema,
   type AskRequestJson,
   type CompactRequestJson,
   type ContinueRequestJson,
   type ConversationEvent,
   type ConversationListEvent,
   type CreateConversationRequestJson,
+  type DecideApprovalsRequestJson,
   type EditQuestionRequestJson,
+  type ExtendRunRequestJson,
   type RenameConversationRequestJson,
   type RegenerateRequestJson,
+  type ResumeRunRequestJson,
   type SetModelRequestJson,
   type SwitchBranchRequestJson,
 } from "@qisheng/proto/conversations/v1/conversations_pb";
 import { request } from "@qisheng/ui-sdk";
 
 const path = "/api/conversations";
+const controlPath = "/api/conversations/control";
 
 export function listConversations(cursor: string, signal: AbortSignal) {
   return request(
@@ -169,6 +174,55 @@ export function compact(id: string, data: CompactRequestJson) {
   );
 }
 
+function controlRun(
+  id: string,
+  runId: string,
+  action: "approvals" | "extend" | "resume",
+  data:
+    DecideApprovalsRequestJson | ExtendRunRequestJson | ResumeRunRequestJson,
+) {
+  return request(
+    controlPath +
+      "/" +
+      encodeURIComponent(id) +
+      "/runs/" +
+      encodeURIComponent(runId) +
+      "/" +
+      action,
+    RunControlResponseSchema,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      requireControlToken: true,
+    },
+  );
+}
+
+export function decideApprovals(
+  id: string,
+  runId: string,
+  data: DecideApprovalsRequestJson,
+) {
+  return controlRun(id, runId, "approvals", data);
+}
+
+export function extendRun(
+  id: string,
+  runId: string,
+  data: ExtendRunRequestJson,
+) {
+  return controlRun(id, runId, "extend", data);
+}
+
+export function resumeRun(
+  id: string,
+  runId: string,
+  data: ResumeRunRequestJson,
+) {
+  return controlRun(id, runId, "resume", data);
+}
+
 export function subscribeConversation(
   id: string,
   after: bigint,
@@ -200,6 +254,12 @@ export function subscribeConversation(
       "context_compacted",
       "retry_scheduled",
       "items_snapshot",
+      "approval_requested",
+      "approval_decided",
+      "run_paused",
+      "run_resumed",
+      "tool_result_unknown",
+      "tool_recovery_decided",
       "run_finished",
       "run_storage_failed",
       "conversation_list_changed",

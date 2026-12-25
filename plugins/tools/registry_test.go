@@ -82,6 +82,25 @@ func TestManifestAtRegistration(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct {
+		name  string
+		level toolsv1.ToolRiskLevel
+	}{
+		{"写工具声明动态目的地", toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_WRITE},
+		{"危险工具声明动态目的地", toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_DANGEROUS},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := definition("demo_send")
+			d.RiskLevel = tc.level
+			d.DestinationParameter = "url"
+			client := start(t, t.TempDir(), static("demo", d))
+			if _, err := client.ListTools(t.Context(), &toolsv1.ListToolsRequest{}); err == nil {
+				t.Fatalf("%s 应在注册时被拒绝", tc.name)
+			} else if app, ok := errs.FromGRPC(err); !ok || app.Code != "TOOL_DECLARATION_INVALID" {
+				t.Fatalf("期待 TOOL_DECLARATION_INVALID，实际 %v", err)
+			}
+		})
+	}
+	for _, tc := range []struct {
 		name        string
 		declaration map[string]any
 		tool, code  string

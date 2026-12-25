@@ -13,7 +13,11 @@ import { ConversationMessages } from "./ConversationMessages";
 import { ConversationModelPicker, modelKey } from "./ConversationModelPicker";
 import { ConversationSidebar } from "./ConversationSidebar";
 import { projectListKey } from "./projects.api";
-import { conversationListKey, useConversation } from "./useConversation";
+import {
+  conversationListKey,
+  getRunControl,
+  useConversation,
+} from "./useConversation";
 
 export function ConversationPage() {
   const { conversationId } = useParams();
@@ -142,6 +146,9 @@ function ConversationPanel({
     view?.thinkingLevels.includes(thinking.level)
       ? thinking.level
       : "";
+  const runControl = getRunControl(view);
+  const needsRecovery = runControl?.kind === "needs_recovery";
+  const controlBusy = mutation.isPending || refreshing || disconnected;
   const stopping = mutation.isPending && mutation.variables?.kind === "stop";
   const submitting = mutation.isPending && mutation.variables?.kind === "ask";
   const canContinue =
@@ -200,15 +207,144 @@ function ConversationPanel({
         pendingLabel={
           compacting
             ? "正在压缩上下文…"
-            : generating
-              ? view?.retry
-                ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
-                : "正在生成回答…"
-              : undefined
+            : runControl?.kind === "waiting_approval"
+              ? "等待工具审批…"
+              : runControl?.kind === "waiting_continuation"
+                ? "已达到步数上限，等待追加步数…"
+                : generating
+                  ? view?.retry
+                    ? `重新连接 ${view.retry.attempt}/${view.retry.maxAttempts}`
+                    : "正在生成回答…"
+                  : undefined
         }
         runNotice={runNotice}
         hasActiveRun={Boolean(view?.runId)}
       />
+      {runControl?.kind === "waiting_approval" && (
+        <Alert
+          type="warning"
+          title={`当前运行等待工具审批（${runControl.approvalIds.length} 项）`}
+          action={
+            <Flex gap="small" wrap>
+              <Button
+                size="small"
+                type="primary"
+                autoInsertSpace={false}
+                disabled={controlBusy}
+                onClick={() =>
+                  mutation.mutate({
+                    kind: "decideApprovals",
+                    runId: runControl.runId,
+                    approved: true,
+                    approvalIds: runControl.approvalIds,
+                  })
+                }
+              >
+                全部批准
+              </Button>
+              <Button
+                size="small"
+                autoInsertSpace={false}
+                disabled={controlBusy}
+                onClick={() =>
+                  mutation.mutate({
+                    kind: "decideApprovals",
+                    runId: runControl.runId,
+                    approved: false,
+                    approvalIds: runControl.approvalIds,
+                  })
+                }
+              >
+                全部拒绝
+              </Button>
+            </Flex>
+          }
+        />
+      )}
+      {runControl?.kind === "waiting_continuation" && (
+        <Alert
+          type="info"
+          title="当前运行已达到步数上限，可追加步数继续或停止。"
+          action={
+            <Button
+              size="small"
+              type="primary"
+              autoInsertSpace={false}
+              disabled={controlBusy}
+              onClick={() =>
+                mutation.mutate({ kind: "extend", runId: runControl.runId })
+              }
+            >
+              追加步数
+            </Button>
+          }
+        />
+      )}
+      {runControl?.kind === "needs_recovery" && (
+        <Alert
+          type="warning"
+          title={
+            runControl.unknownCalls.length > 0
+              ? `上次运行已中断，有 ${runControl.unknownCalls.length} 项工具调用结果未知，请选择恢复方式。`
+              : "上次运行有未完成的工具调用，请先恢复原运行。"
+          }
+          action={
+            <Flex gap="small" wrap>
+              {runControl.unknownCalls.length > 0 ? (
+                <>
+                  <Button
+                    size="small"
+                    type="primary"
+                    autoInsertSpace={false}
+                    disabled={controlBusy}
+                    onClick={() =>
+                      mutation.mutate({
+                        kind: "resume",
+                        runId: runControl.runId,
+                        action: "RECOVERY_ACTION_SKIP",
+                        unknownCalls: runControl.unknownCalls,
+                      })
+                    }
+                  >
+                    跳过未完成工具并恢复
+                  </Button>
+                  <Button
+                    size="small"
+                    autoInsertSpace={false}
+                    disabled={controlBusy}
+                    onClick={() =>
+                      mutation.mutate({
+                        kind: "resume",
+                        runId: runControl.runId,
+                        action: "RECOVERY_ACTION_RETRY",
+                        unknownCalls: runControl.unknownCalls,
+                      })
+                    }
+                  >
+                    重新执行并恢复
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  size="small"
+                  type="primary"
+                  autoInsertSpace={false}
+                  disabled={controlBusy}
+                  onClick={() =>
+                    mutation.mutate({
+                      kind: "resume",
+                      runId: runControl.runId,
+                      unknownCalls: [],
+                    })
+                  }
+                >
+                  恢复未完成运行
+                </Button>
+              )}
+            </Flex>
+          }
+        />
+      )}
       {(problem || disconnected) && (
         <Alert
           role="alert"
@@ -291,7 +427,7 @@ function ConversationPanel({
                 }
               />
             )}
-            {canContinue && !generateDisabled && (
+            {canContinue && !needsRecovery && !generateDisabled && (
               <Button
                 autoInsertSpace={false}
                 onClick={() =>
