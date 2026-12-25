@@ -13,6 +13,7 @@ import (
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -23,10 +24,11 @@ const (
 var staticName = regexp.MustCompile("^[a-z][a-z0-9]*(_[a-z0-9]+)+$")
 
 type registeredTool struct {
-	definition   *toolsv1.ToolDefinition
-	originalName string
-	schema       *jsonschema.Schema
-	client       toolsv1.ToolProviderClient
+	definition     *toolsv1.ToolDefinition
+	definitionHash string
+	originalName   string
+	schema         *jsonschema.Schema
+	client         toolsv1.ToolProviderClient
 }
 
 // 按当前可用的提供方构建目录，停用、重启和 MCP 同步后不沿用旧连接或旧风险。
@@ -40,6 +42,10 @@ func (h *handler) catalog(ctx context.Context) (map[string]registeredTool, error
 	for _, provider := range providers {
 		manifest, err := h.plugins.GetPluginManifest(ctx, &kernelv1.GetPluginManifestRequest{PluginId: provider.PluginID})
 		if err != nil {
+			if provider.PluginID == "mcp" && ctx.Err() == nil {
+				h.host.Logger().WarnContext(ctx, "读取 MCP 插件清单失败，跳过外部工具")
+				continue
+			}
 			return nil, fmt.Errorf("读取插件 %q 的清单: %w", provider.PluginID, err)
 		}
 		names, err := declaredNames(manifest.GetManifest())
@@ -49,6 +55,10 @@ func (h *handler) catalog(ctx context.Context) (map[string]registeredTool, error
 		client := toolsv1.NewToolProviderClient(provider.Conn)
 		response, err := client.Describe(ctx, &toolsv1.DescribeRequest{})
 		if err != nil {
+			if provider.PluginID == "mcp" && ctx.Err() == nil {
+				h.host.Logger().WarnContext(ctx, "读取 MCP 工具目录失败，跳过外部工具")
+				continue
+			}
 			return nil, fmt.Errorf("读取插件 %q 的工具目录: %w", provider.PluginID, err)
 		}
 		for _, d := range response.GetTools() {
@@ -98,7 +108,14 @@ func resolveTool(id string, d *toolsv1.ToolDefinition, client toolsv1.ToolProvid
 		return registeredTool{}, errDeclaration
 	}
 	d.ConcurrencySafe = d.GetConcurrencySafe() && d.GetRiskLevel() == readOnly
-
+	if id == "mcp" {
+		// 使用原名及规范化后的完整定义。确定性编码使 Schema 对象的键顺序不影响审批。
+		encoded, err := (proto.MarshalOptions{Deterministic: true}).Marshal(d)
+		if err != nil {
+			return registeredTool{}, errDeclaration
+		}
+		tool.definitionHash = fmt.Sprintf("%x", sha256.Sum256(encoded))
+	}
 	return tool, nil
 }
 

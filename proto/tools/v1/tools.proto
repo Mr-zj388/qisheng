@@ -58,6 +58,8 @@ message ToolDefinition {
   string mcp_server_name = 8;
   // 由注册表从内核读取。
   string provider_id = 9;
+  // MCP 提供方对原始工具及映射后属性的摘要，绑定一次批准与执行。静态工具留空。
+  string mcp_definition_version = 10;
 }
 
 message DescribeRequest {}
@@ -81,6 +83,8 @@ message Execution {
   string name = 2;
   string raw_arguments = 3;
   string mcp_server_id = 4;
+  // tools 原样传回本次评估使用的版本。MCP 提供方在选择会话时核对。
+  string mcp_definition_version = 5;
 }
 
 message ExecuteToolRequest {

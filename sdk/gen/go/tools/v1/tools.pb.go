@@ -196,9 +196,11 @@ type ToolDefinition struct {
 	McpServerId          string `protobuf:"bytes,7,opt,name=mcp_server_id,json=mcpServerId,proto3" json:"mcp_server_id,omitempty"`
 	McpServerName        string `protobuf:"bytes,8,opt,name=mcp_server_name,json=mcpServerName,proto3" json:"mcp_server_name,omitempty"`
 	// 由注册表从内核读取。
-	ProviderId    string `protobuf:"bytes,9,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProviderId string `protobuf:"bytes,9,opt,name=provider_id,json=providerId,proto3" json:"provider_id,omitempty"`
+	// MCP 提供方对原始工具及映射后属性的摘要，绑定一次批准与执行。静态工具留空。
+	McpDefinitionVersion string `protobuf:"bytes,10,opt,name=mcp_definition_version,json=mcpDefinitionVersion,proto3" json:"mcp_definition_version,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *ToolDefinition) Reset() {
@@ -290,6 +292,13 @@ func (x *ToolDefinition) GetMcpServerName() string {
 func (x *ToolDefinition) GetProviderId() string {
 	if x != nil {
 		return x.ProviderId
+	}
+	return ""
+}
+
+func (x *ToolDefinition) GetMcpDefinitionVersion() string {
+	if x != nil {
+		return x.McpDefinitionVersion
 	}
 	return ""
 }
@@ -446,13 +455,15 @@ func (x *ToolCall) GetApprovedFingerprints() []string {
 }
 
 type Execution struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CallId        string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	RawArguments  string                 `protobuf:"bytes,3,opt,name=raw_arguments,json=rawArguments,proto3" json:"raw_arguments,omitempty"`
-	McpServerId   string                 `protobuf:"bytes,4,opt,name=mcp_server_id,json=mcpServerId,proto3" json:"mcp_server_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	CallId       string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	Name         string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	RawArguments string                 `protobuf:"bytes,3,opt,name=raw_arguments,json=rawArguments,proto3" json:"raw_arguments,omitempty"`
+	McpServerId  string                 `protobuf:"bytes,4,opt,name=mcp_server_id,json=mcpServerId,proto3" json:"mcp_server_id,omitempty"`
+	// tools 原样传回本次评估使用的版本。MCP 提供方在选择会话时核对。
+	McpDefinitionVersion string `protobuf:"bytes,5,opt,name=mcp_definition_version,json=mcpDefinitionVersion,proto3" json:"mcp_definition_version,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *Execution) Reset() {
@@ -509,6 +520,13 @@ func (x *Execution) GetRawArguments() string {
 func (x *Execution) GetMcpServerId() string {
 	if x != nil {
 		return x.McpServerId
+	}
+	return ""
+}
+
+func (x *Execution) GetMcpDefinitionVersion() string {
+	if x != nil {
+		return x.McpDefinitionVersion
 	}
 	return ""
 }
@@ -1908,7 +1926,7 @@ var File_tools_v1_tools_proto protoreflect.FileDescriptor
 
 const file_tools_v1_tools_proto_rawDesc = "" +
 	"\n" +
-	"\x14tools/v1/tools.proto\x12\btools.v1\x1a\x18common/v1/approval.proto\x1a!common/v1/conversation_item.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1fkernel/v1/service_options.proto\"\x87\x03\n" +
+	"\x14tools/v1/tools.proto\x12\btools.v1\x1a\x18common/v1/approval.proto\x1a!common/v1/conversation_item.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1fkernel/v1/service_options.proto\"\xbd\x03\n" +
 	"\x0eToolDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12:\n" +
@@ -1920,7 +1938,9 @@ const file_tools_v1_tools_proto_rawDesc = "" +
 	"\rmcp_server_id\x18\a \x01(\tR\vmcpServerId\x12&\n" +
 	"\x0fmcp_server_name\x18\b \x01(\tR\rmcpServerName\x12\x1f\n" +
 	"\vprovider_id\x18\t \x01(\tR\n" +
-	"providerId\"\x11\n" +
+	"providerId\x124\n" +
+	"\x16mcp_definition_version\x18\n" +
+	" \x01(\tR\x14mcpDefinitionVersion\"\x11\n" +
 	"\x0fDescribeRequest\"B\n" +
 	"\x10DescribeResponse\x12.\n" +
 	"\x05tools\x18\x01 \x03(\v2\x18.tools.v1.ToolDefinitionR\x05tools\"\x91\x01\n" +
@@ -1928,12 +1948,13 @@ const file_tools_v1_tools_proto_rawDesc = "" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
 	"\rraw_arguments\x18\x03 \x01(\tR\frawArguments\x123\n" +
-	"\x15approved_fingerprints\x18\x04 \x03(\tR\x14approvedFingerprints\"\x81\x01\n" +
+	"\x15approved_fingerprints\x18\x04 \x03(\tR\x14approvedFingerprints\"\xb7\x01\n" +
 	"\tExecution\x12\x17\n" +
 	"\acall_id\x18\x01 \x01(\tR\x06callId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
 	"\rraw_arguments\x18\x03 \x01(\tR\frawArguments\x12\"\n" +
-	"\rmcp_server_id\x18\x04 \x01(\tR\vmcpServerId\"}\n" +
+	"\rmcp_server_id\x18\x04 \x01(\tR\vmcpServerId\x124\n" +
+	"\x16mcp_definition_version\x18\x05 \x01(\tR\x14mcpDefinitionVersion\"}\n" +
 	"\x12ExecuteToolRequest\x12+\n" +
 	"\x05start\x18\x01 \x01(\v2\x13.tools.v1.ExecutionH\x00R\x05start\x121\n" +
 	"\x13destination_allowed\x18\x02 \x01(\bH\x00R\x12destinationAllowedB\a\n" +

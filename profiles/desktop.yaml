@@ -20,6 +20,7 @@ plugins:
   - id: tools
   - id: web
   - id: exa
+  - id: mcp
   - id: agents
   - id: projects
   - id: conversations

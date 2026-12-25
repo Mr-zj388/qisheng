@@ -17,7 +17,7 @@
 | `task lint` | 先用 `archlint check-plugin-layers` 核对插件目录和分层登记，再用 archlint 和 golangci-lint 分别检查应用模块与独立平台模块（`sdk/`）的 `e2e`、`e2e,dev` 构建；同时运行 buf lint、buf breaking 和 ESLint（含 boundaries 规则） |
 | `task typecheck` | 面向 Windows 构建应用和独立平台模块（`sdk/`），并对两者的 `e2e`、`e2e,dev` 构建运行 `go vet`。示例外部插件运行默认标签的 `go vet`，前端运行 `tsc --noEmit` |
 | `task test` | 运行 `test:plugin-modes`、`tools/archlint`、`tools/protocheck` 的 Go 测试和 Vitest |
-| `task test:plugin-modes` | 依次设置 `QISHENG_PLUGIN_MODE=in_process` 和 `out_of_process`。每遍都运行独立平台模块、示例外部插件和业务插件集成测试（`./cmd/qisheng/integration`）。Windows 首遍运行整个应用模块，第二遍运行 `./plugins/...` 和业务插件集成测试。Linux 两遍都覆盖 14 个可移植内置插件 |
+| `task test:plugin-modes` | 依次设置 `QISHENG_PLUGIN_MODE=in_process` 和 `out_of_process`。每遍都运行独立平台模块、示例外部插件和业务插件集成测试（`./cmd/qisheng/integration`）。Windows 首遍运行整个应用模块，第二遍运行 `./plugins/...` 和业务插件集成测试。Linux 两遍都覆盖 15 个可移植内置插件 |
 | `task test:race` | 在进程内模式运行一次 `go test -race`，检查独立平台模块（`sdk/`）、示例外部插件、可在 Linux 运行的内置插件和业务插件集成测试。需要 cgo 工具链（含 C 编译器），由 CI 的 Linux 作业运行 |
 | `task verify` | 依次运行 `fmt:check`、`lint`、`typecheck` 和 `test` |
 | `task build` | 构建各插件的前端包和两个可执行文件 `qisheng.exe`、`qishengw.exe` |
@@ -121,6 +121,16 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 
 以上模块可在公开仓库引用。分发包含这些组件的源码或二进制时，按实际包含的组件保留版权、许可、免责声明及适用的 NOTICE，注意 `go-dateparser` 的附加许可、`go-re2` 的测试代码声明与 `wazero`、YAML 的 NOTICE。
 
+### MCP 服务设置
+
+- `GET /api/mcp/servers` 返回设置快照，包含非敏感配置、`hasCredentials`、连接状态、错误提示和已发现工具的原名与分级。设置页每 2 秒刷新。创建用 `POST /api/mcp/servers`（201），替换或删除用 `PUT`、`DELETE /api/mcp/servers/{id}`，手动重连用 `POST /api/mcp/servers/{id}/reconnect`。所有 TCP 写操作同时要求登录 Cookie 和本次登录会话的控制令牌。
+- `config` 必填服务名称，`enabled` 省略时启用。本机填写 `command`，可附 `args`、`cwd` 和普通 `env`，密钥放在 `credentials.secretEnv`。远程填写 HTTP(S) `url`，禁止内嵌用户信息或片段，查询串整体作为凭据保存，读取只返回净地址。Bearer 令牌和自定义请求头分别用 `credentials.token` 与 `credentials.headers`。
+- 写入时省略凭据且地址不带查询串会保留原凭据，传空对象清除。提供新凭据或带查询串的地址会替换整包。更换协议、主机或有效端口时须清除或重填凭据。删除服务同时删除对应密钥。
+- 远程凭据绑定协议、按 IDNA 转为 ASCII 的主机名和数值化有效端口。目标不匹配或缺少绑定信息时须重填凭据。提交设置期间客户端断开，服务仍会在限时内完成提交或补偿。
+- MCP 工具调用不自动重放。遇到 `HeaderMismatch` 时撤下旧目录，重连后按新定义重新评估审批。标准输入写入阻塞时，调用超时或取消会回收该服务的进程树。
+- MCP 的一次批准指纹绑定随配置持久化的配置代次、原始工具定义（含标题、描述、输入结构和完整 `annotations`）及映射后的分级、并行声明和目的地参数。插件重启、同配置手动重连或同连接内刷新目录时，配置与定义未变的工具保留原版本，挂起批准继续有效；任何配置或凭据修改（包括换地址、换命令/参数/环境或仅换令牌）都会生成新的配置代次使旧批准失效。携带旧批准重入时先核验指纹，定义变化后即使降为只读也须重新批准。新发起的只读调用按正常规则评估。
+- `tools` 将本次评估使用的 `ToolDefinition.mcp_definition_version` 原样写入 `Execution.mcp_definition_version`。MCP 选择会话时按服务 ID、原名和版本核对，版本缺失或不匹配时拒绝派发，`CallTool` 返回 `TOOL_DEFINITION_CHANGED`，调用方须重新评估。一次返回中只要含有文本、图片以外的内容，整批返回工具错误，避免交付不完整的结果。
+
 ### 模型服务设置
 
 - `GET /api/models/presets` 读取内置预设。`GET`、`POST /api/models/providers` 分页读取或登记服务，服务详情用 `GET`、`PUT`、`DELETE /api/models/providers/{id}`。写入时省略 API Key 保留原值，空字符串清除。读接口仅返回 `hasApiKey`。附加请求头用于非认证字段。
@@ -161,6 +171,8 @@ $env:GOWORK='off'; go tool '-modfile=tools/go.mod' task dev; Remove-Item Env:GOW
 - 钩子契约同时设置 `option (kernel.v1.extension_point) = true` 和 `option (kernel.v1.hook) = true`。处理方在对应的 `provides` 条目填写 `order`、`failure_policy` 和 `timeout_ms`。`order` 升序，相同时按插件 ID 排列。超时省略时为 5 秒，显式值的范围为 1–60000 毫秒。失败策略默认继续，可设为 `HOOK_FAILURE_POLICY_BLOCK`。
 - `tools.v1.ToolProvider` 的 `declaration` 只接受一种声明。静态插件列出精确名称，如 `{"toolNames":["web_search","web_fetch"]}`。名称以插件 ID 和下划线开头，后续各段只含小写字母与数字，以单个下划线分隔，不允许空段。仅 `tools` 的内置时间工具例外，沿用 `current_time`。名称最多 64 个字符，静态重名或使用保留前缀会导致注册失败。
 - 只有插件 ID `mcp` 可以声明 `{"prefix":"mcp__"}`。它在 `Describe` 中提供原始工具名、稳定的服务 ID、服务名、按标记映射的分级和并行声明。注册表生成 `mcp__<服务>__<工具>`，将 ASCII 字母、数字、下划线之外的字符替换为下划线，过长或规范化冲突时附上取自服务 ID 和原名的 12 位 SHA-256 十六进制后缀，总长不超过 64。重复、撞保留名或仍然冲突的项跳过并记录警告。提供方执行前应核对 `sdk.CallerID` 为 `tools`。
+
+- 定义无效的外部工具（如输入结构无法编译）会逐项跳过并记录警告。无法取得 MCP 插件清单或目录时，其他提供方仍可用。单次工具文本输出累计不得超过 64 MiB，超限返回 `TOOL_OUTPUT_TOO_LARGE` 并放弃临时文件。
 
 ### 前端
 

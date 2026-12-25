@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/Mr-zj388/qisheng/plugins/conversations"
 	"github.com/Mr-zj388/qisheng/plugins/exa"
 	"github.com/Mr-zj388/qisheng/plugins/llmapi"
+	"github.com/Mr-zj388/qisheng/plugins/mcp"
 	"github.com/Mr-zj388/qisheng/plugins/models"
 	"github.com/Mr-zj388/qisheng/plugins/projects"
 	"github.com/Mr-zj388/qisheng/plugins/tools"
@@ -31,11 +33,16 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "--mcp-fixture" {
+		runStdioFixture()
+	}
 	plugintest.RunHelperMain(m, map[string]plugintest.HelperFactory{
 		"agents":        func(json.RawMessage) (sdk.Plugin, error) { return agents.New("0.0.0"), nil },
 		"conversations": func(json.RawMessage) (sdk.Plugin, error) { return conversations.New("0.0.0"), nil },
 		"exa":           func(json.RawMessage) (sdk.Plugin, error) { return exa.New("0.0.0"), nil },
 		"llmapi":        func(json.RawMessage) (sdk.Plugin, error) { return llmapi.New("0.0.0"), nil },
+		"mcp":           func(json.RawMessage) (sdk.Plugin, error) { return mcp.New("0.0.0"), nil },
+		"mcp-paused":    newPausedMCP,
 		"models":        func(json.RawMessage) (sdk.Plugin, error) { return models.New("0.0.0"), nil },
 		"projects":      func(json.RawMessage) (sdk.Plugin, error) { return projects.New("0.0.0"), nil },
 		"tools":         func(json.RawMessage) (sdk.Plugin, error) { return tools.New("0.0.0"), nil },

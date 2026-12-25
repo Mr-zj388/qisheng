@@ -24,6 +24,7 @@ var pluginLayers = map[string]pluginLayer{
 	"egress":        framework,
 	"exa":           business,
 	"llmapi":        business,
+	"mcp":           business,
 	"models":        business,
 	"projects":      business,
 	"secrets":       framework,

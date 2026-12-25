@@ -2,6 +2,7 @@ package tools_test
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ type provider struct {
 	id          string
 	declaration *structpb.Struct
 	tools       []*toolsv1.ToolDefinition
+	describeErr error
 	run         func(toolsv1.ToolProvider_ExecuteToolServer, *toolsv1.Execution) error
 }
 
@@ -40,7 +42,7 @@ func (p *provider) Start(_ context.Context, h sdk.Host) error {
 }
 
 func (p *provider) Describe(context.Context, *toolsv1.DescribeRequest) (*toolsv1.DescribeResponse, error) {
-	return &toolsv1.DescribeResponse{Tools: p.tools}, nil
+	return &toolsv1.DescribeResponse{Tools: p.tools}, p.describeErr
 }
 
 func (p *provider) ExecuteTool(stream toolsv1.ToolProvider_ExecuteToolServer) error {
@@ -112,6 +114,22 @@ func external(name string) *toolsv1.ToolDefinition {
 	d.McpServerId = "server-id"
 	d.McpServerName = "my-server"
 	return d
+}
+
+func TestExternalProviderFailureIsIsolated(t *testing.T) {
+	p := mcp()
+	p.describeErr = errors.New("外部服务不可用")
+	client := start(t, t.TempDir(), p, static("demo", definition("demo_ok")))
+	list, err := client.ListTools(t.Context(), &toolsv1.ListToolsRequest{})
+	if err != nil || len(list.GetTools()) != 2 {
+		t.Fatalf("读取目录失败 %v，%v", list, err)
+	}
+	for _, name := range []string{"current_time", "demo_ok"} {
+		resp, err := client.CallTool(t.Context(), &toolsv1.CallToolRequest{Call: call(name)})
+		if err != nil || resp.GetResult() == nil || resp.GetResult().GetIsError() {
+			t.Fatalf("%s 调用失败 %v，%v", name, resp, err)
+		}
+	}
 }
 
 func mcp(tools ...*toolsv1.ToolDefinition) *provider {

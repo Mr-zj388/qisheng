@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/Mr-zj388/qisheng/sdk"
+	"github.com/Mr-zj388/qisheng/sdk/errs"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 )
@@ -25,6 +26,7 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	start := &toolsv1.Execution{
 		CallId: call.GetCallId(), Name: tool.originalName,
 		RawArguments: call.GetRawArguments(), McpServerId: tool.definition.GetMcpServerId(),
+		McpDefinitionVersion: tool.definition.GetMcpDefinitionVersion(),
 	}
 	if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: start}}); err != nil {
 		return nil, executionError(err, "发送工具调用失败")
@@ -42,6 +44,13 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 			break
 		}
 		if err != nil {
+			// 只识别提供方的受控错误码，不回传它的消息、元数据或旧定义的批准指纹。
+			if app, ok := errs.FromGRPC(err); ok && e.GetMcpServerId() != "" && app.Code == "TOOL_DEFINITION_CHANGED" {
+				e.Decision = deny
+				e.ErrorCode = app.Code
+				e.Reason = "MCP 工具定义已变化，请重新评估并审批"
+				return stopped(e), nil
+			}
 			return nil, executionError(err, "读取工具结果失败")
 		}
 		switch target := frame.GetFrame().(type) {

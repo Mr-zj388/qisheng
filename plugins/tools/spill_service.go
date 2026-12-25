@@ -23,6 +23,7 @@ const (
 	windowBytes = inlineUnits / 2
 	// 留出 Protobuf 字段标签与长度前缀。
 	spillChunkBytes = (256 << 10) - 4
+	maxOutputBytes  = 64 << 20
 )
 
 // 以四分之一 token 为整数单位，ASCII 占一份，中文等非 ASCII 字符占四份。
@@ -65,6 +66,9 @@ func (o *toolOutput) write(text string) error {
 	// 进程内提供方可能直接交出非法字符串。逐字节替换，保留连续坏字节的计数。
 	if !utf8.ValidString(text) {
 		text = string([]rune(text))
+	}
+	if int64(len(text)) > maxOutputBytes-o.size {
+		return errOutputTooLarge
 	}
 	o.units += int64(textUnits(text))
 	o.size += int64(len(text))
