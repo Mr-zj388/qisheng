@@ -106,8 +106,9 @@ func startWindowsProcessTree(cmd *exec.Cmd, assign func(job, process windows.Han
 			ActiveProcesses           uint32
 			TotalTerminatedProcesses  uint32
 		}
-		// TerminateJobObject 返回后，孙进程可能还在退出。短时等待后再允许监督重启。
-		deadline := time.Now().Add(100 * time.Millisecond)
+		// TerminateJobObject 返回后，孙进程（如 WebView2 浏览器进程树）可能还在退出。
+		// 按短间隔轮询直到活动进程归零，避免慢速环境下误报超时。
+		deadline := time.Now().Add(2 * time.Second)
 		for {
 			if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil {
 				return fmt.Errorf("查询子进程 Job 活动进程数: %w", err)
