@@ -607,6 +607,129 @@ func TestStaleGenerationSessionNotInstalled(t *testing.T) {
 	}
 }
 
+func TestPutSettingsNotBlockedByHangingOldSessionClose(t *testing.T) {
+	deleteEntered := make(chan struct{}, 1)
+	releaseDelete := make(chan struct{})
+
+	oldFake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
+	oldFake.call = func(_ http.ResponseWriter, _ *http.Request, _ map[string]any) string {
+		return "旧端点结果"
+	}
+	oldSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			select {
+			case deleteEntered <- struct{}{}:
+			default:
+			}
+			select {
+			case <-releaseDelete:
+				w.WriteHeader(http.StatusNoContent)
+			case <-r.Context().Done():
+			}
+			return
+		}
+		oldFake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		close(releaseDelete)
+		oldSrv.Close()
+	})
+
+	newFake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
+	newFake.call = func(_ http.ResponseWriter, r *http.Request, _ map[string]any) string {
+		if r.Header.Get("x-api-key") != "sensitive-new" {
+			t.Error("新端点未收到新密钥")
+		}
+		return "新端点结果"
+	}
+	newSrv := httptest.NewServer(newFake)
+	t.Cleanup(newSrv.Close)
+
+	c := start(t, oldSrv.URL)
+	user := c.user(t)
+
+	// 先建立旧端点会话，确保切换设置时触发旧会话关闭。
+	warm, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "预热"})
+	if err != nil || warm.GetRawText() != "旧端点结果" {
+		t.Fatalf("旧端点预热搜索失败: %v, %v", warm, err)
+	}
+
+	routes, err := c.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
+	if err != nil || len(routes) != 1 {
+		t.Fatalf("没有 Exa 设置接口 %v", err)
+	}
+	settingsHandler := httpx.RouteHandler(serverv1.NewRouteProviderClient(routes[0].Conn), c.Logger())
+
+	type httpRes struct {
+		code int
+		body string
+	}
+	doSettings := func(method, body string) httpRes {
+		rec := httptest.NewRecorder()
+		r := httptest.NewRequestWithContext(user, method, "/api/exa/settings", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		settingsHandler.ServeHTTP(rec, r)
+		return httpRes{code: rec.Code, body: rec.Body.String()}
+	}
+
+	startedAt := time.Now()
+	putCh := make(chan httpRes, 1)
+	go func() {
+		putCh <- doSettings(http.MethodPut, fmt.Sprintf(`{"endpoint":"%s","apiKey":"sensitive-new"}`, newSrv.URL))
+	}()
+
+	select {
+	case <-deleteEntered:
+	case <-time.After(time.Second):
+		t.Fatal("切换端点后未触发旧会话 DELETE")
+	}
+
+	getCh := make(chan httpRes, 1)
+	go func() {
+		getCh <- doSettings(http.MethodGet, "")
+	}()
+
+	type searchRes struct {
+		resp *webv1.SearchResponse
+		err  error
+	}
+	searchCh := make(chan searchRes, 1)
+	go func() {
+		resp, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "新端点查询"})
+		searchCh <- searchRes{resp: resp, err: err}
+	}()
+
+	deadline := time.After(time.Second)
+	var putRes, getRes httpRes
+	var sRes searchRes
+	var gotPut, gotGet, gotSearch bool
+	for !(gotPut && gotGet && gotSearch) {
+		select {
+		case putRes = <-putCh:
+			gotPut = true
+		case getRes = <-getCh:
+			gotGet = true
+		case sRes = <-searchCh:
+			gotSearch = true
+		case <-deadline:
+			t.Fatalf("旧会话 DELETE 挂起阻塞了操作（超过 1s）: put=%t get=%t search=%t", gotPut, gotGet, gotSearch)
+		}
+	}
+
+	if elapsed := time.Since(startedAt); elapsed >= time.Second {
+		t.Fatalf("PUT/GET/Search 总耗时应远小于 1s，实际 %v", elapsed)
+	}
+	if putRes.code != http.StatusOK || !strings.Contains(putRes.body, newSrv.URL) {
+		t.Fatalf("PUT 响应异常: HTTP %d %s", putRes.code, putRes.body)
+	}
+	if getRes.code != http.StatusOK || !strings.Contains(getRes.body, newSrv.URL) {
+		t.Fatalf("GET 响应异常: HTTP %d %s", getRes.code, getRes.body)
+	}
+	if sRes.err != nil || sRes.resp.GetRawText() != "新端点结果" {
+		t.Fatalf("新端点搜索失败: %v, %v", sRes.resp, sRes.err)
+	}
+}
+
 func TestInvalidEndpointKeepsSettings(t *testing.T) {
 	fake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
 	fake.call = func(_ http.ResponseWriter, r *http.Request, _ map[string]any) string {

@@ -79,11 +79,14 @@ type handler struct {
 	host       sdk.Host
 	client     *http.Client
 	mcp        *mcp.Client
+	shutdown   context.Context
 	settingsMu sync.RWMutex
 	mu         sync.Mutex
 	endpoint   string
 	session    *searchSession
 	generation uint64
+	closed     bool
+	closing    sync.WaitGroup
 }
 
 func resolveEndpoint(endpoint string) (string, error) {
@@ -138,19 +141,23 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		return fmt.Errorf("取得 Exa 密钥服务: %w", err)
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	h := &handler{host: host, db: db, secrets: secretsv1.NewSecretServiceClient(conn), endpoint: endpoint, client: client, mcp: mcp.NewClient(&mcp.Implementation{Name: "qisheng", Version: p.version}, nil)}
+	shutdown, cancelShutdown := context.WithCancel(context.Background())
+	h := &handler{host: host, db: db, secrets: secretsv1.NewSecretServiceClient(conn), endpoint: endpoint, client: client, mcp: mcp.NewClient(&mcp.Implementation{Name: "qisheng", Version: p.version}, nil), shutdown: shutdown}
 	host.Defer(func() error {
 		h.mu.Lock()
+		h.closed = true
 		s := h.session
 		h.session = nil
 		h.generation++
 		h.mu.Unlock()
+		cancelShutdown()
 		if s != nil {
 			// 卸载时宿主会取消出网依赖，远端 DELETE 可能已无法送达。
 			if err := s.Close(); err != nil && !errors.Is(err, context.Canceled) && status.Code(err) != codes.Canceled {
 				host.Logger().Warn("关闭 Exa 远端会话失败")
 			}
 		}
+		h.closing.Wait()
 		return nil
 	})
 	webv1.RegisterWebSearchProviderServer(host, h)

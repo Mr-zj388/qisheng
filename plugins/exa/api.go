@@ -20,12 +20,22 @@ const (
 )
 
 type exaTransport struct {
-	base http.RoundTripper
-	key  string
+	base     http.RoundTripper
+	key      string
+	shutdown context.Context
 }
 
 // MCP SDK 会把非成功状态转换成文本，先按 HTTP 状态保留可操作的错误。
 func (t exaTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Method == http.MethodDelete && t.shutdown != nil {
+		ctx, cancel := context.WithCancel(r.Context())
+		stop := context.AfterFunc(t.shutdown, cancel)
+		defer func() {
+			stop()
+			cancel()
+		}()
+		r = r.Clone(ctx)
+	}
 	if t.key != "" {
 		r = r.Clone(r.Context())
 		r.Header.Set("x-api-key", t.key)
@@ -98,7 +108,7 @@ func (h *handler) connect(ctx context.Context) (*searchSession, error) {
 
 func (h *handler) dial(ctx context.Context, endpoint, key string) (*searchSession, error) {
 	client := *h.client
-	client.Transport = exaTransport{base: client.Transport, key: key}
+	client.Transport = exaTransport{base: client.Transport, key: key, shutdown: h.shutdown}
 	transport := &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &client, DisableStandaloneSSE: true, MaxRetries: -1}
 	// 使用带 initialize 握手的有状态协议，复用发现的工具参数。
 	session, err := h.mcp.Connect(ctx, transport, &mcp.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
