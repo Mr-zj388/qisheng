@@ -53,16 +53,25 @@ type searchSession struct {
 
 func (h *handler) connect(ctx context.Context) (*searchSession, error) {
 	for {
+		// 持有设置读锁成对读取端点与密钥，避免并发 PUT 更新密钥后将新密钥发往旧端点；
+		// 实际网络握手在释放所有锁后执行，不阻塞 GET/PUT /api/exa/settings。
+		h.settingsMu.RLock()
 		h.mu.Lock()
 		if h.session != nil {
 			s := h.session
 			h.mu.Unlock()
+			h.settingsMu.RUnlock()
 			return s, nil
 		}
 		endpoint, gen := h.endpoint, h.generation
 		h.mu.Unlock()
+		key, err := h.readKey(ctx)
+		h.settingsMu.RUnlock()
+		if err != nil {
+			return nil, err
+		}
 
-		candidate, err := h.dial(ctx, endpoint)
+		candidate, err := h.dial(ctx, endpoint, key)
 		if err != nil {
 			return nil, err
 		}
@@ -87,12 +96,8 @@ func (h *handler) connect(ctx context.Context) (*searchSession, error) {
 	}
 }
 
-func (h *handler) dial(ctx context.Context, endpoint string) (*searchSession, error) {
+func (h *handler) dial(ctx context.Context, endpoint, key string) (*searchSession, error) {
 	client := *h.client
-	key, err := h.readKey(ctx)
-	if err != nil {
-		return nil, err
-	}
 	client.Transport = exaTransport{base: client.Transport, key: key}
 	transport := &mcp.StreamableClientTransport{Endpoint: endpoint, HTTPClient: &client, DisableStandaloneSSE: true, MaxRetries: -1}
 	// 使用带 initialize 握手的有状态协议，复用发现的工具参数。

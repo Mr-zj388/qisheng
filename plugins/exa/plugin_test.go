@@ -3,9 +3,12 @@ package exa_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -417,6 +420,190 @@ func TestGetSettingsNotBlockedByConnecting(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("取消搜索后建连未退出")
+	}
+}
+
+func TestConcurrentSettingsUpdateNeverLeaksNewKeyToOldEndpoint(t *testing.T) {
+	var leaked atomic.Bool
+	var hitsA, hitsB atomic.Int32
+	newServer := func(forbiddenPrefix string, hits *atomic.Int32) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
+			if strings.HasPrefix(r.Header.Get("x-api-key"), forbiddenPrefix) {
+				leaked.Store(true)
+			}
+			// 让建连始终失败、不缓存旧会话，确保并发搜索持续走 (读端点 -> 读密钥 -> 建连) 路径。
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	srvA := newServer("sensitive-b-", &hitsA)
+	srvB := newServer("sensitive-a-", &hitsB)
+
+	c := start(t, srvA.URL)
+	user, request := c.user(t), c.settings(t)
+	request(user, "PUT", fmt.Sprintf(`{"endpoint":"%s/init","apiKey":"sensitive-a-0"}`, srvA.URL), http.StatusOK)
+
+	routes, err := c.Providers(serverv1.RouteProvider_ServiceDesc.ServiceName)
+	if err != nil || len(routes) != 1 {
+		t.Fatalf("没有 Exa 设置接口 %v", err)
+	}
+	settingsHandler := httpx.RouteHandler(serverv1.NewRouteProviderClient(routes[0].Conn), c.Logger())
+
+	for round := range 20 {
+		nextURL, nextPrefix := srvB.URL, "sensitive-b-"
+		if round%2 == 1 {
+			nextURL, nextPrefix = srvA.URL, "sensitive-a-"
+		}
+
+		startGate := make(chan struct{})
+		putDone := make(chan struct{})
+		var wg sync.WaitGroup
+		putStatus := make(chan int, 1)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer close(putDone)
+			<-startGate
+			rec := httptest.NewRecorder()
+			body := fmt.Sprintf(`{"endpoint":"%s/run/%d","apiKey":"%s%d"}`, nextURL, round, nextPrefix, round+1)
+			r := httptest.NewRequestWithContext(user, http.MethodPut, "/api/exa/settings", strings.NewReader(body))
+			r.Header.Set("Content-Type", "application/json")
+			settingsHandler.ServeHTTP(rec, r)
+			putStatus <- rec.Code
+		}()
+		for range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-startGate
+				for {
+					_, _ = c.Search(t.Context(), &webv1.SearchRequest{Query: "查询"})
+					select {
+					case <-putDone:
+						return
+					default:
+					}
+				}
+			}()
+		}
+		close(startGate)
+		wg.Wait()
+
+		if code := <-putStatus; code != http.StatusOK {
+			t.Fatalf("第 %d 轮更新设置失败: HTTP %d", round, code)
+		}
+		if leaked.Load() {
+			t.Fatalf("第 %d 轮并发切换端点与密钥时，新密钥被发往了旧端点", round)
+		}
+	}
+	if hitsA.Load() == 0 || hitsB.Load() == 0 {
+		t.Fatalf("并发建连未覆盖双端，A=%d B=%d", hitsA.Load(), hitsB.Load())
+	}
+}
+
+func TestStaleGenerationSessionNotInstalled(t *testing.T) {
+	oldDialPaused := make(chan struct{}, 1)
+	releaseOldDial := make(chan struct{})
+	var oldClosed, oldCalls atomic.Int32
+
+	oldFake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
+	oldFake.call = func(_ http.ResponseWriter, _ *http.Request, _ map[string]any) string {
+		oldCalls.Add(1)
+		return "旧端点结果"
+	}
+	oldSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			oldClosed.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		// 仅在 tools/list 阶段暂停，使 initialize 已拿到会话 ID，便于观测后续 Close 发送的 DELETE。
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		var peek struct{ Method string }
+		_ = json.Unmarshal(raw, &peek)
+		if peek.Method == "tools/list" {
+			select {
+			case oldDialPaused <- struct{}{}:
+			default:
+			}
+			select {
+			case <-releaseOldDial:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		reqClone := r.Clone(r.Context())
+		reqClone.Body = io.NopCloser(strings.NewReader(string(raw)))
+		oldFake.ServeHTTP(w, reqClone)
+	}))
+	t.Cleanup(func() {
+		select {
+		case <-releaseOldDial:
+		default:
+			close(releaseOldDial)
+		}
+		oldSrv.Close()
+	})
+
+	newFake := &fakeMCP{t: t, properties: map[string]any{"query": map[string]any{}}}
+	newFake.call = func(_ http.ResponseWriter, r *http.Request, _ map[string]any) string {
+		if r.Header.Get("x-api-key") != "sensitive-new" {
+			t.Error("新端点未收到新密钥")
+		}
+		return "新端点结果"
+	}
+	newSrv := httptest.NewServer(newFake)
+	t.Cleanup(newSrv.Close)
+
+	c := start(t, oldSrv.URL)
+	user, request := c.user(t), c.settings(t)
+
+	type searchResult struct {
+		resp *webv1.SearchResponse
+		err  error
+	}
+	firstDone := make(chan searchResult, 1)
+	go func() {
+		resp, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "查询"})
+		firstDone <- searchResult{resp, err}
+	}()
+
+	select {
+	case <-oldDialPaused:
+	case <-time.After(5 * time.Second):
+		t.Fatal("旧代次建连未进入 tools/list")
+	}
+
+	request(user, "PUT", fmt.Sprintf(`{"endpoint":"%s","apiKey":"sensitive-new"}`, newSrv.URL), http.StatusOK)
+	close(releaseOldDial)
+
+	select {
+	case res := <-firstDone:
+		if res.err != nil || res.resp.GetRawText() != "新端点结果" {
+			t.Fatalf("配置变更后首次搜索未使用新配置: %v, %v", res.resp, res.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待首次搜索超时")
+	}
+
+	second, err := c.Search(t.Context(), &webv1.SearchRequest{Query: "再次查询"})
+	if err != nil || second.GetRawText() != "新端点结果" {
+		t.Fatalf("后续搜索未使用新配置会话: %v, %v", second, err)
+	}
+	if oldClosed.Load() != 1 {
+		t.Fatalf("旧代次连接应被关闭 1 次，实际 %d 次", oldClosed.Load())
+	}
+	if oldCalls.Load() != 0 {
+		t.Fatalf("旧代次连接不应被安装或用于搜索，实际调用 %d 次", oldCalls.Load())
+	}
+	if newFake.handshakes.Load() != 1 || newFake.calls.Load() != 2 {
+		t.Fatalf("后续搜索应复用新配置会话，握手 %d 次，调用 %d 次", newFake.handshakes.Load(), newFake.calls.Load())
 	}
 }
 
