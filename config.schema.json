@@ -965,6 +965,12 @@
           "type": "boolean",
           "description": "插件启停默认值，缺省启用"
         },
+        "maxSteps": {
+          "type": "integer",
+          "description": "每次运行的模型步数额度，默认 25",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
         "mode": {
           "type": "string",
           "description": "插件运行方式，缺省进程内",

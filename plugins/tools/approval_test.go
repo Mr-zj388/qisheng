@@ -196,3 +196,36 @@ func TestExactNumericConstraints(t *testing.T) {
 		}
 	}
 }
+
+func TestCallToolChecksScheduledDefinition(t *testing.T) {
+	client := start(t, t.TempDir(), actions())
+	user := client.user(t)
+	for _, field := range []string{"source", "concurrency", "risk"} {
+		t.Run(field, func(t *testing.T) {
+			call := call("demo_read")
+			run := &toolsv1.ApprovalContext{Mode: full}
+			batch, err := client.EvaluateTools(user, &toolsv1.EvaluateToolsRequest{Context: run, Calls: []*toolsv1.ToolCall{call}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			expected := batch.Evaluations[0]
+			switch field {
+			case "source":
+				expected.ToolSource.OriginalName = "previous"
+			case "concurrency":
+				expected.ConcurrencySafe = true
+			case "risk":
+				expected.RiskLevel = toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_WRITE
+			}
+			req := &toolsv1.CallToolRequest{Context: run, Call: call, Expected: expected}
+			result, err := client.CallTool(user, req)
+			if err != nil || result.GetEvaluation().GetDecision() != wait || result.GetResult() != nil {
+				t.Fatalf("旧评估被放行 %v %v", result, err)
+			}
+			result, err = client.CallTool(t.Context(), req)
+			if err != nil || result.GetEvaluation().GetDecision() != deny || !result.GetResult().GetIsError() {
+				t.Fatalf("无人值守时未拒绝过期评估 %v %v", result, err)
+			}
+		})
+	}
+}

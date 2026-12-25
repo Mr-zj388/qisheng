@@ -9,10 +9,20 @@ import (
 	"github.com/Mr-zj388/qisheng/sdk/errs"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
+	"google.golang.org/protobuf/proto"
 )
 
-func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.ToolCall) (*toolsv1.CallToolResponse, error) {
+func (h *handler) execute(ctx context.Context, p *approvalPolicy, req *toolsv1.CallToolRequest, scope *storage.Scope) (*toolsv1.CallToolResponse, error) {
+	call := req.GetCall()
 	e := p.evaluate(call)
+	expected := req.GetExpected()
+	if e.Decision == allow && expected != nil && (expected.RiskLevel != e.RiskLevel ||
+		expected.ConcurrencySafe != e.ConcurrencySafe || !proto.Equal(expected.ToolSource, e.ToolSource)) {
+		// 即使完全访问也不能沿用过期的调度。重新审批后由会话重新评估整批并记录实际风险。
+		p.require(&toolsv1.ToolCall{CallId: call.CallId, Name: call.Name, RawArguments: call.RawArguments}, e, "")
+		e.Reason = "工具来源、风险或并行属性发生变化，已取消此次派发"
+	}
 	if e.GetDecision() != allow {
 		return stopped(e), nil
 	}
@@ -26,7 +36,8 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	start := &toolsv1.Execution{
 		CallId: call.GetCallId(), Name: tool.originalName,
 		RawArguments: call.GetRawArguments(), McpServerId: tool.definition.GetMcpServerId(),
-		McpDefinitionVersion: tool.definition.GetMcpDefinitionVersion(),
+		McpDefinitionVersion:  tool.definition.GetMcpDefinitionVersion(),
+		SupportsImageReceipts: true,
 	}
 	if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_Start{Start: start}}); err != nil {
 		return nil, executionError(err, "发送工具调用失败")
@@ -34,9 +45,6 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	text := toolOutput{files: h.files}
 	defer text.abort()
 	var images []*toolsv1.ToolImage
-	// 调用方拿到整批结果前，入站句柄仍由 tools 负责。吊销父授权会同时回收已转授的子句柄。
-	scope := h.storage.NewScope()
-	defer scope.RevokeAll()
 	result := &commonv1.ToolResultItem{CallId: call.GetCallId()}
 	for {
 		frame, err := stream.Recv()
@@ -78,6 +86,12 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 			if image.GetAttachmentId() == "" {
 				return nil, errProtocol
 			}
+			// 先登记再确认。旧提供方不等待回执，不能向其流中插入额外的帧。
+			if frame.GetRequireImageReceipt() {
+				if err := stream.Send(&toolsv1.ExecuteToolRequest{Frame: &toolsv1.ExecuteToolRequest_ImageReceived{ImageReceived: image.AttachmentId}}); err != nil {
+					return nil, executionError(err, "确认接收工具图片失败")
+				}
+			}
 			images = append(images, image)
 		default:
 			return nil, errProtocol
@@ -111,6 +125,5 @@ func (h *handler) execute(ctx context.Context, p *approvalPolicy, call *toolsv1.
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	scope.Disarm()
 	return &toolsv1.CallToolResponse{Evaluation: e, Result: result, Images: images, Spill: spill}, nil
 }

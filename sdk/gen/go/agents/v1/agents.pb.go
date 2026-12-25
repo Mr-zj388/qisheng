@@ -12,6 +12,8 @@ import (
 	unsafe "unsafe"
 
 	v1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	v12 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
+	v11 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 )
@@ -80,6 +82,7 @@ type Agent struct {
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	SystemPrompt  string                 `protobuf:"bytes,3,opt,name=system_prompt,json=systemPrompt,proto3" json:"system_prompt,omitempty"`
+	ApprovalMode  v1.ApprovalMode        `protobuf:"varint,4,opt,name=approval_mode,json=approvalMode,proto3,enum=common.v1.ApprovalMode" json:"approval_mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -133,6 +136,13 @@ func (x *Agent) GetSystemPrompt() string {
 		return x.SystemPrompt
 	}
 	return ""
+}
+
+func (x *Agent) GetApprovalMode() v1.ApprovalMode {
+	if x != nil {
+		return x.ApprovalMode
+	}
+	return v1.ApprovalMode(0)
 }
 
 type GetDefaultAgentRequest struct {
@@ -260,6 +270,307 @@ func (x *UpdateDefaultAgentRequest) GetSystemPrompt() string {
 	return ""
 }
 
+type SetDefaultApprovalModeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Mode          *v1.ApprovalMode       `protobuf:"varint,1,opt,name=mode,proto3,enum=common.v1.ApprovalMode,oneof" json:"mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetDefaultApprovalModeRequest) Reset() {
+	*x = SetDefaultApprovalModeRequest{}
+	mi := &file_agents_v1_agents_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetDefaultApprovalModeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetDefaultApprovalModeRequest) ProtoMessage() {}
+
+func (x *SetDefaultApprovalModeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agents_v1_agents_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetDefaultApprovalModeRequest.ProtoReflect.Descriptor instead.
+func (*SetDefaultApprovalModeRequest) Descriptor() ([]byte, []int) {
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *SetDefaultApprovalModeRequest) GetMode() v1.ApprovalMode {
+	if x != nil && x.Mode != nil {
+		return *x.Mode
+	}
+	return v1.ApprovalMode(0)
+}
+
+type ToolBatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	Context       *v11.ApprovalContext   `protobuf:"bytes,2,opt,name=context,proto3" json:"context,omitempty"`
+	Calls         []*v11.ToolCall        `protobuf:"bytes,3,rep,name=calls,proto3" json:"calls,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolBatch) Reset() {
+	*x = ToolBatch{}
+	mi := &file_agents_v1_agents_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolBatch) ProtoMessage() {}
+
+func (x *ToolBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_agents_v1_agents_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolBatch.ProtoReflect.Descriptor instead.
+func (*ToolBatch) Descriptor() ([]byte, []int) {
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ToolBatch) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ToolBatch) GetContext() *v11.ApprovalContext {
+	if x != nil {
+		return x.Context
+	}
+	return nil
+}
+
+func (x *ToolBatch) GetCalls() []*v11.ToolCall {
+	if x != nil {
+		return x.Calls
+	}
+	return nil
+}
+
+type AdvanceToolsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*AdvanceToolsRequest_Start
+	//	*AdvanceToolsRequest_DispatchAck
+	//	*AdvanceToolsRequest_ImagesReceived
+	Frame         isAdvanceToolsRequest_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdvanceToolsRequest) Reset() {
+	*x = AdvanceToolsRequest{}
+	mi := &file_agents_v1_agents_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdvanceToolsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdvanceToolsRequest) ProtoMessage() {}
+
+func (x *AdvanceToolsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_agents_v1_agents_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdvanceToolsRequest.ProtoReflect.Descriptor instead.
+func (*AdvanceToolsRequest) Descriptor() ([]byte, []int) {
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AdvanceToolsRequest) GetFrame() isAdvanceToolsRequest_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *AdvanceToolsRequest) GetStart() *ToolBatch {
+	if x != nil {
+		if x, ok := x.Frame.(*AdvanceToolsRequest_Start); ok {
+			return x.Start
+		}
+	}
+	return nil
+}
+
+func (x *AdvanceToolsRequest) GetDispatchAck() string {
+	if x != nil {
+		if x, ok := x.Frame.(*AdvanceToolsRequest_DispatchAck); ok {
+			return x.DispatchAck
+		}
+	}
+	return ""
+}
+
+func (x *AdvanceToolsRequest) GetImagesReceived() string {
+	if x != nil {
+		if x, ok := x.Frame.(*AdvanceToolsRequest_ImagesReceived); ok {
+			return x.ImagesReceived
+		}
+	}
+	return ""
+}
+
+type isAdvanceToolsRequest_Frame interface {
+	isAdvanceToolsRequest_Frame()
+}
+
+type AdvanceToolsRequest_Start struct {
+	Start *ToolBatch `protobuf:"bytes,1,opt,name=start,proto3,oneof"`
+}
+
+type AdvanceToolsRequest_DispatchAck struct {
+	DispatchAck string `protobuf:"bytes,2,opt,name=dispatch_ack,json=dispatchAck,proto3,oneof"`
+}
+
+type AdvanceToolsRequest_ImagesReceived struct {
+	// 图片读取或占位处理完成后，按 call_id 确认上游可释放授权。
+	ImagesReceived string `protobuf:"bytes,3,opt,name=images_received,json=imagesReceived,proto3,oneof"`
+}
+
+func (*AdvanceToolsRequest_Start) isAdvanceToolsRequest_Frame() {}
+
+func (*AdvanceToolsRequest_DispatchAck) isAdvanceToolsRequest_Frame() {}
+
+func (*AdvanceToolsRequest_ImagesReceived) isAdvanceToolsRequest_Frame() {}
+
+type AdvanceToolsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*AdvanceToolsResponse_Dispatch
+	//	*AdvanceToolsResponse_ApprovalRequired
+	//	*AdvanceToolsResponse_Completed
+	Frame         isAdvanceToolsResponse_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AdvanceToolsResponse) Reset() {
+	*x = AdvanceToolsResponse{}
+	mi := &file_agents_v1_agents_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AdvanceToolsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AdvanceToolsResponse) ProtoMessage() {}
+
+func (x *AdvanceToolsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_agents_v1_agents_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AdvanceToolsResponse.ProtoReflect.Descriptor instead.
+func (*AdvanceToolsResponse) Descriptor() ([]byte, []int) {
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *AdvanceToolsResponse) GetFrame() isAdvanceToolsResponse_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *AdvanceToolsResponse) GetDispatch() *v11.ToolEvaluation {
+	if x != nil {
+		if x, ok := x.Frame.(*AdvanceToolsResponse_Dispatch); ok {
+			return x.Dispatch
+		}
+	}
+	return nil
+}
+
+func (x *AdvanceToolsResponse) GetApprovalRequired() *v11.ToolEvaluation {
+	if x != nil {
+		if x, ok := x.Frame.(*AdvanceToolsResponse_ApprovalRequired); ok {
+			return x.ApprovalRequired
+		}
+	}
+	return nil
+}
+
+func (x *AdvanceToolsResponse) GetCompleted() *v11.CallToolResponse {
+	if x != nil {
+		if x, ok := x.Frame.(*AdvanceToolsResponse_Completed); ok {
+			return x.Completed
+		}
+	}
+	return nil
+}
+
+type isAdvanceToolsResponse_Frame interface {
+	isAdvanceToolsResponse_Frame()
+}
+
+type AdvanceToolsResponse_Dispatch struct {
+	Dispatch *v11.ToolEvaluation `protobuf:"bytes,1,opt,name=dispatch,proto3,oneof"`
+}
+
+type AdvanceToolsResponse_ApprovalRequired struct {
+	ApprovalRequired *v11.ToolEvaluation `protobuf:"bytes,2,opt,name=approval_required,json=approvalRequired,proto3,oneof"`
+}
+
+type AdvanceToolsResponse_Completed struct {
+	Completed *v11.CallToolResponse `protobuf:"bytes,3,opt,name=completed,proto3,oneof"`
+}
+
+func (*AdvanceToolsResponse_Dispatch) isAdvanceToolsResponse_Frame() {}
+
+func (*AdvanceToolsResponse_ApprovalRequired) isAdvanceToolsResponse_Frame() {}
+
+func (*AdvanceToolsResponse_Completed) isAdvanceToolsResponse_Frame() {}
+
 type AdvanceRunRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	RunId           string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -270,13 +581,20 @@ type AdvanceRunRequest struct {
 	MaxOutputTokens int32                  `protobuf:"varint,6,opt,name=max_output_tokens,json=maxOutputTokens,proto3" json:"max_output_tokens,omitempty"`
 	// 本次新提问或编辑产生的条目 ID。继续、重新生成与后续步进传空串。
 	NewUserItemId string `protobuf:"bytes,7,opt,name=new_user_item_id,json=newUserItemId,proto3" json:"new_user_item_id,omitempty"`
+	// 仅限本次调用，按 attachment_id 索引。
+	ImageHandles map[string]*v12.ImageHandle `protobuf:"bytes,8,rep,name=image_handles,json=imageHandles,proto3" json:"image_handles,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// 从当前运行的完整日志统计，跨压缩保留。
+	RepeatedToolName string `protobuf:"bytes,9,opt,name=repeated_tool_name,json=repeatedToolName,proto3" json:"repeated_tool_name,omitempty"`
+	ConsecutiveCalls int32  `protobuf:"varint,10,opt,name=consecutive_calls,json=consecutiveCalls,proto3" json:"consecutive_calls,omitempty"`
+	// run_started 的 UTC 日志时间。续跑时仍采用同一日期上下文。
+	StartedAt     string `protobuf:"bytes,11,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AdvanceRunRequest) Reset() {
 	*x = AdvanceRunRequest{}
-	mi := &file_agents_v1_agents_proto_msgTypes[4]
+	mi := &file_agents_v1_agents_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -288,7 +606,7 @@ func (x *AdvanceRunRequest) String() string {
 func (*AdvanceRunRequest) ProtoMessage() {}
 
 func (x *AdvanceRunRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[4]
+	mi := &file_agents_v1_agents_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -301,7 +619,7 @@ func (x *AdvanceRunRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceRunRequest.ProtoReflect.Descriptor instead.
 func (*AdvanceRunRequest) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{4}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *AdvanceRunRequest) GetRunId() string {
@@ -353,6 +671,34 @@ func (x *AdvanceRunRequest) GetNewUserItemId() string {
 	return ""
 }
 
+func (x *AdvanceRunRequest) GetImageHandles() map[string]*v12.ImageHandle {
+	if x != nil {
+		return x.ImageHandles
+	}
+	return nil
+}
+
+func (x *AdvanceRunRequest) GetRepeatedToolName() string {
+	if x != nil {
+		return x.RepeatedToolName
+	}
+	return ""
+}
+
+func (x *AdvanceRunRequest) GetConsecutiveCalls() int32 {
+	if x != nil {
+		return x.ConsecutiveCalls
+	}
+	return 0
+}
+
+func (x *AdvanceRunRequest) GetStartedAt() string {
+	if x != nil {
+		return x.StartedAt
+	}
+	return ""
+}
+
 type AdvanceRunResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Event         *v1.RunEvent           `protobuf:"bytes,1,opt,name=event,proto3" json:"event,omitempty"`
@@ -362,7 +708,7 @@ type AdvanceRunResponse struct {
 
 func (x *AdvanceRunResponse) Reset() {
 	*x = AdvanceRunResponse{}
-	mi := &file_agents_v1_agents_proto_msgTypes[5]
+	mi := &file_agents_v1_agents_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -374,7 +720,7 @@ func (x *AdvanceRunResponse) String() string {
 func (*AdvanceRunResponse) ProtoMessage() {}
 
 func (x *AdvanceRunResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[5]
+	mi := &file_agents_v1_agents_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -387,7 +733,7 @@ func (x *AdvanceRunResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdvanceRunResponse.ProtoReflect.Descriptor instead.
 func (*AdvanceRunResponse) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{5}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AdvanceRunResponse) GetEvent() *v1.RunEvent {
@@ -416,7 +762,7 @@ type PlanCompactionRequest struct {
 
 func (x *PlanCompactionRequest) Reset() {
 	*x = PlanCompactionRequest{}
-	mi := &file_agents_v1_agents_proto_msgTypes[6]
+	mi := &file_agents_v1_agents_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -428,7 +774,7 @@ func (x *PlanCompactionRequest) String() string {
 func (*PlanCompactionRequest) ProtoMessage() {}
 
 func (x *PlanCompactionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[6]
+	mi := &file_agents_v1_agents_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -441,7 +787,7 @@ func (x *PlanCompactionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanCompactionRequest.ProtoReflect.Descriptor instead.
 func (*PlanCompactionRequest) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{6}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *PlanCompactionRequest) GetModel() *v1.ModelRef {
@@ -516,7 +862,7 @@ type PlanCompactionResponse struct {
 
 func (x *PlanCompactionResponse) Reset() {
 	*x = PlanCompactionResponse{}
-	mi := &file_agents_v1_agents_proto_msgTypes[7]
+	mi := &file_agents_v1_agents_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -528,7 +874,7 @@ func (x *PlanCompactionResponse) String() string {
 func (*PlanCompactionResponse) ProtoMessage() {}
 
 func (x *PlanCompactionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[7]
+	mi := &file_agents_v1_agents_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -541,7 +887,7 @@ func (x *PlanCompactionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanCompactionResponse.ProtoReflect.Descriptor instead.
 func (*PlanCompactionResponse) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{7}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PlanCompactionResponse) GetInput() *v1.CompactionInput {
@@ -562,7 +908,7 @@ type CompactContextRequest struct {
 
 func (x *CompactContextRequest) Reset() {
 	*x = CompactContextRequest{}
-	mi := &file_agents_v1_agents_proto_msgTypes[8]
+	mi := &file_agents_v1_agents_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -574,7 +920,7 @@ func (x *CompactContextRequest) String() string {
 func (*CompactContextRequest) ProtoMessage() {}
 
 func (x *CompactContextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[8]
+	mi := &file_agents_v1_agents_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -587,7 +933,7 @@ func (x *CompactContextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactContextRequest.ProtoReflect.Descriptor instead.
 func (*CompactContextRequest) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{8}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CompactContextRequest) GetRunId() string {
@@ -620,7 +966,7 @@ type CompactContextResponse struct {
 
 func (x *CompactContextResponse) Reset() {
 	*x = CompactContextResponse{}
-	mi := &file_agents_v1_agents_proto_msgTypes[9]
+	mi := &file_agents_v1_agents_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -632,7 +978,7 @@ func (x *CompactContextResponse) String() string {
 func (*CompactContextResponse) ProtoMessage() {}
 
 func (x *CompactContextResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_agents_v1_agents_proto_msgTypes[9]
+	mi := &file_agents_v1_agents_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -645,7 +991,7 @@ func (x *CompactContextResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompactContextResponse.ProtoReflect.Descriptor instead.
 func (*CompactContextResponse) Descriptor() ([]byte, []int) {
-	return file_agents_v1_agents_proto_rawDescGZIP(), []int{9}
+	return file_agents_v1_agents_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CompactContextResponse) GetEvent() *v1.RunEvent {
@@ -659,17 +1005,35 @@ var File_agents_v1_agents_proto protoreflect.FileDescriptor
 
 const file_agents_v1_agents_proto_rawDesc = "" +
 	"\n" +
-	"\x16agents/v1/agents.proto\x12\tagents.v1\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/run_event.proto\"P\n" +
+	"\x16agents/v1/agents.proto\x12\tagents.v1\x1a\x18common/v1/approval.proto\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/run_event.proto\x1a\x16models/v1/models.proto\x1a\x14tools/v1/tools.proto\"\x8e\x01\n" +
 	"\x05Agent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
-	"\rsystem_prompt\x18\x03 \x01(\tR\fsystemPrompt\"\x18\n" +
+	"\rsystem_prompt\x18\x03 \x01(\tR\fsystemPrompt\x12<\n" +
+	"\rapproval_mode\x18\x04 \x01(\x0e2\x17.common.v1.ApprovalModeR\fapprovalMode\"\x18\n" +
 	"\x16GetDefaultAgentRequest\"A\n" +
 	"\x17GetDefaultAgentResponse\x12&\n" +
 	"\x05agent\x18\x01 \x01(\v2\x10.agents.v1.AgentR\x05agent\"W\n" +
 	"\x19UpdateDefaultAgentRequest\x12(\n" +
 	"\rsystem_prompt\x18\x01 \x01(\tH\x00R\fsystemPrompt\x88\x01\x01B\x10\n" +
-	"\x0e_system_prompt\"\xac\x02\n" +
+	"\x0e_system_prompt\"Z\n" +
+	"\x1dSetDefaultApprovalModeRequest\x120\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x17.common.v1.ApprovalModeH\x00R\x04mode\x88\x01\x01B\a\n" +
+	"\x05_mode\"\x81\x01\n" +
+	"\tToolBatch\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x123\n" +
+	"\acontext\x18\x02 \x01(\v2\x19.tools.v1.ApprovalContextR\acontext\x12(\n" +
+	"\x05calls\x18\x03 \x03(\v2\x12.tools.v1.ToolCallR\x05calls\"\x9c\x01\n" +
+	"\x13AdvanceToolsRequest\x12,\n" +
+	"\x05start\x18\x01 \x01(\v2\x14.agents.v1.ToolBatchH\x00R\x05start\x12#\n" +
+	"\fdispatch_ack\x18\x02 \x01(\tH\x00R\vdispatchAck\x12)\n" +
+	"\x0fimages_received\x18\x03 \x01(\tH\x00R\x0eimagesReceivedB\a\n" +
+	"\x05frame\"\xdc\x01\n" +
+	"\x14AdvanceToolsResponse\x126\n" +
+	"\bdispatch\x18\x01 \x01(\v2\x18.tools.v1.ToolEvaluationH\x00R\bdispatch\x12G\n" +
+	"\x11approval_required\x18\x02 \x01(\v2\x18.tools.v1.ToolEvaluationH\x00R\x10approvalRequired\x12:\n" +
+	"\tcompleted\x18\x03 \x01(\v2\x1a.tools.v1.CallToolResponseH\x00R\tcompletedB\a\n" +
+	"\x05frame\"\xd4\x04\n" +
 	"\x11AdvanceRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12&\n" +
 	"\x05agent\x18\x02 \x01(\v2\x10.agents.v1.AgentR\x05agent\x12)\n" +
@@ -677,7 +1041,16 @@ const file_agents_v1_agents_proto_rawDesc = "" +
 	"\x05items\x18\x04 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12%\n" +
 	"\x0ethinking_level\x18\x05 \x01(\tR\rthinkingLevel\x12*\n" +
 	"\x11max_output_tokens\x18\x06 \x01(\x05R\x0fmaxOutputTokens\x12'\n" +
-	"\x10new_user_item_id\x18\a \x01(\tR\rnewUserItemId\"?\n" +
+	"\x10new_user_item_id\x18\a \x01(\tR\rnewUserItemId\x12S\n" +
+	"\rimage_handles\x18\b \x03(\v2..agents.v1.AdvanceRunRequest.ImageHandlesEntryR\fimageHandles\x12,\n" +
+	"\x12repeated_tool_name\x18\t \x01(\tR\x10repeatedToolName\x12+\n" +
+	"\x11consecutive_calls\x18\n" +
+	" \x01(\x05R\x10consecutiveCalls\x12\x1d\n" +
+	"\n" +
+	"started_at\x18\v \x01(\tR\tstartedAt\x1aW\n" +
+	"\x11ImageHandlesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12,\n" +
+	"\x05value\x18\x02 \x01(\v2\x16.models.v1.ImageHandleR\x05value:\x028\x01\"?\n" +
 	"\x12AdvanceRunResponse\x12)\n" +
 	"\x05event\x18\x01 \x01(\v2\x13.common.v1.RunEventR\x05event\"\xd7\x03\n" +
 	"\x15PlanCompactionRequest\x12)\n" +
@@ -705,11 +1078,12 @@ const file_agents_v1_agents_proto_rawDesc = "" +
 	"\x1eCOMPACTION_TRIGGER_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bCOMPACTION_TRIGGER_PRESSURE\x10\x01\x12\x1f\n" +
 	"\x1bCOMPACTION_TRIGGER_OVERFLOW\x10\x02\x12\x1d\n" +
-	"\x19COMPACTION_TRIGGER_MANUAL\x10\x032\xe5\x02\n" +
+	"\x19COMPACTION_TRIGGER_MANUAL\x10\x032\xba\x03\n" +
 	"\fAgentService\x12X\n" +
 	"\x0fGetDefaultAgent\x12!.agents.v1.GetDefaultAgentRequest\x1a\".agents.v1.GetDefaultAgentResponse\x12K\n" +
 	"\n" +
-	"AdvanceRun\x12\x1c.agents.v1.AdvanceRunRequest\x1a\x1d.agents.v1.AdvanceRunResponse0\x01\x12U\n" +
+	"AdvanceRun\x12\x1c.agents.v1.AdvanceRunRequest\x1a\x1d.agents.v1.AdvanceRunResponse0\x01\x12S\n" +
+	"\fAdvanceTools\x12\x1e.agents.v1.AdvanceToolsRequest\x1a\x1f.agents.v1.AdvanceToolsResponse(\x010\x01\x12U\n" +
 	"\x0ePlanCompaction\x12 .agents.v1.PlanCompactionRequest\x1a!.agents.v1.PlanCompactionResponse\x12W\n" +
 	"\x0eCompactContext\x12 .agents.v1.CompactContextRequest\x1a!.agents.v1.CompactContextResponse0\x01B;Z9github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1;agentsv1b\x06proto3"
 
@@ -726,54 +1100,77 @@ func file_agents_v1_agents_proto_rawDescGZIP() []byte {
 }
 
 var file_agents_v1_agents_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_agents_v1_agents_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_agents_v1_agents_proto_goTypes = []any{
-	(CompactionTrigger)(0),            // 0: agents.v1.CompactionTrigger
-	(*Agent)(nil),                     // 1: agents.v1.Agent
-	(*GetDefaultAgentRequest)(nil),    // 2: agents.v1.GetDefaultAgentRequest
-	(*GetDefaultAgentResponse)(nil),   // 3: agents.v1.GetDefaultAgentResponse
-	(*UpdateDefaultAgentRequest)(nil), // 4: agents.v1.UpdateDefaultAgentRequest
-	(*AdvanceRunRequest)(nil),         // 5: agents.v1.AdvanceRunRequest
-	(*AdvanceRunResponse)(nil),        // 6: agents.v1.AdvanceRunResponse
-	(*PlanCompactionRequest)(nil),     // 7: agents.v1.PlanCompactionRequest
-	(*PlanCompactionResponse)(nil),    // 8: agents.v1.PlanCompactionResponse
-	(*CompactContextRequest)(nil),     // 9: agents.v1.CompactContextRequest
-	(*CompactContextResponse)(nil),    // 10: agents.v1.CompactContextResponse
-	(*v1.ModelRef)(nil),               // 11: common.v1.ModelRef
-	(*v1.ConversationItem)(nil),       // 12: common.v1.ConversationItem
-	(*v1.RunEvent)(nil),               // 13: common.v1.RunEvent
-	(*v1.TokenUsage)(nil),             // 14: common.v1.TokenUsage
-	(*v1.RunStarted)(nil),             // 15: common.v1.RunStarted
-	(*v1.CompactionInput)(nil),        // 16: common.v1.CompactionInput
+	(CompactionTrigger)(0),                // 0: agents.v1.CompactionTrigger
+	(*Agent)(nil),                         // 1: agents.v1.Agent
+	(*GetDefaultAgentRequest)(nil),        // 2: agents.v1.GetDefaultAgentRequest
+	(*GetDefaultAgentResponse)(nil),       // 3: agents.v1.GetDefaultAgentResponse
+	(*UpdateDefaultAgentRequest)(nil),     // 4: agents.v1.UpdateDefaultAgentRequest
+	(*SetDefaultApprovalModeRequest)(nil), // 5: agents.v1.SetDefaultApprovalModeRequest
+	(*ToolBatch)(nil),                     // 6: agents.v1.ToolBatch
+	(*AdvanceToolsRequest)(nil),           // 7: agents.v1.AdvanceToolsRequest
+	(*AdvanceToolsResponse)(nil),          // 8: agents.v1.AdvanceToolsResponse
+	(*AdvanceRunRequest)(nil),             // 9: agents.v1.AdvanceRunRequest
+	(*AdvanceRunResponse)(nil),            // 10: agents.v1.AdvanceRunResponse
+	(*PlanCompactionRequest)(nil),         // 11: agents.v1.PlanCompactionRequest
+	(*PlanCompactionResponse)(nil),        // 12: agents.v1.PlanCompactionResponse
+	(*CompactContextRequest)(nil),         // 13: agents.v1.CompactContextRequest
+	(*CompactContextResponse)(nil),        // 14: agents.v1.CompactContextResponse
+	nil,                                   // 15: agents.v1.AdvanceRunRequest.ImageHandlesEntry
+	(v1.ApprovalMode)(0),                  // 16: common.v1.ApprovalMode
+	(*v11.ApprovalContext)(nil),           // 17: tools.v1.ApprovalContext
+	(*v11.ToolCall)(nil),                  // 18: tools.v1.ToolCall
+	(*v11.ToolEvaluation)(nil),            // 19: tools.v1.ToolEvaluation
+	(*v11.CallToolResponse)(nil),          // 20: tools.v1.CallToolResponse
+	(*v1.ModelRef)(nil),                   // 21: common.v1.ModelRef
+	(*v1.ConversationItem)(nil),           // 22: common.v1.ConversationItem
+	(*v1.RunEvent)(nil),                   // 23: common.v1.RunEvent
+	(*v1.TokenUsage)(nil),                 // 24: common.v1.TokenUsage
+	(*v1.RunStarted)(nil),                 // 25: common.v1.RunStarted
+	(*v1.CompactionInput)(nil),            // 26: common.v1.CompactionInput
+	(*v12.ImageHandle)(nil),               // 27: models.v1.ImageHandle
 }
 var file_agents_v1_agents_proto_depIdxs = []int32{
-	1,  // 0: agents.v1.GetDefaultAgentResponse.agent:type_name -> agents.v1.Agent
-	1,  // 1: agents.v1.AdvanceRunRequest.agent:type_name -> agents.v1.Agent
-	11, // 2: agents.v1.AdvanceRunRequest.model:type_name -> common.v1.ModelRef
-	12, // 3: agents.v1.AdvanceRunRequest.items:type_name -> common.v1.ConversationItem
-	13, // 4: agents.v1.AdvanceRunResponse.event:type_name -> common.v1.RunEvent
-	11, // 5: agents.v1.PlanCompactionRequest.model:type_name -> common.v1.ModelRef
-	12, // 6: agents.v1.PlanCompactionRequest.items:type_name -> common.v1.ConversationItem
-	14, // 7: agents.v1.PlanCompactionRequest.last_usage:type_name -> common.v1.TokenUsage
-	15, // 8: agents.v1.PlanCompactionRequest.last_answer:type_name -> common.v1.RunStarted
-	0,  // 9: agents.v1.PlanCompactionRequest.trigger:type_name -> agents.v1.CompactionTrigger
-	16, // 10: agents.v1.PlanCompactionResponse.input:type_name -> common.v1.CompactionInput
-	12, // 11: agents.v1.CompactContextRequest.items:type_name -> common.v1.ConversationItem
-	16, // 12: agents.v1.CompactContextRequest.input:type_name -> common.v1.CompactionInput
-	13, // 13: agents.v1.CompactContextResponse.event:type_name -> common.v1.RunEvent
-	2,  // 14: agents.v1.AgentService.GetDefaultAgent:input_type -> agents.v1.GetDefaultAgentRequest
-	5,  // 15: agents.v1.AgentService.AdvanceRun:input_type -> agents.v1.AdvanceRunRequest
-	7,  // 16: agents.v1.AgentService.PlanCompaction:input_type -> agents.v1.PlanCompactionRequest
-	9,  // 17: agents.v1.AgentService.CompactContext:input_type -> agents.v1.CompactContextRequest
-	3,  // 18: agents.v1.AgentService.GetDefaultAgent:output_type -> agents.v1.GetDefaultAgentResponse
-	6,  // 19: agents.v1.AgentService.AdvanceRun:output_type -> agents.v1.AdvanceRunResponse
-	8,  // 20: agents.v1.AgentService.PlanCompaction:output_type -> agents.v1.PlanCompactionResponse
-	10, // 21: agents.v1.AgentService.CompactContext:output_type -> agents.v1.CompactContextResponse
-	18, // [18:22] is the sub-list for method output_type
-	14, // [14:18] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	16, // 0: agents.v1.Agent.approval_mode:type_name -> common.v1.ApprovalMode
+	1,  // 1: agents.v1.GetDefaultAgentResponse.agent:type_name -> agents.v1.Agent
+	16, // 2: agents.v1.SetDefaultApprovalModeRequest.mode:type_name -> common.v1.ApprovalMode
+	17, // 3: agents.v1.ToolBatch.context:type_name -> tools.v1.ApprovalContext
+	18, // 4: agents.v1.ToolBatch.calls:type_name -> tools.v1.ToolCall
+	6,  // 5: agents.v1.AdvanceToolsRequest.start:type_name -> agents.v1.ToolBatch
+	19, // 6: agents.v1.AdvanceToolsResponse.dispatch:type_name -> tools.v1.ToolEvaluation
+	19, // 7: agents.v1.AdvanceToolsResponse.approval_required:type_name -> tools.v1.ToolEvaluation
+	20, // 8: agents.v1.AdvanceToolsResponse.completed:type_name -> tools.v1.CallToolResponse
+	1,  // 9: agents.v1.AdvanceRunRequest.agent:type_name -> agents.v1.Agent
+	21, // 10: agents.v1.AdvanceRunRequest.model:type_name -> common.v1.ModelRef
+	22, // 11: agents.v1.AdvanceRunRequest.items:type_name -> common.v1.ConversationItem
+	15, // 12: agents.v1.AdvanceRunRequest.image_handles:type_name -> agents.v1.AdvanceRunRequest.ImageHandlesEntry
+	23, // 13: agents.v1.AdvanceRunResponse.event:type_name -> common.v1.RunEvent
+	21, // 14: agents.v1.PlanCompactionRequest.model:type_name -> common.v1.ModelRef
+	22, // 15: agents.v1.PlanCompactionRequest.items:type_name -> common.v1.ConversationItem
+	24, // 16: agents.v1.PlanCompactionRequest.last_usage:type_name -> common.v1.TokenUsage
+	25, // 17: agents.v1.PlanCompactionRequest.last_answer:type_name -> common.v1.RunStarted
+	0,  // 18: agents.v1.PlanCompactionRequest.trigger:type_name -> agents.v1.CompactionTrigger
+	26, // 19: agents.v1.PlanCompactionResponse.input:type_name -> common.v1.CompactionInput
+	22, // 20: agents.v1.CompactContextRequest.items:type_name -> common.v1.ConversationItem
+	26, // 21: agents.v1.CompactContextRequest.input:type_name -> common.v1.CompactionInput
+	23, // 22: agents.v1.CompactContextResponse.event:type_name -> common.v1.RunEvent
+	27, // 23: agents.v1.AdvanceRunRequest.ImageHandlesEntry.value:type_name -> models.v1.ImageHandle
+	2,  // 24: agents.v1.AgentService.GetDefaultAgent:input_type -> agents.v1.GetDefaultAgentRequest
+	9,  // 25: agents.v1.AgentService.AdvanceRun:input_type -> agents.v1.AdvanceRunRequest
+	7,  // 26: agents.v1.AgentService.AdvanceTools:input_type -> agents.v1.AdvanceToolsRequest
+	11, // 27: agents.v1.AgentService.PlanCompaction:input_type -> agents.v1.PlanCompactionRequest
+	13, // 28: agents.v1.AgentService.CompactContext:input_type -> agents.v1.CompactContextRequest
+	3,  // 29: agents.v1.AgentService.GetDefaultAgent:output_type -> agents.v1.GetDefaultAgentResponse
+	10, // 30: agents.v1.AgentService.AdvanceRun:output_type -> agents.v1.AdvanceRunResponse
+	8,  // 31: agents.v1.AgentService.AdvanceTools:output_type -> agents.v1.AdvanceToolsResponse
+	12, // 32: agents.v1.AgentService.PlanCompaction:output_type -> agents.v1.PlanCompactionResponse
+	14, // 33: agents.v1.AgentService.CompactContext:output_type -> agents.v1.CompactContextResponse
+	29, // [29:34] is the sub-list for method output_type
+	24, // [24:29] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_agents_v1_agents_proto_init() }
@@ -782,13 +1179,24 @@ func file_agents_v1_agents_proto_init() {
 		return
 	}
 	file_agents_v1_agents_proto_msgTypes[3].OneofWrappers = []any{}
+	file_agents_v1_agents_proto_msgTypes[4].OneofWrappers = []any{}
+	file_agents_v1_agents_proto_msgTypes[6].OneofWrappers = []any{
+		(*AdvanceToolsRequest_Start)(nil),
+		(*AdvanceToolsRequest_DispatchAck)(nil),
+		(*AdvanceToolsRequest_ImagesReceived)(nil),
+	}
+	file_agents_v1_agents_proto_msgTypes[7].OneofWrappers = []any{
+		(*AdvanceToolsResponse_Dispatch)(nil),
+		(*AdvanceToolsResponse_ApprovalRequired)(nil),
+		(*AdvanceToolsResponse_Completed)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agents_v1_agents_proto_rawDesc), len(file_agents_v1_agents_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

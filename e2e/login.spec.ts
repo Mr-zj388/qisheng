@@ -66,6 +66,23 @@ test("浏览器使用 qisheng open 登录后，插件控制写接口要求会话
     }
   }
   const tokenHeader = { "X-Qisheng-Control-Token": data.controlToken };
+  for (const path of [
+    "/api/conversations/control/test/approval-mode",
+    "/api/conversations/control/test/runs/run/approvals",
+    "/api/conversations/control/test/runs/run/resume",
+    "/api/conversations/control/test/runs/run/extend",
+    "/api/agents/control/default/approval-mode",
+  ]) {
+    const method = path.endsWith("approval-mode") ? "PUT" : "POST";
+    expect((await request.fetch(path, { method })).status()).toBe(401);
+    expect((await page.request.fetch(path, { method })).status()).toBe(403);
+    const authorized = await page.request.fetch(path, {
+      method,
+      headers: tokenHeader,
+      data: {},
+    });
+    expect([404, 422, 400]).toContain(authorized.status());
+  }
   const previewPath = controlPath + "preview-disable";
   expect(
     (await request.post(previewPath, { headers: tokenHeader })).status(),

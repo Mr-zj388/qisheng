@@ -194,6 +194,17 @@ func TestToolRoundTrip(t *testing.T) {
 				checkJSON(t, first["tool_choice"], tc.choice)
 			}
 			checkJSON(t, second[tc.history], tc.input)
+			middle := &commonv1.ConversationItem{Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{Role: commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT, Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: "继续读取"}}}}}}}
+			chat.Items = append([]*commonv1.ConversationItem{calls[0], middle}, chat.Items[1:]...)
+			providerEvents(t, client, req)
+			history := (<-requests)[tc.history]
+			data, _ := json.Marshal(history)
+			if !strings.Contains(string(data), "继续读取") {
+				t.Fatalf("批内文字丢失 %s", data)
+			}
+			if tc.protocol == modelsv1.ModelProtocol_MODEL_PROTOCOL_CHAT_COMPLETIONS {
+				checkJSON(t, history, strings.Replace(tc.input, `"content":null`, `"content":"继续读取"`, 1))
+			}
 		})
 	}
 }

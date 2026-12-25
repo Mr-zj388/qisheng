@@ -144,11 +144,11 @@ func applyCompaction(items []*commonv1.ConversationItem, record *conversationsv1
 		keep[id] = struct{}{}
 	}
 	for _, item := range items {
-		if _, ok := keep[item.GetId()]; !ok || item.GetThinking() != nil {
+		if _, ok := keep[item.GetId()]; !ok {
 			continue
 		}
-		// 快照中的原文来自旧条目，专有数据和思考到压缩点为止。
-		if item.GetProviderData() != nil {
+		// 活跃工具批次须保留签名与提供方调用 ID。旧对话原文仍清除专有数据。
+		if item.GetProviderData() != nil && item.GetThinking() == nil && item.GetToolCall() == nil && item.GetToolResult() == nil {
 			item = proto.CloneOf(item)
 			item.ProviderData = nil
 		}
@@ -220,11 +220,14 @@ func (s *service) compact(ctx context.Context, current *session, request *conver
 	if revision := request.GetViewRevision(); revision != "" && revision != current.viewRevision {
 		return "", errViewChanged
 	}
-	if current.activeRun != nil {
+	if current.activeRun != nil || current.paused != 0 {
 		return "", errRunActive
 	}
 	if current.selectedBranch().damaged {
 		return "", errBranchDamaged
+	}
+	if err := s.requireSettledTools(ctx, current); err != nil {
+		return "", err
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -233,9 +236,17 @@ func (s *service) compact(ctx context.Context, current *session, request *conver
 	if err != nil {
 		return "", fmt.Errorf("生成压缩运行 ID: %w", err)
 	}
+	agent, err := s.agents.GetDefaultAgent(ctx, &agentsv1.GetDefaultAgentRequest{})
+	if err != nil {
+		return "", err
+	}
+	mode, err := s.approvalMode(ctx, current.approvalMode, agent.GetAgent())
+	if err != nil {
+		return "", err
+	}
 	run := &activeRun{id: id.String(), model: current.model, isCompaction: true}
 	start := &commonv1.RunEvent{RunId: run.id, Event: &commonv1.RunEvent_RunStarted{
-		RunStarted: &commonv1.RunStarted{IsCompaction: true, Requester: sdk.Requester(ctx)},
+		RunStarted: &commonv1.RunStarted{IsCompaction: true, ApprovalMode: mode, Requester: sdk.Requester(ctx)},
 	}}
 	if err := s.append(current, runRecord("run_started", start), false); err != nil {
 		return "", err

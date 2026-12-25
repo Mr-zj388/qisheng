@@ -44,7 +44,7 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 	caller := &compactionCaller{}
 	options := plugintest.Options{CriticalPluginIDs: []string{"storage", "secrets", "egress", "models", "agents", "llmapi", "server"}}
 	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), plugintest.NewSecrets(), plugintest.NewEgress(),
-		plugintest.WithHelper("agents", nil), plugintest.WithHelper("models", nil), plugintest.WithHelper("llmapi", nil), caller); err != nil {
+		plugintest.WithHelper("tools", nil), plugintest.WithHelper("agents", nil), plugintest.WithHelper("models", nil), plugintest.WithHelper("llmapi", nil), caller); err != nil {
 		t.Fatal(err)
 	}
 	route := caller.Route(t, "models")
@@ -62,9 +62,9 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 	}
 	const user = commonv1.MessageRole_MESSAGE_ROLE_USER
 	const assistant = commonv1.MessageRole_MESSAGE_ROLE_ASSISTANT
-	for _, protocol := range []string{"ANTHROPIC_MESSAGES", "GEMINI"} {
+	for _, protocol := range []string{"ANTHROPIC_MESSAGES", "GEMINI", "CHAT_COMPLETIONS", "RESPONSES"} {
 		t.Run(protocol, func(t *testing.T) {
-			upstreamRequests := make(chan string, 2)
+			upstreamRequests := make(chan string, 12)
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body, err := io.ReadAll(r.Body)
 				if err != nil {
@@ -73,6 +73,16 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 				}
 				upstreamRequests <- string(body)
 				w.Header().Set("Content-Type", "text/event-stream")
+				if protocol == "CHAT_COMPLETIONS" {
+					_, _ = fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"摘要\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+					return
+				}
+				if protocol == "RESPONSES" {
+					for _, frame := range []string{`{"type":"response.output_item.added","output_index":0,"item":{"id":"m","type":"message","role":"assistant"}}`, `{"type":"response.output_text.delta","item_id":"m","delta":"摘要"}`, `{"type":"response.output_item.done","item":{"id":"m","type":"message","role":"assistant","content":[{"type":"output_text","text":"摘要"}]}}`, `{"type":"response.completed","response":{}}`} {
+						_, _ = fmt.Fprintf(w, "data: %s\n\n", frame)
+					}
+					return
+				}
 				if protocol == "GEMINI" {
 					_, _ = io.WriteString(w, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"摘要\"}]},\"finishReason\":\"STOP\"}]}\n\n")
 					return
@@ -94,6 +104,12 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 			callKey, resultKey := `"type":"tool_use"`, `"type":"tool_result"`
 			if protocol == "GEMINI" {
 				callKey, resultKey = `"functionCall"`, `"functionResponse"`
+			}
+			if protocol == "CHAT_COMPLETIONS" {
+				callKey, resultKey = `"type":"function"`, `"role":"tool"`
+			}
+			if protocol == "RESPONSES" {
+				callKey, resultKey = `"type":"function_call"`, `"type":"function_call_output"`
 			}
 			compact := func(t *testing.T, input *commonv1.CompactionInput, items []*commonv1.ConversationItem) *commonv1.CompactionItem {
 				t.Helper()
@@ -142,7 +158,7 @@ func TestCompactionKeepsToolBatches(t *testing.T) {
 					}
 					compact(t, input, items)
 					body := <-upstreamRequests
-					if !strings.Contains(body, `"text":"[工具调用：lookupX]"`) || strings.Contains(body, `"name":"lookupX"`) {
+					if !strings.Contains(body, "[工具调用：lookupX]") || strings.Contains(body, `"name":"lookupX"`) {
 						t.Error("无结果的截断调用 X 应仅作为助手文本占位")
 					}
 					// 压力压缩保留 A/B 原文，手动和溢出压缩则应将两对调用和结果一起送去摘要。

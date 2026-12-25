@@ -16,21 +16,23 @@ import (
 )
 
 type activeRun struct {
-	newUserItemID string
-	id            string
-	model         *commonv1.ModelRef
-	thinkingLevel string
-	isCompaction  bool
-	cancel        context.CancelFunc
-	stopping      bool // 由会话锁保护，与运行终态的写入互斥。
-	done          chan struct{}
-	err           error                    // 关闭 done 后读取。
-	retry         *commonv1.RetryScheduled // 由会话锁保护，下一次尝试开始输出时清除。
-	checkpoints   int                      // 由运行协程维护，跨重试继续计数。
-	output        *runOutput               // 当前尝试的输出，由会话锁保护。
-	firstSequence int64
-	cursor        eventCursor
-	buffer        eventBuffer
+	steps, maxSteps int32
+	mode            commonv1.ApprovalMode
+	newUserItemID   string
+	id              string
+	model           *commonv1.ModelRef
+	thinkingLevel   string
+	isCompaction    bool
+	cancel          context.CancelFunc
+	stopping        bool // 由会话锁保护，与运行终态的写入互斥。
+	done            chan struct{}
+	err             error                    // 关闭 done 后读取。
+	retry           *commonv1.RetryScheduled // 由会话锁保护，下一次尝试开始输出时清除。
+	checkpoints     int                      // 由运行协程维护，跨重试继续计数。
+	output          *runOutput               // 当前尝试的输出，由会话锁保护。
+	firstSequence   int64
+	cursor          eventCursor
+	buffer          eventBuffer
 }
 
 func (s *service) stopRun(ctx context.Context, current *session, runID string) error {
@@ -40,6 +42,10 @@ func (s *service) stopRun(ctx context.Context, current *session, runID string) e
 		return errNotFound
 	}
 	run := current.activeRun
+	if run == nil && current.paused != 0 && current.selectedBranch().runID == runID {
+		defer current.unlockWrite()
+		return s.append(current, finishedRun(runID, &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_STOPPED}), false)
+	}
 	if run == nil || run.id != runID {
 		current.unlockWrite()
 		return errRunNotActive
@@ -86,8 +92,15 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 		ThinkingLevel: request.GetThinkingLevel(), ModelName: configured.GetName(), ProviderName: providerName,
 		ContextWindowTokens: configured.GetCapabilities().GetContextWindowTokens(),
 	}}}
-	startRecord := runRecord("run_started", start)
 	current.lockWrite()
+	run.maxSteps = s.maxSteps
+	run.mode = commonv1.ApprovalMode_APPROVAL_MODE_REQUEST
+	if preparationErr == nil {
+		run.mode, preparationErr = s.approvalMode(ctx, current.approvalMode, request.Agent)
+	}
+	start.GetRunStarted().ApprovalMode = run.mode
+	start.GetRunStarted().MaxSteps = run.maxSteps
+	startRecord := runRecord("run_started", start)
 	if run.stopping {
 		current.unlockWrite()
 		return s.finishRun(ctx, current, run, nil, nil, nil)
@@ -106,6 +119,7 @@ func (s *service) run(ctx context.Context, current *session, run *activeRun) err
 	if preparationErr != nil {
 		return s.finishRun(ctx, current, run, nil, nil, preparationErr)
 	}
+	request.StartedAt = startRecord.At
 	return s.runWithRetries(ctx, current, run, request, policy)
 }
 
@@ -284,7 +298,11 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 		} else {
 			s.logger.ErrorContext(ctx, "运行未能获得模型结果", "run_id", run.id, "error", cause)
 		}
-		finished = &commonv1.RunFinished{Status: commonv1.RunStatus_RUN_STATUS_FAILED, Error: failure}
+		status := commonv1.RunStatus_RUN_STATUS_FAILED
+		if finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_INTERRUPTED {
+			status = commonv1.RunStatus_RUN_STATUS_INTERRUPTED
+		}
+		finished = &commonv1.RunFinished{Status: status, Error: failure}
 	}
 	finished.IsCompaction = run.isCompaction
 	for _, item := range partials {
@@ -293,6 +311,11 @@ func (s *service) finishRun(ctx context.Context, current *session, run *activeRu
 			item.ProviderData = nil
 		}
 		if err := s.append(current, incompleteItem(run.id, item, reason), false); err != nil {
+			return err
+		}
+	}
+	if canContinue(finished.GetStatus()) && !run.isCompaction {
+		if err := s.markUnknown(current, run.id, false); err != nil {
 			return err
 		}
 	}

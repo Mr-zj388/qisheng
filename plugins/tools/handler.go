@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -98,6 +99,44 @@ func (h *handler) EvaluateTools(ctx context.Context, req *toolsv1.EvaluateToolsR
 }
 
 func (h *handler) CallTool(ctx context.Context, req *toolsv1.CallToolRequest) (*toolsv1.CallToolResponse, error) {
+	scope := h.storage.NewScope()
+	defer scope.RevokeAll()
+	result, err := h.callTool(ctx, req, scope)
+	if err == nil && len(result.GetImages()) > 0 {
+		scope.Disarm()
+	}
+	return result, err
+}
+
+// CallToolScoped 将入站图片的生命周期绑定到调用流，避免只吊销最后一跳而遗留父授权。
+func (h *handler) CallToolScoped(stream toolsv1.ToolService_CallToolScopedServer) error {
+	frame, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	scope := h.storage.NewScope()
+	defer scope.RevokeAll()
+	result, err := h.callTool(stream.Context(), frame.GetRequest(), scope)
+	if err != nil {
+		return err
+	}
+	if err := stream.Send(&toolsv1.CallToolScopedResponse{Response: result}); err != nil {
+		return err
+	}
+	if len(result.Images) == 0 {
+		return nil
+	}
+	_, err = stream.Recv()
+	if err == io.EOF {
+		return nil
+	}
+	if err == nil {
+		return errProtocol
+	}
+	return err
+}
+
+func (h *handler) callTool(ctx context.Context, req *toolsv1.CallToolRequest, scope *storage.Scope) (*toolsv1.CallToolResponse, error) {
 	if err := assertCallIDs(req.GetCall()); err != nil {
 		return nil, err
 	}
@@ -105,7 +144,7 @@ func (h *handler) CallTool(ctx context.Context, req *toolsv1.CallToolRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	return h.execute(ctx, policy, req.GetCall())
+	return h.execute(ctx, policy, req, scope)
 }
 
 func stopped(e *toolsv1.ToolEvaluation) *toolsv1.CallToolResponse {

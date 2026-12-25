@@ -12,6 +12,7 @@ import (
 	unsafe "unsafe"
 
 	v1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	v11 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 )
@@ -238,6 +239,55 @@ func (x ConversationListEventType) Number() protoreflect.EnumNumber {
 // Deprecated: Use ConversationListEventType.Descriptor instead.
 func (ConversationListEventType) EnumDescriptor() ([]byte, []int) {
 	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{3}
+}
+
+type RecoveryAction int32
+
+const (
+	RecoveryAction_RECOVERY_ACTION_UNSPECIFIED RecoveryAction = 0
+	RecoveryAction_RECOVERY_ACTION_RETRY       RecoveryAction = 1
+	RecoveryAction_RECOVERY_ACTION_SKIP        RecoveryAction = 2
+)
+
+// Enum value maps for RecoveryAction.
+var (
+	RecoveryAction_name = map[int32]string{
+		0: "RECOVERY_ACTION_UNSPECIFIED",
+		1: "RECOVERY_ACTION_RETRY",
+		2: "RECOVERY_ACTION_SKIP",
+	}
+	RecoveryAction_value = map[string]int32{
+		"RECOVERY_ACTION_UNSPECIFIED": 0,
+		"RECOVERY_ACTION_RETRY":       1,
+		"RECOVERY_ACTION_SKIP":        2,
+	}
+)
+
+func (x RecoveryAction) Enum() *RecoveryAction {
+	p := new(RecoveryAction)
+	*p = x
+	return p
+}
+
+func (x RecoveryAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RecoveryAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_conversations_v1_conversations_proto_enumTypes[4].Descriptor()
+}
+
+func (RecoveryAction) Type() protoreflect.EnumType {
+	return &file_conversations_v1_conversations_proto_enumTypes[4]
+}
+
+func (x RecoveryAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RecoveryAction.Descriptor instead.
+func (RecoveryAction) EnumDescriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{4}
 }
 
 type ConversationMetadata struct {
@@ -661,6 +711,8 @@ type ApprovalDecided struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
 	Approved      bool                   `protobuf:"varint,2,opt,name=approved,proto3" json:"approved,omitempty"`
+	CallId        string                 `protobuf:"bytes,3,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	Scope         v11.ApprovalRuleScope  `protobuf:"varint,4,opt,name=scope,proto3,enum=tools.v1.ApprovalRuleScope" json:"scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -709,6 +761,20 @@ func (x *ApprovalDecided) GetApproved() bool {
 	return false
 }
 
+func (x *ApprovalDecided) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ApprovalDecided) GetScope() v11.ApprovalRuleScope {
+	if x != nil {
+		return x.Scope
+	}
+	return v11.ApprovalRuleScope(0)
+}
+
 // ConversationEvent 是 JSONL 和会话 SSE 的外层结构。
 // 条目开始、增量和快照只经 SSE 发送，序号沿用发送位置的持久事件。
 type ConversationEvent struct {
@@ -732,7 +798,18 @@ type ConversationEvent struct {
 	//	*ConversationEvent_TitleRequested
 	//	*ConversationEvent_ModelChanged
 	//	*ConversationEvent_Regeneration
-	Content       isConversationEvent_Content `protobuf_oneof:"content"`
+	//	*ConversationEvent_ToolDispatched
+	//	*ConversationEvent_RunPaused
+	//	*ConversationEvent_RunResumed
+	//	*ConversationEvent_ToolResultUnknown
+	//	*ConversationEvent_ToolRecoveryDecided
+	//	*ConversationEvent_ApprovalModeChanged
+	//	*ConversationEvent_ToolStepStarted
+	Content isConversationEvent_Content `protobuf_oneof:"content"`
+	// 与 approval_requested 同条写入。浏览器不接收批准指纹。
+	Evaluation *v11.ToolEvaluation `protobuf:"bytes,25,opt,name=evaluation,proto3" json:"evaluation,omitempty"`
+	// 与工具结果同条写入。
+	Spill         *v11.SpillReference `protobuf:"bytes,26,opt,name=spill,proto3" json:"spill,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -913,6 +990,83 @@ func (x *ConversationEvent) GetRegeneration() *Regeneration {
 	return nil
 }
 
+func (x *ConversationEvent) GetToolDispatched() *ToolDispatched {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_ToolDispatched); ok {
+			return x.ToolDispatched
+		}
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetRunPaused() *RunPaused {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_RunPaused); ok {
+			return x.RunPaused
+		}
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetRunResumed() *RunResumed {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_RunResumed); ok {
+			return x.RunResumed
+		}
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetToolResultUnknown() *ToolResultUnknown {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_ToolResultUnknown); ok {
+			return x.ToolResultUnknown
+		}
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetToolRecoveryDecided() *ToolRecoveryDecided {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_ToolRecoveryDecided); ok {
+			return x.ToolRecoveryDecided
+		}
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetApprovalModeChanged() *ApprovalModeChanged {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_ApprovalModeChanged); ok {
+			return x.ApprovalModeChanged
+		}
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetToolStepStarted() *ToolStepStarted {
+	if x != nil {
+		if x, ok := x.Content.(*ConversationEvent_ToolStepStarted); ok {
+			return x.ToolStepStarted
+		}
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetEvaluation() *v11.ToolEvaluation {
+	if x != nil {
+		return x.Evaluation
+	}
+	return nil
+}
+
+func (x *ConversationEvent) GetSpill() *v11.SpillReference {
+	if x != nil {
+		return x.Spill
+	}
+	return nil
+}
+
 type isConversationEvent_Content interface {
 	isConversationEvent_Content()
 }
@@ -957,6 +1111,34 @@ type ConversationEvent_Regeneration struct {
 	Regeneration *Regeneration `protobuf:"bytes,17,opt,name=regeneration,proto3,oneof"`
 }
 
+type ConversationEvent_ToolDispatched struct {
+	ToolDispatched *ToolDispatched `protobuf:"bytes,18,opt,name=tool_dispatched,json=toolDispatched,proto3,oneof"`
+}
+
+type ConversationEvent_RunPaused struct {
+	RunPaused *RunPaused `protobuf:"bytes,19,opt,name=run_paused,json=runPaused,proto3,oneof"`
+}
+
+type ConversationEvent_RunResumed struct {
+	RunResumed *RunResumed `protobuf:"bytes,20,opt,name=run_resumed,json=runResumed,proto3,oneof"`
+}
+
+type ConversationEvent_ToolResultUnknown struct {
+	ToolResultUnknown *ToolResultUnknown `protobuf:"bytes,21,opt,name=tool_result_unknown,json=toolResultUnknown,proto3,oneof"`
+}
+
+type ConversationEvent_ToolRecoveryDecided struct {
+	ToolRecoveryDecided *ToolRecoveryDecided `protobuf:"bytes,22,opt,name=tool_recovery_decided,json=toolRecoveryDecided,proto3,oneof"`
+}
+
+type ConversationEvent_ApprovalModeChanged struct {
+	ApprovalModeChanged *ApprovalModeChanged `protobuf:"bytes,23,opt,name=approval_mode_changed,json=approvalModeChanged,proto3,oneof"`
+}
+
+type ConversationEvent_ToolStepStarted struct {
+	ToolStepStarted *ToolStepStarted `protobuf:"bytes,24,opt,name=tool_step_started,json=toolStepStarted,proto3,oneof"`
+}
+
 func (*ConversationEvent_Metadata) isConversationEvent_Content() {}
 
 func (*ConversationEvent_Question) isConversationEvent_Content() {}
@@ -976,6 +1158,20 @@ func (*ConversationEvent_TitleRequested) isConversationEvent_Content() {}
 func (*ConversationEvent_ModelChanged) isConversationEvent_Content() {}
 
 func (*ConversationEvent_Regeneration) isConversationEvent_Content() {}
+
+func (*ConversationEvent_ToolDispatched) isConversationEvent_Content() {}
+
+func (*ConversationEvent_RunPaused) isConversationEvent_Content() {}
+
+func (*ConversationEvent_RunResumed) isConversationEvent_Content() {}
+
+func (*ConversationEvent_ToolResultUnknown) isConversationEvent_Content() {}
+
+func (*ConversationEvent_ToolRecoveryDecided) isConversationEvent_Content() {}
+
+func (*ConversationEvent_ApprovalModeChanged) isConversationEvent_Content() {}
+
+func (*ConversationEvent_ToolStepStarted) isConversationEvent_Content() {}
 
 // 重新生成的父事件是原提问，提问内容沿父链回放。
 type Regeneration struct {
@@ -1353,21 +1549,29 @@ type GetConversationResponse struct {
 	LastRun      *v1.RunFinished        `protobuf:"bytes,4,opt,name=last_run,json=lastRun,proto3" json:"last_run,omitempty"`
 	LastSequence int64                  `protobuf:"varint,5,opt,name=last_sequence,json=lastSequence,proto3" json:"last_sequence,omitempty"`
 	// 继续指令在会话中显示为标记。
-	ContinuationItemIds []string           `protobuf:"bytes,6,rep,name=continuation_item_ids,json=continuationItemIds,proto3" json:"continuation_item_ids,omitempty"`
-	ThinkingLevels      []string           `protobuf:"bytes,7,rep,name=thinking_levels,json=thinkingLevels,proto3" json:"thinking_levels,omitempty"`
-	ModelName           string             `protobuf:"bytes,8,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
-	ActiveRetry         *v1.RetryScheduled `protobuf:"bytes,9,opt,name=active_retry,json=activeRetry,proto3" json:"active_retry,omitempty"`
-	Branches            *BranchNavigation  `protobuf:"bytes,10,opt,name=branches,proto3" json:"branches,omitempty"`
-	Model               *v1.ModelRef       `protobuf:"bytes,11,opt,name=model,proto3" json:"model,omitempty"`
-	ViewRevision        string             `protobuf:"bytes,12,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
-	AnswerModelNames    map[string]string  `protobuf:"bytes,13,rep,name=answer_model_names,json=answerModelNames,proto3" json:"answer_model_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	ActiveModelName     string             `protobuf:"bytes,14,opt,name=active_model_name,json=activeModelName,proto3" json:"active_model_name,omitempty"`
-	BranchDamaged       bool               `protobuf:"varint,15,opt,name=branch_damaged,json=branchDamaged,proto3" json:"branch_damaged,omitempty"`
-	LastRunId           string             `protobuf:"bytes,16,opt,name=last_run_id,json=lastRunId,proto3" json:"last_run_id,omitempty"`
-	AnswerProviderNames map[string]string  `protobuf:"bytes,17,rep,name=answer_provider_names,json=answerProviderNames,proto3" json:"answer_provider_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	ActiveProviderName  string             `protobuf:"bytes,18,opt,name=active_provider_name,json=activeProviderName,proto3" json:"active_provider_name,omitempty"`
-	ActiveCompaction    bool               `protobuf:"varint,19,opt,name=active_compaction,json=activeCompaction,proto3" json:"active_compaction,omitempty"`
-	CompactionError     *v1.RunError       `protobuf:"bytes,20,opt,name=compaction_error,json=compactionError,proto3" json:"compaction_error,omitempty"`
+	ContinuationItemIds []string                 `protobuf:"bytes,6,rep,name=continuation_item_ids,json=continuationItemIds,proto3" json:"continuation_item_ids,omitempty"`
+	ThinkingLevels      []string                 `protobuf:"bytes,7,rep,name=thinking_levels,json=thinkingLevels,proto3" json:"thinking_levels,omitempty"`
+	ModelName           string                   `protobuf:"bytes,8,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
+	ActiveRetry         *v1.RetryScheduled       `protobuf:"bytes,9,opt,name=active_retry,json=activeRetry,proto3" json:"active_retry,omitempty"`
+	Branches            *BranchNavigation        `protobuf:"bytes,10,opt,name=branches,proto3" json:"branches,omitempty"`
+	Model               *v1.ModelRef             `protobuf:"bytes,11,opt,name=model,proto3" json:"model,omitempty"`
+	ViewRevision        string                   `protobuf:"bytes,12,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	AnswerModelNames    map[string]string        `protobuf:"bytes,13,rep,name=answer_model_names,json=answerModelNames,proto3" json:"answer_model_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	ActiveModelName     string                   `protobuf:"bytes,14,opt,name=active_model_name,json=activeModelName,proto3" json:"active_model_name,omitempty"`
+	BranchDamaged       bool                     `protobuf:"varint,15,opt,name=branch_damaged,json=branchDamaged,proto3" json:"branch_damaged,omitempty"`
+	LastRunId           string                   `protobuf:"bytes,16,opt,name=last_run_id,json=lastRunId,proto3" json:"last_run_id,omitempty"`
+	AnswerProviderNames map[string]string        `protobuf:"bytes,17,rep,name=answer_provider_names,json=answerProviderNames,proto3" json:"answer_provider_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	ActiveProviderName  string                   `protobuf:"bytes,18,opt,name=active_provider_name,json=activeProviderName,proto3" json:"active_provider_name,omitempty"`
+	ActiveCompaction    bool                     `protobuf:"varint,19,opt,name=active_compaction,json=activeCompaction,proto3" json:"active_compaction,omitempty"`
+	CompactionError     *v1.RunError             `protobuf:"bytes,20,opt,name=compaction_error,json=compactionError,proto3" json:"compaction_error,omitempty"`
+	RunStatus           v1.RunStatus             `protobuf:"varint,21,opt,name=run_status,json=runStatus,proto3,enum=common.v1.RunStatus" json:"run_status,omitempty"`
+	ApprovalMode        v1.ApprovalMode          `protobuf:"varint,22,opt,name=approval_mode,json=approvalMode,proto3,enum=common.v1.ApprovalMode" json:"approval_mode,omitempty"`
+	PendingApprovals    []*PendingApproval       `protobuf:"bytes,23,rep,name=pending_approvals,json=pendingApprovals,proto3" json:"pending_approvals,omitempty"`
+	UnknownCalls        []string                 `protobuf:"bytes,24,rep,name=unknown_calls,json=unknownCalls,proto3" json:"unknown_calls,omitempty"`
+	Steps               int32                    `protobuf:"varint,25,opt,name=steps,proto3" json:"steps,omitempty"`
+	MaxSteps            int32                    `protobuf:"varint,26,opt,name=max_steps,json=maxSteps,proto3" json:"max_steps,omitempty"`
+	ToolActivities      map[string]*ToolActivity `protobuf:"bytes,27,rep,name=tool_activities,json=toolActivities,proto3" json:"tool_activities,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	RunApprovalMode     v1.ApprovalMode          `protobuf:"varint,28,opt,name=run_approval_mode,json=runApprovalMode,proto3,enum=common.v1.ApprovalMode" json:"run_approval_mode,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
@@ -1540,6 +1744,62 @@ func (x *GetConversationResponse) GetCompactionError() *v1.RunError {
 		return x.CompactionError
 	}
 	return nil
+}
+
+func (x *GetConversationResponse) GetRunStatus() v1.RunStatus {
+	if x != nil {
+		return x.RunStatus
+	}
+	return v1.RunStatus(0)
+}
+
+func (x *GetConversationResponse) GetApprovalMode() v1.ApprovalMode {
+	if x != nil {
+		return x.ApprovalMode
+	}
+	return v1.ApprovalMode(0)
+}
+
+func (x *GetConversationResponse) GetPendingApprovals() []*PendingApproval {
+	if x != nil {
+		return x.PendingApprovals
+	}
+	return nil
+}
+
+func (x *GetConversationResponse) GetUnknownCalls() []string {
+	if x != nil {
+		return x.UnknownCalls
+	}
+	return nil
+}
+
+func (x *GetConversationResponse) GetSteps() int32 {
+	if x != nil {
+		return x.Steps
+	}
+	return 0
+}
+
+func (x *GetConversationResponse) GetMaxSteps() int32 {
+	if x != nil {
+		return x.MaxSteps
+	}
+	return 0
+}
+
+func (x *GetConversationResponse) GetToolActivities() map[string]*ToolActivity {
+	if x != nil {
+		return x.ToolActivities
+	}
+	return nil
+}
+
+func (x *GetConversationResponse) GetRunApprovalMode() v1.ApprovalMode {
+	if x != nil {
+		return x.RunApprovalMode
+	}
+	return v1.ApprovalMode(0)
 }
 
 type BranchNavigation struct {
@@ -2357,11 +2617,767 @@ func (x *CompactResponse) GetEventsUrl() string {
 	return ""
 }
 
+type ToolActivity struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	DispatchedAt  string                 `protobuf:"bytes,2,opt,name=dispatched_at,json=dispatchedAt,proto3" json:"dispatched_at,omitempty"`
+	CompletedAt   string                 `protobuf:"bytes,3,opt,name=completed_at,json=completedAt,proto3" json:"completed_at,omitempty"`
+	Spill         *v11.SpillReference    `protobuf:"bytes,4,opt,name=spill,proto3" json:"spill,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolActivity) Reset() {
+	*x = ToolActivity{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolActivity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolActivity) ProtoMessage() {}
+
+func (x *ToolActivity) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolActivity.ProtoReflect.Descriptor instead.
+func (*ToolActivity) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ToolActivity) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *ToolActivity) GetDispatchedAt() string {
+	if x != nil {
+		return x.DispatchedAt
+	}
+	return ""
+}
+
+func (x *ToolActivity) GetCompletedAt() string {
+	if x != nil {
+		return x.CompletedAt
+	}
+	return ""
+}
+
+func (x *ToolActivity) GetSpill() *v11.SpillReference {
+	if x != nil {
+		return x.Spill
+	}
+	return nil
+}
+
+type PendingApproval struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Evaluation    *v11.ToolEvaluation    `protobuf:"bytes,2,opt,name=evaluation,proto3" json:"evaluation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PendingApproval) Reset() {
+	*x = PendingApproval{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PendingApproval) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PendingApproval) ProtoMessage() {}
+
+func (x *PendingApproval) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PendingApproval.ProtoReflect.Descriptor instead.
+func (*PendingApproval) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *PendingApproval) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *PendingApproval) GetEvaluation() *v11.ToolEvaluation {
+	if x != nil {
+		return x.Evaluation
+	}
+	return nil
+}
+
+type ToolDispatched struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CallId        string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	RiskLevel     v11.ToolRiskLevel      `protobuf:"varint,2,opt,name=risk_level,json=riskLevel,proto3,enum=tools.v1.ToolRiskLevel" json:"risk_level,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolDispatched) Reset() {
+	*x = ToolDispatched{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolDispatched) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolDispatched) ProtoMessage() {}
+
+func (x *ToolDispatched) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolDispatched.ProtoReflect.Descriptor instead.
+func (*ToolDispatched) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ToolDispatched) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ToolDispatched) GetRiskLevel() v11.ToolRiskLevel {
+	if x != nil {
+		return x.RiskLevel
+	}
+	return v11.ToolRiskLevel(0)
+}
+
+type ToolStepStarted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Step          int32                  `protobuf:"varint,1,opt,name=step,proto3" json:"step,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolStepStarted) Reset() {
+	*x = ToolStepStarted{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolStepStarted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolStepStarted) ProtoMessage() {}
+
+func (x *ToolStepStarted) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolStepStarted.ProtoReflect.Descriptor instead.
+func (*ToolStepStarted) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ToolStepStarted) GetStep() int32 {
+	if x != nil {
+		return x.Step
+	}
+	return 0
+}
+
+type RunPaused struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        v1.RunStatus           `protobuf:"varint,1,opt,name=status,proto3,enum=common.v1.RunStatus" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunPaused) Reset() {
+	*x = RunPaused{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunPaused) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunPaused) ProtoMessage() {}
+
+func (x *RunPaused) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunPaused.ProtoReflect.Descriptor instead.
+func (*RunPaused) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *RunPaused) GetStatus() v1.RunStatus {
+	if x != nil {
+		return x.Status
+	}
+	return v1.RunStatus(0)
+}
+
+type RunResumed struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	AdditionalSteps int32                  `protobuf:"varint,1,opt,name=additional_steps,json=additionalSteps,proto3" json:"additional_steps,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RunResumed) Reset() {
+	*x = RunResumed{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunResumed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunResumed) ProtoMessage() {}
+
+func (x *RunResumed) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunResumed.ProtoReflect.Descriptor instead.
+func (*RunResumed) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *RunResumed) GetAdditionalSteps() int32 {
+	if x != nil {
+		return x.AdditionalSteps
+	}
+	return 0
+}
+
+type ToolResultUnknown struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CallId        string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolResultUnknown) Reset() {
+	*x = ToolResultUnknown{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolResultUnknown) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolResultUnknown) ProtoMessage() {}
+
+func (x *ToolResultUnknown) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolResultUnknown.ProtoReflect.Descriptor instead.
+func (*ToolResultUnknown) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *ToolResultUnknown) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+type ToolRecoveryDecided struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CallId        string                 `protobuf:"bytes,1,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	Action        RecoveryAction         `protobuf:"varint,2,opt,name=action,proto3,enum=conversations.v1.RecoveryAction" json:"action,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ToolRecoveryDecided) Reset() {
+	*x = ToolRecoveryDecided{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ToolRecoveryDecided) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ToolRecoveryDecided) ProtoMessage() {}
+
+func (x *ToolRecoveryDecided) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ToolRecoveryDecided.ProtoReflect.Descriptor instead.
+func (*ToolRecoveryDecided) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *ToolRecoveryDecided) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *ToolRecoveryDecided) GetAction() RecoveryAction {
+	if x != nil {
+		return x.Action
+	}
+	return RecoveryAction_RECOVERY_ACTION_UNSPECIFIED
+}
+
+type ApprovalModeChanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Mode          v1.ApprovalMode        `protobuf:"varint,1,opt,name=mode,proto3,enum=common.v1.ApprovalMode" json:"mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalModeChanged) Reset() {
+	*x = ApprovalModeChanged{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalModeChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalModeChanged) ProtoMessage() {}
+
+func (x *ApprovalModeChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalModeChanged.ProtoReflect.Descriptor instead.
+func (*ApprovalModeChanged) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *ApprovalModeChanged) GetMode() v1.ApprovalMode {
+	if x != nil {
+		return x.Mode
+	}
+	return v1.ApprovalMode(0)
+}
+
+type SetApprovalModeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ViewRevision  string                 `protobuf:"bytes,1,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	Mode          *v1.ApprovalMode       `protobuf:"varint,2,opt,name=mode,proto3,enum=common.v1.ApprovalMode,oneof" json:"mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetApprovalModeRequest) Reset() {
+	*x = SetApprovalModeRequest{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetApprovalModeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetApprovalModeRequest) ProtoMessage() {}
+
+func (x *SetApprovalModeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetApprovalModeRequest.ProtoReflect.Descriptor instead.
+func (*SetApprovalModeRequest) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *SetApprovalModeRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+func (x *SetApprovalModeRequest) GetMode() v1.ApprovalMode {
+	if x != nil && x.Mode != nil {
+		return *x.Mode
+	}
+	return v1.ApprovalMode(0)
+}
+
+type ApprovalChoice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ApprovalId    string                 `protobuf:"bytes,1,opt,name=approval_id,json=approvalId,proto3" json:"approval_id,omitempty"`
+	Approved      *bool                  `protobuf:"varint,2,opt,name=approved,proto3,oneof" json:"approved,omitempty"`
+	Scope         v11.ApprovalRuleScope  `protobuf:"varint,3,opt,name=scope,proto3,enum=tools.v1.ApprovalRuleScope" json:"scope,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApprovalChoice) Reset() {
+	*x = ApprovalChoice{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApprovalChoice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApprovalChoice) ProtoMessage() {}
+
+func (x *ApprovalChoice) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApprovalChoice.ProtoReflect.Descriptor instead.
+func (*ApprovalChoice) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ApprovalChoice) GetApprovalId() string {
+	if x != nil {
+		return x.ApprovalId
+	}
+	return ""
+}
+
+func (x *ApprovalChoice) GetApproved() bool {
+	if x != nil && x.Approved != nil {
+		return *x.Approved
+	}
+	return false
+}
+
+func (x *ApprovalChoice) GetScope() v11.ApprovalRuleScope {
+	if x != nil {
+		return x.Scope
+	}
+	return v11.ApprovalRuleScope(0)
+}
+
+type DecideApprovalsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ViewRevision  string                 `protobuf:"bytes,1,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	Decisions     []*ApprovalChoice      `protobuf:"bytes,2,rep,name=decisions,proto3" json:"decisions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DecideApprovalsRequest) Reset() {
+	*x = DecideApprovalsRequest{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DecideApprovalsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DecideApprovalsRequest) ProtoMessage() {}
+
+func (x *DecideApprovalsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DecideApprovalsRequest.ProtoReflect.Descriptor instead.
+func (*DecideApprovalsRequest) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *DecideApprovalsRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+func (x *DecideApprovalsRequest) GetDecisions() []*ApprovalChoice {
+	if x != nil {
+		return x.Decisions
+	}
+	return nil
+}
+
+type ResumeRunRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ViewRevision  string                 `protobuf:"bytes,1,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	Choices       []*ToolRecoveryDecided `protobuf:"bytes,2,rep,name=choices,proto3" json:"choices,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResumeRunRequest) Reset() {
+	*x = ResumeRunRequest{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResumeRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResumeRunRequest) ProtoMessage() {}
+
+func (x *ResumeRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResumeRunRequest.ProtoReflect.Descriptor instead.
+func (*ResumeRunRequest) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *ResumeRunRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+func (x *ResumeRunRequest) GetChoices() []*ToolRecoveryDecided {
+	if x != nil {
+		return x.Choices
+	}
+	return nil
+}
+
+type ExtendRunRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ViewRevision  string                 `protobuf:"bytes,1,opt,name=view_revision,json=viewRevision,proto3" json:"view_revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExtendRunRequest) Reset() {
+	*x = ExtendRunRequest{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExtendRunRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExtendRunRequest) ProtoMessage() {}
+
+func (x *ExtendRunRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExtendRunRequest.ProtoReflect.Descriptor instead.
+func (*ExtendRunRequest) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *ExtendRunRequest) GetViewRevision() string {
+	if x != nil {
+		return x.ViewRevision
+	}
+	return ""
+}
+
+type RunControlResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
+	EventsUrl     string                 `protobuf:"bytes,2,opt,name=events_url,json=eventsUrl,proto3" json:"events_url,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunControlResponse) Reset() {
+	*x = RunControlResponse{}
+	mi := &file_conversations_v1_conversations_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunControlResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunControlResponse) ProtoMessage() {}
+
+func (x *RunControlResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_conversations_v1_conversations_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunControlResponse.ProtoReflect.Descriptor instead.
+func (*RunControlResponse) Descriptor() ([]byte, []int) {
+	return file_conversations_v1_conversations_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *RunControlResponse) GetRunId() string {
+	if x != nil {
+		return x.RunId
+	}
+	return ""
+}
+
+func (x *RunControlResponse) GetEventsUrl() string {
+	if x != nil {
+		return x.EventsUrl
+	}
+	return ""
+}
+
 var File_conversations_v1_conversations_proto protoreflect.FileDescriptor
 
 const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\n" +
-	"$conversations/v1/conversations.proto\x12\x10conversations.v1\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/requester.proto\x1a\x19common/v1/run_event.proto\"\x93\x02\n" +
+	"$conversations/v1/conversations.proto\x12\x10conversations.v1\x1a\x18common/v1/approval.proto\x1a!common/v1/conversation_item.proto\x1a\x19common/v1/requester.proto\x1a\x19common/v1/run_event.proto\x1a\x14tools/v1/tools.proto\"\x93\x02\n" +
 	"\x14ConversationMetadata\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x126\n" +
 	"\x04type\x18\x02 \x01(\x0e2\".conversations.v1.ConversationTypeR\x04type\x12\"\n" +
@@ -2398,11 +3414,13 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x0ethinking_level\x18\x06 \x01(\tR\rthinkingLevel\"U\n" +
 	"\x13SystemPromptChanged\x12\x19\n" +
 	"\bagent_id\x18\x01 \x01(\tR\aagentId\x12#\n" +
-	"\rsystem_prompt\x18\x02 \x01(\tR\fsystemPrompt\"N\n" +
+	"\rsystem_prompt\x18\x02 \x01(\tR\fsystemPrompt\"\x9a\x01\n" +
 	"\x0fApprovalDecided\x12\x1f\n" +
 	"\vapproval_id\x18\x01 \x01(\tR\n" +
 	"approvalId\x12\x1a\n" +
-	"\bapproved\x18\x02 \x01(\bR\bapproved\"\xf1\x06\n" +
+	"\bapproved\x18\x02 \x01(\bR\bapproved\x12\x17\n" +
+	"\acall_id\x18\x03 \x01(\tR\x06callId\x121\n" +
+	"\x05scope\x18\x04 \x01(\x0e2\x1b.tools.v1.ApprovalRuleScopeR\x05scope\"\x89\f\n" +
 	"\x11ConversationEvent\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x05R\aversion\x12\x0e\n" +
 	"\x02at\x18\x02 \x01(\tR\x02at\x12\x1a\n" +
@@ -2421,7 +3439,20 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x0eitems_snapshot\x18\x0e \x01(\v2\x1f.conversations.v1.ItemsSnapshotH\x00R\ritemsSnapshot\x12K\n" +
 	"\x0ftitle_requested\x18\x0f \x01(\v2 .conversations.v1.TitleRequestedH\x00R\x0etitleRequested\x12E\n" +
 	"\rmodel_changed\x18\x10 \x01(\v2\x1e.conversations.v1.ModelChangedH\x00R\fmodelChanged\x12D\n" +
-	"\fregeneration\x18\x11 \x01(\v2\x1e.conversations.v1.RegenerationH\x00R\fregenerationB\t\n" +
+	"\fregeneration\x18\x11 \x01(\v2\x1e.conversations.v1.RegenerationH\x00R\fregeneration\x12K\n" +
+	"\x0ftool_dispatched\x18\x12 \x01(\v2 .conversations.v1.ToolDispatchedH\x00R\x0etoolDispatched\x12<\n" +
+	"\n" +
+	"run_paused\x18\x13 \x01(\v2\x1b.conversations.v1.RunPausedH\x00R\trunPaused\x12?\n" +
+	"\vrun_resumed\x18\x14 \x01(\v2\x1c.conversations.v1.RunResumedH\x00R\n" +
+	"runResumed\x12U\n" +
+	"\x13tool_result_unknown\x18\x15 \x01(\v2#.conversations.v1.ToolResultUnknownH\x00R\x11toolResultUnknown\x12[\n" +
+	"\x15tool_recovery_decided\x18\x16 \x01(\v2%.conversations.v1.ToolRecoveryDecidedH\x00R\x13toolRecoveryDecided\x12[\n" +
+	"\x15approval_mode_changed\x18\x17 \x01(\v2%.conversations.v1.ApprovalModeChangedH\x00R\x13approvalModeChanged\x12O\n" +
+	"\x11tool_step_started\x18\x18 \x01(\v2!.conversations.v1.ToolStepStartedH\x00R\x0ftoolStepStarted\x128\n" +
+	"\n" +
+	"evaluation\x18\x19 \x01(\v2\x18.tools.v1.ToolEvaluationR\n" +
+	"evaluation\x12.\n" +
+	"\x05spill\x18\x1a \x01(\v2\x18.tools.v1.SpillReferenceR\x05spillB\t\n" +
 	"\acontent\"i\n" +
 	"\fRegeneration\x122\n" +
 	"\trequester\x18\x01 \x01(\v2\x14.common.v1.RequesterR\trequester\x12%\n" +
@@ -2446,7 +3477,7 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\":\n" +
 	"\x19CreateConversationRequest\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x01 \x01(\tR\tprojectId\"\xdc\t\n" +
+	"project_id\x18\x01 \x01(\tR\tprojectId\"\x87\x0e\n" +
 	"\x17GetConversationResponse\x12B\n" +
 	"\fconversation\x18\x01 \x01(\v2\x1e.conversations.v1.ConversationR\fconversation\x121\n" +
 	"\x05items\x18\x02 \x03(\v2\x1b.common.v1.ConversationItemR\x05items\x12\"\n" +
@@ -2469,13 +3500,25 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x15answer_provider_names\x18\x11 \x03(\v2B.conversations.v1.GetConversationResponse.AnswerProviderNamesEntryR\x13answerProviderNames\x120\n" +
 	"\x14active_provider_name\x18\x12 \x01(\tR\x12activeProviderName\x12+\n" +
 	"\x11active_compaction\x18\x13 \x01(\bR\x10activeCompaction\x12>\n" +
-	"\x10compaction_error\x18\x14 \x01(\v2\x13.common.v1.RunErrorR\x0fcompactionError\x1aC\n" +
+	"\x10compaction_error\x18\x14 \x01(\v2\x13.common.v1.RunErrorR\x0fcompactionError\x123\n" +
+	"\n" +
+	"run_status\x18\x15 \x01(\x0e2\x14.common.v1.RunStatusR\trunStatus\x12<\n" +
+	"\rapproval_mode\x18\x16 \x01(\x0e2\x17.common.v1.ApprovalModeR\fapprovalMode\x12N\n" +
+	"\x11pending_approvals\x18\x17 \x03(\v2!.conversations.v1.PendingApprovalR\x10pendingApprovals\x12#\n" +
+	"\runknown_calls\x18\x18 \x03(\tR\funknownCalls\x12\x14\n" +
+	"\x05steps\x18\x19 \x01(\x05R\x05steps\x12\x1b\n" +
+	"\tmax_steps\x18\x1a \x01(\x05R\bmaxSteps\x12f\n" +
+	"\x0ftool_activities\x18\x1b \x03(\v2=.conversations.v1.GetConversationResponse.ToolActivitiesEntryR\x0etoolActivities\x12C\n" +
+	"\x11run_approval_mode\x18\x1c \x01(\x0e2\x17.common.v1.ApprovalModeR\x0frunApprovalMode\x1aC\n" +
 	"\x15AnswerModelNamesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aF\n" +
 	"\x18AnswerProviderNamesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa6\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aa\n" +
+	"\x13ToolActivitiesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x124\n" +
+	"\x05value\x18\x02 \x01(\v2\x1e.conversations.v1.ToolActivityR\x05value:\x028\x01\"\xa6\x01\n" +
 	"\x10BranchNavigation\x12\x1a\n" +
 	"\bposition\x18\x01 \x01(\x05R\bposition\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x123\n" +
@@ -2528,6 +3571,57 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"\x0fCompactResponse\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +
+	"events_url\x18\x02 \x01(\tR\teventsUrl\"\x9d\x01\n" +
+	"\fToolActivity\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12#\n" +
+	"\rdispatched_at\x18\x02 \x01(\tR\fdispatchedAt\x12!\n" +
+	"\fcompleted_at\x18\x03 \x01(\tR\vcompletedAt\x12.\n" +
+	"\x05spill\x18\x04 \x01(\v2\x18.tools.v1.SpillReferenceR\x05spill\"l\n" +
+	"\x0fPendingApproval\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x128\n" +
+	"\n" +
+	"evaluation\x18\x02 \x01(\v2\x18.tools.v1.ToolEvaluationR\n" +
+	"evaluation\"a\n" +
+	"\x0eToolDispatched\x12\x17\n" +
+	"\acall_id\x18\x01 \x01(\tR\x06callId\x126\n" +
+	"\n" +
+	"risk_level\x18\x02 \x01(\x0e2\x17.tools.v1.ToolRiskLevelR\triskLevel\"%\n" +
+	"\x0fToolStepStarted\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\x05R\x04step\"9\n" +
+	"\tRunPaused\x12,\n" +
+	"\x06status\x18\x01 \x01(\x0e2\x14.common.v1.RunStatusR\x06status\"7\n" +
+	"\n" +
+	"RunResumed\x12)\n" +
+	"\x10additional_steps\x18\x01 \x01(\x05R\x0fadditionalSteps\",\n" +
+	"\x11ToolResultUnknown\x12\x17\n" +
+	"\acall_id\x18\x01 \x01(\tR\x06callId\"h\n" +
+	"\x13ToolRecoveryDecided\x12\x17\n" +
+	"\acall_id\x18\x01 \x01(\tR\x06callId\x128\n" +
+	"\x06action\x18\x02 \x01(\x0e2 .conversations.v1.RecoveryActionR\x06action\"B\n" +
+	"\x13ApprovalModeChanged\x12+\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\x17.common.v1.ApprovalModeR\x04mode\"x\n" +
+	"\x16SetApprovalModeRequest\x12#\n" +
+	"\rview_revision\x18\x01 \x01(\tR\fviewRevision\x120\n" +
+	"\x04mode\x18\x02 \x01(\x0e2\x17.common.v1.ApprovalModeH\x00R\x04mode\x88\x01\x01B\a\n" +
+	"\x05_mode\"\x92\x01\n" +
+	"\x0eApprovalChoice\x12\x1f\n" +
+	"\vapproval_id\x18\x01 \x01(\tR\n" +
+	"approvalId\x12\x1f\n" +
+	"\bapproved\x18\x02 \x01(\bH\x00R\bapproved\x88\x01\x01\x121\n" +
+	"\x05scope\x18\x03 \x01(\x0e2\x1b.tools.v1.ApprovalRuleScopeR\x05scopeB\v\n" +
+	"\t_approved\"}\n" +
+	"\x16DecideApprovalsRequest\x12#\n" +
+	"\rview_revision\x18\x01 \x01(\tR\fviewRevision\x12>\n" +
+	"\tdecisions\x18\x02 \x03(\v2 .conversations.v1.ApprovalChoiceR\tdecisions\"x\n" +
+	"\x10ResumeRunRequest\x12#\n" +
+	"\rview_revision\x18\x01 \x01(\tR\fviewRevision\x12?\n" +
+	"\achoices\x18\x02 \x03(\v2%.conversations.v1.ToolRecoveryDecidedR\achoices\"7\n" +
+	"\x10ExtendRunRequest\x12#\n" +
+	"\rview_revision\x18\x01 \x01(\tR\fviewRevision\"J\n" +
+	"\x12RunControlResponse\x12\x15\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
+	"\n" +
 	"events_url\x18\x02 \x01(\tR\teventsUrl*\xbb\x01\n" +
 	"\x10ConversationType\x12!\n" +
 	"\x1dCONVERSATION_TYPE_UNSPECIFIED\x10\x00\x12\x1d\n" +
@@ -2551,7 +3645,11 @@ const file_conversations_v1_conversations_proto_rawDesc = "" +
 	"$CONVERSATION_LIST_EVENT_TYPE_DELETED\x10\x03\x123\n" +
 	"/CONVERSATION_LIST_EVENT_TYPE_RUN_STATUS_CHANGED\x10\x04\x122\n" +
 	".CONVERSATION_LIST_EVENT_TYPE_INDEX_SYNC_FAILED\x10\x05\x121\n" +
-	"-CONVERSATION_LIST_EVENT_TYPE_PROJECTS_CHANGED\x10\x06BIZGgithub.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1;conversationsv1b\x06proto3"
+	"-CONVERSATION_LIST_EVENT_TYPE_PROJECTS_CHANGED\x10\x06*f\n" +
+	"\x0eRecoveryAction\x12\x1f\n" +
+	"\x1bRECOVERY_ACTION_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15RECOVERY_ACTION_RETRY\x10\x01\x12\x18\n" +
+	"\x14RECOVERY_ACTION_SKIP\x10\x02BIZGgithub.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1;conversationsv1b\x06proto3"
 
 var (
 	file_conversations_v1_conversations_proto_rawDescOnce sync.Once
@@ -2565,100 +3663,148 @@ func file_conversations_v1_conversations_proto_rawDescGZIP() []byte {
 	return file_conversations_v1_conversations_proto_rawDescData
 }
 
-var file_conversations_v1_conversations_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_conversations_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_conversations_v1_conversations_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_conversations_v1_conversations_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_conversations_v1_conversations_proto_goTypes = []any{
 	(ConversationType)(0),                  // 0: conversations.v1.ConversationType
 	(QuestionType)(0),                      // 1: conversations.v1.QuestionType
 	(TitleSource)(0),                       // 2: conversations.v1.TitleSource
 	(ConversationListEventType)(0),         // 3: conversations.v1.ConversationListEventType
-	(*ConversationMetadata)(nil),           // 4: conversations.v1.ConversationMetadata
-	(*Conversation)(nil),                   // 5: conversations.v1.Conversation
-	(*Question)(nil),                       // 6: conversations.v1.Question
-	(*TitleSet)(nil),                       // 7: conversations.v1.TitleSet
-	(*TitleRequested)(nil),                 // 8: conversations.v1.TitleRequested
-	(*SystemPromptChanged)(nil),            // 9: conversations.v1.SystemPromptChanged
-	(*ApprovalDecided)(nil),                // 10: conversations.v1.ApprovalDecided
-	(*ConversationEvent)(nil),              // 11: conversations.v1.ConversationEvent
-	(*Regeneration)(nil),                   // 12: conversations.v1.Regeneration
-	(*ModelChanged)(nil),                   // 13: conversations.v1.ModelChanged
-	(*ItemsSnapshot)(nil),                  // 14: conversations.v1.ItemsSnapshot
-	(*ConversationListEvent)(nil),          // 15: conversations.v1.ConversationListEvent
-	(*ListConversationsResponse)(nil),      // 16: conversations.v1.ListConversationsResponse
-	(*CreateConversationResponse)(nil),     // 17: conversations.v1.CreateConversationResponse
-	(*CreateConversationRequest)(nil),      // 18: conversations.v1.CreateConversationRequest
-	(*GetConversationResponse)(nil),        // 19: conversations.v1.GetConversationResponse
-	(*BranchNavigation)(nil),               // 20: conversations.v1.BranchNavigation
-	(*ConversationViewChanged)(nil),        // 21: conversations.v1.ConversationViewChanged
-	(*SwitchBranchRequest)(nil),            // 22: conversations.v1.SwitchBranchRequest
-	(*SetModelRequest)(nil),                // 23: conversations.v1.SetModelRequest
-	(*ListConversationModelsResponse)(nil), // 24: conversations.v1.ListConversationModelsResponse
-	(*ConversationModel)(nil),              // 25: conversations.v1.ConversationModel
-	(*EditQuestionRequest)(nil),            // 26: conversations.v1.EditQuestionRequest
-	(*RegenerateRequest)(nil),              // 27: conversations.v1.RegenerateRequest
-	(*AskRequest)(nil),                     // 28: conversations.v1.AskRequest
-	(*AskResponse)(nil),                    // 29: conversations.v1.AskResponse
-	(*ContinueRequest)(nil),                // 30: conversations.v1.ContinueRequest
-	(*ContinueResponse)(nil),               // 31: conversations.v1.ContinueResponse
-	(*RenameConversationRequest)(nil),      // 32: conversations.v1.RenameConversationRequest
-	(*CompactRequest)(nil),                 // 33: conversations.v1.CompactRequest
-	(*CompactResponse)(nil),                // 34: conversations.v1.CompactResponse
-	nil,                                    // 35: conversations.v1.GetConversationResponse.AnswerModelNamesEntry
-	nil,                                    // 36: conversations.v1.GetConversationResponse.AnswerProviderNamesEntry
-	(*v1.ModelRef)(nil),                    // 37: common.v1.ModelRef
-	(*v1.ConversationItem)(nil),            // 38: common.v1.ConversationItem
-	(*v1.Requester)(nil),                   // 39: common.v1.Requester
-	(*v1.RunEvent)(nil),                    // 40: common.v1.RunEvent
-	(*v1.RetryScheduled)(nil),              // 41: common.v1.RetryScheduled
-	(v1.RunStatus)(0),                      // 42: common.v1.RunStatus
-	(*v1.RunFinished)(nil),                 // 43: common.v1.RunFinished
-	(*v1.RunError)(nil),                    // 44: common.v1.RunError
+	(RecoveryAction)(0),                    // 4: conversations.v1.RecoveryAction
+	(*ConversationMetadata)(nil),           // 5: conversations.v1.ConversationMetadata
+	(*Conversation)(nil),                   // 6: conversations.v1.Conversation
+	(*Question)(nil),                       // 7: conversations.v1.Question
+	(*TitleSet)(nil),                       // 8: conversations.v1.TitleSet
+	(*TitleRequested)(nil),                 // 9: conversations.v1.TitleRequested
+	(*SystemPromptChanged)(nil),            // 10: conversations.v1.SystemPromptChanged
+	(*ApprovalDecided)(nil),                // 11: conversations.v1.ApprovalDecided
+	(*ConversationEvent)(nil),              // 12: conversations.v1.ConversationEvent
+	(*Regeneration)(nil),                   // 13: conversations.v1.Regeneration
+	(*ModelChanged)(nil),                   // 14: conversations.v1.ModelChanged
+	(*ItemsSnapshot)(nil),                  // 15: conversations.v1.ItemsSnapshot
+	(*ConversationListEvent)(nil),          // 16: conversations.v1.ConversationListEvent
+	(*ListConversationsResponse)(nil),      // 17: conversations.v1.ListConversationsResponse
+	(*CreateConversationResponse)(nil),     // 18: conversations.v1.CreateConversationResponse
+	(*CreateConversationRequest)(nil),      // 19: conversations.v1.CreateConversationRequest
+	(*GetConversationResponse)(nil),        // 20: conversations.v1.GetConversationResponse
+	(*BranchNavigation)(nil),               // 21: conversations.v1.BranchNavigation
+	(*ConversationViewChanged)(nil),        // 22: conversations.v1.ConversationViewChanged
+	(*SwitchBranchRequest)(nil),            // 23: conversations.v1.SwitchBranchRequest
+	(*SetModelRequest)(nil),                // 24: conversations.v1.SetModelRequest
+	(*ListConversationModelsResponse)(nil), // 25: conversations.v1.ListConversationModelsResponse
+	(*ConversationModel)(nil),              // 26: conversations.v1.ConversationModel
+	(*EditQuestionRequest)(nil),            // 27: conversations.v1.EditQuestionRequest
+	(*RegenerateRequest)(nil),              // 28: conversations.v1.RegenerateRequest
+	(*AskRequest)(nil),                     // 29: conversations.v1.AskRequest
+	(*AskResponse)(nil),                    // 30: conversations.v1.AskResponse
+	(*ContinueRequest)(nil),                // 31: conversations.v1.ContinueRequest
+	(*ContinueResponse)(nil),               // 32: conversations.v1.ContinueResponse
+	(*RenameConversationRequest)(nil),      // 33: conversations.v1.RenameConversationRequest
+	(*CompactRequest)(nil),                 // 34: conversations.v1.CompactRequest
+	(*CompactResponse)(nil),                // 35: conversations.v1.CompactResponse
+	(*ToolActivity)(nil),                   // 36: conversations.v1.ToolActivity
+	(*PendingApproval)(nil),                // 37: conversations.v1.PendingApproval
+	(*ToolDispatched)(nil),                 // 38: conversations.v1.ToolDispatched
+	(*ToolStepStarted)(nil),                // 39: conversations.v1.ToolStepStarted
+	(*RunPaused)(nil),                      // 40: conversations.v1.RunPaused
+	(*RunResumed)(nil),                     // 41: conversations.v1.RunResumed
+	(*ToolResultUnknown)(nil),              // 42: conversations.v1.ToolResultUnknown
+	(*ToolRecoveryDecided)(nil),            // 43: conversations.v1.ToolRecoveryDecided
+	(*ApprovalModeChanged)(nil),            // 44: conversations.v1.ApprovalModeChanged
+	(*SetApprovalModeRequest)(nil),         // 45: conversations.v1.SetApprovalModeRequest
+	(*ApprovalChoice)(nil),                 // 46: conversations.v1.ApprovalChoice
+	(*DecideApprovalsRequest)(nil),         // 47: conversations.v1.DecideApprovalsRequest
+	(*ResumeRunRequest)(nil),               // 48: conversations.v1.ResumeRunRequest
+	(*ExtendRunRequest)(nil),               // 49: conversations.v1.ExtendRunRequest
+	(*RunControlResponse)(nil),             // 50: conversations.v1.RunControlResponse
+	nil,                                    // 51: conversations.v1.GetConversationResponse.AnswerModelNamesEntry
+	nil,                                    // 52: conversations.v1.GetConversationResponse.AnswerProviderNamesEntry
+	nil,                                    // 53: conversations.v1.GetConversationResponse.ToolActivitiesEntry
+	(*v1.ModelRef)(nil),                    // 54: common.v1.ModelRef
+	(*v1.ConversationItem)(nil),            // 55: common.v1.ConversationItem
+	(*v1.Requester)(nil),                   // 56: common.v1.Requester
+	(v11.ApprovalRuleScope)(0),             // 57: tools.v1.ApprovalRuleScope
+	(*v1.RunEvent)(nil),                    // 58: common.v1.RunEvent
+	(*v11.ToolEvaluation)(nil),             // 59: tools.v1.ToolEvaluation
+	(*v11.SpillReference)(nil),             // 60: tools.v1.SpillReference
+	(*v1.RetryScheduled)(nil),              // 61: common.v1.RetryScheduled
+	(v1.RunStatus)(0),                      // 62: common.v1.RunStatus
+	(*v1.RunFinished)(nil),                 // 63: common.v1.RunFinished
+	(*v1.RunError)(nil),                    // 64: common.v1.RunError
+	(v1.ApprovalMode)(0),                   // 65: common.v1.ApprovalMode
+	(v11.ToolRiskLevel)(0),                 // 66: tools.v1.ToolRiskLevel
 }
 var file_conversations_v1_conversations_proto_depIdxs = []int32{
 	0,  // 0: conversations.v1.ConversationMetadata.type:type_name -> conversations.v1.ConversationType
-	37, // 1: conversations.v1.ConversationMetadata.initial_model:type_name -> common.v1.ModelRef
-	4,  // 2: conversations.v1.Conversation.metadata:type_name -> conversations.v1.ConversationMetadata
+	54, // 1: conversations.v1.ConversationMetadata.initial_model:type_name -> common.v1.ModelRef
+	5,  // 2: conversations.v1.Conversation.metadata:type_name -> conversations.v1.ConversationMetadata
 	1,  // 3: conversations.v1.Question.type:type_name -> conversations.v1.QuestionType
-	38, // 4: conversations.v1.Question.item:type_name -> common.v1.ConversationItem
-	39, // 5: conversations.v1.Question.requester:type_name -> common.v1.Requester
+	55, // 4: conversations.v1.Question.item:type_name -> common.v1.ConversationItem
+	56, // 5: conversations.v1.Question.requester:type_name -> common.v1.Requester
 	2,  // 6: conversations.v1.TitleSet.source:type_name -> conversations.v1.TitleSource
-	37, // 7: conversations.v1.TitleRequested.model:type_name -> common.v1.ModelRef
-	4,  // 8: conversations.v1.ConversationEvent.metadata:type_name -> conversations.v1.ConversationMetadata
-	6,  // 9: conversations.v1.ConversationEvent.question:type_name -> conversations.v1.Question
-	40, // 10: conversations.v1.ConversationEvent.run:type_name -> common.v1.RunEvent
-	7,  // 11: conversations.v1.ConversationEvent.title_set:type_name -> conversations.v1.TitleSet
-	9,  // 12: conversations.v1.ConversationEvent.system_prompt_changed:type_name -> conversations.v1.SystemPromptChanged
-	10, // 13: conversations.v1.ConversationEvent.approval_decided:type_name -> conversations.v1.ApprovalDecided
-	14, // 14: conversations.v1.ConversationEvent.items_snapshot:type_name -> conversations.v1.ItemsSnapshot
-	8,  // 15: conversations.v1.ConversationEvent.title_requested:type_name -> conversations.v1.TitleRequested
-	13, // 16: conversations.v1.ConversationEvent.model_changed:type_name -> conversations.v1.ModelChanged
-	12, // 17: conversations.v1.ConversationEvent.regeneration:type_name -> conversations.v1.Regeneration
-	39, // 18: conversations.v1.Regeneration.requester:type_name -> common.v1.Requester
-	37, // 19: conversations.v1.ModelChanged.model:type_name -> common.v1.ModelRef
-	39, // 20: conversations.v1.ModelChanged.requester:type_name -> common.v1.Requester
-	38, // 21: conversations.v1.ItemsSnapshot.items:type_name -> common.v1.ConversationItem
-	41, // 22: conversations.v1.ItemsSnapshot.active_retry:type_name -> common.v1.RetryScheduled
-	3,  // 23: conversations.v1.ConversationListEvent.type:type_name -> conversations.v1.ConversationListEventType
-	42, // 24: conversations.v1.ConversationListEvent.run_status:type_name -> common.v1.RunStatus
-	5,  // 25: conversations.v1.ListConversationsResponse.items:type_name -> conversations.v1.Conversation
-	5,  // 26: conversations.v1.CreateConversationResponse.conversation:type_name -> conversations.v1.Conversation
-	5,  // 27: conversations.v1.GetConversationResponse.conversation:type_name -> conversations.v1.Conversation
-	38, // 28: conversations.v1.GetConversationResponse.items:type_name -> common.v1.ConversationItem
-	43, // 29: conversations.v1.GetConversationResponse.last_run:type_name -> common.v1.RunFinished
-	41, // 30: conversations.v1.GetConversationResponse.active_retry:type_name -> common.v1.RetryScheduled
-	20, // 31: conversations.v1.GetConversationResponse.branches:type_name -> conversations.v1.BranchNavigation
-	37, // 32: conversations.v1.GetConversationResponse.model:type_name -> common.v1.ModelRef
-	35, // 33: conversations.v1.GetConversationResponse.answer_model_names:type_name -> conversations.v1.GetConversationResponse.AnswerModelNamesEntry
-	36, // 34: conversations.v1.GetConversationResponse.answer_provider_names:type_name -> conversations.v1.GetConversationResponse.AnswerProviderNamesEntry
-	44, // 35: conversations.v1.GetConversationResponse.compaction_error:type_name -> common.v1.RunError
-	37, // 36: conversations.v1.SetModelRequest.model:type_name -> common.v1.ModelRef
-	25, // 37: conversations.v1.ListConversationModelsResponse.items:type_name -> conversations.v1.ConversationModel
-	37, // 38: conversations.v1.ConversationModel.ref:type_name -> common.v1.ModelRef
-	39, // [39:39] is the sub-list for method output_type
-	39, // [39:39] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	54, // 7: conversations.v1.TitleRequested.model:type_name -> common.v1.ModelRef
+	57, // 8: conversations.v1.ApprovalDecided.scope:type_name -> tools.v1.ApprovalRuleScope
+	5,  // 9: conversations.v1.ConversationEvent.metadata:type_name -> conversations.v1.ConversationMetadata
+	7,  // 10: conversations.v1.ConversationEvent.question:type_name -> conversations.v1.Question
+	58, // 11: conversations.v1.ConversationEvent.run:type_name -> common.v1.RunEvent
+	8,  // 12: conversations.v1.ConversationEvent.title_set:type_name -> conversations.v1.TitleSet
+	10, // 13: conversations.v1.ConversationEvent.system_prompt_changed:type_name -> conversations.v1.SystemPromptChanged
+	11, // 14: conversations.v1.ConversationEvent.approval_decided:type_name -> conversations.v1.ApprovalDecided
+	15, // 15: conversations.v1.ConversationEvent.items_snapshot:type_name -> conversations.v1.ItemsSnapshot
+	9,  // 16: conversations.v1.ConversationEvent.title_requested:type_name -> conversations.v1.TitleRequested
+	14, // 17: conversations.v1.ConversationEvent.model_changed:type_name -> conversations.v1.ModelChanged
+	13, // 18: conversations.v1.ConversationEvent.regeneration:type_name -> conversations.v1.Regeneration
+	38, // 19: conversations.v1.ConversationEvent.tool_dispatched:type_name -> conversations.v1.ToolDispatched
+	40, // 20: conversations.v1.ConversationEvent.run_paused:type_name -> conversations.v1.RunPaused
+	41, // 21: conversations.v1.ConversationEvent.run_resumed:type_name -> conversations.v1.RunResumed
+	42, // 22: conversations.v1.ConversationEvent.tool_result_unknown:type_name -> conversations.v1.ToolResultUnknown
+	43, // 23: conversations.v1.ConversationEvent.tool_recovery_decided:type_name -> conversations.v1.ToolRecoveryDecided
+	44, // 24: conversations.v1.ConversationEvent.approval_mode_changed:type_name -> conversations.v1.ApprovalModeChanged
+	39, // 25: conversations.v1.ConversationEvent.tool_step_started:type_name -> conversations.v1.ToolStepStarted
+	59, // 26: conversations.v1.ConversationEvent.evaluation:type_name -> tools.v1.ToolEvaluation
+	60, // 27: conversations.v1.ConversationEvent.spill:type_name -> tools.v1.SpillReference
+	56, // 28: conversations.v1.Regeneration.requester:type_name -> common.v1.Requester
+	54, // 29: conversations.v1.ModelChanged.model:type_name -> common.v1.ModelRef
+	56, // 30: conversations.v1.ModelChanged.requester:type_name -> common.v1.Requester
+	55, // 31: conversations.v1.ItemsSnapshot.items:type_name -> common.v1.ConversationItem
+	61, // 32: conversations.v1.ItemsSnapshot.active_retry:type_name -> common.v1.RetryScheduled
+	3,  // 33: conversations.v1.ConversationListEvent.type:type_name -> conversations.v1.ConversationListEventType
+	62, // 34: conversations.v1.ConversationListEvent.run_status:type_name -> common.v1.RunStatus
+	6,  // 35: conversations.v1.ListConversationsResponse.items:type_name -> conversations.v1.Conversation
+	6,  // 36: conversations.v1.CreateConversationResponse.conversation:type_name -> conversations.v1.Conversation
+	6,  // 37: conversations.v1.GetConversationResponse.conversation:type_name -> conversations.v1.Conversation
+	55, // 38: conversations.v1.GetConversationResponse.items:type_name -> common.v1.ConversationItem
+	63, // 39: conversations.v1.GetConversationResponse.last_run:type_name -> common.v1.RunFinished
+	61, // 40: conversations.v1.GetConversationResponse.active_retry:type_name -> common.v1.RetryScheduled
+	21, // 41: conversations.v1.GetConversationResponse.branches:type_name -> conversations.v1.BranchNavigation
+	54, // 42: conversations.v1.GetConversationResponse.model:type_name -> common.v1.ModelRef
+	51, // 43: conversations.v1.GetConversationResponse.answer_model_names:type_name -> conversations.v1.GetConversationResponse.AnswerModelNamesEntry
+	52, // 44: conversations.v1.GetConversationResponse.answer_provider_names:type_name -> conversations.v1.GetConversationResponse.AnswerProviderNamesEntry
+	64, // 45: conversations.v1.GetConversationResponse.compaction_error:type_name -> common.v1.RunError
+	62, // 46: conversations.v1.GetConversationResponse.run_status:type_name -> common.v1.RunStatus
+	65, // 47: conversations.v1.GetConversationResponse.approval_mode:type_name -> common.v1.ApprovalMode
+	37, // 48: conversations.v1.GetConversationResponse.pending_approvals:type_name -> conversations.v1.PendingApproval
+	53, // 49: conversations.v1.GetConversationResponse.tool_activities:type_name -> conversations.v1.GetConversationResponse.ToolActivitiesEntry
+	65, // 50: conversations.v1.GetConversationResponse.run_approval_mode:type_name -> common.v1.ApprovalMode
+	54, // 51: conversations.v1.SetModelRequest.model:type_name -> common.v1.ModelRef
+	26, // 52: conversations.v1.ListConversationModelsResponse.items:type_name -> conversations.v1.ConversationModel
+	54, // 53: conversations.v1.ConversationModel.ref:type_name -> common.v1.ModelRef
+	60, // 54: conversations.v1.ToolActivity.spill:type_name -> tools.v1.SpillReference
+	59, // 55: conversations.v1.PendingApproval.evaluation:type_name -> tools.v1.ToolEvaluation
+	66, // 56: conversations.v1.ToolDispatched.risk_level:type_name -> tools.v1.ToolRiskLevel
+	62, // 57: conversations.v1.RunPaused.status:type_name -> common.v1.RunStatus
+	4,  // 58: conversations.v1.ToolRecoveryDecided.action:type_name -> conversations.v1.RecoveryAction
+	65, // 59: conversations.v1.ApprovalModeChanged.mode:type_name -> common.v1.ApprovalMode
+	65, // 60: conversations.v1.SetApprovalModeRequest.mode:type_name -> common.v1.ApprovalMode
+	57, // 61: conversations.v1.ApprovalChoice.scope:type_name -> tools.v1.ApprovalRuleScope
+	46, // 62: conversations.v1.DecideApprovalsRequest.decisions:type_name -> conversations.v1.ApprovalChoice
+	43, // 63: conversations.v1.ResumeRunRequest.choices:type_name -> conversations.v1.ToolRecoveryDecided
+	36, // 64: conversations.v1.GetConversationResponse.ToolActivitiesEntry.value:type_name -> conversations.v1.ToolActivity
+	65, // [65:65] is the sub-list for method output_type
+	65, // [65:65] is the sub-list for method input_type
+	65, // [65:65] is the sub-list for extension type_name
+	65, // [65:65] is the sub-list for extension extendee
+	0,  // [0:65] is the sub-list for field type_name
 }
 
 func init() { file_conversations_v1_conversations_proto_init() }
@@ -2678,14 +3824,23 @@ func file_conversations_v1_conversations_proto_init() {
 		(*ConversationEvent_TitleRequested)(nil),
 		(*ConversationEvent_ModelChanged)(nil),
 		(*ConversationEvent_Regeneration)(nil),
+		(*ConversationEvent_ToolDispatched)(nil),
+		(*ConversationEvent_RunPaused)(nil),
+		(*ConversationEvent_RunResumed)(nil),
+		(*ConversationEvent_ToolResultUnknown)(nil),
+		(*ConversationEvent_ToolRecoveryDecided)(nil),
+		(*ConversationEvent_ApprovalModeChanged)(nil),
+		(*ConversationEvent_ToolStepStarted)(nil),
 	}
+	file_conversations_v1_conversations_proto_msgTypes[40].OneofWrappers = []any{}
+	file_conversations_v1_conversations_proto_msgTypes[41].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversations_v1_conversations_proto_rawDesc), len(file_conversations_v1_conversations_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   33,
+			NumEnums:      5,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

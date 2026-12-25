@@ -24,6 +24,7 @@ import (
 	"github.com/Mr-zj388/qisheng/plugins/projects"
 	"github.com/Mr-zj388/qisheng/plugins/secrets"
 	"github.com/Mr-zj388/qisheng/plugins/storage"
+	"github.com/Mr-zj388/qisheng/plugins/tools"
 	"github.com/Mr-zj388/qisheng/sdk"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
@@ -459,7 +460,7 @@ func launchReliabilityPlugins(t *testing.T, upstream sdk.Plugin, dataDir string,
 	// 扩展点不决定卸载顺序。将提供方放在使用方之前，检查点测试关停时先结束会话。
 	plugins := []sdk.Plugin{
 		storage.New("test"), secrets.New("test"), upstream, options.modelPlugin,
-		agents.New("test"), projects.New("test"), conversations.New("test"), api,
+		tools.New("test"), agents.New("test"), projects.New("test"), conversations.New("test"), api,
 	}
 	kernelOptions := plugintest.Options{
 		Logger:            options.logger,

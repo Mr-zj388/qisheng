@@ -288,7 +288,9 @@ func assertGeminiReplay(t *testing.T, api conversationRequests, upstream string)
 	followUp := []part{{Text: new("第二问")}, {Text: new("第三问")}}
 	for index, wantUser := range [][]part{{{Text: new("第二问")}}, followUp, followUp} {
 		contents := inputs[index+1].Body.Contents
-		if len(contents) != 3 || contents[0].Role != "user" || !reflect.DeepEqual(contents[0].Parts, []part{{Text: new("第一问")}}) ||
+		if len(contents) != 3 || contents[0].Role != "user" || len(contents[0].Parts) != 2 ||
+			contents[0].Parts[0].Text == nil || !strings.HasPrefix(*contents[0].Parts[0].Text, "当前本地日期与时区：") ||
+			!reflect.DeepEqual(contents[0].Parts[1], part{Text: new("第一问")}) ||
 			contents[1].Role != "model" || !reflect.DeepEqual(contents[1].Parts, wantModel) ||
 			contents[2].Role != "user" || !reflect.DeepEqual(contents[2].Parts, wantUser) {
 			t.Fatalf("第 %d 轮回传的 Part 顺序、签名或上下文不正确：%+v", index+2, contents)

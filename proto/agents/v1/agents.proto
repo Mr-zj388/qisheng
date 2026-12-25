@@ -2,8 +2,11 @@ syntax = "proto3";
 
 package agents.v1;
 
+import "common/v1/approval.proto";
 import "common/v1/conversation_item.proto";
 import "common/v1/run_event.proto";
+import "models/v1/models.proto";
+import "tools/v1/tools.proto";
 
 option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1;agentsv1";
 
@@ -11,6 +14,8 @@ service AgentService {
   rpc GetDefaultAgent(GetDefaultAgentRequest) returns (GetDefaultAgentResponse);
   // 用调用方已记入日志的智能体快照和上下文，推进一次模型调用。
   rpc AdvanceRun(AdvanceRunRequest) returns (stream AdvanceRunResponse);
+  // 首帧提交整批，后续逐项确认派发已刷盘。流结束即释放本批状态。
+  rpc AdvanceTools(stream AdvanceToolsRequest) returns (stream AdvanceToolsResponse);
   // 只计算压缩输入，无需压缩时不返回 input。
   rpc PlanCompaction(PlanCompactionRequest) returns (PlanCompactionResponse);
   // 使用调用方已持久化的压缩输入生成压缩快照。
@@ -21,6 +26,7 @@ message Agent {
   string id = 1;
   string name = 2;
   string system_prompt = 3;
+  common.v1.ApprovalMode approval_mode = 4;
 }
 
 message GetDefaultAgentRequest {}
@@ -34,6 +40,33 @@ message UpdateDefaultAgentRequest {
   optional string system_prompt = 1;
 }
 
+message SetDefaultApprovalModeRequest {
+  optional common.v1.ApprovalMode mode = 1;
+}
+
+message ToolBatch {
+  string run_id = 1;
+  tools.v1.ApprovalContext context = 2;
+  repeated tools.v1.ToolCall calls = 3;
+}
+
+message AdvanceToolsRequest {
+  oneof frame {
+    ToolBatch start = 1;
+    string dispatch_ack = 2;
+    // 图片读取或占位处理完成后，按 call_id 确认上游可释放授权。
+    string images_received = 3;
+  }
+}
+
+message AdvanceToolsResponse {
+  oneof frame {
+    tools.v1.ToolEvaluation dispatch = 1;
+    tools.v1.ToolEvaluation approval_required = 2;
+    tools.v1.CallToolResponse completed = 3;
+  }
+}
+
 message AdvanceRunRequest {
   string run_id = 1;
   Agent agent = 2;
@@ -43,6 +76,13 @@ message AdvanceRunRequest {
   int32 max_output_tokens = 6;
   // 本次新提问或编辑产生的条目 ID。继续、重新生成与后续步进传空串。
   string new_user_item_id = 7;
+  // 仅限本次调用，按 attachment_id 索引。
+  map<string, models.v1.ImageHandle> image_handles = 8;
+  // 从当前运行的完整日志统计，跨压缩保留。
+  string repeated_tool_name = 9;
+  int32 consecutive_calls = 10;
+  // run_started 的 UTC 日志时间。续跑时仍采用同一日期上下文。
+  string started_at = 11;
 }
 
 message AdvanceRunResponse {

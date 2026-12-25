@@ -28,7 +28,11 @@ type journalEntry struct {
 }
 
 // appendRecord 由持有写入锁的唯一写入者调用，只有同步成功后才允许发布。
-func appendRecord(path string, record *conversationsv1.ConversationEvent, create bool) (position journalPosition, err error) {
+func appendRecord(path string, record *conversationsv1.ConversationEvent, create bool) (journalPosition, error) {
+	return appendRecordWithSync(path, record, create, (*os.File).Sync)
+}
+
+func appendRecordWithSync(path string, record *conversationsv1.ConversationEvent, create bool, syncFile func(*os.File) error) (position journalPosition, err error) {
 	data, err := protojson.Marshal(record)
 	if err != nil {
 		return position, fmt.Errorf("编码会话日志: %w", err)
@@ -70,7 +74,7 @@ func appendRecord(path string, record *conversationsv1.ConversationEvent, create
 	if _, err := file.Write(data); err != nil {
 		return position, errors.Join(fmt.Errorf("追加会话日志: %w", err), file.Truncate(end), file.Sync())
 	}
-	if err := file.Sync(); err != nil {
+	if err := syncFile(file); err != nil {
 		return position, errors.Join(fmt.Errorf("同步会话日志: %w", err), file.Truncate(end), file.Sync())
 	}
 	return position, nil

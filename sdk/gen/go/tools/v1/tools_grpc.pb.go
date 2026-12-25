@@ -166,6 +166,7 @@ const (
 	ToolService_ListTools_FullMethodName              = "/tools.v1.ToolService/ListTools"
 	ToolService_EvaluateTools_FullMethodName          = "/tools.v1.ToolService/EvaluateTools"
 	ToolService_CallTool_FullMethodName               = "/tools.v1.ToolService/CallTool"
+	ToolService_CallToolScoped_FullMethodName         = "/tools.v1.ToolService/CallToolScoped"
 	ToolService_GetDefaultApprovalMode_FullMethodName = "/tools.v1.ToolService/GetDefaultApprovalMode"
 	ToolService_ReadSpill_FullMethodName              = "/tools.v1.ToolService/ReadSpill"
 )
@@ -179,6 +180,9 @@ type ToolServiceClient interface {
 	EvaluateTools(ctx context.Context, in *EvaluateToolsRequest, opts ...grpc.CallOption) (*EvaluateToolsResponse, error)
 	// 派发前复核，包含恢复重做。需要审批时结束此次推进，不保持连接。
 	CallTool(ctx context.Context, in *CallToolRequest, opts ...grpc.CallOption) (*CallToolResponse, error)
+	// 需要逐跳转授图片的调用方使用。发送一次调用，消费完图片后关闭发送端确认。
+	// 服务端在确认、断流或取消后吊销本次图片的全部入站和派生授权。
+	CallToolScoped(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[CallToolScopedRequest, CallToolScopedResponse], error)
 	GetDefaultApprovalMode(ctx context.Context, in *GetDefaultApprovalModeRequest, opts ...grpc.CallOption) (*GetDefaultApprovalModeResponse, error)
 	ReadSpill(ctx context.Context, in *ReadSpillRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadSpillResponse], error)
 }
@@ -221,6 +225,19 @@ func (c *toolServiceClient) CallTool(ctx context.Context, in *CallToolRequest, o
 	return out, nil
 }
 
+func (c *toolServiceClient) CallToolScoped(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[CallToolScopedRequest, CallToolScopedResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ToolService_ServiceDesc.Streams[0], ToolService_CallToolScoped_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[CallToolScopedRequest, CallToolScopedResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ToolService_CallToolScopedClient = grpc.BidiStreamingClient[CallToolScopedRequest, CallToolScopedResponse]
+
 func (c *toolServiceClient) GetDefaultApprovalMode(ctx context.Context, in *GetDefaultApprovalModeRequest, opts ...grpc.CallOption) (*GetDefaultApprovalModeResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetDefaultApprovalModeResponse)
@@ -233,7 +250,7 @@ func (c *toolServiceClient) GetDefaultApprovalMode(ctx context.Context, in *GetD
 
 func (c *toolServiceClient) ReadSpill(ctx context.Context, in *ReadSpillRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadSpillResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &ToolService_ServiceDesc.Streams[0], ToolService_ReadSpill_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &ToolService_ServiceDesc.Streams[1], ToolService_ReadSpill_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -259,6 +276,9 @@ type ToolServiceServer interface {
 	EvaluateTools(context.Context, *EvaluateToolsRequest) (*EvaluateToolsResponse, error)
 	// 派发前复核，包含恢复重做。需要审批时结束此次推进，不保持连接。
 	CallTool(context.Context, *CallToolRequest) (*CallToolResponse, error)
+	// 需要逐跳转授图片的调用方使用。发送一次调用，消费完图片后关闭发送端确认。
+	// 服务端在确认、断流或取消后吊销本次图片的全部入站和派生授权。
+	CallToolScoped(grpc.BidiStreamingServer[CallToolScopedRequest, CallToolScopedResponse]) error
 	GetDefaultApprovalMode(context.Context, *GetDefaultApprovalModeRequest) (*GetDefaultApprovalModeResponse, error)
 	ReadSpill(*ReadSpillRequest, grpc.ServerStreamingServer[ReadSpillResponse]) error
 	mustEmbedUnimplementedToolServiceServer()
@@ -279,6 +299,9 @@ func (UnimplementedToolServiceServer) EvaluateTools(context.Context, *EvaluateTo
 }
 func (UnimplementedToolServiceServer) CallTool(context.Context, *CallToolRequest) (*CallToolResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CallTool not implemented")
+}
+func (UnimplementedToolServiceServer) CallToolScoped(grpc.BidiStreamingServer[CallToolScopedRequest, CallToolScopedResponse]) error {
+	return status.Error(codes.Unimplemented, "method CallToolScoped not implemented")
 }
 func (UnimplementedToolServiceServer) GetDefaultApprovalMode(context.Context, *GetDefaultApprovalModeRequest) (*GetDefaultApprovalModeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDefaultApprovalMode not implemented")
@@ -361,6 +384,13 @@ func _ToolService_CallTool_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ToolService_CallToolScoped_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(ToolServiceServer).CallToolScoped(&grpc.GenericServerStream[CallToolScopedRequest, CallToolScopedResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ToolService_CallToolScopedServer = grpc.BidiStreamingServer[CallToolScopedRequest, CallToolScopedResponse]
+
 func _ToolService_GetDefaultApprovalMode_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetDefaultApprovalModeRequest)
 	if err := dec(in); err != nil {
@@ -415,6 +445,12 @@ var ToolService_ServiceDesc = grpc.ServiceDesc{
 		},
 	},
 	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "CallToolScoped",
+			Handler:       _ToolService_CallToolScoped_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
 		{
 			StreamName:    "ReadSpill",
 			Handler:       _ToolService_ReadSpill_Handler,

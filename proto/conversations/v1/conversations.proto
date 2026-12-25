@@ -2,9 +2,11 @@ syntax = "proto3";
 
 package conversations.v1;
 
+import "common/v1/approval.proto";
 import "common/v1/conversation_item.proto";
 import "common/v1/requester.proto";
 import "common/v1/run_event.proto";
+import "tools/v1/tools.proto";
 
 option go_package = "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1;conversationsv1";
 
@@ -76,6 +78,8 @@ message SystemPromptChanged {
 message ApprovalDecided {
   string approval_id = 1;
   bool approved = 2;
+  string call_id = 3;
+  tools.v1.ApprovalRuleScope scope = 4;
 }
 
 // ConversationEvent 是 JSONL 和会话 SSE 的外层结构。
@@ -99,7 +103,18 @@ message ConversationEvent {
     TitleRequested title_requested = 15;
     ModelChanged model_changed = 16;
     Regeneration regeneration = 17;
+    ToolDispatched tool_dispatched = 18;
+    RunPaused run_paused = 19;
+    RunResumed run_resumed = 20;
+    ToolResultUnknown tool_result_unknown = 21;
+    ToolRecoveryDecided tool_recovery_decided = 22;
+    ApprovalModeChanged approval_mode_changed = 23;
+    ToolStepStarted tool_step_started = 24;
   }
+  // 与 approval_requested 同条写入。浏览器不接收批准指纹。
+  tools.v1.ToolEvaluation evaluation = 25;
+  // 与工具结果同条写入。
+  tools.v1.SpillReference spill = 26;
 }
 
 // 重新生成的父事件是原提问，提问内容沿父链回放。
@@ -173,6 +188,14 @@ message GetConversationResponse {
   string active_provider_name = 18;
   bool active_compaction = 19;
   common.v1.RunError compaction_error = 20;
+  common.v1.RunStatus run_status = 21;
+  common.v1.ApprovalMode approval_mode = 22;
+  repeated PendingApproval pending_approvals = 23;
+  repeated string unknown_calls = 24;
+  int32 steps = 25;
+  int32 max_steps = 26;
+  map<string, ToolActivity> tool_activities = 27;
+  common.v1.ApprovalMode run_approval_mode = 28;
 }
 
 message BranchNavigation {
@@ -253,6 +276,84 @@ message CompactRequest {
 }
 
 message CompactResponse {
+  string run_id = 1;
+  string events_url = 2;
+}
+
+message ToolActivity {
+  string run_id = 1;
+  string dispatched_at = 2;
+  string completed_at = 3;
+  tools.v1.SpillReference spill = 4;
+}
+
+message PendingApproval {
+  string approval_id = 1;
+  tools.v1.ToolEvaluation evaluation = 2;
+}
+
+message ToolDispatched {
+  string call_id = 1;
+  tools.v1.ToolRiskLevel risk_level = 2;
+}
+
+message ToolStepStarted {
+  int32 step = 1;
+}
+
+message RunPaused {
+  common.v1.RunStatus status = 1;
+}
+
+message RunResumed {
+  int32 additional_steps = 1;
+}
+
+message ToolResultUnknown {
+  string call_id = 1;
+}
+
+enum RecoveryAction {
+  RECOVERY_ACTION_UNSPECIFIED = 0;
+  RECOVERY_ACTION_RETRY = 1;
+  RECOVERY_ACTION_SKIP = 2;
+}
+
+message ToolRecoveryDecided {
+  string call_id = 1;
+  RecoveryAction action = 2;
+}
+
+message ApprovalModeChanged {
+  common.v1.ApprovalMode mode = 1;
+}
+
+message SetApprovalModeRequest {
+  string view_revision = 1;
+  optional common.v1.ApprovalMode mode = 2;
+}
+
+message ApprovalChoice {
+  string approval_id = 1;
+  optional bool approved = 2;
+  tools.v1.ApprovalRuleScope scope = 3;
+}
+
+message DecideApprovalsRequest {
+  string view_revision = 1;
+  repeated ApprovalChoice decisions = 2;
+}
+
+message ResumeRunRequest {
+  string view_revision = 1;
+  repeated ToolRecoveryDecided choices = 2;
+}
+
+message ExtendRunRequest {
+  string view_revision = 1;
+}
+
+message RunControlResponse {
   string run_id = 1;
   string events_url = 2;
 }

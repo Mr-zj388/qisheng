@@ -66,6 +66,8 @@ func (c *session) applyBranch(record *conversationsv1.ConversationEvent, sequenc
 		node.lastRun = nil
 		node.compactionError = nil
 		node.started, node.hasAnswer = nil, false
+	case record.GetRunResumed() != nil:
+		node.lastRun = nil
 	case run.GetRunFinished() != nil:
 		if finished := run.GetRunFinished(); finished.GetIsCompaction() {
 			node.compactionError = finished.GetError()
@@ -177,7 +179,7 @@ func (s *service) switchBranch(ctx context.Context, current *session, request *c
 	if leaf == current.state.GetBranchLeafEventId() {
 		return nil
 	}
-	if current.activeRun != nil {
+	if current.activeRun != nil || current.paused != 0 {
 		return errRunActive
 	}
 	revision, err := uuid.NewV7()

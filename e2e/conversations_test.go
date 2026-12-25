@@ -308,7 +308,21 @@ func (a conversationRequests) releaseGate(upstream, gate string) {
 }
 
 func (a conversationRequests) waitForModelRequest(upstream string, count int) ([]string, []*conversationsv1.ConversationEvent) {
-	return a.waitForModelRequestSnapshot(upstream, "?snapshot=1", count)
+	sent, records := a.waitForModelRequestSnapshot(upstream, "?snapshot=1", count)
+	return conversationHistory(a.t, sent), records
+}
+
+// 单独校验这次运行的日期消息，其余消息仍须与日志逐项一致。
+func conversationHistory(t *testing.T, sent []string) []string {
+	t.Helper()
+	pos := 0
+	if len(sent) > 0 && strings.HasPrefix(sent[0], "system:") {
+		pos++
+	}
+	if pos >= len(sent) || !strings.HasPrefix(sent[pos], "user:当前本地日期与时区：") || !strings.Contains(sent[pos], "UTC") {
+		t.Fatalf("缺少独立日期上下文 %v", sent)
+	}
+	return slices.Delete(sent, pos, pos+1)
 }
 
 func (a conversationRequests) waitForModelRequestSnapshot(upstream, query string, count int) ([]string, []*conversationsv1.ConversationEvent) {

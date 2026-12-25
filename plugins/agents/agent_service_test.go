@@ -1,12 +1,18 @@
 package agents_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Mr-zj388/qisheng/sdk/filestore"
+	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	"github.com/Mr-zj388/qisheng/sdk/storage"
 
 	"github.com/Mr-zj388/qisheng/plugins/agents"
 	"github.com/Mr-zj388/qisheng/sdk"
@@ -14,6 +20,7 @@ import (
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
 	kernelv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/kernel/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
+	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/Mr-zj388/qisheng/sdk/plugintest"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -28,19 +35,29 @@ func TestMain(m *testing.M) {
 }
 
 type agentModel struct {
+	dispatched chan string
 	modelsv1.UnimplementedModelServiceServer
-	window int32
+	toolsv1.UnimplementedToolServiceServer
+	window   int32
+	blobs    *storage.Client
+	received chan string
 }
 
 func (*agentModel) Manifest() *kernelv1.Manifest {
 	return &kernelv1.Manifest{
-		Id: "agentmodel", Version: "0.0.0",
-		Provides: []*kernelv1.ServiceProvision{{ServiceName: modelsv1.ModelService_ServiceDesc.ServiceName}},
+		Id: "models", Version: "0.0.0", Dependencies: []*kernelv1.ServiceDependency{{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName}},
+		Provides: []*kernelv1.ServiceProvision{{ServiceName: toolsv1.ToolService_ServiceDesc.ServiceName}, {ServiceName: modelsv1.ModelService_ServiceDesc.ServiceName}},
 	}
 }
 
 func (m *agentModel) Start(_ context.Context, host sdk.Host) error {
+	conn, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	m.blobs = storage.NewClient(storagev1.NewStorageServiceClient(conn), host.Logger())
 	modelsv1.RegisterModelServiceServer(host, m)
+	toolsv1.RegisterToolServiceServer(host, m)
 	return nil
 }
 
@@ -51,7 +68,37 @@ func (m *agentModel) GetModel(_ context.Context, req *modelsv1.GetModelRequest) 
 	}}, nil
 }
 
-func (*agentModel) Chat(req *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {
+func (*agentModel) ListTools(context.Context, *toolsv1.ListToolsRequest) (*toolsv1.ListToolsResponse, error) {
+	return &toolsv1.ListToolsResponse{Tools: []*toolsv1.ToolDefinition{{Name: "test_read"}}}, nil
+}
+func (m *agentModel) Chat(req *modelsv1.ChatRequest, stream modelsv1.ModelService_ChatServer) error {
+	if m.received != nil {
+		child := req.GetImageHandles()["photo"].GetHandle()
+		data, err := m.blobs.ReadBytes(stream.Context(), child, 64)
+		if err != nil || string(data) != "image" {
+			return status.Error(codes.InvalidArgument, "模型无法读取图片")
+		}
+		m.received <- child
+		switch req.NewUserItemId {
+		case "failure":
+			return status.Error(codes.Internal, "模拟模型失败")
+		case "cancel":
+			<-stream.Context().Done()
+			return stream.Context().Err()
+		}
+	}
+	if req.GetPurpose() == modelsv1.ChatPurpose_CHAT_PURPOSE_CONVERSATION && len(req.ImageHandles) == 0 {
+		if req.GetSystemPrompt() != "会话已保存的提示词" || len(req.Items) != 1 {
+			return status.Error(codes.InvalidArgument, "日期上下文污染了系统提示词")
+		}
+		text := req.Items[0].GetMessage().GetContent()[0].GetText().GetText()
+		if !strings.Contains(text, "时区") || !strings.Contains(text, "test_read") {
+			return status.Error(codes.InvalidArgument, "未附加日期与重复提醒")
+		}
+	}
+	if req.GetPurpose() == modelsv1.ChatPurpose_CHAT_PURPOSE_CONVERSATION && (len(req.GetTools()) != 1 || req.GetTools()[0].GetName() != "test_read") {
+		return status.Error(codes.InvalidArgument, "缺失工具目录")
+	}
 	if err := stream.Send(&modelsv1.ChatResponse{Event: &commonv1.RunEvent{
 		Event: &commonv1.RunEvent_ItemDelta{ItemDelta: &commonv1.ItemDelta{ItemId: req.GetNewUserItemId(), Text: req.GetSystemPrompt()}},
 	}}); err != nil {
@@ -72,7 +119,7 @@ func TestDefaultAgentAdvancesRunWithSnapshot(t *testing.T) {
 	const runID, prompt = "run-1", "会话已保存的提示词"
 	agent.SystemPrompt = prompt
 	ref := &commonv1.ModelRef{ProviderId: "demo", ModelId: "test-model"}
-	stream, err := client.AdvanceRun(t.Context(), &agentsv1.AdvanceRunRequest{RunId: runID, Agent: agent, Model: ref, NewUserItemId: "question"})
+	stream, err := client.AdvanceRun(t.Context(), &agentsv1.AdvanceRunRequest{RunId: runID, Agent: agent, Model: ref, NewUserItemId: "question", RepeatedToolName: "test_read", ConsecutiveCalls: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,12 +144,15 @@ func TestDefaultAgentAdvancesRunWithSnapshot(t *testing.T) {
 	}
 }
 
-type agentObserver struct{ client agentsv1.AgentServiceClient }
+type agentObserver struct {
+	client agentsv1.AgentServiceClient
+	blobs  storagev1.StorageServiceClient
+}
 
 func (*agentObserver) Manifest() *kernelv1.Manifest {
 	return &kernelv1.Manifest{
 		Id: "agentobserver", Version: "0.0.0",
-		Dependencies: []*kernelv1.ServiceDependency{{ServiceName: agentsv1.AgentService_ServiceDesc.ServiceName}},
+		Dependencies: []*kernelv1.ServiceDependency{{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName}, {ServiceName: agentsv1.AgentService_ServiceDesc.ServiceName}},
 	}
 }
 
@@ -112,13 +162,18 @@ func (p *agentObserver) Start(_ context.Context, host sdk.Host) error {
 		return err
 	}
 	p.client = agentsv1.NewAgentServiceClient(conn)
+	blobs, err := host.Dependency(storagev1.StorageService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	p.blobs = storagev1.NewStorageServiceClient(blobs)
 	return nil
 }
 
 func startAgentClient(t *testing.T, window int32) agentsv1.AgentServiceClient {
 	t.Helper()
 	observer := &agentObserver{}
-	options := plugintest.Options{CriticalPluginIDs: []string{"agents", "storage", "agentmodel", "agentobserver"}}
+	options := plugintest.Options{CriticalPluginIDs: []string{"agents", "storage", "models", "agentobserver"}}
 	if err := plugintest.Start(t, options, plugintest.NewStorage(t.TempDir()), &agentModel{window: window}, plugintest.WithHelper("agents", nil), observer); err != nil {
 		t.Fatal(err)
 	}
@@ -172,6 +227,20 @@ func TestCompactionPressureIncludesToolContent(t *testing.T) {
 				t.Fatalf("预期触发压缩=%v，实际计划=%v，错误=%v", tc.want, plan.GetInput() != nil, err)
 			}
 		})
+	}
+}
+
+func TestActiveToolThinking(t *testing.T) {
+	client := startAgentClient(t, 100000)
+	ref := &commonv1.ModelRef{ProviderId: "demo", ModelId: "test"}
+	plan, err := client.PlanCompaction(t.Context(), &agentsv1.PlanCompactionRequest{Model: ref, Trigger: agentsv1.CompactionTrigger_COMPACTION_TRIGGER_PRESSURE, LastAnswer: &commonv1.RunStarted{Model: ref}, LastUsage: &commonv1.TokenUsage{InputTokens: 90000}, LastInputItemCount: 1, Items: []*commonv1.ConversationItem{
+		{Id: "old", Content: &commonv1.ConversationItem_Message{Message: &commonv1.MessageItem{Role: commonv1.MessageRole_MESSAGE_ROLE_USER}}},
+		{Id: "think", Content: &commonv1.ConversationItem_Thinking{Thinking: &commonv1.ThinkingItem{Text: "想"}}},
+		{Id: "call", Content: &commonv1.ConversationItem_ToolCall{ToolCall: &commonv1.ToolCallItem{CallId: "a"}}},
+		{Id: "result", Content: &commonv1.ConversationItem_ToolResult{ToolResult: &commonv1.ToolResultItem{CallId: "a", Content: []*commonv1.MessageContent{{Content: &commonv1.MessageContent_Text{Text: &commonv1.TextContent{Text: strings.Repeat("x", 150000)}}}}}}},
+	}})
+	if err != nil || !slices.Equal(plan.GetInput().GetRetainedItemIds(), []string{"think", "call", "result"}) {
+		t.Fatalf("活跃工具批次缺失 %v %v", plan, err)
 	}
 }
 
@@ -249,5 +318,134 @@ func TestOverflowBudgetReservesRetainedToolImages(t *testing.T) {
 	result.Content = append(result.Content, photo)
 	if _, err := client.PlanCompaction(t.Context(), req); status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("保留三张图超过 4096 token 输入预算，应拒绝生成超额计划：%v", err)
+	}
+}
+
+func TestAdvanceRunImageScope(t *testing.T) {
+	observer := &agentObserver{}
+	model := &agentModel{received: make(chan string, 1)}
+	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"storage", "models", "agentobserver", "agents"}}, plugintest.NewStorage(t.TempDir()), model, plugintest.WithHelper("agents", nil), observer); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := observer.blobs.GetPaths(t.Context(), &storagev1.GetPathsRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := filestore.Open(paths.FilesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = files.Close() }()
+	hash, err := files.Put(bytes.NewReader([]byte("image")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := observer.blobs.IssueBlobHandle(t.Context(), &storagev1.IssueBlobHandleRequest{ReaderPluginId: "agents", Hash: hash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := observer.client.GetDefaultAgent(t.Context(), &agentsv1.GetDefaultAgentRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"success", "failure", "cancel"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			stream, err := observer.client.AdvanceRun(ctx, &agentsv1.AdvanceRunRequest{RunId: mode, NewUserItemId: mode, Agent: agent.Agent, Model: &commonv1.ModelRef{ModelId: "demo"}, ImageHandles: map[string]*modelsv1.ImageHandle{"photo": {Handle: root.Handle, MimeType: "image/png", SizeBytes: 5}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := stream.Recv(); err != nil {
+				t.Fatal(err)
+			}
+			var child string
+			select {
+			case child = <-model.received:
+			case <-ctx.Done():
+				t.Fatal("模型没有读到子句柄")
+			}
+			if child == root.Handle {
+				t.Fatal("泄露根句柄")
+			}
+			if mode == "cancel" {
+				cancel()
+			}
+			for err == nil {
+				_, err = stream.Recv()
+			}
+			if (mode == "success") != (err == io.EOF) {
+				t.Fatal(err)
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				if _, err := model.blobs.ReadBytes(t.Context(), child, 64); err != nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("步进结束后子句柄仍可读取")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
+}
+
+func (*agentModel) EvaluateTools(_ context.Context, req *toolsv1.EvaluateToolsRequest) (*toolsv1.EvaluateToolsResponse, error) {
+	return &toolsv1.EvaluateToolsResponse{Evaluations: []*toolsv1.ToolEvaluation{{CallId: req.Calls[0].CallId, Decision: toolsv1.ApprovalDecision_APPROVAL_DECISION_ALLOW, RiskLevel: toolsv1.ToolRiskLevel_TOOL_RISK_LEVEL_WRITE}}}, nil
+}
+func (m *agentModel) CallTool(_ context.Context, req *toolsv1.CallToolRequest) (*toolsv1.CallToolResponse, error) {
+	m.dispatched <- req.Call.CallId
+	return &toolsv1.CallToolResponse{Result: &commonv1.ToolResultItem{CallId: req.Call.CallId}}, nil
+}
+
+func (m *agentModel) CallToolScoped(stream toolsv1.ToolService_CallToolScopedServer) error {
+	frame, err := stream.Recv()
+	if err != nil {
+		return err
+	}
+	response, err := m.CallTool(stream.Context(), frame.GetRequest())
+	if err != nil {
+		return err
+	}
+	return stream.Send(&toolsv1.CallToolScopedResponse{Response: response})
+}
+
+func TestDispatchRequiresDurableAckForSameCall(t *testing.T) {
+	observer := &agentObserver{}
+	model := &agentModel{dispatched: make(chan string, 2)}
+	if err := plugintest.Start(t, plugintest.Options{CriticalPluginIDs: []string{"storage", "models", "agentobserver", "agents"}}, plugintest.NewStorage(t.TempDir()), model, plugintest.WithHelper("agents", nil), observer); err != nil {
+		t.Fatal(err)
+	}
+	for _, ack := range []string{"other", "write"} {
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		stream, err := observer.client.AdvanceTools(ctx)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		start := &agentsv1.ToolBatch{RunId: "run", Calls: []*toolsv1.ToolCall{{CallId: "write", Name: "web_write", RawArguments: "{}"}}}
+		if err := stream.Send(&agentsv1.AdvanceToolsRequest{Frame: &agentsv1.AdvanceToolsRequest_Start{Start: start}}); err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		event, err := stream.Recv()
+		if err != nil || event.GetDispatch().GetCallId() != "write" || len(model.dispatched) != 0 {
+			cancel()
+			t.Fatal("调用早于派发确认", event, err)
+		}
+		if err := stream.Send(&agentsv1.AdvanceToolsRequest{Frame: &agentsv1.AdvanceToolsRequest_DispatchAck{DispatchAck: ack}}); err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		event, err = stream.Recv()
+		cancel()
+		if ack == "other" {
+			if status.Code(err) != codes.InvalidArgument || len(model.dispatched) != 0 {
+				t.Fatal("错误确认放行工具", err)
+			}
+		} else if err != nil || event.GetCompleted().GetResult().GetCallId() != ack || len(model.dispatched) != 1 {
+			t.Fatal("确认后未执行工具", err)
+		}
 	}
 }

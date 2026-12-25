@@ -131,8 +131,9 @@ func (h *handler) PlanCompaction(ctx context.Context, request *agentsv1.PlanComp
 	for _, item := range items[:cut] {
 		input.ItemIds = append(input.ItemIds, item.GetId())
 	}
-	for _, item := range items[cut:] {
-		if item.GetThinking() == nil {
+	active := activeToolStart(items)
+	for i, item := range items[cut:] {
+		if item.GetThinking() == nil || cut+i >= active {
 			input.RetainedItemIds = append(input.RetainedItemIds, item.GetId())
 		}
 	}

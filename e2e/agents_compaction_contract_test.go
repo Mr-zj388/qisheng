@@ -10,6 +10,7 @@ import (
 
 	"github.com/Mr-zj388/qisheng/plugins/agents"
 	"github.com/Mr-zj388/qisheng/plugins/storage"
+	"github.com/Mr-zj388/qisheng/plugins/tools"
 	"github.com/Mr-zj388/qisheng/sdk"
 	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
@@ -75,7 +76,7 @@ func (p *compactionModelProbe) Chat(request *modelsv1.ChatRequest, stream models
 func TestAgentCompactionAtEightyPercent(t *testing.T) {
 	runner := &compactionAgentCaller{}
 	models := &compactionModelProbe{calls: make(chan *modelsv1.ChatRequest, 3)}
-	if err := plugintest.Start(t, plugintest.Options{ProfileConfig: storageConfig(t, t.TempDir())}, storage.New("test"), models, agents.New("test"), runner); err != nil {
+	if err := plugintest.Start(t, plugintest.Options{ProfileConfig: storageConfig(t, t.TempDir())}, storage.New("test"), models, tools.New("test"), agents.New("test"), runner); err != nil {
 		t.Fatal(err)
 	}
 	conn, err := runner.host.Dependency(agentsv1.AgentService_ServiceDesc.ServiceName)

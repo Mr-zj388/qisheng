@@ -9,6 +9,7 @@ import (
 
 	agentsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/agents/v1"
 	commonv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/common/v1"
+	conversationsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/conversations/v1"
 	modelsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/models/v1"
 )
 
@@ -80,6 +81,21 @@ func (s *service) runWithRetries(ctx context.Context, current *session, run *act
 				// 超长恢复共用当前尝试的退避预算。
 				continue
 			}
+		}
+		if result.finished.GetStatus() == commonv1.RunStatus_RUN_STATUS_COMPLETED && result.finished.GetFinishReason() == commonv1.FinishReason_FINISH_REASON_TOOL_CALLS {
+			run.steps++
+			current.lockWrite()
+			err := s.append(current, &conversationsv1.ConversationEvent{Type: "tool_step_started", RunId: run.id, Content: &conversationsv1.ConversationEvent_ToolStepStarted{ToolStepStarted: &conversationsv1.ToolStepStarted{Step: run.steps}}}, false)
+			current.unlockWrite()
+			if err != nil {
+				return err
+			}
+			done, err := s.advanceTools(ctx, current, run, request)
+			if done || err != nil {
+				return err
+			}
+			attempt, checkedPressure, retriedOverflow = 1, false, false
+			continue
 		}
 		retry := planRetry(failure, policy, attempt, rand.Float64())
 		if retry == nil {

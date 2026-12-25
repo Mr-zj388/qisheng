@@ -17,8 +17,10 @@ import (
 	projectsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/projects/v1"
 	serverv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/server/v1"
 	storagev1 "github.com/Mr-zj388/qisheng/sdk/gen/go/storage/v1"
+	toolsv1 "github.com/Mr-zj388/qisheng/sdk/gen/go/tools/v1"
 	"github.com/Mr-zj388/qisheng/sdk/httpx"
 	"github.com/Mr-zj388/qisheng/sdk/sqlite"
+	blob "github.com/Mr-zj388/qisheng/sdk/storage"
 	"github.com/google/jsonschema-go/jsonschema"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -34,7 +36,10 @@ type plugin struct{ version string }
 
 const defaultRunTimeout = 30 * time.Minute
 
+const defaultMaxSteps = 25
+
 type config struct {
+	MaxSteps     int32 `json:"maxSteps,omitempty" jsonschema:"每次运行的模型步数额度，默认 25"`
 	RunTimeoutMS int32 `json:"runTimeoutMs,omitempty" jsonschema:"单次运行的最长时间（毫秒），省略时为 1800000"`
 }
 
@@ -43,6 +48,8 @@ var configSchema = func() *structpb.Struct {
 	if err != nil {
 		panic(err)
 	}
+	schema.Properties["maxSteps"].Minimum = new(float64(1))
+	schema.Properties["maxSteps"].Maximum = new(float64(math.MaxInt32))
 	schema.Properties["runTimeoutMs"].Minimum = new(float64(1))
 	schema.Properties["runTimeoutMs"].Maximum = new(float64(math.MaxInt32))
 	result, err := sdk.ConfigSchema(schema)
@@ -59,7 +66,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 	const id = "conversations"
 	return &kernelv1.Manifest{
 		Id: id, Version: p.version, DisplayName: "会话", Description: "记录会话并在后台推进运行",
-		Http:         &kernelv1.HTTPManifest{Enabled: true},
+		Http:         &kernelv1.HTTPManifest{Enabled: true, ControlTokenPathPrefixes: []string{controlPrefix}},
 		ConfigSchema: proto.CloneOf(configSchema),
 		Web: &kernelv1.WebManifest{
 			Entry: frontend.Entry(id, site),
@@ -71,6 +78,7 @@ func (p *plugin) Manifest() *kernelv1.Manifest {
 		},
 		Provides: []*kernelv1.ServiceProvision{{ServiceName: serverv1.RouteProvider_ServiceDesc.ServiceName}},
 		Dependencies: []*kernelv1.ServiceDependency{
+			{ServiceName: toolsv1.ToolService_ServiceDesc.ServiceName}, {ServiceName: toolsv1.ApprovalRuleService_ServiceDesc.ServiceName},
 			{ServiceName: storagev1.StorageService_ServiceDesc.ServiceName},
 			{ServiceName: agentsv1.AgentService_ServiceDesc.ServiceName},
 			{ServiceName: modelsv1.ModelService_ServiceDesc.ServiceName},
@@ -117,7 +125,19 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 	if err != nil {
 		return fmt.Errorf("打开会话索引: %w", err)
 	}
+	tools, err := host.Dependency(toolsv1.ToolService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	rules, err := host.Dependency(toolsv1.ApprovalRuleService_ServiceDesc.ServiceName)
+	if err != nil {
+		return err
+	}
+	if settings.MaxSteps == 0 {
+		settings.MaxSteps = defaultMaxSteps
+	}
 	s := &service{
+		maxSteps: settings.MaxSteps, tools: toolsv1.NewToolServiceClient(tools), rules: toolsv1.NewApprovalRuleServiceClient(rules), storage: blob.NewClient(storagev1.NewStorageServiceClient(storage), host.Logger()),
 		ctx: ctx, host: host, runTimeout: runTimeout, root: filepath.Join(paths.GetFilesDir(), "sessions"),
 		archive: filepath.Join(paths.GetFilesDir(), "archived_sessions"), db: db, logger: host.Logger(),
 		agents: agentsv1.NewAgentServiceClient(agents), models: modelsv1.NewModelServiceClient(models),
@@ -128,6 +148,7 @@ func (p *plugin) Start(ctx context.Context, host sdk.Host) error {
 		return err
 	}
 	host.Defer(s.stop)
-	httpx.RegisterRouteProvider(host, &handler{service: s, dialogs: desktopv1.NewDialogServiceClient(dialogs)})
+	h := &handler{service: s, dialogs: desktopv1.NewDialogServiceClient(dialogs)}
+	httpx.RegisterRouteProvider(host, h)
 	return nil
 }

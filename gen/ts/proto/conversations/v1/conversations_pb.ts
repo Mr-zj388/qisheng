@@ -4,19 +4,23 @@
 
 import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { ApprovalMode, ApprovalModeJson } from "../../common/v1/approval_pb.js";
+import { file_common_v1_approval } from "../../common/v1/approval_pb.js";
 import type { ConversationItem, ConversationItemJson, ModelRef, ModelRefJson } from "../../common/v1/conversation_item_pb.js";
 import { file_common_v1_conversation_item } from "../../common/v1/conversation_item_pb.js";
 import type { Requester, RequesterJson } from "../../common/v1/requester_pb.js";
 import { file_common_v1_requester } from "../../common/v1/requester_pb.js";
 import type { RetryScheduled, RetryScheduledJson, RunError, RunErrorJson, RunEvent, RunEventJson, RunFinished, RunFinishedJson, RunStatus, RunStatusJson } from "../../common/v1/run_event_pb.js";
 import { file_common_v1_run_event } from "../../common/v1/run_event_pb.js";
+import type { ApprovalRuleScope, ApprovalRuleScopeJson, SpillReference, SpillReferenceJson, ToolEvaluation, ToolEvaluationJson, ToolRiskLevel, ToolRiskLevelJson } from "../../tools/v1/tools_pb.js";
+import { file_tools_v1_tools } from "../../tools/v1/tools_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file conversations/v1/conversations.proto.
  */
 export const file_conversations_v1_conversations: GenFile = /*@__PURE__*/
-  fileDesc("CiRjb252ZXJzYXRpb25zL3YxL2NvbnZlcnNhdGlvbnMucHJvdG8SEGNvbnZlcnNhdGlvbnMudjEi3gEKFENvbnZlcnNhdGlvbk1ldGFkYXRhEgoKAmlkGAEgASgJEjAKBHR5cGUYAiABKA4yIi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvblR5cGUSFwoKcHJvamVjdF9pZBgDIAEoCUgAiAEBEh4KEXByb2plY3RfZGlyZWN0b3J5GAQgASgJSAGIAQESKgoNaW5pdGlhbF9tb2RlbBgFIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZkINCgtfcHJvamVjdF9pZEIUChJfcHJvamVjdF9kaXJlY3RvcnkisQEKDENvbnZlcnNhdGlvbhI4CghtZXRhZGF0YRgBIAEoCzImLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uTWV0YWRhdGESDQoFdGl0bGUYAiABKAkSEgoKY3JlYXRlZF9hdBgDIAEoCRISCgp1cGRhdGVkX2F0GAQgASgJEhwKFGJyYW5jaF9sZWFmX2V2ZW50X2lkGAUgASgJEhIKCmRlbGV0ZWRfYXQYBiABKAkipAEKCFF1ZXN0aW9uEiwKBHR5cGUYASABKA4yHi5jb252ZXJzYXRpb25zLnYxLlF1ZXN0aW9uVHlwZRIpCgRpdGVtGAIgASgLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SJwoJcmVxdWVzdGVyGAMgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlchIWCg50aGlua2luZ19sZXZlbBgEIAEoCSJICghUaXRsZVNldBINCgV0aXRsZRgBIAEoCRItCgZzb3VyY2UYAiABKA4yHS5jb252ZXJzYXRpb25zLnYxLlRpdGxlU291cmNlIqoBCg5UaXRsZVJlcXVlc3RlZBIiCgVtb2RlbBgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIPCgdwdXJwb3NlGAIgASgJEhUKDXN5c3RlbV9wcm9tcHQYAyABKAkSGQoRcXVlc3Rpb25fZXZlbnRfaWQYBCABKAkSGQoRbWF4X291dHB1dF90b2tlbnMYBSABKAUSFgoOdGhpbmtpbmdfbGV2ZWwYBiABKAkiPgoTU3lzdGVtUHJvbXB0Q2hhbmdlZBIQCghhZ2VudF9pZBgBIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAIgASgJIjgKD0FwcHJvdmFsRGVjaWRlZBITCgthcHByb3ZhbF9pZBgBIAEoCRIQCghhcHByb3ZlZBgCIAEoCCK7BQoRQ29udmVyc2F0aW9uRXZlbnQSDwoHdmVyc2lvbhgBIAEoBRIKCgJhdBgCIAEoCRIQCghzZXF1ZW5jZRgDIAEoAxIKCgJpZBgEIAEoCRIRCglwYXJlbnRfaWQYBSABKAkSDAoEdHlwZRgGIAEoCRIOCgZydW5faWQYByABKAkSOgoIbWV0YWRhdGEYCCABKAsyJi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbk1ldGFkYXRhSAASLgoIcXVlc3Rpb24YCSABKAsyGi5jb252ZXJzYXRpb25zLnYxLlF1ZXN0aW9uSAASIgoDcnVuGAogASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50SAASLwoJdGl0bGVfc2V0GAsgASgLMhouY29udmVyc2F0aW9ucy52MS5UaXRsZVNldEgAEkYKFXN5c3RlbV9wcm9tcHRfY2hhbmdlZBgMIAEoCzIlLmNvbnZlcnNhdGlvbnMudjEuU3lzdGVtUHJvbXB0Q2hhbmdlZEgAEj0KEGFwcHJvdmFsX2RlY2lkZWQYDSABKAsyIS5jb252ZXJzYXRpb25zLnYxLkFwcHJvdmFsRGVjaWRlZEgAEjkKDml0ZW1zX3NuYXBzaG90GA4gASgLMh8uY29udmVyc2F0aW9ucy52MS5JdGVtc1NuYXBzaG90SAASOwoPdGl0bGVfcmVxdWVzdGVkGA8gASgLMiAuY29udmVyc2F0aW9ucy52MS5UaXRsZVJlcXVlc3RlZEgAEjcKDW1vZGVsX2NoYW5nZWQYECABKAsyHi5jb252ZXJzYXRpb25zLnYxLk1vZGVsQ2hhbmdlZEgAEjYKDHJlZ2VuZXJhdGlvbhgRIAEoCzIeLmNvbnZlcnNhdGlvbnMudjEuUmVnZW5lcmF0aW9uSABCCQoHY29udGVudCJPCgxSZWdlbmVyYXRpb24SJwoJcmVxdWVzdGVyGAEgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlchIWCg50aGlua2luZ19sZXZlbBgCIAEoCSJbCgxNb2RlbENoYW5nZWQSIgoFbW9kZWwYASABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSJwoJcmVxdWVzdGVyGAIgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlciJsCg1JdGVtc1NuYXBzaG90EioKBWl0ZW1zGAEgAygLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SLwoMYWN0aXZlX3JldHJ5GAIgASgLMhkuY29tbW9uLnYxLlJldHJ5U2NoZWR1bGVkIqUBChVDb252ZXJzYXRpb25MaXN0RXZlbnQSOQoEdHlwZRgBIAEoDjIrLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uTGlzdEV2ZW50VHlwZRIXCg9jb252ZXJzYXRpb25faWQYAiABKAkSDgoGcnVuX2lkGAMgASgJEigKCnJ1bl9zdGF0dXMYBCABKA4yFC5jb21tb24udjEuUnVuU3RhdHVzIl8KGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USLQoFaXRlbXMYASADKAsyHi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbhITCgtuZXh0X2N1cnNvchgCIAEoCSJSChpDcmVhdGVDb252ZXJzYXRpb25SZXNwb25zZRI0Cgxjb252ZXJzYXRpb24YASABKAsyHi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbiIvChlDcmVhdGVDb252ZXJzYXRpb25SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkipgcKF0dldENvbnZlcnNhdGlvblJlc3BvbnNlEjQKDGNvbnZlcnNhdGlvbhgBIAEoCzIeLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uEioKBWl0ZW1zGAIgAygLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SFQoNYWN0aXZlX3J1bl9pZBgDIAEoCRIoCghsYXN0X3J1bhgEIAEoCzIWLmNvbW1vbi52MS5SdW5GaW5pc2hlZBIVCg1sYXN0X3NlcXVlbmNlGAUgASgDEh0KFWNvbnRpbnVhdGlvbl9pdGVtX2lkcxgGIAMoCRIXCg90aGlua2luZ19sZXZlbHMYByADKAkSEgoKbW9kZWxfbmFtZRgIIAEoCRIvCgxhY3RpdmVfcmV0cnkYCSABKAsyGS5jb21tb24udjEuUmV0cnlTY2hlZHVsZWQSNAoIYnJhbmNoZXMYCiABKAsyIi5jb252ZXJzYXRpb25zLnYxLkJyYW5jaE5hdmlnYXRpb24SIgoFbW9kZWwYCyABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSFQoNdmlld19yZXZpc2lvbhgMIAEoCRJbChJhbnN3ZXJfbW9kZWxfbmFtZXMYDSADKAsyPy5jb252ZXJzYXRpb25zLnYxLkdldENvbnZlcnNhdGlvblJlc3BvbnNlLkFuc3dlck1vZGVsTmFtZXNFbnRyeRIZChFhY3RpdmVfbW9kZWxfbmFtZRgOIAEoCRIWCg5icmFuY2hfZGFtYWdlZBgPIAEoCBITCgtsYXN0X3J1bl9pZBgQIAEoCRJhChVhbnN3ZXJfcHJvdmlkZXJfbmFtZXMYESADKAsyQi5jb252ZXJzYXRpb25zLnYxLkdldENvbnZlcnNhdGlvblJlc3BvbnNlLkFuc3dlclByb3ZpZGVyTmFtZXNFbnRyeRIcChRhY3RpdmVfcHJvdmlkZXJfbmFtZRgSIAEoCRIZChFhY3RpdmVfY29tcGFjdGlvbhgTIAEoCBItChBjb21wYWN0aW9uX2Vycm9yGBQgASgLMhMuY29tbW9uLnYxLlJ1bkVycm9yGjcKFUFuc3dlck1vZGVsTmFtZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBGjoKGEFuc3dlclByb3ZpZGVyTmFtZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIm8KEEJyYW5jaE5hdmlnYXRpb24SEAoIcG9zaXRpb24YASABKAUSDQoFdG90YWwYAiABKAUSHgoWcHJldmlvdXNfbGVhZl9ldmVudF9pZBgDIAEoCRIaChJuZXh0X2xlYWZfZXZlbnRfaWQYBCABKAkiMAoXQ29udmVyc2F0aW9uVmlld0NoYW5nZWQSFQoNdmlld19yZXZpc2lvbhgBIAEoCSJDChNTd2l0Y2hCcmFuY2hSZXF1ZXN0EhUKDWxlYWZfZXZlbnRfaWQYASABKAkSFQoNdmlld19yZXZpc2lvbhgCIAEoCSJMCg9TZXRNb2RlbFJlcXVlc3QSIgoFbW9kZWwYASABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSFQoNdmlld19yZXZpc2lvbhgCIAEoCSJUCh5MaXN0Q29udmVyc2F0aW9uTW9kZWxzUmVzcG9uc2USMgoFaXRlbXMYASADKAsyIy5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbk1vZGVsIloKEUNvbnZlcnNhdGlvbk1vZGVsEiAKA3JlZhgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIMCgRuYW1lGAIgASgJEhUKDXByb3ZpZGVyX25hbWUYAyABKAkiYwoTRWRpdFF1ZXN0aW9uUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkSFgoOdGhpbmtpbmdfbGV2ZWwYAyABKAkSFQoNdmlld19yZXZpc2lvbhgEIAEoCSJjChFSZWdlbmVyYXRlUmVxdWVzdBIPCgdpdGVtX2lkGAEgASgJEhYKDnRoaW5raW5nX2xldmVsGAIgASgJEhUKDXZpZXdfcmV2aXNpb24YAyABKAkSDgoGcnVuX2lkGAQgASgJIkkKCkFza1JlcXVlc3QSDAoEdGV4dBgBIAEoCRIWCg50aGlua2luZ19sZXZlbBgCIAEoCRIVCg12aWV3X3JldmlzaW9uGAMgASgJIjEKC0Fza1Jlc3BvbnNlEg4KBnJ1bl9pZBgBIAEoCRISCgpldmVudHNfdXJsGAIgASgJIkAKD0NvbnRpbnVlUmVxdWVzdBIWCg50aGlua2luZ19sZXZlbBgBIAEoCRIVCg12aWV3X3JldmlzaW9uGAIgASgJIjYKEENvbnRpbnVlUmVzcG9uc2USDgoGcnVuX2lkGAEgASgJEhIKCmV2ZW50c191cmwYAiABKAkiKgoZUmVuYW1lQ29udmVyc2F0aW9uUmVxdWVzdBINCgV0aXRsZRgBIAEoCSInCg5Db21wYWN0UmVxdWVzdBIVCg12aWV3X3JldmlzaW9uGAEgASgJIjUKD0NvbXBhY3RSZXNwb25zZRIOCgZydW5faWQYASABKAkSEgoKZXZlbnRzX3VybBgCIAEoCSq7AQoQQ29udmVyc2F0aW9uVHlwZRIhCh1DT05WRVJTQVRJT05fVFlQRV9VTlNQRUNJRklFRBAAEh0KGUNPTlZFUlNBVElPTl9UWVBFX0dFTkVSQUwQARIdChlDT05WRVJTQVRJT05fVFlQRV9QUk9KRUNUEAISJAogQ09OVkVSU0FUSU9OX1RZUEVfS05PV0xFREdFX0JBU0UQAxIgChxDT05WRVJTQVRJT05fVFlQRV9BVVRPTUFUSU9OEAQqewoMUXVlc3Rpb25UeXBlEh0KGVFVRVNUSU9OX1RZUEVfVU5TUEVDSUZJRUQQABIYChRRVUVTVElPTl9UWVBFX05PUk1BTBABEhoKFlFVRVNUSU9OX1RZUEVfQ09OVElOVUUQAhIWChJRVUVTVElPTl9UWVBFX0VESVQQAypeCgtUaXRsZVNvdXJjZRIcChhUSVRMRV9TT1VSQ0VfVU5TUEVDSUZJRUQQABIaChZUSVRMRV9TT1VSQ0VfQVVUT01BVElDEAESFQoRVElUTEVfU09VUkNFX1VTRVIQAirjAgoZQ29udmVyc2F0aW9uTGlzdEV2ZW50VHlwZRIsCihDT05WRVJTQVRJT05fTElTVF9FVkVOVF9UWVBFX1VOU1BFQ0lGSUVEEAASKAokQ09OVkVSU0FUSU9OX0xJU1RfRVZFTlRfVFlQRV9DUkVBVEVEEAESKAokQ09OVkVSU0FUSU9OX0xJU1RfRVZFTlRfVFlQRV9SRU5BTUVEEAISKAokQ09OVkVSU0FUSU9OX0xJU1RfRVZFTlRfVFlQRV9ERUxFVEVEEAMSMwovQ09OVkVSU0FUSU9OX0xJU1RfRVZFTlRfVFlQRV9SVU5fU1RBVFVTX0NIQU5HRUQQBBIyCi5DT05WRVJTQVRJT05fTElTVF9FVkVOVF9UWVBFX0lOREVYX1NZTkNfRkFJTEVEEAUSMQotQ09OVkVSU0FUSU9OX0xJU1RfRVZFTlRfVFlQRV9QUk9KRUNUU19DSEFOR0VEEAZCSVpHZ2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28vY29udmVyc2F0aW9ucy92MTtjb252ZXJzYXRpb25zdjFiBnByb3RvMw", [file_common_v1_conversation_item, file_common_v1_requester, file_common_v1_run_event]);
+  fileDesc("CiRjb252ZXJzYXRpb25zL3YxL2NvbnZlcnNhdGlvbnMucHJvdG8SEGNvbnZlcnNhdGlvbnMudjEi3gEKFENvbnZlcnNhdGlvbk1ldGFkYXRhEgoKAmlkGAEgASgJEjAKBHR5cGUYAiABKA4yIi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvblR5cGUSFwoKcHJvamVjdF9pZBgDIAEoCUgAiAEBEh4KEXByb2plY3RfZGlyZWN0b3J5GAQgASgJSAGIAQESKgoNaW5pdGlhbF9tb2RlbBgFIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZkINCgtfcHJvamVjdF9pZEIUChJfcHJvamVjdF9kaXJlY3RvcnkisQEKDENvbnZlcnNhdGlvbhI4CghtZXRhZGF0YRgBIAEoCzImLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uTWV0YWRhdGESDQoFdGl0bGUYAiABKAkSEgoKY3JlYXRlZF9hdBgDIAEoCRISCgp1cGRhdGVkX2F0GAQgASgJEhwKFGJyYW5jaF9sZWFmX2V2ZW50X2lkGAUgASgJEhIKCmRlbGV0ZWRfYXQYBiABKAkipAEKCFF1ZXN0aW9uEiwKBHR5cGUYASABKA4yHi5jb252ZXJzYXRpb25zLnYxLlF1ZXN0aW9uVHlwZRIpCgRpdGVtGAIgASgLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SJwoJcmVxdWVzdGVyGAMgASgLMhQuY29tbW9uLnYxLlJlcXVlc3RlchIWCg50aGlua2luZ19sZXZlbBgEIAEoCSJICghUaXRsZVNldBINCgV0aXRsZRgBIAEoCRItCgZzb3VyY2UYAiABKA4yHS5jb252ZXJzYXRpb25zLnYxLlRpdGxlU291cmNlIqoBCg5UaXRsZVJlcXVlc3RlZBIiCgVtb2RlbBgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIPCgdwdXJwb3NlGAIgASgJEhUKDXN5c3RlbV9wcm9tcHQYAyABKAkSGQoRcXVlc3Rpb25fZXZlbnRfaWQYBCABKAkSGQoRbWF4X291dHB1dF90b2tlbnMYBSABKAUSFgoOdGhpbmtpbmdfbGV2ZWwYBiABKAkiPgoTU3lzdGVtUHJvbXB0Q2hhbmdlZBIQCghhZ2VudF9pZBgBIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAIgASgJInUKD0FwcHJvdmFsRGVjaWRlZBITCgthcHByb3ZhbF9pZBgBIAEoCRIQCghhcHByb3ZlZBgCIAEoCBIPCgdjYWxsX2lkGAMgASgJEioKBXNjb3BlGAQgASgOMhsudG9vbHMudjEuQXBwcm92YWxSdWxlU2NvcGUiywkKEUNvbnZlcnNhdGlvbkV2ZW50Eg8KB3ZlcnNpb24YASABKAUSCgoCYXQYAiABKAkSEAoIc2VxdWVuY2UYAyABKAMSCgoCaWQYBCABKAkSEQoJcGFyZW50X2lkGAUgASgJEgwKBHR5cGUYBiABKAkSDgoGcnVuX2lkGAcgASgJEjoKCG1ldGFkYXRhGAggASgLMiYuY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb25NZXRhZGF0YUgAEi4KCHF1ZXN0aW9uGAkgASgLMhouY29udmVyc2F0aW9ucy52MS5RdWVzdGlvbkgAEiIKA3J1bhgKIAEoCzITLmNvbW1vbi52MS5SdW5FdmVudEgAEi8KCXRpdGxlX3NldBgLIAEoCzIaLmNvbnZlcnNhdGlvbnMudjEuVGl0bGVTZXRIABJGChVzeXN0ZW1fcHJvbXB0X2NoYW5nZWQYDCABKAsyJS5jb252ZXJzYXRpb25zLnYxLlN5c3RlbVByb21wdENoYW5nZWRIABI9ChBhcHByb3ZhbF9kZWNpZGVkGA0gASgLMiEuY29udmVyc2F0aW9ucy52MS5BcHByb3ZhbERlY2lkZWRIABI5Cg5pdGVtc19zbmFwc2hvdBgOIAEoCzIfLmNvbnZlcnNhdGlvbnMudjEuSXRlbXNTbmFwc2hvdEgAEjsKD3RpdGxlX3JlcXVlc3RlZBgPIAEoCzIgLmNvbnZlcnNhdGlvbnMudjEuVGl0bGVSZXF1ZXN0ZWRIABI3Cg1tb2RlbF9jaGFuZ2VkGBAgASgLMh4uY29udmVyc2F0aW9ucy52MS5Nb2RlbENoYW5nZWRIABI2CgxyZWdlbmVyYXRpb24YESABKAsyHi5jb252ZXJzYXRpb25zLnYxLlJlZ2VuZXJhdGlvbkgAEjsKD3Rvb2xfZGlzcGF0Y2hlZBgSIAEoCzIgLmNvbnZlcnNhdGlvbnMudjEuVG9vbERpc3BhdGNoZWRIABIxCgpydW5fcGF1c2VkGBMgASgLMhsuY29udmVyc2F0aW9ucy52MS5SdW5QYXVzZWRIABIzCgtydW5fcmVzdW1lZBgUIAEoCzIcLmNvbnZlcnNhdGlvbnMudjEuUnVuUmVzdW1lZEgAEkIKE3Rvb2xfcmVzdWx0X3Vua25vd24YFSABKAsyIy5jb252ZXJzYXRpb25zLnYxLlRvb2xSZXN1bHRVbmtub3duSAASRgoVdG9vbF9yZWNvdmVyeV9kZWNpZGVkGBYgASgLMiUuY29udmVyc2F0aW9ucy52MS5Ub29sUmVjb3ZlcnlEZWNpZGVkSAASRgoVYXBwcm92YWxfbW9kZV9jaGFuZ2VkGBcgASgLMiUuY29udmVyc2F0aW9ucy52MS5BcHByb3ZhbE1vZGVDaGFuZ2VkSAASPgoRdG9vbF9zdGVwX3N0YXJ0ZWQYGCABKAsyIS5jb252ZXJzYXRpb25zLnYxLlRvb2xTdGVwU3RhcnRlZEgAEiwKCmV2YWx1YXRpb24YGSABKAsyGC50b29scy52MS5Ub29sRXZhbHVhdGlvbhInCgVzcGlsbBgaIAEoCzIYLnRvb2xzLnYxLlNwaWxsUmVmZXJlbmNlQgkKB2NvbnRlbnQiTwoMUmVnZW5lcmF0aW9uEicKCXJlcXVlc3RlchgBIAEoCzIULmNvbW1vbi52MS5SZXF1ZXN0ZXISFgoOdGhpbmtpbmdfbGV2ZWwYAiABKAkiWwoMTW9kZWxDaGFuZ2VkEiIKBW1vZGVsGAEgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmEicKCXJlcXVlc3RlchgCIAEoCzIULmNvbW1vbi52MS5SZXF1ZXN0ZXIibAoNSXRlbXNTbmFwc2hvdBIqCgVpdGVtcxgBIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEi8KDGFjdGl2ZV9yZXRyeRgCIAEoCzIZLmNvbW1vbi52MS5SZXRyeVNjaGVkdWxlZCKlAQoVQ29udmVyc2F0aW9uTGlzdEV2ZW50EjkKBHR5cGUYASABKA4yKy5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbkxpc3RFdmVudFR5cGUSFwoPY29udmVyc2F0aW9uX2lkGAIgASgJEg4KBnJ1bl9pZBgDIAEoCRIoCgpydW5fc3RhdHVzGAQgASgOMhQuY29tbW9uLnYxLlJ1blN0YXR1cyJfChlMaXN0Q29udmVyc2F0aW9uc1Jlc3BvbnNlEi0KBWl0ZW1zGAEgAygLMh4uY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb24SEwoLbmV4dF9jdXJzb3IYAiABKAkiUgoaQ3JlYXRlQ29udmVyc2F0aW9uUmVzcG9uc2USNAoMY29udmVyc2F0aW9uGAEgASgLMh4uY29udmVyc2F0aW9ucy52MS5Db252ZXJzYXRpb24iLwoZQ3JlYXRlQ29udmVyc2F0aW9uUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJItoKChdHZXRDb252ZXJzYXRpb25SZXNwb25zZRI0Cgxjb252ZXJzYXRpb24YASABKAsyHi5jb252ZXJzYXRpb25zLnYxLkNvbnZlcnNhdGlvbhIqCgVpdGVtcxgCIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhUKDWFjdGl2ZV9ydW5faWQYAyABKAkSKAoIbGFzdF9ydW4YBCABKAsyFi5jb21tb24udjEuUnVuRmluaXNoZWQSFQoNbGFzdF9zZXF1ZW5jZRgFIAEoAxIdChVjb250aW51YXRpb25faXRlbV9pZHMYBiADKAkSFwoPdGhpbmtpbmdfbGV2ZWxzGAcgAygJEhIKCm1vZGVsX25hbWUYCCABKAkSLwoMYWN0aXZlX3JldHJ5GAkgASgLMhkuY29tbW9uLnYxLlJldHJ5U2NoZWR1bGVkEjQKCGJyYW5jaGVzGAogASgLMiIuY29udmVyc2F0aW9ucy52MS5CcmFuY2hOYXZpZ2F0aW9uEiIKBW1vZGVsGAsgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmEhUKDXZpZXdfcmV2aXNpb24YDCABKAkSWwoSYW5zd2VyX21vZGVsX25hbWVzGA0gAygLMj8uY29udmVyc2F0aW9ucy52MS5HZXRDb252ZXJzYXRpb25SZXNwb25zZS5BbnN3ZXJNb2RlbE5hbWVzRW50cnkSGQoRYWN0aXZlX21vZGVsX25hbWUYDiABKAkSFgoOYnJhbmNoX2RhbWFnZWQYDyABKAgSEwoLbGFzdF9ydW5faWQYECABKAkSYQoVYW5zd2VyX3Byb3ZpZGVyX25hbWVzGBEgAygLMkIuY29udmVyc2F0aW9ucy52MS5HZXRDb252ZXJzYXRpb25SZXNwb25zZS5BbnN3ZXJQcm92aWRlck5hbWVzRW50cnkSHAoUYWN0aXZlX3Byb3ZpZGVyX25hbWUYEiABKAkSGQoRYWN0aXZlX2NvbXBhY3Rpb24YEyABKAgSLQoQY29tcGFjdGlvbl9lcnJvchgUIAEoCzITLmNvbW1vbi52MS5SdW5FcnJvchIoCgpydW5fc3RhdHVzGBUgASgOMhQuY29tbW9uLnYxLlJ1blN0YXR1cxIuCg1hcHByb3ZhbF9tb2RlGBYgASgOMhcuY29tbW9uLnYxLkFwcHJvdmFsTW9kZRI8ChFwZW5kaW5nX2FwcHJvdmFscxgXIAMoCzIhLmNvbnZlcnNhdGlvbnMudjEuUGVuZGluZ0FwcHJvdmFsEhUKDXVua25vd25fY2FsbHMYGCADKAkSDQoFc3RlcHMYGSABKAUSEQoJbWF4X3N0ZXBzGBogASgFElYKD3Rvb2xfYWN0aXZpdGllcxgbIAMoCzI9LmNvbnZlcnNhdGlvbnMudjEuR2V0Q29udmVyc2F0aW9uUmVzcG9uc2UuVG9vbEFjdGl2aXRpZXNFbnRyeRIyChFydW5fYXBwcm92YWxfbW9kZRgcIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGUaNwoVQW5zd2VyTW9kZWxOYW1lc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaOgoYQW5zd2VyUHJvdmlkZXJOYW1lc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaVQoTVG9vbEFjdGl2aXRpZXNFbnRyeRILCgNrZXkYASABKAkSLQoFdmFsdWUYAiABKAsyHi5jb252ZXJzYXRpb25zLnYxLlRvb2xBY3Rpdml0eToCOAEibwoQQnJhbmNoTmF2aWdhdGlvbhIQCghwb3NpdGlvbhgBIAEoBRINCgV0b3RhbBgCIAEoBRIeChZwcmV2aW91c19sZWFmX2V2ZW50X2lkGAMgASgJEhoKEm5leHRfbGVhZl9ldmVudF9pZBgEIAEoCSIwChdDb252ZXJzYXRpb25WaWV3Q2hhbmdlZBIVCg12aWV3X3JldmlzaW9uGAEgASgJIkMKE1N3aXRjaEJyYW5jaFJlcXVlc3QSFQoNbGVhZl9ldmVudF9pZBgBIAEoCRIVCg12aWV3X3JldmlzaW9uGAIgASgJIkwKD1NldE1vZGVsUmVxdWVzdBIiCgVtb2RlbBgBIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIVCg12aWV3X3JldmlzaW9uGAIgASgJIlQKHkxpc3RDb252ZXJzYXRpb25Nb2RlbHNSZXNwb25zZRIyCgVpdGVtcxgBIAMoCzIjLmNvbnZlcnNhdGlvbnMudjEuQ29udmVyc2F0aW9uTW9kZWwiWgoRQ29udmVyc2F0aW9uTW9kZWwSIAoDcmVmGAEgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmEgwKBG5hbWUYAiABKAkSFQoNcHJvdmlkZXJfbmFtZRgDIAEoCSJjChNFZGl0UXVlc3Rpb25SZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSDAoEdGV4dBgCIAEoCRIWCg50aGlua2luZ19sZXZlbBgDIAEoCRIVCg12aWV3X3JldmlzaW9uGAQgASgJImMKEVJlZ2VuZXJhdGVSZXF1ZXN0Eg8KB2l0ZW1faWQYASABKAkSFgoOdGhpbmtpbmdfbGV2ZWwYAiABKAkSFQoNdmlld19yZXZpc2lvbhgDIAEoCRIOCgZydW5faWQYBCABKAkiSQoKQXNrUmVxdWVzdBIMCgR0ZXh0GAEgASgJEhYKDnRoaW5raW5nX2xldmVsGAIgASgJEhUKDXZpZXdfcmV2aXNpb24YAyABKAkiMQoLQXNrUmVzcG9uc2USDgoGcnVuX2lkGAEgASgJEhIKCmV2ZW50c191cmwYAiABKAkiQAoPQ29udGludWVSZXF1ZXN0EhYKDnRoaW5raW5nX2xldmVsGAEgASgJEhUKDXZpZXdfcmV2aXNpb24YAiABKAkiNgoQQ29udGludWVSZXNwb25zZRIOCgZydW5faWQYASABKAkSEgoKZXZlbnRzX3VybBgCIAEoCSIqChlSZW5hbWVDb252ZXJzYXRpb25SZXF1ZXN0Eg0KBXRpdGxlGAEgASgJIicKDkNvbXBhY3RSZXF1ZXN0EhUKDXZpZXdfcmV2aXNpb24YASABKAkiNQoPQ29tcGFjdFJlc3BvbnNlEg4KBnJ1bl9pZBgBIAEoCRISCgpldmVudHNfdXJsGAIgASgJInQKDFRvb2xBY3Rpdml0eRIOCgZydW5faWQYASABKAkSFQoNZGlzcGF0Y2hlZF9hdBgCIAEoCRIUCgxjb21wbGV0ZWRfYXQYAyABKAkSJwoFc3BpbGwYBCABKAsyGC50b29scy52MS5TcGlsbFJlZmVyZW5jZSJUCg9QZW5kaW5nQXBwcm92YWwSEwoLYXBwcm92YWxfaWQYASABKAkSLAoKZXZhbHVhdGlvbhgCIAEoCzIYLnRvb2xzLnYxLlRvb2xFdmFsdWF0aW9uIk4KDlRvb2xEaXNwYXRjaGVkEg8KB2NhbGxfaWQYASABKAkSKwoKcmlza19sZXZlbBgCIAEoDjIXLnRvb2xzLnYxLlRvb2xSaXNrTGV2ZWwiHwoPVG9vbFN0ZXBTdGFydGVkEgwKBHN0ZXAYASABKAUiMQoJUnVuUGF1c2VkEiQKBnN0YXR1cxgBIAEoDjIULmNvbW1vbi52MS5SdW5TdGF0dXMiJgoKUnVuUmVzdW1lZBIYChBhZGRpdGlvbmFsX3N0ZXBzGAEgASgFIiQKEVRvb2xSZXN1bHRVbmtub3duEg8KB2NhbGxfaWQYASABKAkiWAoTVG9vbFJlY292ZXJ5RGVjaWRlZBIPCgdjYWxsX2lkGAEgASgJEjAKBmFjdGlvbhgCIAEoDjIgLmNvbnZlcnNhdGlvbnMudjEuUmVjb3ZlcnlBY3Rpb24iPAoTQXBwcm92YWxNb2RlQ2hhbmdlZBIlCgRtb2RlGAEgASgOMhcuY29tbW9uLnYxLkFwcHJvdmFsTW9kZSJkChZTZXRBcHByb3ZhbE1vZGVSZXF1ZXN0EhUKDXZpZXdfcmV2aXNpb24YASABKAkSKgoEbW9kZRgCIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGVIAIgBAUIHCgVfbW9kZSJ1Cg5BcHByb3ZhbENob2ljZRITCgthcHByb3ZhbF9pZBgBIAEoCRIVCghhcHByb3ZlZBgCIAEoCEgAiAEBEioKBXNjb3BlGAMgASgOMhsudG9vbHMudjEuQXBwcm92YWxSdWxlU2NvcGVCCwoJX2FwcHJvdmVkImQKFkRlY2lkZUFwcHJvdmFsc1JlcXVlc3QSFQoNdmlld19yZXZpc2lvbhgBIAEoCRIzCglkZWNpc2lvbnMYAiADKAsyIC5jb252ZXJzYXRpb25zLnYxLkFwcHJvdmFsQ2hvaWNlImEKEFJlc3VtZVJ1blJlcXVlc3QSFQoNdmlld19yZXZpc2lvbhgBIAEoCRI2CgdjaG9pY2VzGAIgAygLMiUuY29udmVyc2F0aW9ucy52MS5Ub29sUmVjb3ZlcnlEZWNpZGVkIikKEEV4dGVuZFJ1blJlcXVlc3QSFQoNdmlld19yZXZpc2lvbhgBIAEoCSI4ChJSdW5Db250cm9sUmVzcG9uc2USDgoGcnVuX2lkGAEgASgJEhIKCmV2ZW50c191cmwYAiABKAkquwEKEENvbnZlcnNhdGlvblR5cGUSIQodQ09OVkVSU0FUSU9OX1RZUEVfVU5TUEVDSUZJRUQQABIdChlDT05WRVJTQVRJT05fVFlQRV9HRU5FUkFMEAESHQoZQ09OVkVSU0FUSU9OX1RZUEVfUFJPSkVDVBACEiQKIENPTlZFUlNBVElPTl9UWVBFX0tOT1dMRURHRV9CQVNFEAMSIAocQ09OVkVSU0FUSU9OX1RZUEVfQVVUT01BVElPThAEKnsKDFF1ZXN0aW9uVHlwZRIdChlRVUVTVElPTl9UWVBFX1VOU1BFQ0lGSUVEEAASGAoUUVVFU1RJT05fVFlQRV9OT1JNQUwQARIaChZRVUVTVElPTl9UWVBFX0NPTlRJTlVFEAISFgoSUVVFU1RJT05fVFlQRV9FRElUEAMqXgoLVGl0bGVTb3VyY2USHAoYVElUTEVfU09VUkNFX1VOU1BFQ0lGSUVEEAASGgoWVElUTEVfU09VUkNFX0FVVE9NQVRJQxABEhUKEVRJVExFX1NPVVJDRV9VU0VSEAIq4wIKGUNvbnZlcnNhdGlvbkxpc3RFdmVudFR5cGUSLAooQ09OVkVSU0FUSU9OX0xJU1RfRVZFTlRfVFlQRV9VTlNQRUNJRklFRBAAEigKJENPTlZFUlNBVElPTl9MSVNUX0VWRU5UX1RZUEVfQ1JFQVRFRBABEigKJENPTlZFUlNBVElPTl9MSVNUX0VWRU5UX1RZUEVfUkVOQU1FRBACEigKJENPTlZFUlNBVElPTl9MSVNUX0VWRU5UX1RZUEVfREVMRVRFRBADEjMKL0NPTlZFUlNBVElPTl9MSVNUX0VWRU5UX1RZUEVfUlVOX1NUQVRVU19DSEFOR0VEEAQSMgouQ09OVkVSU0FUSU9OX0xJU1RfRVZFTlRfVFlQRV9JTkRFWF9TWU5DX0ZBSUxFRBAFEjEKLUNPTlZFUlNBVElPTl9MSVNUX0VWRU5UX1RZUEVfUFJPSkVDVFNfQ0hBTkdFRBAGKmYKDlJlY292ZXJ5QWN0aW9uEh8KG1JFQ09WRVJZX0FDVElPTl9VTlNQRUNJRklFRBAAEhkKFVJFQ09WRVJZX0FDVElPTl9SRVRSWRABEhgKFFJFQ09WRVJZX0FDVElPTl9TS0lQEAJCSVpHZ2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28vY29udmVyc2F0aW9ucy92MTtjb252ZXJzYXRpb25zdjFiBnByb3RvMw", [file_common_v1_approval, file_common_v1_conversation_item, file_common_v1_requester, file_common_v1_run_event, file_tools_v1_tools]);
 
 /**
  * @generated from message conversations.v1.ConversationMetadata
@@ -387,6 +391,16 @@ export type ApprovalDecided = Message<"conversations.v1.ApprovalDecided"> & {
    * @generated from field: bool approved = 2;
    */
   approved: boolean;
+
+  /**
+   * @generated from field: string call_id = 3;
+   */
+  callId: string;
+
+  /**
+   * @generated from field: tools.v1.ApprovalRuleScope scope = 4;
+   */
+  scope: ApprovalRuleScope;
 };
 
 /**
@@ -402,6 +416,16 @@ export type ApprovalDecidedJson = {
    * @generated from field: bool approved = 2;
    */
   approved?: boolean;
+
+  /**
+   * @generated from field: string call_id = 3;
+   */
+  callId?: string;
+
+  /**
+   * @generated from field: tools.v1.ApprovalRuleScope scope = 4;
+   */
+  scope?: ApprovalRuleScopeJson;
 };
 
 /**
@@ -516,7 +540,63 @@ export type ConversationEvent = Message<"conversations.v1.ConversationEvent"> & 
      */
     value: Regeneration;
     case: "regeneration";
+  } | {
+    /**
+     * @generated from field: conversations.v1.ToolDispatched tool_dispatched = 18;
+     */
+    value: ToolDispatched;
+    case: "toolDispatched";
+  } | {
+    /**
+     * @generated from field: conversations.v1.RunPaused run_paused = 19;
+     */
+    value: RunPaused;
+    case: "runPaused";
+  } | {
+    /**
+     * @generated from field: conversations.v1.RunResumed run_resumed = 20;
+     */
+    value: RunResumed;
+    case: "runResumed";
+  } | {
+    /**
+     * @generated from field: conversations.v1.ToolResultUnknown tool_result_unknown = 21;
+     */
+    value: ToolResultUnknown;
+    case: "toolResultUnknown";
+  } | {
+    /**
+     * @generated from field: conversations.v1.ToolRecoveryDecided tool_recovery_decided = 22;
+     */
+    value: ToolRecoveryDecided;
+    case: "toolRecoveryDecided";
+  } | {
+    /**
+     * @generated from field: conversations.v1.ApprovalModeChanged approval_mode_changed = 23;
+     */
+    value: ApprovalModeChanged;
+    case: "approvalModeChanged";
+  } | {
+    /**
+     * @generated from field: conversations.v1.ToolStepStarted tool_step_started = 24;
+     */
+    value: ToolStepStarted;
+    case: "toolStepStarted";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * 与 approval_requested 同条写入。浏览器不接收批准指纹。
+   *
+   * @generated from field: tools.v1.ToolEvaluation evaluation = 25;
+   */
+  evaluation?: ToolEvaluation | undefined;
+
+  /**
+   * 与工具结果同条写入。
+   *
+   * @generated from field: tools.v1.SpillReference spill = 26;
+   */
+  spill?: SpillReference | undefined;
 };
 
 /**
@@ -610,6 +690,55 @@ export type ConversationEventJson = {
    * @generated from field: conversations.v1.Regeneration regeneration = 17;
    */
   regeneration?: RegenerationJson;
+
+  /**
+   * @generated from field: conversations.v1.ToolDispatched tool_dispatched = 18;
+   */
+  toolDispatched?: ToolDispatchedJson;
+
+  /**
+   * @generated from field: conversations.v1.RunPaused run_paused = 19;
+   */
+  runPaused?: RunPausedJson;
+
+  /**
+   * @generated from field: conversations.v1.RunResumed run_resumed = 20;
+   */
+  runResumed?: RunResumedJson;
+
+  /**
+   * @generated from field: conversations.v1.ToolResultUnknown tool_result_unknown = 21;
+   */
+  toolResultUnknown?: ToolResultUnknownJson;
+
+  /**
+   * @generated from field: conversations.v1.ToolRecoveryDecided tool_recovery_decided = 22;
+   */
+  toolRecoveryDecided?: ToolRecoveryDecidedJson;
+
+  /**
+   * @generated from field: conversations.v1.ApprovalModeChanged approval_mode_changed = 23;
+   */
+  approvalModeChanged?: ApprovalModeChangedJson;
+
+  /**
+   * @generated from field: conversations.v1.ToolStepStarted tool_step_started = 24;
+   */
+  toolStepStarted?: ToolStepStartedJson;
+
+  /**
+   * 与 approval_requested 同条写入。浏览器不接收批准指纹。
+   *
+   * @generated from field: tools.v1.ToolEvaluation evaluation = 25;
+   */
+  evaluation?: ToolEvaluationJson;
+
+  /**
+   * 与工具结果同条写入。
+   *
+   * @generated from field: tools.v1.SpillReference spill = 26;
+   */
+  spill?: SpillReferenceJson;
 };
 
 /**
@@ -999,6 +1128,46 @@ export type GetConversationResponse = Message<"conversations.v1.GetConversationR
    * @generated from field: common.v1.RunError compaction_error = 20;
    */
   compactionError?: RunError | undefined;
+
+  /**
+   * @generated from field: common.v1.RunStatus run_status = 21;
+   */
+  runStatus: RunStatus;
+
+  /**
+   * @generated from field: common.v1.ApprovalMode approval_mode = 22;
+   */
+  approvalMode: ApprovalMode;
+
+  /**
+   * @generated from field: repeated conversations.v1.PendingApproval pending_approvals = 23;
+   */
+  pendingApprovals: PendingApproval[];
+
+  /**
+   * @generated from field: repeated string unknown_calls = 24;
+   */
+  unknownCalls: string[];
+
+  /**
+   * @generated from field: int32 steps = 25;
+   */
+  steps: number;
+
+  /**
+   * @generated from field: int32 max_steps = 26;
+   */
+  maxSteps: number;
+
+  /**
+   * @generated from field: map<string, conversations.v1.ToolActivity> tool_activities = 27;
+   */
+  toolActivities: { [key: string]: ToolActivity };
+
+  /**
+   * @generated from field: common.v1.ApprovalMode run_approval_mode = 28;
+   */
+  runApprovalMode: ApprovalMode;
 };
 
 /**
@@ -1106,6 +1275,46 @@ export type GetConversationResponseJson = {
    * @generated from field: common.v1.RunError compaction_error = 20;
    */
   compactionError?: RunErrorJson;
+
+  /**
+   * @generated from field: common.v1.RunStatus run_status = 21;
+   */
+  runStatus?: RunStatusJson;
+
+  /**
+   * @generated from field: common.v1.ApprovalMode approval_mode = 22;
+   */
+  approvalMode?: ApprovalModeJson;
+
+  /**
+   * @generated from field: repeated conversations.v1.PendingApproval pending_approvals = 23;
+   */
+  pendingApprovals?: PendingApprovalJson[];
+
+  /**
+   * @generated from field: repeated string unknown_calls = 24;
+   */
+  unknownCalls?: string[];
+
+  /**
+   * @generated from field: int32 steps = 25;
+   */
+  steps?: number;
+
+  /**
+   * @generated from field: int32 max_steps = 26;
+   */
+  maxSteps?: number;
+
+  /**
+   * @generated from field: map<string, conversations.v1.ToolActivity> tool_activities = 27;
+   */
+  toolActivities?: { [key: string]: ToolActivityJson };
+
+  /**
+   * @generated from field: common.v1.ApprovalMode run_approval_mode = 28;
+   */
+  runApprovalMode?: ApprovalModeJson;
 };
 
 /**
@@ -1723,6 +1932,531 @@ export const CompactResponseSchema: GenMessage<CompactResponse, {jsonType: Compa
   messageDesc(file_conversations_v1_conversations, 30);
 
 /**
+ * @generated from message conversations.v1.ToolActivity
+ */
+export type ToolActivity = Message<"conversations.v1.ToolActivity"> & {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: string dispatched_at = 2;
+   */
+  dispatchedAt: string;
+
+  /**
+   * @generated from field: string completed_at = 3;
+   */
+  completedAt: string;
+
+  /**
+   * @generated from field: tools.v1.SpillReference spill = 4;
+   */
+  spill?: SpillReference | undefined;
+};
+
+/**
+ * @generated from message conversations.v1.ToolActivity
+ */
+export type ToolActivityJson = {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId?: string;
+
+  /**
+   * @generated from field: string dispatched_at = 2;
+   */
+  dispatchedAt?: string;
+
+  /**
+   * @generated from field: string completed_at = 3;
+   */
+  completedAt?: string;
+
+  /**
+   * @generated from field: tools.v1.SpillReference spill = 4;
+   */
+  spill?: SpillReferenceJson;
+};
+
+/**
+ * Describes the message conversations.v1.ToolActivity.
+ * Use `create(ToolActivitySchema)` to create a new message.
+ */
+export const ToolActivitySchema: GenMessage<ToolActivity, {jsonType: ToolActivityJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 31);
+
+/**
+ * @generated from message conversations.v1.PendingApproval
+ */
+export type PendingApproval = Message<"conversations.v1.PendingApproval"> & {
+  /**
+   * @generated from field: string approval_id = 1;
+   */
+  approvalId: string;
+
+  /**
+   * @generated from field: tools.v1.ToolEvaluation evaluation = 2;
+   */
+  evaluation?: ToolEvaluation | undefined;
+};
+
+/**
+ * @generated from message conversations.v1.PendingApproval
+ */
+export type PendingApprovalJson = {
+  /**
+   * @generated from field: string approval_id = 1;
+   */
+  approvalId?: string;
+
+  /**
+   * @generated from field: tools.v1.ToolEvaluation evaluation = 2;
+   */
+  evaluation?: ToolEvaluationJson;
+};
+
+/**
+ * Describes the message conversations.v1.PendingApproval.
+ * Use `create(PendingApprovalSchema)` to create a new message.
+ */
+export const PendingApprovalSchema: GenMessage<PendingApproval, {jsonType: PendingApprovalJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 32);
+
+/**
+ * @generated from message conversations.v1.ToolDispatched
+ */
+export type ToolDispatched = Message<"conversations.v1.ToolDispatched"> & {
+  /**
+   * @generated from field: string call_id = 1;
+   */
+  callId: string;
+
+  /**
+   * @generated from field: tools.v1.ToolRiskLevel risk_level = 2;
+   */
+  riskLevel: ToolRiskLevel;
+};
+
+/**
+ * @generated from message conversations.v1.ToolDispatched
+ */
+export type ToolDispatchedJson = {
+  /**
+   * @generated from field: string call_id = 1;
+   */
+  callId?: string;
+
+  /**
+   * @generated from field: tools.v1.ToolRiskLevel risk_level = 2;
+   */
+  riskLevel?: ToolRiskLevelJson;
+};
+
+/**
+ * Describes the message conversations.v1.ToolDispatched.
+ * Use `create(ToolDispatchedSchema)` to create a new message.
+ */
+export const ToolDispatchedSchema: GenMessage<ToolDispatched, {jsonType: ToolDispatchedJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 33);
+
+/**
+ * @generated from message conversations.v1.ToolStepStarted
+ */
+export type ToolStepStarted = Message<"conversations.v1.ToolStepStarted"> & {
+  /**
+   * @generated from field: int32 step = 1;
+   */
+  step: number;
+};
+
+/**
+ * @generated from message conversations.v1.ToolStepStarted
+ */
+export type ToolStepStartedJson = {
+  /**
+   * @generated from field: int32 step = 1;
+   */
+  step?: number;
+};
+
+/**
+ * Describes the message conversations.v1.ToolStepStarted.
+ * Use `create(ToolStepStartedSchema)` to create a new message.
+ */
+export const ToolStepStartedSchema: GenMessage<ToolStepStarted, {jsonType: ToolStepStartedJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 34);
+
+/**
+ * @generated from message conversations.v1.RunPaused
+ */
+export type RunPaused = Message<"conversations.v1.RunPaused"> & {
+  /**
+   * @generated from field: common.v1.RunStatus status = 1;
+   */
+  status: RunStatus;
+};
+
+/**
+ * @generated from message conversations.v1.RunPaused
+ */
+export type RunPausedJson = {
+  /**
+   * @generated from field: common.v1.RunStatus status = 1;
+   */
+  status?: RunStatusJson;
+};
+
+/**
+ * Describes the message conversations.v1.RunPaused.
+ * Use `create(RunPausedSchema)` to create a new message.
+ */
+export const RunPausedSchema: GenMessage<RunPaused, {jsonType: RunPausedJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 35);
+
+/**
+ * @generated from message conversations.v1.RunResumed
+ */
+export type RunResumed = Message<"conversations.v1.RunResumed"> & {
+  /**
+   * @generated from field: int32 additional_steps = 1;
+   */
+  additionalSteps: number;
+};
+
+/**
+ * @generated from message conversations.v1.RunResumed
+ */
+export type RunResumedJson = {
+  /**
+   * @generated from field: int32 additional_steps = 1;
+   */
+  additionalSteps?: number;
+};
+
+/**
+ * Describes the message conversations.v1.RunResumed.
+ * Use `create(RunResumedSchema)` to create a new message.
+ */
+export const RunResumedSchema: GenMessage<RunResumed, {jsonType: RunResumedJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 36);
+
+/**
+ * @generated from message conversations.v1.ToolResultUnknown
+ */
+export type ToolResultUnknown = Message<"conversations.v1.ToolResultUnknown"> & {
+  /**
+   * @generated from field: string call_id = 1;
+   */
+  callId: string;
+};
+
+/**
+ * @generated from message conversations.v1.ToolResultUnknown
+ */
+export type ToolResultUnknownJson = {
+  /**
+   * @generated from field: string call_id = 1;
+   */
+  callId?: string;
+};
+
+/**
+ * Describes the message conversations.v1.ToolResultUnknown.
+ * Use `create(ToolResultUnknownSchema)` to create a new message.
+ */
+export const ToolResultUnknownSchema: GenMessage<ToolResultUnknown, {jsonType: ToolResultUnknownJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 37);
+
+/**
+ * @generated from message conversations.v1.ToolRecoveryDecided
+ */
+export type ToolRecoveryDecided = Message<"conversations.v1.ToolRecoveryDecided"> & {
+  /**
+   * @generated from field: string call_id = 1;
+   */
+  callId: string;
+
+  /**
+   * @generated from field: conversations.v1.RecoveryAction action = 2;
+   */
+  action: RecoveryAction;
+};
+
+/**
+ * @generated from message conversations.v1.ToolRecoveryDecided
+ */
+export type ToolRecoveryDecidedJson = {
+  /**
+   * @generated from field: string call_id = 1;
+   */
+  callId?: string;
+
+  /**
+   * @generated from field: conversations.v1.RecoveryAction action = 2;
+   */
+  action?: RecoveryActionJson;
+};
+
+/**
+ * Describes the message conversations.v1.ToolRecoveryDecided.
+ * Use `create(ToolRecoveryDecidedSchema)` to create a new message.
+ */
+export const ToolRecoveryDecidedSchema: GenMessage<ToolRecoveryDecided, {jsonType: ToolRecoveryDecidedJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 38);
+
+/**
+ * @generated from message conversations.v1.ApprovalModeChanged
+ */
+export type ApprovalModeChanged = Message<"conversations.v1.ApprovalModeChanged"> & {
+  /**
+   * @generated from field: common.v1.ApprovalMode mode = 1;
+   */
+  mode: ApprovalMode;
+};
+
+/**
+ * @generated from message conversations.v1.ApprovalModeChanged
+ */
+export type ApprovalModeChangedJson = {
+  /**
+   * @generated from field: common.v1.ApprovalMode mode = 1;
+   */
+  mode?: ApprovalModeJson;
+};
+
+/**
+ * Describes the message conversations.v1.ApprovalModeChanged.
+ * Use `create(ApprovalModeChangedSchema)` to create a new message.
+ */
+export const ApprovalModeChangedSchema: GenMessage<ApprovalModeChanged, {jsonType: ApprovalModeChangedJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 39);
+
+/**
+ * @generated from message conversations.v1.SetApprovalModeRequest
+ */
+export type SetApprovalModeRequest = Message<"conversations.v1.SetApprovalModeRequest"> & {
+  /**
+   * @generated from field: string view_revision = 1;
+   */
+  viewRevision: string;
+
+  /**
+   * @generated from field: optional common.v1.ApprovalMode mode = 2;
+   */
+  mode?: ApprovalMode | undefined;
+};
+
+/**
+ * @generated from message conversations.v1.SetApprovalModeRequest
+ */
+export type SetApprovalModeRequestJson = {
+  /**
+   * @generated from field: string view_revision = 1;
+   */
+  viewRevision?: string;
+
+  /**
+   * @generated from field: optional common.v1.ApprovalMode mode = 2;
+   */
+  mode?: ApprovalModeJson;
+};
+
+/**
+ * Describes the message conversations.v1.SetApprovalModeRequest.
+ * Use `create(SetApprovalModeRequestSchema)` to create a new message.
+ */
+export const SetApprovalModeRequestSchema: GenMessage<SetApprovalModeRequest, {jsonType: SetApprovalModeRequestJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 40);
+
+/**
+ * @generated from message conversations.v1.ApprovalChoice
+ */
+export type ApprovalChoice = Message<"conversations.v1.ApprovalChoice"> & {
+  /**
+   * @generated from field: string approval_id = 1;
+   */
+  approvalId: string;
+
+  /**
+   * @generated from field: optional bool approved = 2;
+   */
+  approved?: boolean | undefined;
+
+  /**
+   * @generated from field: tools.v1.ApprovalRuleScope scope = 3;
+   */
+  scope: ApprovalRuleScope;
+};
+
+/**
+ * @generated from message conversations.v1.ApprovalChoice
+ */
+export type ApprovalChoiceJson = {
+  /**
+   * @generated from field: string approval_id = 1;
+   */
+  approvalId?: string;
+
+  /**
+   * @generated from field: optional bool approved = 2;
+   */
+  approved?: boolean;
+
+  /**
+   * @generated from field: tools.v1.ApprovalRuleScope scope = 3;
+   */
+  scope?: ApprovalRuleScopeJson;
+};
+
+/**
+ * Describes the message conversations.v1.ApprovalChoice.
+ * Use `create(ApprovalChoiceSchema)` to create a new message.
+ */
+export const ApprovalChoiceSchema: GenMessage<ApprovalChoice, {jsonType: ApprovalChoiceJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 41);
+
+/**
+ * @generated from message conversations.v1.DecideApprovalsRequest
+ */
+export type DecideApprovalsRequest = Message<"conversations.v1.DecideApprovalsRequest"> & {
+  /**
+   * @generated from field: string view_revision = 1;
+   */
+  viewRevision: string;
+
+  /**
+   * @generated from field: repeated conversations.v1.ApprovalChoice decisions = 2;
+   */
+  decisions: ApprovalChoice[];
+};
+
+/**
+ * @generated from message conversations.v1.DecideApprovalsRequest
+ */
+export type DecideApprovalsRequestJson = {
+  /**
+   * @generated from field: string view_revision = 1;
+   */
+  viewRevision?: string;
+
+  /**
+   * @generated from field: repeated conversations.v1.ApprovalChoice decisions = 2;
+   */
+  decisions?: ApprovalChoiceJson[];
+};
+
+/**
+ * Describes the message conversations.v1.DecideApprovalsRequest.
+ * Use `create(DecideApprovalsRequestSchema)` to create a new message.
+ */
+export const DecideApprovalsRequestSchema: GenMessage<DecideApprovalsRequest, {jsonType: DecideApprovalsRequestJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 42);
+
+/**
+ * @generated from message conversations.v1.ResumeRunRequest
+ */
+export type ResumeRunRequest = Message<"conversations.v1.ResumeRunRequest"> & {
+  /**
+   * @generated from field: string view_revision = 1;
+   */
+  viewRevision: string;
+
+  /**
+   * @generated from field: repeated conversations.v1.ToolRecoveryDecided choices = 2;
+   */
+  choices: ToolRecoveryDecided[];
+};
+
+/**
+ * @generated from message conversations.v1.ResumeRunRequest
+ */
+export type ResumeRunRequestJson = {
+  /**
+   * @generated from field: string view_revision = 1;
+   */
+  viewRevision?: string;
+
+  /**
+   * @generated from field: repeated conversations.v1.ToolRecoveryDecided choices = 2;
+   */
+  choices?: ToolRecoveryDecidedJson[];
+};
+
+/**
+ * Describes the message conversations.v1.ResumeRunRequest.
+ * Use `create(ResumeRunRequestSchema)` to create a new message.
+ */
+export const ResumeRunRequestSchema: GenMessage<ResumeRunRequest, {jsonType: ResumeRunRequestJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 43);
+
+/**
+ * @generated from message conversations.v1.ExtendRunRequest
+ */
+export type ExtendRunRequest = Message<"conversations.v1.ExtendRunRequest"> & {
+  /**
+   * @generated from field: string view_revision = 1;
+   */
+  viewRevision: string;
+};
+
+/**
+ * @generated from message conversations.v1.ExtendRunRequest
+ */
+export type ExtendRunRequestJson = {
+  /**
+   * @generated from field: string view_revision = 1;
+   */
+  viewRevision?: string;
+};
+
+/**
+ * Describes the message conversations.v1.ExtendRunRequest.
+ * Use `create(ExtendRunRequestSchema)` to create a new message.
+ */
+export const ExtendRunRequestSchema: GenMessage<ExtendRunRequest, {jsonType: ExtendRunRequestJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 44);
+
+/**
+ * @generated from message conversations.v1.RunControlResponse
+ */
+export type RunControlResponse = Message<"conversations.v1.RunControlResponse"> & {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: string events_url = 2;
+   */
+  eventsUrl: string;
+};
+
+/**
+ * @generated from message conversations.v1.RunControlResponse
+ */
+export type RunControlResponseJson = {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId?: string;
+
+  /**
+   * @generated from field: string events_url = 2;
+   */
+  eventsUrl?: string;
+};
+
+/**
+ * Describes the message conversations.v1.RunControlResponse.
+ * Use `create(RunControlResponseSchema)` to create a new message.
+ */
+export const RunControlResponseSchema: GenMessage<RunControlResponse, {jsonType: RunControlResponseJson}> = /*@__PURE__*/
+  messageDesc(file_conversations_v1_conversations, 45);
+
+/**
  * @generated from enum conversations.v1.ConversationType
  */
 export enum ConversationType {
@@ -1880,4 +2614,35 @@ export type ConversationListEventTypeJson = "CONVERSATION_LIST_EVENT_TYPE_UNSPEC
  */
 export const ConversationListEventTypeSchema: GenEnum<ConversationListEventType, ConversationListEventTypeJson> = /*@__PURE__*/
   enumDesc(file_conversations_v1_conversations, 3);
+
+/**
+ * @generated from enum conversations.v1.RecoveryAction
+ */
+export enum RecoveryAction {
+  /**
+   * @generated from enum value: RECOVERY_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: RECOVERY_ACTION_RETRY = 1;
+   */
+  RETRY = 1,
+
+  /**
+   * @generated from enum value: RECOVERY_ACTION_SKIP = 2;
+   */
+  SKIP = 2,
+}
+
+/**
+ * @generated from enum conversations.v1.RecoveryAction
+ */
+export type RecoveryActionJson = "RECOVERY_ACTION_UNSPECIFIED" | "RECOVERY_ACTION_RETRY" | "RECOVERY_ACTION_SKIP";
+
+/**
+ * Describes the enum conversations.v1.RecoveryAction.
+ */
+export const RecoveryActionSchema: GenEnum<RecoveryAction, RecoveryActionJson> = /*@__PURE__*/
+  enumDesc(file_conversations_v1_conversations, 4);
 

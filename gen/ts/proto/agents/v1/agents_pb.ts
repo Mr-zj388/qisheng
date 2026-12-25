@@ -4,17 +4,23 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { ApprovalMode, ApprovalModeJson } from "../../common/v1/approval_pb.js";
+import { file_common_v1_approval } from "../../common/v1/approval_pb.js";
 import type { ConversationItem, ConversationItemJson, ModelRef, ModelRefJson } from "../../common/v1/conversation_item_pb.js";
 import { file_common_v1_conversation_item } from "../../common/v1/conversation_item_pb.js";
 import type { CompactionInput, CompactionInputJson, RunEvent, RunEventJson, RunStarted, RunStartedJson, TokenUsage, TokenUsageJson } from "../../common/v1/run_event_pb.js";
 import { file_common_v1_run_event } from "../../common/v1/run_event_pb.js";
+import type { ImageHandle, ImageHandleJson } from "../../models/v1/models_pb.js";
+import { file_models_v1_models } from "../../models/v1/models_pb.js";
+import type { ApprovalContext, ApprovalContextJson, CallToolResponse, CallToolResponseJson, ToolCall, ToolCallJson, ToolEvaluation, ToolEvaluationJson } from "../../tools/v1/tools_pb.js";
+import { file_tools_v1_tools } from "../../tools/v1/tools_pb.js";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file agents/v1/agents.proto.
  */
 export const file_agents_v1_agents: GenFile = /*@__PURE__*/
-  fileDesc("ChZhZ2VudHMvdjEvYWdlbnRzLnByb3RvEglhZ2VudHMudjEiOAoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJIhgKFkdldERlZmF1bHRBZ2VudFJlcXVlc3QiOgoXR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC5hZ2VudHMudjEuQWdlbnQiSQoZVXBkYXRlRGVmYXVsdEFnZW50UmVxdWVzdBIaCg1zeXN0ZW1fcHJvbXB0GAEgASgJSACIAQFCEAoOX3N5c3RlbV9wcm9tcHQi4QEKEUFkdmFuY2VSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIfCgVhZ2VudBgCIAEoCzIQLmFnZW50cy52MS5BZ2VudBIiCgVtb2RlbBgDIAEoCzITLmNvbW1vbi52MS5Nb2RlbFJlZhIqCgVpdGVtcxgEIAMoCzIbLmNvbW1vbi52MS5Db252ZXJzYXRpb25JdGVtEhYKDnRoaW5raW5nX2xldmVsGAUgASgJEhkKEW1heF9vdXRwdXRfdG9rZW5zGAYgASgFEhgKEG5ld191c2VyX2l0ZW1faWQYByABKAkiOAoSQWR2YW5jZVJ1blJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50IuICChVQbGFuQ29tcGFjdGlvblJlcXVlc3QSIgoFbW9kZWwYAiABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSKgoFaXRlbXMYAyADKAsyGy5jb21tb24udjEuQ29udmVyc2F0aW9uSXRlbRIpCgpsYXN0X3VzYWdlGAQgASgLMhUuY29tbW9uLnYxLlRva2VuVXNhZ2USHQoVbGFzdF9pbnB1dF9pdGVtX2NvdW50GAUgASgFEioKC2xhc3RfYW5zd2VyGAYgASgLMhUuY29tbW9uLnYxLlJ1blN0YXJ0ZWQSFQoNc3lzdGVtX3Byb21wdBgHIAEoCRItCgd0cmlnZ2VyGAggASgOMhwuYWdlbnRzLnYxLkNvbXBhY3Rpb25UcmlnZ2VyEh0KFWludGVycnVwdGlvbl9pdGVtX2lkcxgJIAMoCRIYChB1c2VfdGFyZ2V0X21vZGVsGAogASgISgQIARACIkMKFlBsYW5Db21wYWN0aW9uUmVzcG9uc2USKQoFaW5wdXQYASABKAsyGi5jb21tb24udjEuQ29tcGFjdGlvbklucHV0IooBChVDb21wYWN0Q29udGV4dFJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEioKBWl0ZW1zGAMgAygLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SKQoFaW5wdXQYCSABKAsyGi5jb21tb24udjEuQ29tcGFjdGlvbklucHV0SgQIAhADSgQIBBAJIjwKFkNvbXBhY3RDb250ZXh0UmVzcG9uc2USIgoFZXZlbnQYASABKAsyEy5jb21tb24udjEuUnVuRXZlbnQqmAEKEUNvbXBhY3Rpb25UcmlnZ2VyEiIKHkNPTVBBQ1RJT05fVFJJR0dFUl9VTlNQRUNJRklFRBAAEh8KG0NPTVBBQ1RJT05fVFJJR0dFUl9QUkVTU1VSRRABEh8KG0NPTVBBQ1RJT05fVFJJR0dFUl9PVkVSRkxPVxACEh0KGUNPTVBBQ1RJT05fVFJJR0dFUl9NQU5VQUwQAzLlAgoMQWdlbnRTZXJ2aWNlElgKD0dldERlZmF1bHRBZ2VudBIhLmFnZW50cy52MS5HZXREZWZhdWx0QWdlbnRSZXF1ZXN0GiIuYWdlbnRzLnYxLkdldERlZmF1bHRBZ2VudFJlc3BvbnNlEksKCkFkdmFuY2VSdW4SHC5hZ2VudHMudjEuQWR2YW5jZVJ1blJlcXVlc3QaHS5hZ2VudHMudjEuQWR2YW5jZVJ1blJlc3BvbnNlMAESVQoOUGxhbkNvbXBhY3Rpb24SIC5hZ2VudHMudjEuUGxhbkNvbXBhY3Rpb25SZXF1ZXN0GiEuYWdlbnRzLnYxLlBsYW5Db21wYWN0aW9uUmVzcG9uc2USVwoOQ29tcGFjdENvbnRleHQSIC5hZ2VudHMudjEuQ29tcGFjdENvbnRleHRSZXF1ZXN0GiEuYWdlbnRzLnYxLkNvbXBhY3RDb250ZXh0UmVzcG9uc2UwAUI7WjlnaXRodWIuY29tL01yLXpqMzg4L3Fpc2hlbmcvc2RrL2dlbi9nby9hZ2VudHMvdjE7YWdlbnRzdjFiBnByb3RvMw", [file_common_v1_conversation_item, file_common_v1_run_event]);
+  fileDesc("ChZhZ2VudHMvdjEvYWdlbnRzLnByb3RvEglhZ2VudHMudjEiaAoFQWdlbnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zeXN0ZW1fcHJvbXB0GAMgASgJEi4KDWFwcHJvdmFsX21vZGUYBCABKA4yFy5jb21tb24udjEuQXBwcm92YWxNb2RlIhgKFkdldERlZmF1bHRBZ2VudFJlcXVlc3QiOgoXR2V0RGVmYXVsdEFnZW50UmVzcG9uc2USHwoFYWdlbnQYASABKAsyEC5hZ2VudHMudjEuQWdlbnQiSQoZVXBkYXRlRGVmYXVsdEFnZW50UmVxdWVzdBIaCg1zeXN0ZW1fcHJvbXB0GAEgASgJSACIAQFCEAoOX3N5c3RlbV9wcm9tcHQiVAodU2V0RGVmYXVsdEFwcHJvdmFsTW9kZVJlcXVlc3QSKgoEbW9kZRgBIAEoDjIXLmNvbW1vbi52MS5BcHByb3ZhbE1vZGVIAIgBAUIHCgVfbW9kZSJqCglUb29sQmF0Y2gSDgoGcnVuX2lkGAEgASgJEioKB2NvbnRleHQYAiABKAsyGS50b29scy52MS5BcHByb3ZhbENvbnRleHQSIQoFY2FsbHMYAyADKAsyEi50b29scy52MS5Ub29sQ2FsbCJ4ChNBZHZhbmNlVG9vbHNSZXF1ZXN0EiUKBXN0YXJ0GAEgASgLMhQuYWdlbnRzLnYxLlRvb2xCYXRjaEgAEhYKDGRpc3BhdGNoX2FjaxgCIAEoCUgAEhkKD2ltYWdlc19yZWNlaXZlZBgDIAEoCUgAQgcKBWZyYW1lIrUBChRBZHZhbmNlVG9vbHNSZXNwb25zZRIsCghkaXNwYXRjaBgBIAEoCzIYLnRvb2xzLnYxLlRvb2xFdmFsdWF0aW9uSAASNQoRYXBwcm92YWxfcmVxdWlyZWQYAiABKAsyGC50b29scy52MS5Ub29sRXZhbHVhdGlvbkgAEi8KCWNvbXBsZXRlZBgDIAEoCzIaLnRvb2xzLnYxLkNhbGxUb29sUmVzcG9uc2VIAEIHCgVmcmFtZSLAAwoRQWR2YW5jZVJ1blJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEh8KBWFnZW50GAIgASgLMhAuYWdlbnRzLnYxLkFnZW50EiIKBW1vZGVsGAMgASgLMhMuY29tbW9uLnYxLk1vZGVsUmVmEioKBWl0ZW1zGAQgAygLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SFgoOdGhpbmtpbmdfbGV2ZWwYBSABKAkSGQoRbWF4X291dHB1dF90b2tlbnMYBiABKAUSGAoQbmV3X3VzZXJfaXRlbV9pZBgHIAEoCRJFCg1pbWFnZV9oYW5kbGVzGAggAygLMi4uYWdlbnRzLnYxLkFkdmFuY2VSdW5SZXF1ZXN0LkltYWdlSGFuZGxlc0VudHJ5EhoKEnJlcGVhdGVkX3Rvb2xfbmFtZRgJIAEoCRIZChFjb25zZWN1dGl2ZV9jYWxscxgKIAEoBRISCgpzdGFydGVkX2F0GAsgASgJGksKEUltYWdlSGFuZGxlc0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLm1vZGVscy52MS5JbWFnZUhhbmRsZToCOAEiOAoSQWR2YW5jZVJ1blJlc3BvbnNlEiIKBWV2ZW50GAEgASgLMhMuY29tbW9uLnYxLlJ1bkV2ZW50IuICChVQbGFuQ29tcGFjdGlvblJlcXVlc3QSIgoFbW9kZWwYAiABKAsyEy5jb21tb24udjEuTW9kZWxSZWYSKgoFaXRlbXMYAyADKAsyGy5jb21tb24udjEuQ29udmVyc2F0aW9uSXRlbRIpCgpsYXN0X3VzYWdlGAQgASgLMhUuY29tbW9uLnYxLlRva2VuVXNhZ2USHQoVbGFzdF9pbnB1dF9pdGVtX2NvdW50GAUgASgFEioKC2xhc3RfYW5zd2VyGAYgASgLMhUuY29tbW9uLnYxLlJ1blN0YXJ0ZWQSFQoNc3lzdGVtX3Byb21wdBgHIAEoCRItCgd0cmlnZ2VyGAggASgOMhwuYWdlbnRzLnYxLkNvbXBhY3Rpb25UcmlnZ2VyEh0KFWludGVycnVwdGlvbl9pdGVtX2lkcxgJIAMoCRIYChB1c2VfdGFyZ2V0X21vZGVsGAogASgISgQIARACIkMKFlBsYW5Db21wYWN0aW9uUmVzcG9uc2USKQoFaW5wdXQYASABKAsyGi5jb21tb24udjEuQ29tcGFjdGlvbklucHV0IooBChVDb21wYWN0Q29udGV4dFJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEioKBWl0ZW1zGAMgAygLMhsuY29tbW9uLnYxLkNvbnZlcnNhdGlvbkl0ZW0SKQoFaW5wdXQYCSABKAsyGi5jb21tb24udjEuQ29tcGFjdGlvbklucHV0SgQIAhADSgQIBBAJIjwKFkNvbXBhY3RDb250ZXh0UmVzcG9uc2USIgoFZXZlbnQYASABKAsyEy5jb21tb24udjEuUnVuRXZlbnQqmAEKEUNvbXBhY3Rpb25UcmlnZ2VyEiIKHkNPTVBBQ1RJT05fVFJJR0dFUl9VTlNQRUNJRklFRBAAEh8KG0NPTVBBQ1RJT05fVFJJR0dFUl9QUkVTU1VSRRABEh8KG0NPTVBBQ1RJT05fVFJJR0dFUl9PVkVSRkxPVxACEh0KGUNPTVBBQ1RJT05fVFJJR0dFUl9NQU5VQUwQAzK6AwoMQWdlbnRTZXJ2aWNlElgKD0dldERlZmF1bHRBZ2VudBIhLmFnZW50cy52MS5HZXREZWZhdWx0QWdlbnRSZXF1ZXN0GiIuYWdlbnRzLnYxLkdldERlZmF1bHRBZ2VudFJlc3BvbnNlEksKCkFkdmFuY2VSdW4SHC5hZ2VudHMudjEuQWR2YW5jZVJ1blJlcXVlc3QaHS5hZ2VudHMudjEuQWR2YW5jZVJ1blJlc3BvbnNlMAESUwoMQWR2YW5jZVRvb2xzEh4uYWdlbnRzLnYxLkFkdmFuY2VUb29sc1JlcXVlc3QaHy5hZ2VudHMudjEuQWR2YW5jZVRvb2xzUmVzcG9uc2UoATABElUKDlBsYW5Db21wYWN0aW9uEiAuYWdlbnRzLnYxLlBsYW5Db21wYWN0aW9uUmVxdWVzdBohLmFnZW50cy52MS5QbGFuQ29tcGFjdGlvblJlc3BvbnNlElcKDkNvbXBhY3RDb250ZXh0EiAuYWdlbnRzLnYxLkNvbXBhY3RDb250ZXh0UmVxdWVzdBohLmFnZW50cy52MS5Db21wYWN0Q29udGV4dFJlc3BvbnNlMAFCO1o5Z2l0aHViLmNvbS9Nci16ajM4OC9xaXNoZW5nL3Nkay9nZW4vZ28vYWdlbnRzL3YxO2FnZW50c3YxYgZwcm90bzM", [file_common_v1_approval, file_common_v1_conversation_item, file_common_v1_run_event, file_models_v1_models, file_tools_v1_tools]);
 
 /**
  * @generated from message agents.v1.Agent
@@ -34,6 +40,11 @@ export type Agent = Message<"agents.v1.Agent"> & {
    * @generated from field: string system_prompt = 3;
    */
   systemPrompt: string;
+
+  /**
+   * @generated from field: common.v1.ApprovalMode approval_mode = 4;
+   */
+  approvalMode: ApprovalMode;
 };
 
 /**
@@ -54,6 +65,11 @@ export type AgentJson = {
    * @generated from field: string system_prompt = 3;
    */
   systemPrompt?: string;
+
+  /**
+   * @generated from field: common.v1.ApprovalMode approval_mode = 4;
+   */
+  approvalMode?: ApprovalModeJson;
 };
 
 /**
@@ -141,6 +157,194 @@ export const UpdateDefaultAgentRequestSchema: GenMessage<UpdateDefaultAgentReque
   messageDesc(file_agents_v1_agents, 3);
 
 /**
+ * @generated from message agents.v1.SetDefaultApprovalModeRequest
+ */
+export type SetDefaultApprovalModeRequest = Message<"agents.v1.SetDefaultApprovalModeRequest"> & {
+  /**
+   * @generated from field: optional common.v1.ApprovalMode mode = 1;
+   */
+  mode?: ApprovalMode | undefined;
+};
+
+/**
+ * @generated from message agents.v1.SetDefaultApprovalModeRequest
+ */
+export type SetDefaultApprovalModeRequestJson = {
+  /**
+   * @generated from field: optional common.v1.ApprovalMode mode = 1;
+   */
+  mode?: ApprovalModeJson;
+};
+
+/**
+ * Describes the message agents.v1.SetDefaultApprovalModeRequest.
+ * Use `create(SetDefaultApprovalModeRequestSchema)` to create a new message.
+ */
+export const SetDefaultApprovalModeRequestSchema: GenMessage<SetDefaultApprovalModeRequest, {jsonType: SetDefaultApprovalModeRequestJson}> = /*@__PURE__*/
+  messageDesc(file_agents_v1_agents, 4);
+
+/**
+ * @generated from message agents.v1.ToolBatch
+ */
+export type ToolBatch = Message<"agents.v1.ToolBatch"> & {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: tools.v1.ApprovalContext context = 2;
+   */
+  context?: ApprovalContext | undefined;
+
+  /**
+   * @generated from field: repeated tools.v1.ToolCall calls = 3;
+   */
+  calls: ToolCall[];
+};
+
+/**
+ * @generated from message agents.v1.ToolBatch
+ */
+export type ToolBatchJson = {
+  /**
+   * @generated from field: string run_id = 1;
+   */
+  runId?: string;
+
+  /**
+   * @generated from field: tools.v1.ApprovalContext context = 2;
+   */
+  context?: ApprovalContextJson;
+
+  /**
+   * @generated from field: repeated tools.v1.ToolCall calls = 3;
+   */
+  calls?: ToolCallJson[];
+};
+
+/**
+ * Describes the message agents.v1.ToolBatch.
+ * Use `create(ToolBatchSchema)` to create a new message.
+ */
+export const ToolBatchSchema: GenMessage<ToolBatch, {jsonType: ToolBatchJson}> = /*@__PURE__*/
+  messageDesc(file_agents_v1_agents, 5);
+
+/**
+ * @generated from message agents.v1.AdvanceToolsRequest
+ */
+export type AdvanceToolsRequest = Message<"agents.v1.AdvanceToolsRequest"> & {
+  /**
+   * @generated from oneof agents.v1.AdvanceToolsRequest.frame
+   */
+  frame: {
+    /**
+     * @generated from field: agents.v1.ToolBatch start = 1;
+     */
+    value: ToolBatch;
+    case: "start";
+  } | {
+    /**
+     * @generated from field: string dispatch_ack = 2;
+     */
+    value: string;
+    case: "dispatchAck";
+  } | {
+    /**
+     * 图片读取或占位处理完成后，按 call_id 确认上游可释放授权。
+     *
+     * @generated from field: string images_received = 3;
+     */
+    value: string;
+    case: "imagesReceived";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * @generated from message agents.v1.AdvanceToolsRequest
+ */
+export type AdvanceToolsRequestJson = {
+  /**
+   * @generated from field: agents.v1.ToolBatch start = 1;
+   */
+  start?: ToolBatchJson;
+
+  /**
+   * @generated from field: string dispatch_ack = 2;
+   */
+  dispatchAck?: string;
+
+  /**
+   * 图片读取或占位处理完成后，按 call_id 确认上游可释放授权。
+   *
+   * @generated from field: string images_received = 3;
+   */
+  imagesReceived?: string;
+};
+
+/**
+ * Describes the message agents.v1.AdvanceToolsRequest.
+ * Use `create(AdvanceToolsRequestSchema)` to create a new message.
+ */
+export const AdvanceToolsRequestSchema: GenMessage<AdvanceToolsRequest, {jsonType: AdvanceToolsRequestJson}> = /*@__PURE__*/
+  messageDesc(file_agents_v1_agents, 6);
+
+/**
+ * @generated from message agents.v1.AdvanceToolsResponse
+ */
+export type AdvanceToolsResponse = Message<"agents.v1.AdvanceToolsResponse"> & {
+  /**
+   * @generated from oneof agents.v1.AdvanceToolsResponse.frame
+   */
+  frame: {
+    /**
+     * @generated from field: tools.v1.ToolEvaluation dispatch = 1;
+     */
+    value: ToolEvaluation;
+    case: "dispatch";
+  } | {
+    /**
+     * @generated from field: tools.v1.ToolEvaluation approval_required = 2;
+     */
+    value: ToolEvaluation;
+    case: "approvalRequired";
+  } | {
+    /**
+     * @generated from field: tools.v1.CallToolResponse completed = 3;
+     */
+    value: CallToolResponse;
+    case: "completed";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * @generated from message agents.v1.AdvanceToolsResponse
+ */
+export type AdvanceToolsResponseJson = {
+  /**
+   * @generated from field: tools.v1.ToolEvaluation dispatch = 1;
+   */
+  dispatch?: ToolEvaluationJson;
+
+  /**
+   * @generated from field: tools.v1.ToolEvaluation approval_required = 2;
+   */
+  approvalRequired?: ToolEvaluationJson;
+
+  /**
+   * @generated from field: tools.v1.CallToolResponse completed = 3;
+   */
+  completed?: CallToolResponseJson;
+};
+
+/**
+ * Describes the message agents.v1.AdvanceToolsResponse.
+ * Use `create(AdvanceToolsResponseSchema)` to create a new message.
+ */
+export const AdvanceToolsResponseSchema: GenMessage<AdvanceToolsResponse, {jsonType: AdvanceToolsResponseJson}> = /*@__PURE__*/
+  messageDesc(file_agents_v1_agents, 7);
+
+/**
  * @generated from message agents.v1.AdvanceRunRequest
  */
 export type AdvanceRunRequest = Message<"agents.v1.AdvanceRunRequest"> & {
@@ -180,6 +384,32 @@ export type AdvanceRunRequest = Message<"agents.v1.AdvanceRunRequest"> & {
    * @generated from field: string new_user_item_id = 7;
    */
   newUserItemId: string;
+
+  /**
+   * 仅限本次调用，按 attachment_id 索引。
+   *
+   * @generated from field: map<string, models.v1.ImageHandle> image_handles = 8;
+   */
+  imageHandles: { [key: string]: ImageHandle };
+
+  /**
+   * 从当前运行的完整日志统计，跨压缩保留。
+   *
+   * @generated from field: string repeated_tool_name = 9;
+   */
+  repeatedToolName: string;
+
+  /**
+   * @generated from field: int32 consecutive_calls = 10;
+   */
+  consecutiveCalls: number;
+
+  /**
+   * run_started 的 UTC 日志时间。续跑时仍采用同一日期上下文。
+   *
+   * @generated from field: string started_at = 11;
+   */
+  startedAt: string;
 };
 
 /**
@@ -222,6 +452,32 @@ export type AdvanceRunRequestJson = {
    * @generated from field: string new_user_item_id = 7;
    */
   newUserItemId?: string;
+
+  /**
+   * 仅限本次调用，按 attachment_id 索引。
+   *
+   * @generated from field: map<string, models.v1.ImageHandle> image_handles = 8;
+   */
+  imageHandles?: { [key: string]: ImageHandleJson };
+
+  /**
+   * 从当前运行的完整日志统计，跨压缩保留。
+   *
+   * @generated from field: string repeated_tool_name = 9;
+   */
+  repeatedToolName?: string;
+
+  /**
+   * @generated from field: int32 consecutive_calls = 10;
+   */
+  consecutiveCalls?: number;
+
+  /**
+   * run_started 的 UTC 日志时间。续跑时仍采用同一日期上下文。
+   *
+   * @generated from field: string started_at = 11;
+   */
+  startedAt?: string;
 };
 
 /**
@@ -229,7 +485,7 @@ export type AdvanceRunRequestJson = {
  * Use `create(AdvanceRunRequestSchema)` to create a new message.
  */
 export const AdvanceRunRequestSchema: GenMessage<AdvanceRunRequest, {jsonType: AdvanceRunRequestJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 4);
+  messageDesc(file_agents_v1_agents, 8);
 
 /**
  * @generated from message agents.v1.AdvanceRunResponse
@@ -256,7 +512,7 @@ export type AdvanceRunResponseJson = {
  * Use `create(AdvanceRunResponseSchema)` to create a new message.
  */
 export const AdvanceRunResponseSchema: GenMessage<AdvanceRunResponse, {jsonType: AdvanceRunResponseJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 5);
+  messageDesc(file_agents_v1_agents, 9);
 
 /**
  * @generated from message agents.v1.PlanCompactionRequest
@@ -371,7 +627,7 @@ export type PlanCompactionRequestJson = {
  * Use `create(PlanCompactionRequestSchema)` to create a new message.
  */
 export const PlanCompactionRequestSchema: GenMessage<PlanCompactionRequest, {jsonType: PlanCompactionRequestJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 6);
+  messageDesc(file_agents_v1_agents, 10);
 
 /**
  * @generated from message agents.v1.PlanCompactionResponse
@@ -398,7 +654,7 @@ export type PlanCompactionResponseJson = {
  * Use `create(PlanCompactionResponseSchema)` to create a new message.
  */
 export const PlanCompactionResponseSchema: GenMessage<PlanCompactionResponse, {jsonType: PlanCompactionResponseJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 7);
+  messageDesc(file_agents_v1_agents, 11);
 
 /**
  * @generated from message agents.v1.CompactContextRequest
@@ -445,7 +701,7 @@ export type CompactContextRequestJson = {
  * Use `create(CompactContextRequestSchema)` to create a new message.
  */
 export const CompactContextRequestSchema: GenMessage<CompactContextRequest, {jsonType: CompactContextRequestJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 8);
+  messageDesc(file_agents_v1_agents, 12);
 
 /**
  * @generated from message agents.v1.CompactContextResponse
@@ -472,7 +728,7 @@ export type CompactContextResponseJson = {
  * Use `create(CompactContextResponseSchema)` to create a new message.
  */
 export const CompactContextResponseSchema: GenMessage<CompactContextResponse, {jsonType: CompactContextResponseJson}> = /*@__PURE__*/
-  messageDesc(file_agents_v1_agents, 9);
+  messageDesc(file_agents_v1_agents, 13);
 
 /**
  * @generated from enum agents.v1.CompactionTrigger
@@ -531,6 +787,16 @@ export const AgentService: GenService<{
     methodKind: "server_streaming";
     input: typeof AdvanceRunRequestSchema;
     output: typeof AdvanceRunResponseSchema;
+  },
+  /**
+   * 首帧提交整批，后续逐项确认派发已刷盘。流结束即释放本批状态。
+   *
+   * @generated from rpc agents.v1.AgentService.AdvanceTools
+   */
+  advanceTools: {
+    methodKind: "bidi_streaming";
+    input: typeof AdvanceToolsRequestSchema;
+    output: typeof AdvanceToolsResponseSchema;
   },
   /**
    * 只计算压缩输入，无需压缩时不返回 input。

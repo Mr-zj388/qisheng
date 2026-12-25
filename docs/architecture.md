@@ -200,6 +200,9 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - `POST /api/conversations/{id}/edit` 和 `POST /api/conversations/{id}/regenerate` 分别以当前分支上的提问、回答条目创建分支，返回新运行 ID。重新生成也接受当前分支已停止或中断的运行 ID，适用于尚未产出回答的运行。`PUT /api/conversations/{id}/branch` 切换当前查看的叶节点。详情返回选中分支的条目、相邻分支的叶节点和选中分支的运行终态。
 - `GET /api/conversations/models` 经 `models.v1.ModelService.ListEnabledModels` 列出会话可选的模型。`PUT /api/conversations/{id}/model` 显式更新绑定并记录可信请求者。模型绑定是会话设置，列表继续按原最近活动时间排序。已删除的绑定保留标识，由用户改选后恢复对话。思考档位仍随单次运行提交，按当前绑定的能力校验。回答使用运行快照中的「模型名 · 服务名」，旧日志缺少名称时使用对应标识。
 - 创建会话时把默认模型写入首行元信息。未绑定的会话从首次带模型的运行恢复选择。提问与继续都使用会话绑定的模型，先写入本次使用的模型、思考档位和系统提示，再向智能体提交从日志取得的上下文。首条带智能体的运行开始事件记录系统提示基线。后续系统提示变化时，在运行开始事件前追加 `system_prompt_changed`，清空也记为一次变化。会话根据这两种日志事件推导有效提示词并在重启时恢复基线。日志使用 UTC 日期目录、格式版本 `1` 和小驼峰字段，每个会话只有一个写入者。日志追加刷盘期间，会话详情和事件订阅可以读取最近一次提交的状态。每个会话在后台按日志顺序更新索引，列表在此期间可能短暂落后。正常关停会等已排队的索引更新结束。索引记录已处理的日志序号，启动时可按日志补齐会话和运行索引。
+- `conversations` 按当前分支的 JSONL 驱动工具循环，直接依赖 `tools.v1.ToolService` 读取默认模式和工具全文，依赖 `tools.v1.ApprovalRuleService` 保存用户选择的放行规则。运行开始时按会话选择、智能体模板、全局默认的顺序取首个有效值，写入 `run_started`。运行期间更改设置从下次运行生效。
+- 模型每次返回工具批次时，先保存完整调用条目，再写 `tool_step_started`。最终回答由成功的 `run_finished` 计入一步，恰好用完额度也直接完成。重试和压缩不计步。配置 `conversations.maxSteps` 默认为 25。用完额度仍有工具调用时，执行完该批后交互运行挂起等待追加同等额度，自动化运行以 `STOPPED` 和 `RUN_STEP_LIMIT` 结束。自动化重启后自动重做只读调用，对已派发却缺少结果的写入或危险调用一律生成跳过结果。审批或步数挂起会关闭步进流，释放请求者和运行计时器，保留当前会话的运行位置。用户恢复时沿用原运行、模型、提示词、思考档位与审批模式，从新的请求保留身份并重新计时。
+- `tool_dispatched` 只表示对应的 `call_id` 已进入派发，按派发时的风险分级处理无结果调用。停止或进程中断后，用户恢复同一运行时，未派发和已派发的只读调用都重新评估。交互会话中的写入或危险调用已派发却没有结果时，先由用户选择重新执行或跳过。重做须重新评估，已消耗的一次性批准失效。跳过和拒绝均记为工具错误结果。审批和恢复记录跟随原分支，已挂起运行在重启后保持挂起。
 - 条目开始与增量通过当前会话的 SSE 推送。最终条目和运行结果写入 JSONL 后推送。HTTP 断开只结束订阅。单次运行默认最多 30 分钟，为持续输出的长回答留出余量，超时后取消上游并持久化失败终态。写日志失败时通过 SSE 发出仅供界面显示的失败通知。运行每 1.5 秒保存已变化的未完成条目，启动时将执行中运行的检查点补写到 JSONL，再记录中断终态。
 - `conversations` 在同一运行内编排重试，根据失败原因以及当前尝试是否已输出，应用绑定模型所属服务的重试策略。输出前默认最多 4 次，输出后默认最多 5 次。重试前先结束该次尝试的后台检查点写入，再写条目作废和重试计划。等待时间取 500 毫秒起步的指数退避加 ±10% 抖动与 `Retry-After` 中较长的一方，仍受运行总时限约束。每次尝试从日志推导上下文，并使用本次运行已落盘的系统提示词。设置修改在下一次运行生效。会话读取接口与 SSE 均提供重连进度。
 - 会话页按模型能力显示思考档位。思考正文在生成时展开，回答开始或思考结束后默认折叠，用户可以再次展开查看。续传增量按条目 ID 追加，首次订阅或游标过期后用快照替换未落盘的思考和回答。会话详情、实时 SSE、补发事件和快照都省略专有数据。
@@ -215,7 +218,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 公开入口：
   - HTTP `/api/conversations` 和 `/api/conversations/…` 通过 `server.v1.RouteProvider` 接入，`proto/conversations/v1/` 定义 HTTP 及 SSE 消息。插件页面为 `/conversations` 和 `/conversations/:conversationId`。
   - HTTP `/api/conversations/projects` 代理项目的登记、查询、改名、排序和移除。经认证的桌面窗口可通过该路径下的 `POST /pick-directory` 在本窗口选择目录。浏览器和未提供对话框服务的组合使用手动输入。
-  - `PATCH /api/conversations/{id}` 改名，`DELETE /api/conversations/{id}` 软删除，`POST /api/conversations/{id}/restore` 撤销，`GET /api/conversations/{id}/export` 下载原始 JSONL。
+  - `PATCH /api/conversations/{id}` 改名，`DELETE /api/conversations/{id}` 软删除，`POST /api/conversations/{id}/restore` 撤销，`GET /api/conversations/{id}/export` 下载原始 JSONL，其中包含完整的 `ToolEvaluation`，恢复时用其指纹校验批准记录。会话详情和 SSE 均移除指纹。
   - `GET /api/conversations/{id}/events` 向打开会话的各窗口推送持久事件、增量和会话列表通知。补发以建立订阅时的已提交序号为边界，在会话锁外读取日志，读到边界后衔接实时流。当前运行的增量保留最近 4 MiB 或 8192 条。窗口首次连接以详情返回的事件序号衔接，断线后由浏览器凭 `Last-Event-ID` 续传。游标过期时，先用未落盘条目的当前内容更新界面，再接收实时增量。
   - 浏览器订阅携带详情返回的 `viewRevision`。切换分支、形成新分支或切换模型时，`conversation_view_changed` 沿用当前流游标，通知各窗口重新读取详情并从新的游标连接。重连时也校验视图修订号。提交运行或选择变更时提供旧修订号会返回 409。
   - 只打开列表的页面通过 `GET /api/conversations/events` 订阅列表变化。索引提交后通知订阅者新建、标题变化、删除状态变化和运行状态，前端在收到通知和每次连接建立时重新读取列表。
@@ -223,6 +226,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 ### 智能体（agents）
 
 - `agents` 表保存默认智能体“通用助手”的定义。“智能体”设置分区经 `GET /api/agents/default` 读取，经 `PUT /api/agents/default` 保存系统提示词，空字符串表示清空。会话日志记录各次运行采用的系统提示词。
+- `agents` 依赖 `tools.v1.ToolService`。模型步进用原运行开始时间生成独立的日期和时区消息，保持系统提示词不变。同一工具和规范化参数连续出现 3、5、8 次时提醒模型，等待和轮询类工具除外。新提问重新计数，并按工具目录下发定义。每次尝试按附件 ID 将图片只读句柄转授给 `models`，结束时吊销子句柄。`AdvanceTools` 双向流的首帧传入整批调用和运行审批上下文。整批评估后逐个报告待审批项，只在首个待审批项之前调度，连续且显式允许并行的只读调用可同时执行。每次发送 `dispatch` 后，必须收到会话侧对刷盘完成的同一调用发出的 `dispatch_ack` 才能通过 `CallToolScoped` 派发。该流与 `CallTool` 共用执行入口，复核时对比派发依据的工具来源、分级和并行声明，变化时交互调用重新审批，无人值守调用拒绝。复核或重定向可再次请求审批。工具图片经流逐跳转授给会话，会话使用图片或生成文字占位后回收叶句柄并确认接收。`agents` 回收中间句柄并关闭发送端，`tools` 随流结束回收入站授权。断流和取消同样触发回收。
 - `agents.v1.AgentService.GetDefaultAgent` 读取默认智能体快照。`AdvanceRun` 使用调用方传入的快照和从日志推导的上下文，请求一次模型并按条目返回运行事件。`PlanCompaction` 按模型窗口和近期用量制定计划，`CompactContext` 根据已持久化的计划调用模型生成摘要（ADR-0006、ADR-0012）。
 
 ### 工具（tools，M3）
@@ -231,7 +235,7 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 - 目录在查询、评估和执行时经 `host.Providers` 重新发现 `tools.v1.ToolProvider`，按内核提供的插件 ID 向 `PluginService.GetPluginManifest` 读取声明，再核对 `Describe` 的实际工具。时间工具 `current_time` 由 `tools` 自身提供，经过相同路径。声明和命名见[开发规范](conventions.md#契约protobuf)。
 - 工具按只读、会改动数据、危险分级，仅显式声明 `concurrency_safe` 的只读工具可并行。请求批准询问会改动数据和危险的调用，帮我批准询问危险调用，完全访问免除风险审批。`ToolEvaluation.tool_source` 记录提供方、外部服务 ID 与原始工具名。创建工具级放行规则时须在 `CreateApprovalRuleRequest.tool_source` 原样传回审批时的来源。若注册名已指向不同来源，服务返回 `APPROVAL_RULE_SOURCE_CHANGED`，调用方须重新审批。MCP 服务规则按稳定服务 ID 识别。两者只免除风险审批。域名规则只对精确主机名生效，忽略端口，统一大小写、国际化域名与末尾的点。两类规则均适用于无人值守请求。M6 作为 MCP 服务对外提供工具时，调用将按访问令牌的范围判断，不受审批模式影响。
 - 接入工具步进时，会话侧用 `pkg/knownurl.Extract` 从当前分支已完成、已落盘的用户输入与成功工具结果逐字提取 HTTP(S) URL，忽略片段。压缩沿用先前集合，不采信模型回答、思考过程、工具参数、错误或摘要。只向 `tools` 传 `known_urls`，由它按整串判断动态目的地。遇到未放行的未知 URL 时，请求批准和帮我批准两档在交互时询问、无人值守时拒绝。完全访问在交互和无人值守时均直接放行。调用方只在用户批准后按同一 `call_id` 恢复已批准指纹，不能从模型读取指纹。
-- 提供方通过 `ExecuteTool` 双向流接收原始工具名和 JSON 参数，按需分块回传文本，图片句柄经 `storage` 逐跳转授。整批交付前若调用取消、结果流出错或部分转授失败，`tools` 会吊销本次收到的入站句柄，级联收回已转授的子句柄。声明了目的地参数的工具在跨主机跳转前发送目标，收到允许帧后才可继续。遇到审批则结束流，获批后以原调用重走并逐跳核对。拒绝结果只给出原因或目标来源。超过约 12,000 token 的文本由 `sdk/filestore` 按 SHA-256 存储，内联结果保留首尾、截断量与只读引用，`ReadSpill` 以不超过 256 KiB 的帧返回全文。
+- 提供方通过 `ExecuteTool` 双向流接收原始工具名和 JSON 参数，按需分块回传文本，图片句柄经 `storage` 逐跳转授。新提供方使用 `sdk/toolprovider.SendImage`。首帧 `supports_image_receipts` 表示支持图片回执。提供方在每张图片帧声明 `require_image_receipt`，`tools` 先登记句柄，再以 `image_received` 确认对应附件 ID。提供方收到匹配回执前负责吊销未交接的根句柄。旧提供方未请求回执时沿用原帧序。整批交付前若调用取消、结果流出错或部分转授失败，`tools` 会吊销本次收到的入站句柄，级联收回已转授的子句柄。声明了目的地参数的工具在跨主机跳转前发送目标，收到允许帧后才可继续。遇到审批则结束流，获批后以原调用重走并逐跳核对。拒绝结果只给出原因或目标来源。超过约 12,000 token 的文本由 `sdk/filestore` 按 SHA-256 存储，内联结果保留首尾、截断量与只读引用，`ReadSpill` 以不超过 256 KiB 的帧返回全文。
 - 设置页「工具与审批」经 `GET /api/tools` 查看目录，经 `GET`、`PUT /api/tools/settings` 管理全局默认模式，经 `GET /api/tools/approval-rules` 和 `DELETE /api/tools/approval-rules/{id}` 查看与撤销规则。TCP 写入须同时提供登录会话和控制令牌。审批与恢复边界见 [ADR-0009](adr/0009-egress-by-destination.md)、[ADR-0011](adr/0011-runs-live-in-conversations.md)、[ADR-0020](adr/0020-manifest-permissions-are-dependencies.md) 和 [ADR-0027](adr/0027-agent-tool-runtime-and-rich-rendering.md)。
 
 ### 模型服务（models）
@@ -346,13 +350,13 @@ Go 测试通过 `sdk/plugintest.Start` 启动指定插件并在测试结束时�
 | `desktop` | `server.v1.HTTPService`、`shell.v1.ShellService`、`auth.v1.LoginTokenService`、`kernel.v1.KernelService` | |
 | `egress`、`models` | `storage.v1.StorageService`、`secrets.v1.SecretService` | `models` 另依赖 `models.v1.Provider` 扩展点 |
 | `llmapi` | `egress.v1.EgressService`、`storage.v1.StorageService` | |
-| `agents` | `storage.v1.StorageService`、`models.v1.ModelService` | |
+| `agents` | `storage.v1.StorageService`、`models.v1.ModelService`、`tools.v1.ToolService` | |
 | `projects` | `storage.v1.StorageService` | |
 | `tools` | `kernel.v1.PluginService`、`storage.v1.StorageService` | `tools.v1.ToolProvider` 扩展点 |
 | `web` | `egress.v1.EgressService` | `web.v1.WebSearchProvider` 扩展点 |
 | `exa` | `egress.v1.EgressService`、`secrets.v1.SecretService`、`storage.v1.StorageService` | |
 | `mcp` | `storage.v1.StorageService`、`secrets.v1.SecretService`、`egress.v1.EgressService` | |
-| `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService` | 可选的 `desktop.v1.DialogService` |
+| `conversations` | `storage.v1.StorageService`、`agents.v1.AgentService`、`models.v1.ModelService`、`projects.v1.ProjectService`、`tools.v1.ToolService`、`tools.v1.ApprovalRuleService` | 可选的 `desktop.v1.DialogService` |
 
 `server.v1.RouteProvider` 由 `auth`、`shell`、`system`、`desktop`、`egress`、`models`、`agents`、`tools`、`exa`、`mcp`、`conversations` 提供。`models.v1.Provider` 由 `llmapi` 提供。`tools.v1.ToolProvider` 由 `tools`、`web` 和 `mcp` 提供。`web.v1.WebSearchProvider` 由 `exa` 提供。
 
